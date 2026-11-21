@@ -139,12 +139,12 @@ describe('getAiSdkModel — workers-ai model selection', () => {
 
   it('uses the larger model for "smart"', async () => {
     const model = await getAiSdkModel(fakeEvent(), 'smart') as { __modelId: string }
-    expect(model.__modelId).toBe('@cf/moonshotai/kimi-k2.6')
+    expect(model.__modelId).toBe('@cf/qwen/qwen3.8-27b')
   })
 
   it('uses the vision-capable model for "vision", not the cheap "fast" model', async () => {
     const model = await getAiSdkModel(fakeEvent(), 'vision') as { __modelId: string }
-    expect(model.__modelId).toBe('@cf/moonshotai/kimi-k2.6')
+    expect(model.__modelId).toBe('@cf/qwen/qwen3.8-27b')
   })
 })
 

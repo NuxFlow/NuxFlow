@@ -209,14 +209,15 @@ async function resolveProviderModel(event: H3Event, quality: AiQuality, opts: Ge
         // set at model-instance level since a fresh instance is created per request anyway.
         ...(gatewayId && { gateway: { id: gatewayId, ...(opts.userId && { metadata: { userId: opts.userId } }) } }),
       })
-      // Checked against https://developers.cloudflare.com/workers-ai/models/ (Oct 2026) —
+      // Checked against https://developers.cloudflare.com/workers-ai/models/ (Nov 2026) —
       // Cloudflare's catalog churns at least as fast as Gemini's (see the gemini case below),
-      // so re-check before assuming these stay valid. kimi-k2.6 is the general-purpose large
-      // model (vision input and structured outputs, both needed here) for 'smart'/'vision';
-      // it replaced kimi-k2.7-code, a coding-tuned model that was writing page copy.
+      // so re-check before assuming these stay valid. qwen3.8-27b is the general-purpose large
+      // model (vision input and function calling, both needed here) for 'smart'/'vision'; it
+      // replaced kimi-k2.6, deprecated 2026-11-20 along with glm-5.2/5.3-flash, kimi-k2.7-code,
+      // deepseek-v4-pro and nemotron-3 (error 5028 once a model is gone).
       // glm-4.7-flash is the cheap default for everyday 'fast' calls (grammar, improve, SEO
-      // suggestions) and is not known to be vision-capable, hence the separate 'vision' branch.
-      if (quality === 'vision' || quality === 'smart') return { model: workersai('@cf/moonshotai/kimi-k2.6'), payer: 'platform' }
+      // suggestions) and is not vision-capable, hence the separate 'vision' branch.
+      if (quality === 'vision' || quality === 'smart') return { model: workersai('@cf/qwen/qwen3.8-27b'), payer: 'platform' }
       return { model: workersai('@cf/zai-org/glm-4.7-flash'), payer: 'platform' }
     }
     case 'openai': {

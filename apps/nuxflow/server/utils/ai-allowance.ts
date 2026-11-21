@@ -51,7 +51,7 @@ const PLATFORM_CREDIT_METRICS = [CREDIT_METRIC.team, CREDIT_METRIC.visitor, CRED
 
 /**
  * Credit weights. 1 credit ≈ 1,000 tokens (prompt + answer) on the fast text model. The
- * heavy model (Workers AI 'smart'/'vision' — kimi-k2.6) costs roughly 5× the fast one
+ * heavy model (Workers AI 'smart'/'vision' — qwen3.8-27b) costs roughly 5× the fast one
  * per token on Cloudflare's price list, so its tokens count 5×. Image generation,
  * transcription and speech have no tokens, so each is a flat or per-character amount
  * pitched at a similar cost. Every call is at least 1 credit.
