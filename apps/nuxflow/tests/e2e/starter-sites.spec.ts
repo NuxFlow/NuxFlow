@@ -44,7 +44,7 @@ test.describe('Starter sites', () => {
     await expect(portfolio).toBeVisible()
 
     await page.getByRole('combobox', { name: 'Category' }).click()
-    await page.getByRole('option', { name: /^Creative \(\d+\)$/ }).click()
+    await page.getByRole('option', { name: /^Creative & portfolio \(\d+\)$/ }).click()
     await expect(portfolio).toBeVisible()
     await expect(blog).toBeHidden()
 
