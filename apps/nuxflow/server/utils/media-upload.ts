@@ -25,7 +25,7 @@ export const MAX_MEDIA_UPLOAD_BYTES = 20 * 1024 * 1024
 const ALLOWED_MIME_PREFIXES = ['image/', 'video/', 'audio/']
 const ALLOWED_MIME_EXACT = new Set(['application/pdf'])
 
-function isAllowedMediaMimeType(mime: string): boolean {
+export function isAllowedMediaMimeType(mime: string): boolean {
   return ALLOWED_MIME_PREFIXES.some(p => mime.startsWith(p)) || ALLOWED_MIME_EXACT.has(mime)
 }
 

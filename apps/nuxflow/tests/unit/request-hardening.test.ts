@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import type { H3Event } from 'h3'
-import { isCrossOriginUnsafeRequest } from '../../server/utils/csrf'
+import { isCrossOriginUnsafeRequest, isForeignOriginRequest } from '../../server/utils/csrf'
 import { confinePluginResponseHeaders } from '../../server/utils/plugin-response'
 
 // getHeader is a Nitro/H3 auto-import in real server code — stubbed here against a minimal
@@ -83,5 +83,34 @@ describe('confinePluginResponseHeaders', () => {
     expect(out.get('content-type')).toBe('application/json')
     expect(out.get('cache-control')).toBe('no-store')
     expect(out.get('access-control-allow-origin')).toBe('*')
+  })
+})
+
+// The POST routes outside /api (chat, appointments, availability, gallery picks, chatbot,
+// views) check this themselves. They used to accept any request without Sec-Fetch-Site, so
+// on a browser that doesn't send it their editor/admin actions had no CSRF protection.
+describe('isForeignOriginRequest', () => {
+  const HOST = { host: 'site-a.example.com' }
+
+  it('allows same-origin requests, with or without cookies', () => {
+    expect(isForeignOriginRequest(mkEvent('POST', { ...HOST, 'sec-fetch-site': 'same-origin' }))).toBe(false)
+    expect(isForeignOriginRequest(mkEvent('POST', { ...COOKIE, 'sec-fetch-site': 'same-origin' }))).toBe(false)
+  })
+
+  it('refuses sibling subdomains, other sites and typed-in navigations (none)', () => {
+    for (const site of ['same-site', 'cross-site', 'none']) {
+      expect(isForeignOriginRequest(mkEvent('POST', { ...HOST, 'sec-fetch-site': site }))).toBe(true)
+    }
+  })
+
+  it('falls back to Origin vs Host when Sec-Fetch-Site is missing', () => {
+    expect(isForeignOriginRequest(mkEvent('POST', { ...COOKIE, origin: 'https://site-a.example.com' }))).toBe(false)
+    expect(isForeignOriginRequest(mkEvent('POST', { ...COOKIE, origin: 'https://site-b.example.com' }))).toBe(true)
+    expect(isForeignOriginRequest(mkEvent('POST', { ...HOST, origin: 'https://evil.test' }))).toBe(true)
+    expect(isForeignOriginRequest(mkEvent('POST', { ...COOKIE, origin: 'null' }))).toBe(true)
+  })
+
+  it('allows a request with neither header (not sent by a browser page)', () => {
+    expect(isForeignOriginRequest(mkEvent('POST', COOKIE))).toBe(false)
   })
 })

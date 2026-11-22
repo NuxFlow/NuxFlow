@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
 
   await db.batch([
     db.update(emailMessages).set({ mailboxId: null }).where(and(eq(emailMessages.siteId, siteId), eq(emailMessages.mailboxId, id))),
-    db.delete(mailboxes).where(eq(mailboxes.id, id)),
+    db.delete(mailboxes).where(and(eq(mailboxes.id, id), eq(mailboxes.siteId, siteId))),
   ])
   await writeAuditLog(event, userId, { action: 'delete', resource: 'mailbox', resourceId: id, before: { localPart: mailbox.localPart } })
   return noContent(event)

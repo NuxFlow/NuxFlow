@@ -4,11 +4,11 @@ import { resolveStringSetting, isOllamaAvailable } from './settings'
 import { getCfBindings, getWorkersAiBinding } from './cf-env'
 import { isDemoMode } from './demo-mode'
 import { WORKER_MEDIA_PREFIX, workerMediaKey } from './media-url'
-import { safeFetch } from './ssrf'
+import { fetchBytesCapped } from './bounded-fetch'
 import { AiAllowanceError, allowanceForbidden, assertAiAllowance, checkAiAllowance, recordAiCall, textCredits, type AiPayer, type AiTrigger } from './ai-allowance'
 import { base64ToBytes } from '../../shared/lib/base64'
 import { httpError } from './response'
-import { isH3Error } from './errors'
+import { errorMessage, isH3Error } from './errors'
 
 /**
  * 'vision' is for routes that send image bytes to the model (alt-text.post.ts,
@@ -390,6 +390,9 @@ function providerStatus(err: unknown): unknown {
  * Image formats every vision provider here accepts. SVG (vector markup, not pixels), HEIC,
  * TIFF, BMP and AVIF are refused by at least one of them with an unhelpful error.
  */
+/** The most an image fetched from a URL for AI may be (the media upload limit). */
+const MAX_AI_IMAGE_BYTES = 20 * 1024 * 1024
+
 export const VISION_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'] as const
 
 export function isVisionImageType(mimeType: string): boolean {
@@ -434,12 +437,16 @@ export async function loadImageBytesForAi(event: H3Event, url: string, fallbackM
   }
 
   if (!/^https?:\/\//i.test(url)) throw new Error('Unsupported image URL')
-  // safeFetch, not fetch: a media row's url can arrive from a restored backup, so it
+  // fetchBytesCapped (safeFetch), not fetch: a media row's url can arrive from a restored backup, so it
   // isn't trusted to be a public address.
-  const res = await safeFetch(url)
-  if (!res.ok) throw new Error(`Failed to fetch image for AI processing (${res.status})`)
-  const buf = await res.arrayBuffer()
-  return { data: new Uint8Array(buf), mediaType: res.headers.get('content-type') || fallbackMediaType }
+  // Capped like an upload, so an outside server can't make the Worker buffer an endless body.
+  let fetched
+  try {
+    fetched = await fetchBytesCapped(url, MAX_AI_IMAGE_BYTES)
+  } catch (err) {
+    throw new Error(`Failed to fetch image for AI processing: ${errorMessage(err, 'download failed')}`, { cause: err })
+  }
+  return { data: fetched.bytes, mediaType: fetched.contentType || fallbackMediaType }
 }
 
 /**

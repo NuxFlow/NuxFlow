@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isForeignOriginRequest } from '../../utils/csrf'
 import { useDb } from '../../utils/db'
 import { requireRole } from '../../utils/permissions'
 import { requireSiteId } from '../../utils/site-context'
@@ -35,8 +36,7 @@ const SYNC_BUDGET = 120
 // PATCH (chatbot.settings), like Business and Podcast.
 export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
-  const fetchSite = getRequestHeader(event, 'sec-fetch-site')
-  if (fetchSite && fetchSite !== 'same-origin') forbidden('Only from this site')
+  if (isForeignOriginRequest(event)) forbidden('Only from this site')
   const { userId } = await requireRole(event, 'admin')
   const db = useDb(event)
 

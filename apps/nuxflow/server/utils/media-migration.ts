@@ -311,9 +311,9 @@ export async function rewriteReferences(
       sql`instr(${themes.settings}, ${needle}) > 0`,
     )).orderBy(asc(themes.id)).limit(ID_PAGE_SIZE)).map(r => r.id),
     async (id) => {
-      const [row] = await db.select({ settings: sql<string | null>`CAST(${themes.settings} AS TEXT)` }).from(themes).where(eq(themes.id, id))
+      const [row] = await db.select({ settings: sql<string | null>`CAST(${themes.settings} AS TEXT)` }).from(themes).where(and(eq(themes.id, id), eq(themes.siteId, siteId)))
       const next = row ? swap(row.settings) : null
-      if (row && next !== row.settings) await db.update(themes).set({ settings: sql`${next}` }).where(eq(themes.id, id))
+      if (row && next !== row.settings) await db.update(themes).set({ settings: sql`${next}` }).where(and(eq(themes.id, id), eq(themes.siteId, siteId)))
     },
   )
   if (!themesDone) return done(false)

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isForeignOriginRequest } from '../../utils/csrf'
 import { ulid } from 'ulid'
 import { requireRole } from '../../utils/permissions'
 import { requireSiteId } from '../../utils/site-context'
@@ -41,8 +42,7 @@ const bodySchema = z.discriminatedUnion('action', [
 // requests from another site are refused here instead.
 export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
-  const fetchSite = getRequestHeader(event, 'sec-fetch-site')
-  if (fetchSite && fetchSite !== 'same-origin') throw forbidden('Appointments can only be booked from this site')
+  if (isForeignOriginRequest(event)) throw forbidden('Appointments can only be booked from this site')
   const body = await parseBody(event, bodySchema)
 
   if (body.action === 'team-cancel') {

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isForeignOriginRequest } from '../../utils/csrf'
 import { requireRole } from '../../utils/permissions'
 import { requireSiteId } from '../../utils/site-context'
 import { rateLimit } from '../../utils/rate-limit'
@@ -22,8 +23,7 @@ const bodySchema = z.discriminatedUnion('action', [
 // requests from another site are refused here instead.
 export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
-  const fetchSite = getRequestHeader(event, 'sec-fetch-site')
-  if (fetchSite && fetchSite !== 'same-origin') throw forbidden('Availability can only be changed from this site')
+  if (isForeignOriginRequest(event)) throw forbidden('Availability can only be changed from this site')
 
   const { userId } = await requireRole(event, 'editor')
   const body = await parseBody(event, bodySchema)
