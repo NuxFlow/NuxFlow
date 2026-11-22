@@ -23,7 +23,12 @@ async function canPreviewThemes(event: H3Event): Promise<boolean> {
 
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
-  const themeId = query.__theme_id as string | undefined
+  // "Exit preview" on the preview bar (theme-resolver.ts).
+  if (query.__theme_exit !== undefined) {
+    deleteCookie(event, '__nuxflow_theme_preview', { path: '/' })
+    return
+  }
+  const themeId = typeof query.__theme_id === 'string' ? query.__theme_id : undefined
   const requested = themeId ?? getCookie(event, '__nuxflow_theme_preview')
   if (!requested || !(await canPreviewThemes(event))) return
 

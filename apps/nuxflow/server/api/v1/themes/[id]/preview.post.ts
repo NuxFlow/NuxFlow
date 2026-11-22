@@ -15,8 +15,9 @@ export default defineEventHandler(async (event) => {
   // only honors `__theme_id` for an authenticated admin (or higher) of this
   // site — this endpoint itself already required that via requireRole above,
   // so the URL just needs to carry the theme id, not a bearer-style secret.
-  const config = useRuntimeConfig()
-  const previewUrl = `${config.public.siteUrl}/?__theme_id=${id}`
+  // Relative, so it opens on whichever domain the admin is using (a build-time site URL
+  // pointed every site of a multi-site install at the same host).
+  const previewUrl = `/?__theme_id=${encodeURIComponent(id)}`
 
   return { previewUrl }
 })

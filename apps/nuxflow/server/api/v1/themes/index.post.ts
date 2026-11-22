@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { requireRoleOrApiKey } from '../../../utils/permissions'
 import { writeAuditLog } from '../../../utils/audit'
 import { waitUntil } from '../../../utils/cf-env'
@@ -24,7 +25,11 @@ const MIME_MAP: Record<string, string> = {
   gif: 'image/gif', svg: 'image/svg+xml', avif: 'image/avif', ico: 'image/x-icon',
 }
 
-interface CssBody { name: string; version?: string; css: string }
+const cssBodySchema = z.object({
+  name: z.string().max(200).default(''),
+  version: z.string().max(50).optional(),
+  css: z.string().default(''),
+})
 
 function parseDemoSummary(backup: NuxFlowBackup): ThemeDemoSummary {
   return {
@@ -156,13 +161,15 @@ export default defineEventHandler(async (event) => {
       css = get('css') ? new TextDecoder().decode(get('css')!.data) : ''
     }
   } else {
-    const body = await readBody<CssBody>(event)
-    name = body.name?.trim() ?? ''
+    const body = await parseBody(event, cssBodySchema)
+    name = body.name.trim()
     version = body.version?.trim() || '1.0.0'
-    css = body.css?.trim() ?? ''
+    css = body.css.trim()
   }
 
   if (!name) throw badRequest('Theme name is required')
+  if (name.length > 200) throw badRequest('Theme name is too long (200 characters at most)')
+  if (version.length > 50) throw badRequest('Theme version is too long (50 characters at most)')
   if (!css) throw badRequest('theme.css is required')
 
   const id = ulid()
