@@ -22,6 +22,8 @@ import {
   type AppliedStarter,
 } from '../../../shared/lib/starters'
 import type { StarterContent } from './builtin'
+import { siteSetupNeeds } from './setup-needs'
+import type { SetupNeed } from '../../../shared/lib/starter-setup'
 
 export const APPLIED_STARTER_SETTING = 'starters.applied'
 /** Themes a starter installs are recognisable by this package-name prefix. */
@@ -50,6 +52,8 @@ export interface ApplyStarterResult {
   /** Settings the starter has that the site's own value was kept for. */
   settingsKept: string[]
   planLimits: RestoreResult['planLimits']
+  /** What the new pages still need set up (products, hours…) before every block shows. */
+  setupNeeds: SetupNeed[]
 }
 
 /** Turns a starter's content into the backup shape applyBackup() reads. */
@@ -254,5 +258,6 @@ export async function applyStarter(event: H3Event, input: ApplyStarterInput): Pr
     settingsWritten: settings.written,
     settingsKept: settings.kept,
     planLimits: restored.planLimits,
+    setupNeeds: await siteSetupNeeds(event, siteId),
   }
 }

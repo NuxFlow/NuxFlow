@@ -63,6 +63,10 @@ function continueInstall() {
       :actions="[{ label: 'Open Settings → Media', to: '/admin/settings?tab=Media' }]"
     />
 
+    <UCard v-if="data?.setupNeeds?.length && !data.install">
+      <AdminStartersSetupNeeds :needs="data.setupNeeds" />
+    </UCard>
+
     <p v-if="data?.catalogError" class="text-sm text-gray-500 dark:text-gray-400">
       {{ data.catalogError }} The built-in starter sites are still available.
     </p>

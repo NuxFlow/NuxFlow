@@ -161,6 +161,7 @@ async function downloadBackup() {
             Some content didn't fit your plan's limits and was skipped.
           </li>
         </ul>
+        <AdminStartersSetupNeeds v-if="result?.setupNeeds?.length" :needs="result.setupNeeds" class="pt-2" @navigate="open = false" />
       </div>
 
       <!-- Installing (or paused with an error) -->

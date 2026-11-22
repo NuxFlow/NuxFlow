@@ -9,6 +9,7 @@
 //     a release. Every file is listed with its SHA-256 and the list is Ed25519-signed, so a
 //     compromised host can't slip script into every site that installs a starter.
 import { z } from 'zod'
+import type { SetupNeed } from './starter-setup'
 
 export const STARTER_ID_RE = /^[a-z0-9][a-z0-9-]{1,47}$/
 
@@ -56,6 +57,8 @@ export interface StarterApplyResult {
   settingsKept: string[]
   /** What didn't fit the site's hosting plan. */
   planLimits?: string[]
+  /** What the new pages still need set up before every block shows something. */
+  setupNeeds?: SetupNeed[]
 }
 
 /** POST /api/v1/starters (`install`, `step`, `cancel`): the job, or the result once applied. */
@@ -76,6 +79,8 @@ export interface StartersResponse {
   install: StarterInstallView | null
   /** The starter this site last installed. */
   applied: { id: string; name: string; at: string } | null
+  /** What the site's published pages still need set up (empty when nothing). */
+  setupNeeds: SetupNeed[]
 }
 
 // ── Catalog format ────────────────────────────────────────────────────────────

@@ -5,6 +5,7 @@ import { useDb } from '../../../utils/db'
 import { resolveSetting } from '../../../utils/settings'
 import { getOpenInstall, installView, listStarters, starterStorageReady } from '../../../utils/starters/install'
 import { APPLIED_STARTER_SETTING } from '../../../utils/starters/apply'
+import { siteSetupNeeds } from '../../../utils/starters/setup-needs'
 import type { AppliedStarter, StartersResponse } from '../../../../shared/lib/starters'
 
 const querySchema = z.object({
@@ -21,10 +22,11 @@ export default defineEventHandler(async (event) => {
   const install = open ? installView(open) : null
   if (query.installOnly) return { install }
 
-  const [{ starters, catalogError }, storageReady, applied] = await Promise.all([
+  const [{ starters, catalogError }, storageReady, applied, setupNeeds] = await Promise.all([
     listStarters(),
     starterStorageReady(event),
     resolveSetting(event, APPLIED_STARTER_SETTING),
+    siteSetupNeeds(event, siteId),
   ])
   // The record is shared with theme bundles (applyDesignSettings) — only a starter is
   // "last installed" here.
@@ -36,5 +38,6 @@ export default defineEventHandler(async (event) => {
     storageReady,
     install,
     applied: last ? { id: last.id, name: last.name, at: last.at } : null,
+    setupNeeds,
   } satisfies StartersResponse
 })
