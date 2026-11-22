@@ -78,6 +78,18 @@ function mkPublicEvent(slug: string) {
 // ---------------------------------------------------------------------------
 
 describe('canonicalUrl field', () => {
+  it('refuses a canonical URL that is not a full http(s) address', async () => {
+    await expect((patchHandler as HandlerFn)(mkPatchEvent({ canonicalUrl: 'example.com/x' }))).rejects.toMatchObject({ statusCode: 422 })
+    await expect((patchHandler as HandlerFn)(mkPatchEvent({ canonicalUrl: 'javascript:alert(1)' }))).rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it('treats an empty canonical URL as cleared', async () => {
+    await (patchHandler as HandlerFn)(mkPatchEvent({ canonicalUrl: 'https://example.com/a' }))
+    await (patchHandler as HandlerFn)(mkPatchEvent({ canonicalUrl: '' }))
+    const result = await (getHandler as HandlerFn)(mkGetEvent()) as { canonicalUrl: string | null }
+    expect(result.canonicalUrl).toBeNull()
+  })
+
   it('persists a canonical URL override via PATCH', async () => {
     await (patchHandler as HandlerFn)(mkPatchEvent({ canonicalUrl: 'https://example.com/custom-path' }))
     const result = await (getHandler as HandlerFn)(mkGetEvent()) as { canonicalUrl: string | null }

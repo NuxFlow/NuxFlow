@@ -1,6 +1,8 @@
 import { useDb } from '../utils/db'
 import { isAccountsHost } from '../utils/accounts-origin'
-import { hasSuperAdminRole } from '../utils/permissions'
+import { hasSuperAdminRole, isSiteTeamMember } from '../utils/permissions'
+import { getSiteInfo } from '../utils/site-info'
+import { isSignInPath, statusPageHtml } from '../utils/status-page'
 import { resolveSiteForHost } from '../utils/site-resolution'
 
 // Resolves the request's site (utils/site-resolution.ts) and enforces what its status
@@ -62,26 +64,7 @@ export default defineEventHandler(async (event) => {
       return { statusCode: 404, statusMessage: 'No site is served at this address.' }
     }
     setHeader(event, 'Content-Type', 'text/html; charset=utf-8')
-    return `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Site not found</title>
-<style>
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#0f172a;color:#f8fafc}
-  .wrap{text-align:center;max-width:480px;padding:2.5rem 2rem}
-  .icon{font-size:3rem;margin-bottom:1.5rem}
-  h1{font-size:1.75rem;font-weight:700;letter-spacing:-.02em;margin-bottom:.75rem}
-  p{color:#94a3b8;line-height:1.6;font-size:1rem}
-</style>
-</head>
-<body>
-  <div class="wrap">
-    <div class="icon">🔍</div>
-    <h1>Site not found</h1>
-    <p>There's no website at this address. Check the address for typos, or contact the site's owner.</p>
-  </div>
-</body>
-</html>`
+    return statusPageHtml({ icon: '🔍', title: 'Site not found', message: "There's no website at this address. Check the address for typos, or contact the site's owner." })
   }
 
   if (site?.status === 'suspended') {
@@ -102,33 +85,15 @@ export default defineEventHandler(async (event) => {
       // the request or accidentally grant access to a suspended site.
     }
 
-    if (!isPrivileged) {
+    // The sign-in pages stay reachable, or a signed-out super admin could never get back in.
+    if (!isPrivileged && !isSignInPath(path)) {
       setResponseStatus(event, 403)
       if (path.startsWith('/api') || path.startsWith('/_')) {
         setHeader(event, 'Content-Type', 'application/json')
         return { statusCode: 403, statusMessage: 'This site has been suspended.' }
       }
       setHeader(event, 'Content-Type', 'text/html; charset=utf-8')
-      return `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><title>Site suspended</title>
-<style>
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#0f172a;color:#f8fafc}
-  .wrap{text-align:center;max-width:480px;padding:2.5rem 2rem}
-  .icon{font-size:3rem;margin-bottom:1.5rem}
-  h1{font-size:1.75rem;font-weight:700;letter-spacing:-.02em;margin-bottom:.75rem}
-  p{color:#94a3b8;line-height:1.6;font-size:1rem}
-</style>
-</head>
-<body>
-  <div class="wrap">
-    <div class="icon">🚫</div>
-    <h1>Site suspended</h1>
-    <p>This site is currently unavailable. If you believe this is a mistake, contact the platform operator.</p>
-  </div>
-</body>
-</html>`
+      return statusPageHtml({ icon: '🚫', title: 'Site suspended', message: 'This site is currently unavailable. If you believe this is a mistake, contact the platform operator.' })
     }
   }
 
@@ -142,28 +107,23 @@ export default defineEventHandler(async (event) => {
     return { statusCode: 503, statusMessage: 'This site is being moved to a new server. Changes are paused for a few minutes; please try again shortly.' }
   }
 
-  if ((site?.status === 'maintenance' || moving) && !path.startsWith('/admin') && !path.startsWith('/api') && !path.startsWith('/_')) {
+  // Maintenance: public pages show a holding page, but /admin, /api, assets and the sign-in
+  // pages stay open, and the site's own team still sees the real site (to check their work
+  // before switching it back on).
+  if ((site?.status === 'maintenance' || moving) && !path.startsWith('/admin') && !path.startsWith('/api') && !path.startsWith('/_') && !isSignInPath(path)) {
+    if (site?.status === 'maintenance' && !moving && await isSiteTeamMember(event)) return
+    const info = site ? await getSiteInfo(event, site.id).catch(() => null) : null
     setResponseStatus(event, 503)
+    setHeader(event, 'Retry-After', 3600)
+    setHeader(event, 'Cache-Control', 'no-store')
     setHeader(event, 'Content-Type', 'text/html; charset=utf-8')
-    return `<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><title>Down for maintenance</title>
-<style>
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#0f172a;color:#f8fafc}
-  .wrap{text-align:center;max-width:480px;padding:2.5rem 2rem}
-  .icon{font-size:3rem;margin-bottom:1.5rem}
-  h1{font-size:1.75rem;font-weight:700;letter-spacing:-.02em;margin-bottom:.75rem}
-  p{color:#94a3b8;line-height:1.6;font-size:1rem}
-</style>
-</head>
-<body>
-  <div class="wrap">
-    <div class="icon">🔧</div>
-    <h1>Down for maintenance</h1>
-    <p>We're making some improvements. We'll be back shortly — thank you for your patience.</p>
-  </div>
-</body>
-</html>`
+    return statusPageHtml({
+      icon: '🔧',
+      siteName: info?.name,
+      title: 'Down for maintenance',
+      message: moving
+        ? 'This site is moving to a new server. It will be back in a few minutes.'
+        : "This site is closed for a little while. We'll be back soon. Thank you for your patience.",
+    })
   }
 })

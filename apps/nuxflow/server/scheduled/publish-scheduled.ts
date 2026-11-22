@@ -7,6 +7,7 @@ import { createSystemEvent } from '../utils/system-event'
 import { dispatchContentHook } from '../utils/plugin-hooks'
 import { pushContentPublished } from '../utils/push-content'
 import { archiveReplacedTranslations } from '../utils/content-queries'
+import { upsertContentEmbedding } from '../utils/embeddings'
 
 /** What Nitro hands a Cloudflare cron task (`context.cloudflare`). */
 export interface ScheduledCloudflareContext {
@@ -34,12 +35,18 @@ export const publishScheduled = async (cloudflare?: ScheduledCloudflareContext) 
 
   const due = await db.query.contentItems.findMany({
     where,
-    columns: { id: true, siteId: true, slug: true, title: true, locale: true, sourceItemId: true, typeId: true, metaRobots: true, visibility: true },
+    columns: { id: true, siteId: true, slug: true, title: true, excerpt: true, seoDescription: true, locale: true, sourceItemId: true, typeId: true, metaRobots: true, visibility: true },
   })
 
   if (due.length > 0) {
     await db.update(contentItems)
-      .set({ status: 'published', publishedAt: sql`(datetime('now'))` })
+      .set({
+        status: 'published',
+        publishedAt: sql`(datetime('now'))`,
+        // An editor tab still open on the item holds the old version, so its next autosave
+        // (which would send status 'scheduled' back) is refused instead of unpublishing it.
+        version: sql`${contentItems.version} + 1`,
+      })
       // Same predicate as the select (not an id list — D1 caps a statement at 100 bound
       // parameters). An item that became due in between is published too, just without
       // an IndexNow ping; the sitemap still covers it.
@@ -91,6 +98,11 @@ export const publishScheduled = async (cloudflare?: ScheduledCloudflareContext) 
         // The "New content published" push (Settings → Push) — scheduled posts never sent it.
         await pushContentPublished(event, siteId, before, after, item)
           .catch(err => console.error(`[publish-scheduled] Push broadcast failed for ${item.id}:`, err))
+        // Saving it as scheduled removed its semantic-search vector; add it back now it's live.
+        await upsertContentEmbedding(event, {
+          contentItemId: item.id, siteId, title: item.title, excerpt: item.excerpt,
+          seoDescription: item.seoDescription, status: 'published', visibility: item.visibility,
+        })
       }
     }
   }

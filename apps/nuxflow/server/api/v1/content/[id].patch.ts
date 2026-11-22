@@ -28,6 +28,7 @@ import { getSiteInfo } from '../../../utils/site-info'
 import { checkContentDates, contentDateFields } from '../../../utils/content-dates'
 import { inlineImageProblem } from '../../../utils/inline-images'
 import { checkFieldValues, fieldDefsForType } from '../../../utils/content-type-fields'
+import { contentPageFields } from '../../../utils/content-seo-fields'
 import { promoteAllWaitlists, reconcileBookings } from '../../../utils/event-rsvp'
 
 const bodySchema = z.object({
@@ -37,15 +38,10 @@ const bodySchema = z.object({
   content: z.unknown().optional(),
   seoTitle: z.string().max(200).optional(),
   seoDescription: z.string().max(500).optional(),
-  canonicalUrl: z.string().max(2048).nullish(),
-  focusKeyword: z.string().max(200).nullish(),
-  metaRobots: z.enum(['index,follow', 'noindex,follow', 'noindex,nofollow', 'index,nofollow']).nullish(),
+  ...contentPageFields,
   settings: z.record(z.string(), z.unknown()).optional(),
   // The content type's custom fields (Admin → Content types), checked against its definitions.
   fields: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])).nullable().optional(),
-  excerpt: z.string().max(2000).nullish(),
-  ogImage: z.string().max(2048).nullish(),
-  allowComments: z.boolean().nullable().optional(),
   locale: z.string().max(10).optional(),
   sourceItemId: z.string().nullable().optional(),
   ...contentDateFields,
