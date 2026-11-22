@@ -64,7 +64,7 @@ function fromTemplate(template: SetupTemplate) {
 export const BUILTIN_STARTERS: readonly BuiltinStarter[] = [
   {
     summary: {
-      id: 'landing', name: 'Business', category: 'Business', version: '1',
+      id: 'landing', name: 'Business', category: 'Business & services', version: '1',
       description: 'A home page with a hero, three features and a call to action.',
       icon: 'i-lucide-rocket', gradient: 'from-blue-500 to-indigo-600',
     },
@@ -72,7 +72,7 @@ export const BUILTIN_STARTERS: readonly BuiltinStarter[] = [
   },
   {
     summary: {
-      id: 'blog', name: 'Blog', category: 'Writing', version: '1',
+      id: 'blog', name: 'Blog', category: 'Writing & publishing', version: '1',
       description: 'Posts first, with a welcome post to edit.',
       icon: 'i-lucide-book-open', gradient: 'from-emerald-400 to-teal-600',
     },
@@ -80,7 +80,7 @@ export const BUILTIN_STARTERS: readonly BuiltinStarter[] = [
   },
   {
     summary: {
-      id: 'portfolio', name: 'Portfolio', category: 'Creative', version: '1',
+      id: 'portfolio', name: 'Portfolio', category: 'Creative & portfolio', version: '1',
       description: 'Show your work, with a project showcase and a contact call to action.',
       icon: 'i-lucide-folder-open', gradient: 'from-amber-400 to-orange-500',
     },
@@ -88,7 +88,7 @@ export const BUILTIN_STARTERS: readonly BuiltinStarter[] = [
   },
   {
     summary: {
-      id: 'blank', name: 'Blank', category: 'Minimal', version: '1',
+      id: 'blank', name: 'Blank', category: 'Start from scratch', version: '1',
       description: 'An empty home page to build on yourself.',
       icon: 'i-lucide-drafting-compass', gradient: 'from-gray-400 to-gray-600',
     },

@@ -29,6 +29,31 @@ test.describe('Starter sites', () => {
     await expect(dialog).toBeHidden()
   })
 
+  // Uses only the built-in starters: the catalog may or may not be reachable here.
+  test('narrows the list by search and by the category dropdown', async ({ page }) => {
+    await gotoHydrated(page, '/admin/starters')
+    const blog = page.locator('[data-starter="blog"]')
+    const portfolio = page.locator('[data-starter="portfolio"]')
+    await expect(blog).toBeVisible({ timeout: 15_000 })
+
+    await page.getByPlaceholder('Search starter sites').fill('blog')
+    await expect(blog).toBeVisible()
+    await expect(portfolio).toBeHidden()
+
+    await page.getByRole('button', { name: 'Clear' }).click()
+    await expect(portfolio).toBeVisible()
+
+    await page.getByRole('combobox', { name: 'Category' }).click()
+    await page.getByRole('option', { name: /^Creative & portfolio \(\d+\)$/ }).click()
+    await expect(portfolio).toBeVisible()
+    await expect(blog).toBeHidden()
+
+    await page.getByPlaceholder('Search starter sites').fill('zzz-no-such-starter')
+    await expect(page.getByText('No starter sites match.')).toBeVisible()
+    await page.getByRole('button', { name: 'Show them all' }).click()
+    await expect(blog).toBeVisible()
+  })
+
   test('is in the admin menu\'s Site group, lit on its own page', async ({ page }) => {
     await gotoHydrated(page, '/admin/starters')
     const lit = page.locator('aside').first().locator('a.nav-active, button.nav-active')

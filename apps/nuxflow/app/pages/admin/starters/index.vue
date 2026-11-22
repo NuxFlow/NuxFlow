@@ -10,9 +10,33 @@ const chosen = ref<StarterSummary | null>(null)
 const resume = ref<StarterInstallView | null>(null)
 const modalOpen = ref(false)
 
-const categories = computed(() => ['All', ...new Set((data.value?.starters ?? []).map(s => s.category))])
-const category = ref('All')
-const shown = computed(() => (data.value?.starters ?? []).filter(s => category.value === 'All' || s.category === category.value))
+// Filtering: one category dropdown (with counts) plus a search box. A row of buttons, one
+// per category, became a wall once the catalog grew.
+const ALL = 'all'
+const category = ref(ALL)
+const search = ref('')
+const categoryItems = computed(() => {
+  const all = data.value?.starters ?? []
+  const counts = new Map<string, number>()
+  for (const s of all) counts.set(s.category, (counts.get(s.category) ?? 0) + 1)
+  return [
+    { label: `All categories (${all.length})`, value: ALL },
+    ...[...counts].sort(([a], [b]) => a.localeCompare(b)).map(([c, n]) => ({ label: `${c} (${n})`, value: c })),
+  ]
+})
+const shown = computed(() => {
+  const words = search.value.toLowerCase().split(/\s+/).filter(Boolean)
+  return (data.value?.starters ?? []).filter((s) => {
+    if (category.value !== ALL && s.category !== category.value) return false
+    const text = `${s.name} ${s.description} ${s.category}`.toLowerCase()
+    return words.every(w => text.includes(w))
+  })
+})
+const filtered = computed(() => category.value !== ALL || search.value.trim() !== '')
+function clearFilters() {
+  category.value = ALL
+  search.value = ''
+}
 const needsStorageCount = computed(() => (data.value?.starters ?? []).filter(s => s.needsStorage).length)
 
 function choose(id: string) {
@@ -71,17 +95,29 @@ function continueInstall() {
       {{ data.catalogError }} The built-in starter sites are still available.
     </p>
 
-    <div v-if="categories.length > 2" class="flex flex-wrap gap-2">
-      <UButton
-        v-for="c in categories"
-        :key="c"
-        size="sm"
-        :variant="c === category ? 'solid' : 'outline'"
-        :color="c === category ? 'primary' : 'neutral'"
-        @click="category = c"
-      >
-        {{ c }}
-      </UButton>
+    <div v-if="(data?.starters.length ?? 0) > 1" class="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <UInput
+        v-model="search"
+        icon="i-lucide-search"
+        placeholder="Search starter sites"
+        aria-label="Search starter sites"
+        class="w-full sm:max-w-xs"
+      />
+      <USelect
+        v-model="category"
+        :items="categoryItems"
+        aria-label="Category"
+        class="w-full sm:w-64"
+      />
+      <p v-if="filtered" class="text-sm text-gray-500 dark:text-gray-400">
+        {{ shown.length }} of {{ data?.starters.length }}
+        <UButton variant="link" size="sm" class="px-1" @click="clearFilters">Clear</UButton>
+      </p>
+    </div>
+
+    <div v-if="data && filtered && shown.length === 0" class="rounded-lg border border-dashed border-gray-300 p-8 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
+      No starter sites match.
+      <UButton variant="link" size="sm" class="px-1" @click="clearFilters">Show them all</UButton>
     </div>
 
     <StarterPicker
