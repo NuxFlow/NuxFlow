@@ -7,7 +7,9 @@ import { useDb } from '../../../../utils/db'
 import { writeAuditLog } from '../../../../utils/audit'
 import { getActiveProvider } from '../../../../utils/media-providers/index'
 import { checkPlanLimit, planLimitMessage } from '../../../../utils/hosting-plans'
-import { isSafeUrl, safeFetch } from '../../../../utils/ssrf'
+import { isSafeUrl } from '../../../../utils/ssrf'
+import { fetchBytesCapped } from '../../../../utils/bounded-fetch'
+import { MAX_MEDIA_UPLOAD_BYTES, bareMimeType, isAllowedMediaMimeType } from '../../../../utils/media-upload'
 import { sanitizeSvg } from '../../../../utils/sanitize-css-svg'
 import { sha256Hex } from '../../../../utils/buffer'
 import { errorMessage } from '../../../../utils/errors'
@@ -51,14 +53,16 @@ export default defineEventHandler(async (event) => {
       })
       if (existing) return { url: remoteUrl, localUrl: existing.url }
 
-      const res = await safeFetch(remoteUrl)
-      if (!res.ok) return { url: remoteUrl, error: `HTTP ${res.status}` }
-      const contentType = (res.headers.get('content-type') ?? 'image/jpeg').split(';')[0]!.trim().toLowerCase()
-      // Same rule as a normal upload (media/upload.post.ts): SVG is the one image type that
-      // can carry script, so it's sanitized before it's stored.
+      // Same rules as a normal upload (media/upload.post.ts → storeMediaFile): the 20 MB cap
+      // (read no further than that), the media type allowlist — the type comes from whatever
+      // server the export points at, so an HTML page must never be stored as "media" — and
+      // SVG, the one image type that can carry script, sanitized before it's stored.
+      const fetched = await fetchBytesCapped(remoteUrl, MAX_MEDIA_UPLOAD_BYTES)
+      const contentType = bareMimeType(fetched.contentType) || 'image/jpeg'
+      if (!isAllowedMediaMimeType(contentType)) return { url: remoteUrl, error: `Unsupported file type: ${contentType}` }
       const file = contentType === 'image/svg+xml'
-        ? new File([sanitizeSvg(await res.text())], rawName, { type: contentType })
-        : new File([await res.arrayBuffer()], rawName, { type: contentType })
+        ? new File([sanitizeSvg(new TextDecoder().decode(fetched.bytes))], rawName, { type: contentType })
+        : new File([fetched.bytes], rawName, { type: contentType })
 
       const room = await checkPlanLimit(db, siteId, 'storage', file.size)
       if (!room.allowed) return { url: remoteUrl, error: planLimitMessage('storage', room.max ?? 0) }

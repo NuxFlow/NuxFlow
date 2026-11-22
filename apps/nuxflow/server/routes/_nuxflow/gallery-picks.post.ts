@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isForeignOriginRequest } from '../../utils/csrf'
 import { requireRole } from '../../utils/permissions'
 import { requireSiteId } from '../../utils/site-context'
 import { rateLimit } from '../../utils/rate-limit'
@@ -27,8 +28,7 @@ const bodySchema = z.discriminatedUnion('action', [
 // are refused here instead, the way the page-view beacon does.
 export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
-  const fetchSite = getRequestHeader(event, 'sec-fetch-site')
-  if (fetchSite && fetchSite !== 'same-origin') throw forbidden('Picks can only be saved from this site')
+  if (isForeignOriginRequest(event)) throw forbidden('Picks can only be saved from this site')
 
   const body = await parseBody(event, bodySchema)
   if (body.action === 'remove') {

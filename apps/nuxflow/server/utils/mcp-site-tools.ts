@@ -10,7 +10,7 @@ import { MENU_LOCATIONS, menuItemsSchema, purgeMenuLocations } from './menus'
 import { redirectRuleSchema, saveRedirect } from './redirects'
 import { clearRedirectCache } from './redirect-cache'
 import { publicSubmissionData } from './form-files'
-import { safeFetch } from './ssrf'
+import { fetchBytesCapped } from './bounded-fetch'
 import { errorMessage } from './errors'
 import { base64ToBytes } from '../../shared/lib/base64'
 import { toolJsonResult, parseToolArgs, toolRoleError, textResult, type McpToolContext, type McpToolDefinition, type McpToolResult } from './mcp-common'
@@ -320,33 +320,6 @@ function fileName(requested: string | undefined, fromUrl: string | undefined, ty
   return ext && !/\.[a-z0-9]{1,10}$/i.test(name) ? `${name}.${ext}` : name
 }
 
-/** Downloads `url` (SSRF-guarded, redirects re-checked) without buffering past the cap. */
-async function downloadFile(url: string): Promise<{ bytes: Uint8Array<ArrayBuffer>; type: string }> {
-  const res = await safeFetch(url, { signal: AbortSignal.timeout(20_000) })
-  if (!res.ok || !res.body) throw new Error(`The file couldn't be downloaded (HTTP ${res.status}).`)
-  if (Number(res.headers.get('content-length') ?? 0) > MAX_MEDIA_UPLOAD_BYTES) {
-    await res.body.cancel()
-    throw new Error('The file is larger than 20 MB.')
-  }
-  const reader = res.body.getReader()
-  const chunks: Uint8Array[] = []
-  let total = 0
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    total += value.byteLength
-    if (total > MAX_MEDIA_UPLOAD_BYTES) {
-      await reader.cancel()
-      throw new Error('The file is larger than 20 MB.')
-    }
-    chunks.push(value)
-  }
-  const bytes = new Uint8Array(total)
-  let at = 0
-  for (const c of chunks) { bytes.set(c, at); at += c.byteLength }
-  return { bytes, type: bareMimeType(res.headers.get('content-type') ?? '') }
-}
-
 async function uploadMedia(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
   const denied = toolRoleError(ctx, 'author', 'upload media')
   if (denied) return denied
@@ -359,7 +332,9 @@ async function uploadMedia(args: unknown, ctx: McpToolContext): Promise<McpToolR
   let type: string
   if (p.data.url) {
     try {
-      ;({ bytes, type } = await downloadFile(p.data.url))
+      const fetched = await fetchBytesCapped(p.data.url, MAX_MEDIA_UPLOAD_BYTES)
+      bytes = fetched.bytes
+      type = bareMimeType(fetched.contentType)
     } catch (err) {
       return textResult(`Error: ${errorMessage(err, 'The file couldn\'t be downloaded.')}`)
     }

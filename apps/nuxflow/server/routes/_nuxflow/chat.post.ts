@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isForeignOriginRequest } from '../../utils/csrf'
 import { streamText } from 'ai'
 import { ulid } from 'ulid'
 import { useDb } from '../../utils/db'
@@ -66,8 +67,7 @@ const MAX_REPLY_TOKENS = 700
  */
 export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
-  const fetchSite = getRequestHeader(event, 'sec-fetch-site')
-  if (fetchSite && fetchSite !== 'same-origin') forbidden('The chat can only be used on this site')
+  if (isForeignOriginRequest(event)) forbidden('The chat can only be used on this site')
   if (isDemoMode(event)) forbidden('The chat is turned off in the demo')
 
   const body = await parseBody(event, bodySchema)

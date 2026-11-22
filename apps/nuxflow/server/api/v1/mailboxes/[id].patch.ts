@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
     ...(body.enabled !== undefined && { enabled: body.enabled }),
   }
   if (Object.keys(update).length) {
-    await db.update(mailboxes).set({ ...update, updatedAt: sql`(datetime('now'))` }).where(eq(mailboxes.id, id))
+    await db.update(mailboxes).set({ ...update, updatedAt: sql`(datetime('now'))` }).where(and(eq(mailboxes.id, id), eq(mailboxes.siteId, siteId)))
     await writeAuditLog(event, userId, { action: 'update', resource: 'mailbox', resourceId: id, before: { name: mailbox.name, forwardTo: mailbox.forwardTo, notify: mailbox.notify, enabled: mailbox.enabled }, after: update })
   }
   return { id }

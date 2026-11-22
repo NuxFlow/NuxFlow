@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isForeignOriginRequest } from '../../utils/csrf'
 import { recordPageView } from '../../utils/analytics'
 import { createIsolateCache } from '../../utils/isolate-cache'
 import { getClientIp } from '../../utils/client-ip'
@@ -25,8 +26,7 @@ export default defineEventHandler(async (event) => {
 
   // Only the site's own pages. A beacon from another site arrives as `cross-site`, which
   // would otherwise let anyone pad a site's numbers from a page of their own.
-  const fetchSite = getRequestHeader(event, 'sec-fetch-site')
-  if (fetchSite && fetchSite !== 'same-origin') return noContent(event)
+  if (isForeignOriginRequest(event)) return noContent(event)
 
   const ip = getClientIp(event) ?? 'unknown'
   const key = `${siteId}:${ip}`

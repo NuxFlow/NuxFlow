@@ -25,7 +25,26 @@ export function isCrossOriginUnsafeRequest(event: H3Event): boolean {
 
   const fetchSite = getHeader(event, 'sec-fetch-site')
   if (fetchSite) return fetchSite !== 'same-origin' && fetchSite !== 'none'
+  return originMismatch(event)
+}
 
+/**
+ * For the POST routes outside /api (`/_nuxflow/chat`, `/_nuxflow/appointments`, …), which
+ * the CSRF middleware doesn't cover: true when the request was sent by a page on another
+ * origin, cookies or not — they're only ever called by this site's own pages. Stricter than
+ * isCrossOriginUnsafeRequest (`none` is refused too), and, unlike the hand-written
+ * `Sec-Fetch-Site` checks these routes used to have, it falls back to Origin vs Host when a
+ * browser doesn't send Sec-Fetch-Site (Safari before 16.4), so their editor/admin actions
+ * keep CSRF protection there too.
+ */
+export function isForeignOriginRequest(event: H3Event): boolean {
+  const fetchSite = getHeader(event, 'sec-fetch-site')
+  if (fetchSite) return fetchSite !== 'same-origin'
+  return originMismatch(event)
+}
+
+/** Origin present and not this host. A missing Origin means a non-browser client. */
+function originMismatch(event: H3Event): boolean {
   const origin = getHeader(event, 'origin')
   if (!origin) return false
   if (origin === 'null') return true

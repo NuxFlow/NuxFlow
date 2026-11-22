@@ -39,6 +39,8 @@ vi.mock('../../server/utils/ssrf', () => ({
   safeFetch: async (url: string) => {
     fetched.push(url)
     if (url.includes('missing')) return new Response('nope', { status: 404 })
+    if (url.includes('page.html')) return new Response('<script>alert(1)</script>', { headers: { 'content-type': 'text/html; charset=utf-8' } })
+    if (url.includes('huge')) return new Response(new Uint8Array(8), { headers: { 'content-type': 'image/png', 'content-length': String(21 * 1024 * 1024) } })
     return new Response(new Uint8Array([0x89, 0x50, 0x4E, 0x47]), { headers: { 'content-type': 'image/png' } })
   },
 }))
@@ -141,7 +143,7 @@ describe('media step', () => {
     const body = { importId: 'imp-3', urls: ['https://wp.example/a.png', 'https://wp.example/missing.png', 'http://localhost/x.png'] }
     const first = await call<{ results: { url: string; localUrl?: string; error?: string }[] }>(mediaHandler, body)
     expect(first.results[0]!.localUrl).toBeTruthy()
-    expect(first.results[1]!.error).toBe('HTTP 404')
+    expect(first.results[1]!.error).toBe('The file couldn\'t be downloaded (HTTP 404).')
     expect(first.results[2]!.error).toBe('Not a public URL')
 
     fetched.length = 0
@@ -151,6 +153,19 @@ describe('media step', () => {
 
     const rows = await getCurrentTestDb().query.media.findMany({ where: eq(media.siteId, SITE) })
     expect(rows.filter(r => r.originalName === 'a.png')).toHaveLength(1)
+  })
+})
+
+describe('media step: the same rules as an upload', () => {
+  it('refuses a file type the media library doesn\'t take, and a file over 20 MB, storing neither', async () => {
+    const res = await call<{ results: { url: string; localUrl?: string; error?: string }[] }>(mediaHandler, {
+      importId: 'imp-3b', urls: ['https://wp.example/page.html', 'https://wp.example/huge.png'],
+    })
+    expect(res.results[0]!.error).toBe('Unsupported file type: text/html')
+    expect(res.results[1]!.error).toBe('The file is larger than 20 MB.')
+    expect(res.results.every(r => !r.localUrl)).toBe(true)
+    const rows = await getCurrentTestDb().query.media.findMany({ where: eq(media.siteId, SITE) })
+    expect(rows.some(r => r.originalName === 'page.html' || r.originalName === 'huge.png')).toBe(false)
   })
 })
 
