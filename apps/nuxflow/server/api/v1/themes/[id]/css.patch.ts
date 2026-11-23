@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { useDb } from '../../../../utils/db'
 import { requireRoleOrApiKey } from '../../../../utils/permissions'
 import { writeAuditLog } from '../../../../utils/audit'
@@ -9,14 +10,17 @@ import { scopedById } from '../../../../utils/db-helpers'
 import { purgeAllPublicPages } from '../../../../utils/edge-cache'
 import { requireSiteId } from '../../../../utils/site-context'
 
+const bodySchema = z.object({
+  css: z.string().trim().min(1, 'css is required'),
+  version: z.string().max(50).optional(),
+})
+
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRoleOrApiKey(event, 'admin', 'manage:themes')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const id = getRouterParam(event, 'id')!
-  const { css, version } = await readBody<{ css: string; version?: string }>(event)
-
-  if (!css?.trim()) throw badRequest('css is required')
+  const { css, version } = await parseBody(event, bodySchema)
 
   const theme = await getThemeByIdOrThrow(db, siteId, id, 'Theme not found', { id: true, hasCss: true })
   if (!theme.hasCss) throw badRequest('Only CSS themes can be updated this way')

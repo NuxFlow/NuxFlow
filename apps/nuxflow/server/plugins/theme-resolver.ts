@@ -2,6 +2,10 @@ import { getCfBindings } from '../utils/cf-env'
 import { loadSiteThemeCss } from '../utils/site-styles'
 import { errorMessage } from '../utils/errors'
 
+const PREVIEW_BAR = '<div data-nuxflow-preview-bar style="position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483647;display:flex;gap:12px;align-items:center;padding:8px 14px;border-radius:999px;background:#0f172a;color:#f8fafc;font:500 13px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.25)">'
+  + 'Previewing a theme. Visitors still see the active one.'
+  + '<a href="/?__theme_exit=1" style="color:#5eead4;text-decoration:underline">Exit preview</a></div>'
+
 export default defineNitroPlugin((nitro) => {
   nitro.hooks.hook('request', async (event) => {
     // Populate module-level KV cache on every standard incoming request
@@ -32,6 +36,8 @@ export default defineNitroPlugin((nitro) => {
         const marker = isPreview ? '="preview"' : isCustomizer ? '="customizer"' : ''
         html.head.push(`<style data-nuxflow-theme${marker}>${css}</style>`)
       }
+      // A bar on every previewed page, so the admin can tell (and leave) the preview.
+      if (isPreview) html.bodyAppend.push(PREVIEW_BAR)
     }
     catch (err) {
       console.error('[nuxflow:theme-resolver] CSS injection failed:', errorMessage(err, String(err)))

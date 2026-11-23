@@ -144,10 +144,21 @@ const editModal = ref(false)
 const editingTheme = ref<AdminTheme | null>(null)
 const editCss = ref('')
 
-function openEdit(theme: AdminTheme) {
+const editCssLoading = ref(false)
+
+// Loads the stored stylesheet first: saving replaces it whole, so an empty box would wipe it.
+async function openEdit(theme: AdminTheme) {
   editingTheme.value = theme
   editCss.value = ''
   editModal.value = true
+  editCssLoading.value = true
+  const result = await run(
+    () => $fetch<{ css: string }>(`/api/v1/themes/${theme.id}/css`),
+    { errorTitle: "Couldn't load this theme's CSS", key: 'css-load' },
+  )
+  editCssLoading.value = false
+  if (result) editCss.value = result.css
+  else editModal.value = false
 }
 
 async function saveCSS() {
@@ -246,7 +257,7 @@ async function saveCSS() {
               @click="openEdit(theme)"
             />
             <UButton
-              v-if="!theme.hasCss"
+              v-if="theme.hasCss && !theme.isActive"
               size="xs"
               variant="ghost"
               color="neutral"
@@ -468,7 +479,7 @@ async function saveCSS() {
             v-if="deleteTarget?.settings?.hasDemoContent"
             v-model="deleteAlsoDemo"
             label="Also delete demo content"
-            description="Removes the demo pages, menus, and forms that were imported with this theme. Left unchecked, they're kept."
+            description="Removes the demo pages, menus and forms that came with this theme. Pages you've edited since, and your homepage, are kept. Left unchecked, everything is kept."
           />
         </div>
       </template>
@@ -489,7 +500,7 @@ async function saveCSS() {
       <template #body>
         <div class="space-y-4 p-1">
           <p class="text-sm text-gray-500 dark:text-gray-400">
-            Changes take effect on the next page load. The previous CSS is replaced entirely.
+            This is the theme's whole stylesheet. Saving replaces it with what's here, and the change shows on the next page load.
           </p>
 
           <!-- CSS quick-reference (collapsible) -->
@@ -504,14 +515,19 @@ async function saveCSS() {
               <div>
                 <p class="font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Injected from Appearance settings</p>
                 <div class="font-mono space-y-0.5 text-gray-600 dark:text-gray-400">
-                  <p><span class="text-primary-600 dark:text-primary-400">--nuxflow-primary</span>  <span class="text-gray-400">/* accent colour */</span></p>
-                  <p><span class="text-primary-600 dark:text-primary-400">--nuxflow-font</span>     <span class="text-gray-400">/* body font stack */</span></p>
+                  <p><span class="text-primary-600 dark:text-primary-400">--nuxflow-primary</span>       <span class="text-gray-400">/* accent colour */</span></p>
+                  <p><span class="text-primary-600 dark:text-primary-400">--nuxflow-on-primary</span>    <span class="text-gray-400">/* text on the accent colour */</span></p>
+                  <p><span class="text-primary-600 dark:text-primary-400">--nuxflow-font</span>          <span class="text-gray-400">/* body font stack */</span></p>
+                  <p><span class="text-primary-600 dark:text-primary-400">--nuxflow-heading-font</span>  <span class="text-gray-400">/* heading font stack */</span></p>
+                  <p><span class="text-primary-600 dark:text-primary-400">--nuxflow-link</span>          <span class="text-gray-400">/* link colour (Customizer) */</span></p>
+                  <p><span class="text-primary-600 dark:text-primary-400">--nuxflow-spacing-scale</span> <span class="text-gray-400">/* block padding multiplier */</span></p>
+                  <p><span class="text-primary-600 dark:text-primary-400">--ui-radius</span>             <span class="text-gray-400">/* corner rounding */</span></p>
                 </div>
               </div>
 
               <!-- Admin tokens -->
               <div>
-                <p class="font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Admin dashboard tokens</p>
+                <p class="font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Site header and background</p>
                 <div class="font-mono space-y-0.5 text-gray-600 dark:text-gray-400">
                   <p>--glass-bg / --glass-border         <span class="text-gray-400">/* header bar */</span></p>
                   <p>--glass-xl-bg / --glass-xl-border   <span class="text-gray-400">/* sidebar */</span></p>
@@ -548,14 +564,15 @@ async function saveCSS() {
             <UTextarea
               v-model="editCss"
               :rows="14"
-              placeholder="Paste updated CSS here…"
+              :disabled="editCssLoading"
+              :placeholder="editCssLoading ? 'Loading the current CSS…' : 'Your theme CSS'"
               class="font-mono text-xs w-full"
             />
           </UFormField>
 
           <div class="flex justify-end gap-2">
             <UButton color="neutral" variant="ghost" @click="editModal = false">Cancel</UButton>
-            <UButton :loading="isRunning('css')" icon="i-lucide-save" @click="saveCSS">Save CSS</UButton>
+            <UButton :loading="isRunning('css')" :disabled="editCssLoading || !editCss.trim()" icon="i-lucide-save" @click="saveCSS">Save CSS</UButton>
           </div>
         </div>
       </template>

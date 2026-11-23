@@ -1,6 +1,7 @@
 // Applies a starter site's content, settings and theme to a site — the last step of every
 // starter install, built-in or from the catalog (install.ts). Content goes through the same
 // restore code as a backup (applyBackup), limited to the parts a starter may carry.
+import { clearAppearanceCache } from '../appearance-cache'
 import type { H3Event } from 'h3'
 import { and, eq, inArray, like } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -183,6 +184,9 @@ export async function applyDesignSettings(
   const result = await applyStarterSettings(event, db, siteId, settings, previous)
   const applied: AppliedStarter = { ...design, at: new Date().toISOString(), settings: result.written }
   await saveSetting(event, APPLIED_STARTER_SETTING, applied)
+  // Colours and fonts are cached per isolate for a minute; without this the purged pages
+  // could be re-rendered (and cached again) with the old look.
+  clearAppearanceCache(siteId)
   return { written: Object.keys(result.written).length, kept: result.kept }
 }
 

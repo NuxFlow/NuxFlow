@@ -19,6 +19,7 @@ const putThemeDemoMock = vi.fn().mockResolvedValue(undefined)
 const getThemeDemoMock = vi.fn().mockResolvedValue(null)
 const deleteThemeCSSMock = vi.fn().mockResolvedValue(undefined)
 const deleteThemeDemoMock = vi.fn().mockResolvedValue(undefined)
+const getThemeCSSMock = vi.fn().mockResolvedValue(':root{--stored:1}')
 
 vi.mock('../../server/utils/cf-theme-kv', () => ({
   putThemeCSS: (...args: unknown[]) => putThemeCSSMock(...args),
@@ -26,6 +27,7 @@ vi.mock('../../server/utils/cf-theme-kv', () => ({
   getThemeDemo: (...args: unknown[]) => getThemeDemoMock(...args),
   deleteThemeCSS: (...args: unknown[]) => deleteThemeCSSMock(...args),
   deleteThemeDemo: (...args: unknown[]) => deleteThemeDemoMock(...args),
+  getThemeCSS: (...args: unknown[]) => getThemeCSSMock(...args),
 }))
 vi.mock('../../server/utils/cf-env', async importOriginal => ({
   ...(await importOriginal<typeof CfEnv>()),
@@ -39,6 +41,7 @@ const { default: createHandler } = await import('../../server/api/v1/themes/inde
 const { default: resetHandler } = await import('../../server/api/v1/themes/reset.post')
 const { default: activateHandler } = await import('../../server/api/v1/themes/[id]/activate.post')
 const { default: cssPatchHandler } = await import('../../server/api/v1/themes/[id]/css.patch')
+const { default: cssGetHandler } = await import('../../server/api/v1/themes/[id]/css.get')
 const { default: deleteHandler } = await import('../../server/api/v1/themes/[id]/index.delete')
 const { default: previewHandler } = await import('../../server/api/v1/themes/[id]/preview.post')
 const { default: demoImportHandler } = await import('../../server/api/v1/themes/[id]/demo-import.post')
@@ -253,11 +256,17 @@ describe('PATCH /api/v1/themes/:id/css', () => {
     ).rejects.toMatchObject({ statusCode: 400 })
   })
 
-  it('throws 400 when css is empty', async () => {
+  it('refuses empty css', async () => {
     const id = await seedTheme({ hasCss: true })
     await expect(
-      (cssPatchHandler as Handler)(adminEvent({ params: { id }, body: { css: '' } })),
-    ).rejects.toMatchObject({ statusCode: 400 })
+      (cssPatchHandler as Handler)(adminEvent({ params: { id }, body: { css: '   ' } })),
+    ).rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it('GET returns the stored stylesheet, so Edit CSS starts from it', async () => {
+    const id = await seedTheme({ hasCss: true })
+    const result = await (cssGetHandler as Handler)(adminEvent({ params: { id } })) as { css: string }
+    expect(result.css).toBe(':root{--stored:1}')
   })
 
   // The `nuxflow theme update` CLI path: an API key instead of a session, so it works on
@@ -329,6 +338,26 @@ describe('DELETE /api/v1/themes/:id', () => {
     expect(remaining).toBeUndefined()
   })
 
+  it('keeps demo pages someone has edited, and the homepage', async () => {
+    const id = await seedTheme({ hasCss: true })
+    const demoBackup: NuxFlowBackup = {
+      ...MINIMAL_BACKUP,
+      content: ['demo-edited', 'home'].map(slug => ({ typeSlug: 'page', slug, title: 'Demo', status: 'published', visibility: 'public' }) as unknown as NuxFlowBackup['content'][number]),
+    }
+    getThemeDemoMock.mockResolvedValueOnce(JSON.stringify(demoBackup))
+    const db = getCurrentTestDb()
+    const typeId = (await db.query.contentTypes.findFirst({ where: (t, { and, eq }) => and(eq(t.siteId, SITE), eq(t.slug, 'page')) }))!.id
+    await db.insert(contentItems).values([
+      { id: ulid(), siteId: SITE, typeId, slug: 'demo-edited', title: 'Edited', status: 'published', visibility: 'public', version: 3 },
+      { id: ulid(), siteId: SITE, typeId, slug: 'home', title: 'Home', status: 'published', visibility: 'public' },
+    ])
+
+    await (deleteHandler as Handler)(adminEvent({ params: { id }, query: { deleteDemo: 'true' } }))
+
+    const left = await db.query.contentItems.findMany({ where: and(eq(contentItems.siteId, SITE)), columns: { slug: true } })
+    expect(left.map(i => i.slug)).toEqual(expect.arrayContaining(['demo-edited', 'home']))
+  })
+
   it('still deletes the theme when its demo file is not valid JSON', async () => {
     const id = await seedTheme({ hasCss: true })
     getThemeDemoMock.mockResolvedValueOnce('{ not json')
@@ -358,7 +387,8 @@ describe('POST /api/v1/themes/:id/preview', () => {
   it('returns a preview URL containing the theme id', async () => {
     const id = await seedTheme()
     const result = await (previewHandler as Handler)(adminEvent({ params: { id } })) as { previewUrl: string }
-    expect(result.previewUrl).toContain(`__theme_id=${id}`)
+    // Relative, so it opens on whichever domain the admin is using.
+    expect(result.previewUrl).toBe(`/?__theme_id=${id}`)
   })
 
   it('throws 404 for a theme on another site', async () => {

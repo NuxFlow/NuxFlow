@@ -27,6 +27,9 @@ async function getThemeCssVersion(event: H3Event, siteId: string, themeId: strin
   return row?.cssVersion ?? 0
 }
 
+/** Largest theme stylesheet accepted (after sanitizing). */
+export const MAX_THEME_CSS_BYTES = 512 * 1024
+
 export async function getThemeCSS(event: H3Event, siteId: string, themeId: string, knownVersion?: number): Promise<string | null> {
   const cached = getCachedThemeCss(siteId, themeId)
   if (cached !== undefined) return cached
@@ -54,6 +57,10 @@ export async function putThemeCSS(event: H3Event, siteId: string, themeId: strin
   // Sanitize here — the single chokepoint every theme write path (upload, patch,
   // customizer) goes through — so it can never be forgotten by a future call site.
   const sanitized = sanitizeThemeCss(css)
+  // Theme CSS is inlined into every public page, so a huge paste would bloat every response.
+  if (new TextEncoder().encode(sanitized).byteLength > MAX_THEME_CSS_BYTES) {
+    throw httpError({ status: 413, message: `Theme CSS is too large (the limit is ${MAX_THEME_CSS_BYTES / 1024} KB).` })
+  }
 
   const db = useDb(event)
   const [row] = await db.update(themes)
