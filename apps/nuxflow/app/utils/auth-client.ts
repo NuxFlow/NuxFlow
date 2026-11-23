@@ -1,5 +1,6 @@
 import { createAuthClient } from 'better-auth/client'
 import { passkeyClient } from '@better-auth/passkey/client'
+import { twoFactorClient } from 'better-auth/client/plugins'
 
 // Resolves the current request's real origin so multi-site custom domains each
 // get their own correct auth baseURL. Order matters: window.location.origin is
@@ -29,6 +30,8 @@ export function createNuxflowAuthClient() {
     baseURL: `${resolveAuthOrigin()}/api/auth`,
     plugins: [
       passkeyClient(),
+      // No redirect option: the sign-in page asks for the code itself (twoFactorRedirect).
+      twoFactorClient(),
     ],
   })
 }

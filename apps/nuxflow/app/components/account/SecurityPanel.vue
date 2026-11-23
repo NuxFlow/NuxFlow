@@ -100,6 +100,15 @@ async function changePassword() {
 
   <ClientOnly>
     <div class="mt-6">
+      <AccountEmailChange />
+    </div>
+    <div class="mt-6">
+      <AccountTwoFactor />
+    </div>
+    <div class="mt-6">
+      <AccountSessions />
+    </div>
+    <div class="mt-6">
       <AdminPasskeyManager />
     </div>
     <div class="mt-6">
