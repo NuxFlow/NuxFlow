@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, watch } from 'vue'
 import type { SpacingValue } from '../types'
 import { spacingToCss } from '../utils/spacing'
 import { useCanvasHost, type CanvasClassPass } from '../host'
+import { useBlockData } from '../composables/useBlockData'
 
 const props = withDefaults(defineProps<{
   title?: string
@@ -21,9 +22,17 @@ const props = withDefaults(defineProps<{
 })
 
 const host = useCanvasHost()
-const passes = ref<CanvasClassPass[]>([])
-const canBuy = ref(false)
-const loaded = ref(false)
+// In the server-rendered page for search engines, then checked again in the browser: the page
+// around it is cached whole, and what's on sale changes without that page being saved.
+const list = useBlockData<{ passes: CanvasClassPass[]; canBuy: boolean }>(
+  () => 'class-passes',
+  async () => (await host.listClassPasses?.()) ?? { passes: [], canBuy: false },
+  { refreshOnMount: true },
+)
+const passes = computed(() => list.data.value?.passes ?? [])
+const canBuy = computed(() => list.data.value?.canBuy ?? false)
+const loaded = computed(() => !list.pending.value || Boolean(list.data.value))
+watch(list.error, (err) => { if (err) console.error('Failed to load class passes:', err) })
 
 const containerStyle = computed(() => ({
   backgroundColor: props.bgColor || 'transparent',
@@ -48,21 +57,6 @@ function validity(pass: CanvasClassPass): string {
   return pass.validDays ? `Valid for ${pass.validDays} days` : 'Never expires'
 }
 
-// Fetched in the browser, like the Calendar block: the page around it is cached whole, and
-// what's on sale changes without that page being saved.
-onMounted(async () => {
-  try {
-    const result = await host.listClassPasses?.()
-    passes.value = result?.passes ?? []
-    canBuy.value = result?.canBuy ?? false
-  }
-  catch (err) {
-    console.error('Failed to load class passes:', err)
-  }
-  finally {
-    loaded.value = true
-  }
-})
 </script>
 
 <template>

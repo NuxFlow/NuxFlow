@@ -3,7 +3,7 @@ import { useReplicaDb } from '../utils/db'
 import { getFeedSite, getPublishedPostsForFeed } from '@nuxflow/db/queries'
 import { withEdgeCache } from '../utils/edge-cache'
 import { escXml, cdataSafe } from '../utils/xml'
-import { withPublicPaths } from '../utils/seo'
+import { getSeoSettings, siteBaseUrl, withPublicPaths } from '../utils/seo'
 import { renderTipTap } from '../../shared/lib/render-tiptap'
 import { absoluteUrl, absolutizeHtmlUrls } from '../utils/media-url'
 import { resolvePublicTermFilter, termArchivePath, termFeedPath } from '../utils/taxonomy'
@@ -36,7 +36,8 @@ async function buildFeed(event: H3Event) {
     getFeedSite(db, siteId),
     getPublishedPostsForFeed(db, siteId, 20, termFilter?.termIds),
   ])
-  const rawBaseUrl = site ? `https://${site.domain}` : config.public.siteUrl
+  // The canonical host when one is set (Admin → SEO), like the sitemap and page canonicals.
+  const rawBaseUrl = siteBaseUrl(await getSeoSettings(db, siteId), site?.domain, String(config.public.siteUrl ?? ''))
   const baseUrl = escXml(rawBaseUrl)
   const siteName = escXml(site?.name ?? 'NuxFlow')
   const channelTitle = termFilter ? `${siteName} — ${escXml(termFilter.term.name)}` : siteName

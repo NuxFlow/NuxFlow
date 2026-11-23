@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 import type { SpacingValue } from '../types'
 import { spacingToCss } from '../utils/spacing'
 import NuxImage from './NuxImage.vue'
 import { useCanvasHost, type CanvasPostFilter, type CanvasPostItem, type CanvasPostsQuery } from '../host'
+import { useBlockData } from '../composables/useBlockData'
 
 const props = withDefaults(defineProps<{
   title?: string
@@ -52,13 +53,9 @@ const containerStyle = computed(() => ({
 type PostItem = CanvasPostItem
 const host = useCanvasHost()
 
-const posts = ref<PostItem[]>([])
-const loading = ref(true)
-const failed = ref(false)
 
 // ── Filters (server/utils/field-filters.ts in NuxFlow) ──────────────────────
 // Each control writes its `f.<key>` query value here; empty values are left out.
-const filterDefs = ref<CanvasPostFilter[]>([])
 const filterValues = ref<Record<string, string>>({})
 const sort = ref('')
 const filtersOn = computed(() => props.showFilters && Boolean(props.contentType?.trim()))
@@ -88,16 +85,6 @@ function clearFilters() {
 }
 const hasActiveFilters = computed(() => Object.keys(filterValues.value).length > 0 || Boolean(sort.value))
 
-async function loadFilters() {
-  filterDefs.value = []
-  if (!filtersOn.value || !host.listPostFilters) return
-  try {
-    filterDefs.value = await host.listPostFilters(props.contentType!.trim())
-  } catch (err) {
-    console.error('Failed to load filters:', err)
-  }
-}
-
 const query = computed(() => {
   const q: CanvasPostsQuery = { limit: Math.min(Math.max(props.limit || 6, 1), 50) }
   if (props.contentType?.trim()) q.type = props.contentType.trim()
@@ -112,34 +99,19 @@ const query = computed(() => {
   return q
 })
 
-// Filters can change faster than the list loads (Clear, then a price straight away): only the
-// latest request's answer is shown, or a slow earlier one could overwrite it.
-let latest = 0
-async function load() {
-  const mine = ++latest
-  loading.value = true
-  failed.value = false
-  try {
-    const result = await host.listPosts(query.value)
-    if (mine !== latest) return
-    posts.value = result
-  } catch (err) {
-    if (mine !== latest) return
-    console.error('Failed to load posts:', err)
-    failed.value = true
-    posts.value = []
-  } finally {
-    if (mine === latest) loading.value = false
-  }
-}
+// Loaded with the page (server-rendered, so search engines and visitors without JavaScript
+// see the list), and again whenever the query changes — filters, or the block's settings in
+// the Canvas editor. Only the latest answer is shown (useBlockData).
+const list = useBlockData<PostItem[]>(() => `posts:${JSON.stringify(query.value)}`, () => host.listPosts(query.value))
+const posts = computed(() => list.data.value ?? [])
+const loading = computed(() => list.pending.value && !list.data.value)
+const failed = computed(() => Boolean(list.error.value))
 
-onMounted(() => {
-  load()
-  loadFilters()
-})
-watch(() => [props.showFilters, props.contentType], loadFilters)
-// Re-query live while the block's filters are edited in the Canvas editor.
-watch(() => JSON.stringify(query.value), load)
+const filterList = useBlockData<CanvasPostFilter[]>(
+  () => `post-filters:${filtersOn.value ? props.contentType!.trim() : ''}`,
+  async () => (filtersOn.value && host.listPostFilters ? host.listPostFilters(props.contentType!.trim()) : []),
+)
+const filterDefs = computed(() => filterList.data.value ?? [])
 
 // timeZone: 'UTC' keeps the date identical wherever it renders.
 function formatDate(d: string) {

@@ -1,4 +1,4 @@
-import { inject, type Component, type InjectionKey } from 'vue'
+import { inject, type Component, type InjectionKey, type Ref } from 'vue'
 import type { AiPageEditRequest, AiPageEditResponse, CanvasContent, FieldOptionSource, SelectOption } from './types'
 import type { AiInstruction } from './editor/useAiImprove'
 
@@ -176,7 +176,30 @@ export interface CanvasSiteStyles {
   darkMode: 'light' | 'dark' | 'auto'
 }
 
+/** A block's loaded data (see CanvasHost.blockData and useBlockData()). */
+export interface CanvasLoadedData<T> {
+  data: Ref<T | undefined>
+  pending: Ref<boolean>
+  error: Ref<unknown>
+  refresh(): Promise<void>
+}
+
+export interface CanvasLoadOptions {
+  /**
+   * Load again in the browser once the page is showing: for data a cached page could have
+   * wrong (stock, places left), still rendered on the server for search engines.
+   */
+  refreshOnMount?: boolean
+}
+
 export interface CanvasHost {
+  /**
+   * Loads a data block's content so it's in the server-rendered (and cached) page and reused
+   * while the page hydrates, then again whenever `key` changes. Called synchronously from a
+   * block's setup, through useBlockData(). NuxFlow implements it with useAsyncData; without
+   * it, blocks load in the browser only.
+   */
+  blockData?<T>(key: () => string, load: () => Promise<T>, opts?: CanvasLoadOptions): CanvasLoadedData<T>
   listPosts(query: CanvasPostsQuery): Promise<CanvasPostItem[]>
   /** The custom-field filters a listing of this content type offers; [] for none. */
   listPostFilters?(type: string): Promise<CanvasPostFilter[]>

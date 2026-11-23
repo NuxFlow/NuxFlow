@@ -1,3 +1,4 @@
+import { purgeCommentedPage } from '../../../../utils/comment-cache'
 import { requireSiteId } from '../../../../utils/site-context'
 import { z } from 'zod'
 import { useDb } from '../../../../utils/db'
@@ -111,6 +112,8 @@ export default defineEventHandler(async (event) => {
     : null
 
   await batchWithAudit(db, [commentInsert], auditInsert)
+  // A comment approved straight away shows on the cached page at once.
+  await purgeCommentedPage(event, db, siteId, itemId, status === 'approved')
 
   waitUntil(event, (async () => {
     // Only bother AI-checking comments that already need human review — an approved staff

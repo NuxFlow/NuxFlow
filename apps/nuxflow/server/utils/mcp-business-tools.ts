@@ -1,3 +1,4 @@
+import { purgeCommentedPage } from './comment-cache'
 import { z } from 'zod'
 import { and, asc, desc, eq, inArray, isNotNull, like, or, sql, type SQL } from 'drizzle-orm'
 import { comments, contentItems, emailMessages, eventRsvps, mailboxes, productVariants, products, users } from '@nuxflow/db/schema'
@@ -401,12 +402,13 @@ async function moderateComment(args: unknown, ctx: McpToolContext): Promise<McpT
   if (denied) return denied
   const p = parseToolArgs(moderateArgs, args)
   if ('error' in p) return p.error
-  const existing = await ctx.db.query.comments.findFirst({ where: and(eq(comments.id, p.data.id), eq(comments.siteId, ctx.siteId)), columns: { status: true } })
+  const existing = await ctx.db.query.comments.findFirst({ where: and(eq(comments.id, p.data.id), eq(comments.siteId, ctx.siteId)), columns: { status: true, itemId: true } })
   if (!existing) return textResult(`Error: Comment "${p.data.id}" not found.`)
   const update = ctx.db.update(comments).set({ status: p.data.status }).where(scopedById(comments.id, p.data.id, comments.siteId, ctx.siteId))
   await batchWithAudit(ctx.db, [update], buildAuditLogInsert(ctx.event, ctx.apiKeyUserId, {
     action: 'update', resource: 'comment', resourceId: p.data.id, before: { status: existing.status }, after: { status: p.data.status },
   }))
+  await purgeCommentedPage(ctx.event, ctx.db, ctx.siteId, existing.itemId, existing.status === 'approved' || p.data.status === 'approved')
   return textResult(`Success: Comment ${p.data.id} is now ${p.data.status}.`)
 }
 

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import type { SpacingValue } from '../types'
 import { spacingToCss } from '../utils/spacing'
 import { useCanvasHost, type CanvasProductCard } from '../host'
+import { useBlockData } from '../composables/useBlockData'
 import NuxImage from './NuxImage.vue'
 
 const props = withDefaults(defineProps<{
@@ -26,8 +27,6 @@ const props = withDefaults(defineProps<{
 })
 
 const host = useCanvasHost()
-const products = ref<CanvasProductCard[]>([])
-const loaded = ref(false)
 
 const containerStyle = computed(() => ({
   backgroundColor: props.bgColor || 'transparent',
@@ -41,21 +40,17 @@ const gridClass = computed(() => ({
   4: 'sm:grid-cols-2 lg:grid-cols-4',
 }[props.columns] ?? 'sm:grid-cols-2 lg:grid-cols-3'))
 
-// Fetched in the browser, like the Posts block: the page around it is cached whole, and
-// prices and stock change without that page being saved.
-async function load() {
-  try {
-    products.value = await host.listProducts?.({ limit: Number(props.limit) || 12, collection: props.collection.trim() || undefined }) ?? []
-  }
-  catch (err) {
-    console.error('Failed to load products:', err)
-  }
-  finally {
-    loaded.value = true
-  }
-}
-onMounted(load)
-watch(() => [props.collection, props.limit], load)
+// In the server-rendered page for search engines, then checked again in the browser: the
+// page around it is cached whole, and prices and stock change without that page being saved.
+const query = computed(() => ({ limit: Number(props.limit) || 12, collection: props.collection.trim() || undefined }))
+const list = useBlockData<CanvasProductCard[]>(
+  () => `products:${JSON.stringify(query.value)}`,
+  async () => (await host.listProducts?.(query.value)) ?? [],
+  { refreshOnMount: true },
+)
+const products = computed(() => list.data.value ?? [])
+const loaded = computed(() => !list.pending.value || Boolean(list.data.value))
+watch(list.error, (err) => { if (err) console.error('Failed to load products:', err) })
 </script>
 
 <template>

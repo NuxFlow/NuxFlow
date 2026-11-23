@@ -1,3 +1,4 @@
+import { purgeCommentedPage } from '../../../utils/comment-cache'
 import { z } from 'zod'
 import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
@@ -31,6 +32,8 @@ export default defineEventHandler(async (event) => {
   })
 
   await batchWithAudit(db, [commentUpdate], auditInsert)
+  // Approved comments are part of the cached page: approving or un-approving one changes it.
+  await purgeCommentedPage(event, db, siteId, existing.itemId, existing.status === 'approved' || body.status === 'approved')
 
   return { id, status: body.status }
 })

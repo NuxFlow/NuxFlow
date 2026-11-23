@@ -1,3 +1,4 @@
+import { purgeCommentedPage } from '../../../utils/comment-cache'
 import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
@@ -34,6 +35,7 @@ export default defineEventHandler(async (event) => {
   })
 
   await batchWithAudit(db, [reparentReplies, commentDelete], auditInsert)
+  await purgeCommentedPage(event, db, siteId, existing.itemId, existing.status === 'approved')
 
   return noContent(event)
 })

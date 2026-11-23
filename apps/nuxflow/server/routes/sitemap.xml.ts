@@ -34,6 +34,13 @@ async function buildSitemap(event: H3Event) {
   const rawBaseUrl = siteBaseUrl(seo, site?.domain, useRuntimeConfig().public.siteUrl as string)
   const loc = (path: string) => escXml(`${rawBaseUrl}${path}`)
 
+  // Site-wide noindex (Admin → SEO): an empty sitemap, rather than a list of pages that each
+  // say not to index them.
+  if (seo.noindex) {
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+</urlset>`
+  }
   const [{ entries, truncated }, taxonomyEntries] = await Promise.all([
     getIndexableEntries(db, siteId, seo, SITEMAP_URL_CAP),
     seo.noindexTaxonomies ? Promise.resolve([]) : getTaxonomyArchiveEntries(db, siteId, SITEMAP_URL_CAP),

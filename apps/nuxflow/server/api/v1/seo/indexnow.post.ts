@@ -21,6 +21,7 @@ export default defineEventHandler(async (event) => {
 
   const seo = await getSeoSettings(db, siteId)
   if (!seo.indexnowEnabled) validationError('Turn IndexNow on and save before submitting URLs')
+  if (seo.noindex) validationError('The site is set to “don’t index” — turn that off in SEO settings before submitting URLs')
 
   const { entries } = await getIndexableEntries(db, siteId, seo, 10_000)
   const paths = [...new Set(['/', ...entries.map(e => e.path)])]

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { toComponentProps } from '../../../../packages/canvas/src/utils/block-props'
+import { normalizeBlockAnchor, toComponentProps } from '../../../../packages/canvas/src/utils/block-props'
 import { CANVAS_BLOCKS } from '../../../../packages/canvas/src/blocks/definitions'
 
 describe('toComponentProps', () => {
@@ -34,5 +34,22 @@ describe('toComponentProps', () => {
       .map(b => b.id)
       .sort()
     expect(reserved).toEqual(['canvas-features', 'canvas-testimonial'])
+  })
+})
+
+describe('block anchors', () => {
+  it('turns a block’s anchor into its root element id', () => {
+    expect(toComponentProps({ title: 'Plans', anchor: 'pricing' })).toEqual({ title: 'Plans', id: 'pricing' })
+  })
+
+  it('keeps an anchor to letters, digits and dashes, and drops an empty one', () => {
+    expect(normalizeBlockAnchor('#Our Prices!')).toBe('our-prices')
+    expect(normalizeBlockAnchor('"><script>')).toBe('script')
+    expect(normalizeBlockAnchor(42)).toBe('')
+    expect(toComponentProps({ title: 'x', anchor: '  ' })).toEqual({ title: 'x' })
+  })
+
+  it('also renames reserved keys when an anchor is set', () => {
+    expect(toComponentProps({ style: 'cards', anchor: 'features' })).toEqual({ blockStyle: 'cards', id: 'features' })
   })
 })

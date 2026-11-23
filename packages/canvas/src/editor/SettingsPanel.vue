@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import type { CanvasBlockData, CanvasBlockDefinition } from '../types'
+import { BLOCK_ANCHOR_PROP, normalizeBlockAnchor } from '../utils/block-props'
 import FieldRenderer from './FieldRenderer.vue'
 import { normalizeImageValue } from '../utils/json'
 import { useCanvasHost } from '../host'
@@ -161,6 +162,23 @@ async function suggestFocalPoint() {
       <p v-if="!visibleFields.length" class="text-xs text-gray-400 text-center py-4">
         No settings for this block.
       </p>
+
+      <!-- Every block: a name to link straight to it (/page#pricing). -->
+      <div class="border-t border-gray-100 dark:border-gray-800 pt-3">
+        <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5" for="canvas-block-anchor">Anchor</label>
+        <input
+          id="canvas-block-anchor"
+          type="text"
+          :value="block.props[BLOCK_ANCHOR_PROP] ?? ''"
+          maxlength="60"
+          placeholder="e.g. pricing"
+          class="w-full px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+          @change="emit('update:prop', BLOCK_ANCHOR_PROP, normalizeBlockAnchor(($event.target as HTMLInputElement).value) || undefined)"
+        >
+        <p class="mt-1 text-xs text-gray-400">
+          Link to this block with <code>#{{ normalizeBlockAnchor(block.props[BLOCK_ANCHOR_PROP]) || 'pricing' }}</code> at the end of the page's address.
+        </p>
+      </div>
     </div>
   </aside>
 </template>

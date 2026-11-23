@@ -779,6 +779,14 @@ Canvas is a visual drag-and-drop page builder built into NuxFlow. It adds a **Ca
 
 Available blocks include Hero sections, Text, Image, **Gallery**, **Carousel**, Video (supporting YouTube, Vimeo, and Cloudflare Stream), **Video gallery**, Columns, **Container**, Feature grids, Testimonials, CTA banners, Buttons, Spacers, Accordions, Pricing Tables (static, for arbitrary marketing copy), **Membership Pricing** (live tier grid wired to the checkout flow), **Posts**, **Events Calendar**, **Class Passes**, Contact Form, Form, **Signup box**, **Before & After**, **Logo Strip**, **Map**, **Opening Hours**, **Menu**, **Google Reviews**, **Availability Calendar**, **Book an Appointment**, and HTML embeds. Each block has a settings panel for configuring its content and appearance.
 
+#### Linking to a block
+
+Every block's settings panel ends with an **Anchor** field. Give a block a name such as `pricing` and you can link straight to it: `/your-page#pricing`, in a button, a menu item or another page.
+
+#### Lists of posts, events and products
+
+The **Posts**, **Events Calendar**, **Products**, **Product**, **Class Passes** and **Google Reviews** blocks are filled in on the server, so what they list is part of the page search engines read. Prices, stock and passes are checked again in the visitor's browser, since they can change between visits.
+
 #### Nesting blocks
 
 **Columns** and **Container** are layout blocks that hold other blocks inside them, rather than fixed text. Drag any block from the picker (or drag an existing block) into a column or into a Container to nest it — a column can hold an Image, a Button, another Text block, or even another Columns/Container block, to any depth. Container also has its own background colour, padding, and max-width settings, making it useful for grouping a section of blocks with shared framing.
