@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accentOr } from '../utils/theme-colors'
 import { computed } from 'vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import type { SpacingValue } from '../types'
@@ -42,7 +43,7 @@ const props = withDefaults(defineProps<{
   feat4Icon: 'i-lucide-globe',
   feat4Title: 'Works everywhere',
   feat4Desc: 'Access from any device, any time.',
-  iconColor: '#6366f1',
+  iconColor: '',
   align: 'center',
   blockStyle: 'plain',
   gap: 32,
@@ -102,7 +103,7 @@ const muteStyle  = computed(() => hasBg.value ? { color: onDark.value ? '#9ca3af
 // Same hex-opacity-suffix issue as CanvasBlockHero: use color-mix() when the
 // value is a CSS variable so the icon background stays correct after theme changes.
 const iconBgColor = computed(() => {
-  const color = props.iconColor ?? '#6366f1'
+  const color = accentOr(props.iconColor)
   return color.startsWith('var(')
     ? `color-mix(in srgb, ${color} 10%, transparent)`
     : `${color}18`
@@ -121,7 +122,7 @@ const cardStyle  = computed(() => hasBg.value ? {
   <section class="canvas-features" :style="containerStyle">
     <!-- Optional section header -->
     <div v-if="sectionLabel || sectionTitle || sectionDesc" class="mx-auto max-w-5xl text-center mb-12 space-y-3">
-      <p v-if="sectionLabel" class="text-xs font-semibold uppercase tracking-widest" :style="{ color: iconColor ?? '#00dc82' }">{{ sectionLabel }}</p>
+      <p v-if="sectionLabel" class="text-xs font-semibold uppercase tracking-widest" :style="{ color: accentOr(iconColor) }">{{ sectionLabel }}</p>
       <h2 v-if="sectionTitle" class="text-2xl sm:text-3xl font-bold text-balance" :class="!hasBg && 'text-gray-900 dark:text-white'" :style="titleStyle">{{ sectionTitle }}</h2>
       <p v-if="sectionDesc" class="max-w-xl mx-auto" :class="!hasBg && 'text-gray-500 dark:text-gray-400'" :style="muteStyle">{{ sectionDesc }}</p>
     </div>
@@ -160,7 +161,7 @@ const cardStyle  = computed(() => hasBg.value ? {
             :name="feat.icon"
             mode="svg"
             class="w-5 h-5"
-            :style="{ color: iconColor ?? '#6366f1' }"
+            :style="{ color: accentOr(iconColor) }"
           />
         </div>
 

@@ -50,12 +50,12 @@ const bgVideoUrl = computed(() => {
 const bgVideoDimStyle = computed(() => ({ background: `rgba(0, 0, 0, ${Math.min(90, Math.max(0, Number(props.bgVideoDim ?? 40))) / 100})` }))
 
 const containerStyle = computed(() => ({
-  background: props.bgGradient ?? props.bgColor,
+  background: props.bgGradient || props.bgColor,
   color: props.textColor,
   padding: spacingToCss(props.padding, '80px 24px'),
 }))
 
-const primaryCtaBg = computed(() => props.ctaBgColor ?? props.textColor)
+const primaryCtaBg = computed(() => props.ctaBgColor || props.textColor)
 const primaryCtaColor = computed(() => props.bgGradient ? '#030712' : (props.bgColor ?? '#ffffff'))
 
 // For decorative elements (glow, logo shadow) that need a low-opacity variant of
@@ -70,7 +70,7 @@ const glowColor = computed(() => {
 })
 
 const logoStyle = computed(() => {
-  const color = props.ctaBgColor ?? 'var(--nuxflow-primary, #00dc82)'
+  const color = props.ctaBgColor || 'var(--nuxflow-primary, #00dc82)'
   const shadow = color.startsWith('var(')
     ? `0 20px 25px -5px color-mix(in srgb, ${color} 30%, transparent)`
     : `0 20px 25px -5px ${color}4d`

@@ -9,6 +9,9 @@ export interface PickedMedia {
   height?: number
   altText?: string
   caption?: string
+  /** The media library's focal point (0–100 from the top left), when one is set. */
+  focalX?: number
+  focalY?: number
 }
 
 /** Width/height ratio assumed for an image whose real dimensions aren't known (pasted

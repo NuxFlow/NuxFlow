@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accentOr, onAccentOr } from '../utils/theme-colors'
 import { computed } from 'vue'
 import type { SpacingValue } from '../types'
 import { safeHref } from '../utils/sanitize-html'
@@ -19,8 +20,8 @@ const props = withDefaults(defineProps<{
   align: 'center',
   size: 'md',
   rounded: 'lg',
-  bgColor: '#00dc82',
-  textColor: '#0f172a',
+  bgColor: '',
+  textColor: '',
   padding: undefined,
 })
 
@@ -33,8 +34,9 @@ const containerStyle = computed(() => {
 
 const buttonStyle = computed(() => {
   return {
-    backgroundColor: props.bgColor,
-    color: props.textColor,
+    // Blank = the site's accent colour (and readable text on it).
+    backgroundColor: accentOr(props.bgColor),
+    color: onAccentOr(props.textColor),
   }
 })
 </script>

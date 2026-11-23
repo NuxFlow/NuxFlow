@@ -6,7 +6,7 @@ import type { MediaFoldersResponse, MediaItem } from '#shared/lib/media-types'
 // name (camera order), select everything shown, and keep loading past one page.
 const props = withDefaults(defineProps<{ multiple?: boolean }>(), { multiple: false })
 
-interface PickedFile { url: string; altText?: string; caption?: string; width?: number | null; height?: number | null }
+interface PickedFile { url: string; altText?: string; caption?: string; width?: number | null; height?: number | null; focalX?: number | null; focalY?: number | null }
 
 const emit = defineEmits<{
   select: [PickedFile]
@@ -71,7 +71,8 @@ const filtered = computed(() => {
 })
 
 function toPicked(file: MediaItem): PickedFile {
-  return { url: file.url, altText: file.altText ?? '', caption: file.caption ?? '', width: file.width, height: file.height }
+  // The library's focal point travels with the image, so blocks crop around it.
+  return { url: file.url, altText: file.altText ?? '', caption: file.caption ?? '', width: file.width, height: file.height, focalX: file.focalX, focalY: file.focalY }
 }
 
 // ── Multi-select ────────────────────────────────────────────────────────────

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accentOr, onAccentOr } from '../utils/theme-colors'
 import { computed } from 'vue'
 import type { SpacingValue } from '../types'
 import { safeHref } from '../utils/sanitize-html'
@@ -18,8 +19,8 @@ const props = withDefaults(defineProps<{
   subtext: 'Join thousands of happy customers.',
   btnLabel: 'Sign up free',
   btnUrl: '/signup',
-  bgColor: '#00dc82',
-  textColor: '#0f172a',
+  bgColor: '',
+  textColor: '',
   btnColor: '#0f172a',
   padding: undefined,
 })
@@ -27,8 +28,8 @@ const props = withDefaults(defineProps<{
 const containerStyle = computed(() => {
   const p = props.padding
   return {
-    backgroundColor: props.bgColor,
-    color: props.textColor,
+    backgroundColor: accentOr(props.bgColor),
+    color: onAccentOr(props.textColor),
     padding: spacingToCss(p, '48px 24px'),
   }
 })
@@ -43,7 +44,7 @@ const containerStyle = computed(() => {
         v-if="btnLabel"
         :href="safeHref(btnUrl)"
         class="inline-block px-6 py-3 rounded-lg font-semibold text-sm transition-opacity hover:opacity-90"
-        :style="{ backgroundColor: btnColor, color: bgColor }"
+        :style="{ backgroundColor: btnColor, color: accentOr(bgColor) }"
       >
         {{ btnLabel }}
       </a>

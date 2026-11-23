@@ -29,6 +29,14 @@ function update(val: unknown) {
   emit('update:modelValue', val)
 }
 
+// A cleared number field is blank (null), not 0: "blank" means something for some fields
+// (an appointment price left blank is free).
+function numberOrBlank(raw: string): number | null {
+  if (raw.trim() === '') return null
+  const n = Number(raw)
+  return Number.isFinite(n) ? n : null
+}
+
 const spacing = computed(() => {
   const v = props.modelValue as SpacingValue | undefined
   return v ?? { top: 0, right: 0, bottom: 0, left: 0, unit: 'px' }
@@ -152,30 +160,42 @@ function applyAlternative(alt: string) {
   <div v-else-if="field.type === 'number'">
     <input
       type="number"
-      :value="(modelValue as number) ?? field.default ?? 0"
+      :value="(modelValue as number | null) ?? field.default ?? ''"
       :min="field.min"
       :max="field.max"
       :step="field.step ?? 1"
       class="w-full px-3 py-1.5 text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
-      @input="update(Number(($event.target as HTMLInputElement).value))"
+      @input="update(numberOrBlank(($event.target as HTMLInputElement).value))"
     >
   </div>
 
-  <!-- Color -->
+  <!-- Color: blank = the theme's colour (blocks fall back to the site's accent) -->
   <div v-else-if="field.type === 'color'" class="flex items-center gap-2">
     <input
       type="color"
-      :value="(modelValue as string) ?? '#ffffff'"
+      :value="/^#[0-9a-f]{6}$/i.test(String(modelValue ?? '')) ? (modelValue as string) : '#ffffff'"
       class="h-8 w-10 cursor-pointer rounded border border-gray-200 dark:border-gray-700 p-0.5 bg-white"
+      :aria-label="`${field.label}: pick a colour`"
       @input="update(($event.target as HTMLInputElement).value)"
     >
     <input
       type="text"
-      :value="(modelValue as string) ?? '#ffffff'"
-      maxlength="7"
-      class="flex-1 px-3 py-1.5 text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500 font-mono"
-      @change="update(($event.target as HTMLInputElement).value)"
+      :value="(modelValue as string) ?? ''"
+      maxlength="100"
+      placeholder="Theme colour"
+      :aria-label="field.label"
+      class="flex-1 min-w-0 px-3 py-1.5 text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500 font-mono"
+      @change="update(($event.target as HTMLInputElement).value.trim())"
     >
+    <button
+      v-if="modelValue"
+      type="button"
+      class="text-xs text-gray-500 hover:text-primary-600 shrink-0"
+      title="Use the theme's colour"
+      @click="update('')"
+    >
+      Reset
+    </button>
   </div>
 
   <!-- Select -->
@@ -221,7 +241,7 @@ function applyAlternative(alt: string) {
         class="flex-1 min-w-0 px-3 py-1.5 text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
         @input="update({ url: ($event.target as HTMLInputElement).value })"
       >
-      <MediaLibraryPickerButton @select="f => update({ url: f.url, width: f.width, height: f.height })" />
+      <MediaLibraryPickerButton @select="f => update({ url: f.url, width: f.width, height: f.height, focalX: f.focalX, focalY: f.focalY })" />
     </div>
     <img
       v-if="normalizeImageValue(modelValue).url"

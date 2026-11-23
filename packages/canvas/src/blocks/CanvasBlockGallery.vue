@@ -361,6 +361,7 @@ function openLightbox(i: number) {
               :width="UNCROPPED_THUMB_WIDTH"
               :height="grownHeight(img)"
               class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+              :style="{ objectPosition: `${img.focalX ?? 50}% ${img.focalY ?? 50}%` }"
             />
           </button>
           <button
@@ -401,6 +402,7 @@ function openLightbox(i: number) {
               :height="gridThumbHeight"
               fit="cover"
               class="w-full h-full object-cover transition-transform duration-300 ease-out group-hover:scale-105"
+              :style="{ objectPosition: `${img.focalX ?? 50}% ${img.focalY ?? 50}%` }"
             />
           </button>
           <button

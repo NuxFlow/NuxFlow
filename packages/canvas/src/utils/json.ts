@@ -29,6 +29,9 @@ export interface ImageListItem {
    * ISO 100"). Never stored: the public page API adds it to Gallery images when the block's
    * "Show camera details" is on (server/utils/gallery-camera.ts). */
   camera?: string
+  /** The media library's focal point (0–100), for cropped layouts. */
+  focalX?: number
+  focalY?: number
 }
 
 /**
@@ -52,6 +55,9 @@ export interface ImageFieldValue {
   url: string
   width?: number
   height?: number
+  /** The media library's focal point (0–100), copied when the image was picked. */
+  focalX?: number
+  focalY?: number
 }
 
 /**
@@ -69,7 +75,7 @@ export function normalizeImageValue(value: unknown): ImageFieldValue {
   if (typeof value === 'string') return { url: value }
   if (value && typeof value === 'object' && typeof (value as ImageFieldValue).url === 'string') {
     const v = value as ImageFieldValue
-    return { url: v.url, width: v.width, height: v.height }
+    return { url: v.url, width: v.width, height: v.height, focalX: v.focalX, focalY: v.focalY }
   }
   return { url: '' }
 }

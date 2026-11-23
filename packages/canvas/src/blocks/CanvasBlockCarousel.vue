@@ -139,6 +139,7 @@ const containerStyle = computed(() => (props.padding ? { padding: spacingToCss(p
             :alt="img.alt || ''"
             :width="MAX_RENDER_WIDTH"
             class="h-full w-full object-cover"
+            :style="{ objectPosition: `${img.focalX ?? 50}% ${img.focalY ?? 50}%` }"
             :loading="i === 0 ? 'eager' : 'lazy'"
           />
           <p

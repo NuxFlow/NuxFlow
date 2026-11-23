@@ -104,7 +104,12 @@ No account is needed. A client is recognised by their browser, so picks made on 
 
 ## Focal Point Editor
 
-The focal point tells NuxFlow which part of an image is most important. When an image is cropped to fit a container — for example, a banner or a portrait-format image in a landscape slot — the focal point is kept in view.
+The focal point tells NuxFlow which part of an image is most important. When an image is cropped to fit a shape, the focal point is kept in view. That happens in:
+
+- **Gallery** grids and the **Carousel**, which show every photo in the same shape.
+- The **Image** block, when its **Shape** is set to Wide, Landscape, Square or Portrait (with **Original** the whole picture shows, so nothing is cropped). The block's own focal-point boxes override the library's for that one block; leave them blank to use the library's.
+
+The focal point is copied when you pick the image, so set it in the library before adding the image to a page (or pick the image again afterwards).
 
 ### Setting a focal point
 
