@@ -27,6 +27,8 @@ const activeLocalesState = useActiveLocales()
 watch(page, (val) => {
   activeLocalesState.value = val?.availableLocales || []
 }, { immediate: true })
+// Leaving for a page with no translations (the blog, search) mustn't keep these languages.
+onBeforeUnmount(() => { activeLocalesState.value = [] })
 
 // Homepage title, used as written (it bypasses the "Page | Site" template): the homepage
 // item's own SEO title, else the site-wide default title (Admin → SEO), else the site name.

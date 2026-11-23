@@ -260,18 +260,22 @@ Rules match regardless of letter case, trailing slashes, and query strings, and 
 NuxFlow features native multilingual support that allows you to translate and serve content in multiple languages.
 
 ### 1. Translating Content in the Editor
-When editing an existing post or page, click the **Translate** button in the top toolbar:
-- Select from the dropdown list of 15 pre-configured languages (e.g., Spanish, French, Japanese, Arabic) or enter a custom language code (e.g., `pt-BR`).
-- The AI will automatically copy your layout and translate all text, headings, and SEO metadata.
-- The translated copy is saved as a new **Draft** linked to the original page, allowing you to edit and review before publishing.
+When editing an existing post or page, editors (and admins) click the **Translate** button in the top toolbar. Translating uses AI, so it needs an AI provider (Settings → AI).
+- Choose a language from the list (English included, when your site's main language is another one), or **Another language…** to type a code such as `pt-BR`.
+- The AI copies your layout and translates the text, headings and SEO details. The translation keeps the original's featured image and comments setting.
+- The translation is saved as a **Draft** linked to the original, so you can check and correct it before publishing. Translating into the same language again updates that draft; the text it had before is kept in its revision history.
 
 ### 2. Managing Translations
 - **Badges:** In **Admin → Content**, translations are marked with visual badges (e.g., `ES`, `FR`) and a `Translation` label next to their titles.
 - **Language Filtering:** Use the language dropdown selector in the Content header to filter items by language.
+- **Languages card:** in the editor, the **Languages** card lists the item's other versions and their status, and links between the original and its translations.
+- **Deleting:** deleting an original deletes its translations too.
+- **Lists and feeds:** the blog, category pages and RSS feeds list each item once, in its original language. Visitors switch language on the page itself.
 
 ### 3. Public Routing & Switching
 - **URL Strategy:** Translated pages are served at path-prefixed URLs (e.g., `/es/my-page`). If a visitor lands on a translated URL that has not been published yet, the CMS automatically falls back to showing the original language version.
 - **Language Switcher:** A globe dropdown picker appears in the header on pages with available translations, allowing visitors to change languages instantly.
+- **Right-to-left languages:** pages in Arabic, Hebrew, Persian or Urdu are shown right to left.
 
 ---
 

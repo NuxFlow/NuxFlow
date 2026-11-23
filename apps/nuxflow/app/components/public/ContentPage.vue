@@ -85,6 +85,8 @@ const activeLocalesState = useActiveLocales()
 watch(page, (val) => {
   activeLocalesState.value = val?.availableLocales || []
 }, { immediate: true })
+// Leaving for a page with no translations (the blog, search) mustn't keep these languages.
+onBeforeUnmount(() => { activeLocalesState.value = [] })
 
 // Deduped with layout's fetch — no extra request
 const { data: site } = await useFetch<PublicSite>('/api/public/site', { headers: useRequestHeaders(['host']) })

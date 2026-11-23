@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SITE_LANGUAGES } from '#shared/lib/site-locale'
 import type { ContentTypesResponse } from '#shared/lib/content-type-types'
 import type { ContentListItem, ContentListResponse } from '#shared/lib/content-list-types'
 import { formatEventWhen } from '@nuxflow/canvas/events'
@@ -36,24 +37,7 @@ function clearTermFilter() {
   router.replace({ query: rest })
 }
 
-const localeOptions = [
-  { label: 'All Languages', value: 'all' },
-  { label: 'English', value: 'en' },
-  { label: 'Spanish', value: 'es' },
-  { label: 'French', value: 'fr' },
-  { label: 'German', value: 'de' },
-  { label: 'Italian', value: 'it' },
-  { label: 'Portuguese', value: 'pt' },
-  { label: 'Dutch', value: 'nl' },
-  { label: 'Polish', value: 'pl' },
-  { label: 'Japanese', value: 'ja' },
-  { label: 'Chinese (Simplified)', value: 'zh-CN' },
-  { label: 'Chinese (Traditional)', value: 'zh-TW' },
-  { label: 'Korean', value: 'ko' },
-  { label: 'Arabic', value: 'ar' },
-  { label: 'Russian', value: 'ru' },
-  { label: 'Hindi', value: 'hi' },
-]
+const localeOptions = [{ label: 'All Languages', value: 'all' }, ...SITE_LANGUAGES]
 
 const PAGE_SIZE = 50
 const page = ref(1)

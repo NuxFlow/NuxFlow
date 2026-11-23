@@ -5,7 +5,7 @@ import { requireAiSdkModel, callAiOrThrow } from '../../../utils/ai-sdk'
 import { rateLimit } from '../../../utils/rate-limit'
 import { useDb } from '../../../utils/db'
 import { assertWithinPlan } from '../../../utils/hosting-plans'
-import { contentItems } from '@nuxflow/db/schema'
+import { contentItems, contentRevisions } from '@nuxflow/db/schema'
 import { and, eq, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { buildAuditLogInsert } from '../../../utils/audit'
@@ -210,8 +210,11 @@ export default defineEventHandler(async (event) => {
       })
       .where(and(eq(contentItems.id, existing.id), eq(contentItems.siteId, siteId)))
 
-    const updateAudit = buildAuditLogInsert(event, userId, { action: 'update', resource: 'content_item', resourceId: existing.id })
-    await db.batch(updateAudit ? [itemUpdate, updateAudit] : [itemUpdate])
+    // The draft may have been corrected by hand since the last AI translation: keep that
+    // text as a revision, so translating again never loses it.
+    const snapshot = db.insert(contentRevisions).values({ id: ulid(), itemId: existing.id, authorId: userId, title: existing.title, content: existing.content })
+    const updateAudit = buildAuditLogInsert(event, userId, { action: 'ai_assisted_update', resource: 'content_item', resourceId: existing.id, after: { aiAssist: { kind: 'translate', instruction: targetLocale, summary: 'AI translation' } } })
+    await db.batch(updateAudit ? [snapshot, itemUpdate, updateAudit] : [snapshot, itemUpdate])
     return { id: existing.id, locale: targetLocale, updated: true, replacesLive: false }
   }
 
@@ -234,12 +237,15 @@ export default defineEventHandler(async (event) => {
     seoTitle: translations['__seoTitle__'] ?? null,
     seoDescription: translations['__seoDescription__'] ?? null,
     excerpt: translations['__excerpt__'] ?? null,
+    // The same picture and comments setting as the original.
+    ogImage: source.ogImage,
+    allowComments: source.allowComments,
     ...eventDetails(source),
     locale: targetLocale,
     sourceItemId: source.id,
   })
 
-  const createAudit = buildAuditLogInsert(event, userId, { action: 'create', resource: 'content_item', resourceId: newId })
+  const createAudit = buildAuditLogInsert(event, userId, { action: 'ai_assisted_create', resource: 'content_item', resourceId: newId, after: { aiAssist: { kind: 'translate', instruction: targetLocale, summary: 'AI translation' } } })
   await db.batch(createAudit ? [itemInsert, createAudit] : [itemInsert])
 
   return { id: newId, locale: targetLocale, slug: newSlug, updated: false, replacesLive }

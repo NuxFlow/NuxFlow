@@ -1,5 +1,7 @@
 <script setup lang="ts">
-const props = defineProps<{ contentItemId: string }>()
+import { SITE_LANGUAGES } from '#shared/lib/site-locale'
+
+const props = defineProps<{ contentItemId: string; sourceLocale?: string | null }>()
 const emit = defineEmits<{
   translated: [id: string, locale: string]
   close: []
@@ -9,23 +11,12 @@ const toast = useToast()
 const loading = ref(false)
 const error = ref('')
 
-const commonLocales = [
-  { label: 'Spanish (es)', value: 'es' },
-  { label: 'French (fr)', value: 'fr' },
-  { label: 'German (de)', value: 'de' },
-  { label: 'Italian (it)', value: 'it' },
-  { label: 'Portuguese (pt)', value: 'pt' },
-  { label: 'Dutch (nl)', value: 'nl' },
-  { label: 'Polish (pl)', value: 'pl' },
-  { label: 'Japanese (ja)', value: 'ja' },
-  { label: 'Chinese Simplified (zh-CN)', value: 'zh-CN' },
-  { label: 'Chinese Traditional (zh-TW)', value: 'zh-TW' },
-  { label: 'Korean (ko)', value: 'ko' },
-  { label: 'Arabic (ar)', value: 'ar' },
-  { label: 'Russian (ru)', value: 'ru' },
-  { label: 'Hindi (hi)', value: 'hi' },
-  { label: 'Custom…', value: '__custom__' },
-]
+// The site's languages (shared/lib/site-locale.ts), minus the page's own: English is one
+// of them, for a site whose default language is something else.
+const commonLocales = computed(() => [
+  ...SITE_LANGUAGES.filter(l => l.value !== (props.sourceLocale ?? '')).map(l => ({ label: `${l.label} (${l.value})`, value: l.value })),
+  { label: 'Another language…', value: '__custom__' },
+])
 
 const selectedLocale = ref('')
 const customLocale = ref('')
@@ -47,6 +38,13 @@ async function translate() {
       method: 'POST',
       body: { contentItemId: props.contentItemId, targetLocale: locale },
     })
+    if (res.updated && !res.replacesLive) {
+      toast.add({
+        title: 'Draft translation updated',
+        description: 'Its earlier text is kept in the translation’s revision history.',
+        color: 'info',
+      })
+    }
     if (res.replacesLive) {
       toast.add({
         title: 'New translation saved as a draft',

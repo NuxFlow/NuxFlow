@@ -288,9 +288,10 @@ describe('public taxonomy pages', () => {
     const res = await (archiveHandler as Handler)(ev({ anon: true, params: { taxonomySlug: taxSlug, termSlug: parentSlug } })) as {
       total: number; items: { id: string; path: string }[]; children: { slug: string }[]; term: { seoTitle: string | null }
     }
-    expect(res.total).toBe(3)
-    expect(res.items.map(i => i.id).sort()).toEqual([parentItem, childItem, translation].sort())
-    expect(res.items.find(i => i.id === translation)?.path).toBe('/es/lemons')
+    // Originals only: the Spanish translation is reached from its page, not listed again.
+    expect(res.total).toBe(2)
+    expect(res.items.map(i => i.id).sort()).toEqual([parentItem, childItem].sort())
+    expect(res.items.find(i => i.id === translation)).toBeUndefined()
     expect(res.children.map(c => c.slug)).toEqual([childSlug])
     expect(res.term.seoTitle).toBe('All about fruit')
   })
@@ -300,7 +301,7 @@ describe('public taxonomy pages', () => {
       ancestors: { slug: string }[]; total: number
     }
     expect(res.ancestors.map(a => a.slug)).toEqual([parentSlug])
-    expect(res.total).toBe(2)
+    expect(res.total).toBe(1)
   })
 
   it('the overview lists terms with rolled-up totals', async () => {
@@ -316,7 +317,7 @@ describe('public taxonomy pages', () => {
     const res = await (postsHandler as Handler)(ev({ anon: true, query: { taxonomy: taxSlug, term: parentSlug, type: 'post' } })) as {
       posts: { id: string }[]; total: number
     }
-    expect(res.total).toBe(3)
+    expect(res.total).toBe(2)
     const none = await (postsHandler as Handler)(ev({ anon: true, query: { taxonomy: taxSlug, term: 'nope' } })) as { total: number }
     expect(none.total).toBe(0)
   })
