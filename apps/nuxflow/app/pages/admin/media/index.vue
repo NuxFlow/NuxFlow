@@ -37,13 +37,15 @@ watch(data, (val) => {
 async function loadMoreMedia() {
   loadingMoreMedia.value = true
   try {
-    const next = mediaPage.value + 1
-    const res = await $fetch<{ files: MediaItem[] }>('/api/v1/media', {
-      query: { ...folderQuery(), page: String(next) },
-    })
-    files.value = [...files.value, ...res.files]
-    mediaPage.value = next
-    hasMoreMedia.value = res.files.length === MEDIA_PAGE_SIZE
+    await run(async () => {
+      const next = mediaPage.value + 1
+      const res = await $fetch<{ files: MediaItem[] }>('/api/v1/media', {
+        query: { ...folderQuery(), page: String(next) },
+      })
+      files.value = [...files.value, ...res.files]
+      mediaPage.value = next
+      hasMoreMedia.value = res.files.length === MEDIA_PAGE_SIZE
+    }, { errorTitle: "Couldn't load more files" })
   } finally {
     loadingMoreMedia.value = false
   }

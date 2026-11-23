@@ -81,12 +81,11 @@ const editForm = reactive({
 const isDeleteOpen = ref(false)
 const deleteConfirmText = ref('')
 const { loading: deleting, run: runDelete } = useAdminAction()
+const { loading: saving, run: runSave } = useAdminAction()
 // What a deletion couldn't remove (files, Cloudflare domains) — kept on screen, since the
 // operator has to clear it by hand.
 const deleteLeftovers = ref<{ domain: string; failedMediaDeletes: string[]; leftoverDomains: string[] } | null>(null)
 
-const saving = ref(false)
-const saveError = ref('')
 
 function openEdit(site: SiteListing) {
   selectedSite.value = site
@@ -96,7 +95,6 @@ function openEdit(site: SiteListing) {
   editForm.status = site.status as 'active' | 'maintenance' | 'suspended'
   editForm.locale = site.locale || 'en'
   editForm.hostingPlanId = site.hostingPlanId ?? UNLIMITED
-  saveError.value = ''
   isEditOpen.value = true
 }
 
@@ -107,10 +105,9 @@ function openDelete(site: SiteListing) {
 }
 
 async function saveSite() {
-  saving.value = true
-  saveError.value = ''
-  try {
-    await $fetch(`/api/v1/admin/sites/${editForm.id}`, {
+  const url: string = `/api/v1/admin/sites/${editForm.id}`
+  await runSave(async () => {
+    await $fetch<unknown>(url, {
       method: 'PATCH',
       body: {
         name: editForm.name,
@@ -123,11 +120,7 @@ async function saveSite() {
     })
     isEditOpen.value = false
     await refresh()
-  } catch (e: unknown) {
-    saveError.value = getErrorMessage(e, 'Failed to save site')
-  } finally {
-    saving.value = false
-  }
+  }, { successTitle: 'Site saved', errorTitle: "Couldn't save the site" })
 }
 
 async function deleteSite() {
@@ -269,7 +262,6 @@ async function deleteSite() {
           <UFormField v-if="hostingPlatform" label="Hosting plan" help="Limits apply within a minute. Manage plans in Super Admin → Plans. A customer site with no plan can only use AI on its own key; your main site never needs one.">
             <USelect v-model="editForm.hostingPlanId" :items="planItems" class="w-full" />
           </UFormField>
-          <UAlert v-if="saveError" color="error" variant="soft" :description="saveError" />
         </div>
       </template>
       <template #footer>

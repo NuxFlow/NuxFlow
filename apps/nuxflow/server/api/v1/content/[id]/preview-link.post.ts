@@ -1,3 +1,4 @@
+import { requireSiteId } from '../../../../utils/site-context'
 import { useDb } from '../../../../utils/db'
 import { contentItems } from '@nuxflow/db/schema'
 import { requireRole } from '../../../../utils/permissions'
@@ -8,7 +9,7 @@ import { ulid } from 'ulid'
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'author')
-  const siteId = event.context.siteId!
+  const siteId = requireSiteId(event)
   const id = getRouterParam(event, 'id')!
 
   const db = useDb(event)

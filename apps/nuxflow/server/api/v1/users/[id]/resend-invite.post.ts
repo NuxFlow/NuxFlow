@@ -1,3 +1,4 @@
+import { requireSiteId } from '../../../../utils/site-context'
 import { useDb } from '../../../../utils/db'
 import { pendingInvitationInsert } from '../../../../utils/invitations'
 import { users, sessions, siteInvitations } from '@nuxflow/db/schema'
@@ -17,7 +18,7 @@ import { emailLogTimestamp, lastEmailOutcome } from '../../../../utils/email'
 export default defineEventHandler(async (event) => {
   await rateLimit(event, { limit: 5, windowMs: 60_000, keyPrefix: 'user-resend-invite' })
   const { userId } = await requireRole(event, 'admin')
-  const siteId = event.context.siteId!
+  const siteId = requireSiteId(event)
   const targetId = getRouterParam(event, 'id')!
 
   const db = useDb(event)

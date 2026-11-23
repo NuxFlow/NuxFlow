@@ -49,6 +49,7 @@ async function drive() {
   if (driving || !job.value) return
   driving = true
   driveError.value = ''
+  // Not useAdminAction(): a long loop of steps; a stop is shown on the page with a Continue button.
   try {
     while (!unmounted && job.value && needsWork(job.value)) {
       const url: string = `/api/v1/ai/generate/${job.value.id}/step`

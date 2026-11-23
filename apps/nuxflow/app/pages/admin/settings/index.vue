@@ -49,7 +49,6 @@ const active = ref(
 
 const { loading: saving, run: runSave, toast } = useAdminAction()
 // Declared before the seeding watch below, which fills it (see snapshotSaveBody()).
-// eslint-disable-next-line prefer-const
 let savedBody: ReturnType<typeof buildSaveBody> | null = null
 
 // Each reactive object below is owned by this page and passed down to the

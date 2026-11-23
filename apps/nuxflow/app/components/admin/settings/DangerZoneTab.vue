@@ -26,6 +26,7 @@ const allSitesLoaded = ref(false)
 async function loadAllSites() {
   if (allSitesLoaded.value || loadingAllSites.value) return
   loadingAllSites.value = true
+  // Not useAdminAction(): a quiet lookup; failing it just keeps the single-site flow.
   try {
     const res = await $fetch<AdminSitesResponse>('/api/v1/admin/sites')
     allSites.value = res.sites
