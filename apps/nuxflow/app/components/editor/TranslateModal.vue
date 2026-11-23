@@ -33,6 +33,7 @@ async function translate() {
   }
   loading.value = true
   error.value = ''
+  // Not useAdminAction(): the error is shown inside the panel, which stays open to retry.
   try {
     const res = await $fetch<{ id: string; locale: string; updated: boolean; replacesLive: boolean }>('/api/v1/ai/translate', {
       method: 'POST',

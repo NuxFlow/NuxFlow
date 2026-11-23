@@ -59,6 +59,7 @@ async function submit() {
     return
   }
   saving.value = true
+  // Not useAdminAction(): a failure is shown next to the form fields, not as a toast.
   try {
     const body = { from: form.from, to: form.statusCode === 410 ? '' : form.to, statusCode: form.statusCode }
     if (editing.value) {

@@ -1,3 +1,4 @@
+import { requireSiteId } from '../../../../utils/site-context'
 import { z } from 'zod'
 import { useDb } from '../../../../utils/db'
 import { ulid } from 'ulid'
@@ -25,7 +26,7 @@ const bodySchema = z.object({
 export default defineEventHandler(async (event) => {
   await rateLimit(event, { limit: 10, windowMs: 60_000, keyPrefix: 'comments' })
 
-  const siteId = event.context.siteId!
+  const siteId = requireSiteId(event)
   const itemId = getRouterParam(event, 'id')!
   const parsed = await parseBody(event, bodySchema)
 

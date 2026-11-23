@@ -47,8 +47,9 @@ function includedFeatures(plan: AdminHostingPlan) {
 // ── Editor ────────────────────────────────────────────────────────────────────
 const isEditOpen = ref(false)
 const editingId = ref<string | null>(null)
-const saving = ref(false)
+// Form checks show in the dialog (saveError); the request itself goes through useAdminAction().
 const saveError = ref('')
+const { run, isRunning } = useAdminAction()
 const form = reactive({
   name: '',
   description: '',
@@ -141,9 +142,9 @@ async function savePlan() {
     saveError.value = 'Give the plan a monthly or yearly price before offering it on the sign-up page.'
     return
   }
-  saving.value = true
   saveError.value = ''
-  try {
+  const creating = !editingId.value
+  await run(async () => {
     const body = {
       name: form.name,
       description: form.description,
@@ -159,34 +160,24 @@ async function savePlan() {
       ...form.features,
     }
     const url: string = editingId.value ? `/api/v1/admin/plans/${editingId.value}` : '/api/v1/admin/plans'
-    await $fetch(url, { method: editingId.value ? 'PATCH' : 'POST', body })
+    await $fetch<unknown>(url, { method: editingId.value ? 'PATCH' : 'POST', body })
     isEditOpen.value = false
     await refresh()
-  } catch (e: unknown) {
-    saveError.value = getErrorMessage(e, 'Could not save the plan')
-  } finally {
-    saving.value = false
-  }
+  }, { key: 'save', successTitle: creating ? 'Plan created' : 'Plan saved', errorTitle: "Couldn't save the plan" })
 }
 
 // ── Delete ────────────────────────────────────────────────────────────────────
 const deleting = ref<AdminHostingPlan | null>(null)
-const deleteBusy = ref(false)
 const isDeleteOpen = computed({ get: () => !!deleting.value, set: (v) => { if (!v) deleting.value = null } })
 
 async function deletePlan() {
   if (!deleting.value) return
-  deleteBusy.value = true
-  try {
-    const url: string = `/api/v1/admin/plans/${deleting.value.id}`
-    await $fetch(url, { method: 'DELETE' })
+  const url: string = `/api/v1/admin/plans/${deleting.value.id}`
+  await run(async () => {
+    await $fetch<unknown>(url, { method: 'DELETE' })
     deleting.value = null
     await refresh()
-  } catch (e: unknown) {
-    alert(getErrorMessage(e, 'Could not delete the plan'))
-  } finally {
-    deleteBusy.value = false
-  }
+  }, { key: 'delete', successTitle: 'Plan deleted', errorTitle: "Couldn't delete the plan" })
 }
 </script>
 
@@ -339,7 +330,7 @@ async function deletePlan() {
       </template>
       <template #footer>
         <UButton variant="ghost" @click="isEditOpen = false">Cancel</UButton>
-        <UButton :loading="saving" :disabled="!form.name.trim()" @click="savePlan">{{ editingId ? 'Save changes' : 'Create plan' }}</UButton>
+        <UButton :loading="isRunning('save')" :disabled="!form.name.trim()" @click="savePlan">{{ editingId ? 'Save changes' : 'Create plan' }}</UButton>
       </template>
     </UModal>
 
@@ -354,7 +345,7 @@ async function deletePlan() {
       </template>
       <template #footer>
         <UButton variant="ghost" @click="deleting = null">Cancel</UButton>
-        <UButton color="error" :loading="deleteBusy" @click="deletePlan">Delete plan</UButton>
+        <UButton color="error" :loading="isRunning('delete')" @click="deletePlan">Delete plan</UButton>
       </template>
     </UModal>
   </div>

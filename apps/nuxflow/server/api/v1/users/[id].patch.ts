@@ -1,3 +1,4 @@
+import { requireSiteId } from '../../../utils/site-context'
 import { z } from 'zod'
 import { useDb } from '../../../utils/db'
 import { userSiteRoles, siteInvitations } from '@nuxflow/db/schema'
@@ -15,7 +16,7 @@ const bodySchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'admin')
-  const siteId = event.context.siteId!
+  const siteId = requireSiteId(event)
   const targetId = getRouterParam(event, 'id')!
 
   const body = await parseBody(event, bodySchema)

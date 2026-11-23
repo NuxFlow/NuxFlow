@@ -1,3 +1,4 @@
+import { requireSiteId } from '../../../../utils/site-context'
 import { useDb } from '../../../../utils/db'
 import { requireRole } from '../../../../utils/permissions'
 import { getContentItemOrThrow } from '../../../../utils/content-queries'
@@ -7,7 +8,7 @@ import type { PublicComment } from '../../../../../shared/lib/comment-types'
 import { and, eq, desc } from 'drizzle-orm'
 
 export default defineEventHandler(async (event) => {
-  const siteId = event.context.siteId!
+  const siteId = requireSiteId(event)
   const itemId = getRouterParam(event, 'id')!
 
   const db = useDb(event)

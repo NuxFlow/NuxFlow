@@ -1,3 +1,4 @@
+import { requireSiteId } from '../../../../utils/site-context'
 import { useDb } from '../../../../utils/db'
 import { users, userSiteRoles } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
@@ -18,7 +19,7 @@ import { alertRoleChanged } from '../../../../utils/security-alerts'
 export default defineEventHandler(async (event) => {
   requireControlPlane(event)
   const { userId } = await requireSuperAdmin(event)
-  const siteId = event.context.siteId!
+  const siteId = requireSiteId(event)
   const targetId = getRouterParam(event, 'id')!
 
   const db = useDb(event)

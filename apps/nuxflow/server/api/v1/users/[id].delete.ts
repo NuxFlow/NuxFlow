@@ -1,3 +1,4 @@
+import { requireSiteId } from '../../../utils/site-context'
 import { useDb } from '../../../utils/db'
 import { userSiteRoles, siteInvitations } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
@@ -7,7 +8,7 @@ import { clearCachedRole } from '../../../utils/role-cache'
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'admin')
-  const siteId = event.context.siteId!
+  const siteId = requireSiteId(event)
   const targetId = getRouterParam(event, 'id')!
 
   assertNotSelfTarget(targetId, userId, 'You cannot remove yourself')

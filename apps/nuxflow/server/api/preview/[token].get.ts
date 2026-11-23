@@ -1,3 +1,4 @@
+import { requireSiteId } from '../../utils/site-context'
 import { useDb } from '../../utils/db'
 import { contentItems } from '@nuxflow/db/schema'
 import { and, eq, gt } from 'drizzle-orm'
@@ -5,7 +6,7 @@ import { PREVIEW_COOKIE, PREVIEW_COOKIE_MAX_AGE_SECONDS } from '../../utils/prev
 
 export default defineEventHandler(async (event) => {
   const token = getRouterParam(event, 'token')!
-  const siteId = event.context.siteId!
+  const siteId = requireSiteId(event)
   const db = useDb(event)
 
   const item = await db.query.contentItems.findFirst({
