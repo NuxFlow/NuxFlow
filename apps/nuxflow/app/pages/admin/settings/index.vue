@@ -47,7 +47,10 @@ const active = ref(
     : 'General',
 )
 
-const { loading: saving, run: runSave } = useAdminAction()
+const { loading: saving, run: runSave, toast } = useAdminAction()
+// Declared before the seeding watch below, which fills it (see snapshotSaveBody()).
+// eslint-disable-next-line prefer-const
+let savedBody: ReturnType<typeof buildSaveBody> | null = null
 
 // Each reactive object below is owned by this page and passed down to the
 // corresponding tab component by reference — a child mutating e.g. `general.name`
@@ -225,7 +228,8 @@ watch(data, (d) => {
 
   r2.publicUrl = (s['media.r2_public_url'] as string) ?? ''
 
-
+  // What Save compares against: the form exactly as loaded.
+  snapshotSaveBody()
 }, { immediate: true })
 
 // The single shared save button, used by every tab except Push's event toggles (which
@@ -234,73 +238,103 @@ watch(data, (d) => {
 // delete action) — mirrors the single PATCH /api/v1/settings request the server always
 // expects: whatever's currently in these reactive objects, regardless of which tab is
 // visible, saves together in one call.
-async function save() {
-  // Every field is sent; after a failed load they're all blank defaults.
-  if (loadError.value) return
-  await runSave(async () => {
-    const settingsMap: Record<string, unknown> = {
-      'email.provider': email.provider,
-      'email.from_address': email.fromAddress,
-      'email.from_name': email.fromName,
-      'email.resend_api_key': email.resendApiKey,
-      'email.brevo_api_key': email.brevoApiKey,
-      'email.zepto_api_key': email.zeptoApiKey,
-      'integrations.turnstile_site_key': integrations.turnstileSiteKey,
-      'frontend.show_header': appearance.showHeader,
-      'frontend.show_search': appearance.showSearch,
-      'frontend.show_sticky_header': appearance.showStickyHeader,
-      'frontend.show_reading_time': appearance.showReadingTime,
-      'frontend.show_toc': appearance.showToc,
-      'frontend.logo_size': appearance.logoSize,
-      'appearance.favicon_url': appearance.faviconUrl || null,
-      'appearance.logo_url': appearance.logoUrl || null,
-      'appearance.custom_head_html': appearance.customHeadHtml || null,
-      'appearance.custom_body_html': appearance.customBodyHtml || null,
-      'notificationEmail': general.notificationEmail || null,
-      'auth.allow_public_registration': general.allowPublicRegistration ? 'true' : 'false',
-      'push.events.content_published': push.eventsContentPublished ? 'true' : 'false',
-      'push.events.payment_confirmation': push.eventsPaymentConfirmation ? 'true' : 'false',
-      'push.events.form_submission': push.eventsFormSubmission ? 'true' : 'false',
-      'payments.signups_disabled': payments.signupsDisabled ? 'true' : 'false',
-      'payments.signups_disabled_message': payments.signupsDisabledMessage || null,
-      'payments.stripe_secret_key': payments.stripeSecretKey,
-      'payments.stripe_webhook_secret': payments.stripeWebhookSecret,
-      'payments.ls_api_key': payments.lsApiKey,
-      'payments.ls_store_id': payments.lsStoreId,
-      'payments.ls_webhook_secret': payments.lsWebhookSecret,
-      'payments.paddle_api_key': payments.paddleApiKey,
-      'payments.paddle_vendor_id': payments.paddleVendorId,
-      'payments.paddle_webhook_secret': payments.paddleWebhookSecret,
-      'payments.paddle_sandbox': payments.paddleSandbox ? 'true' : 'false',
+// Everything the shared Save can send, from the form as it is now.
+function buildSaveBody() {
+  const settingsMap: Record<string, unknown> = {
+    'email.provider': email.provider,
+    'email.from_address': email.fromAddress,
+    'email.from_name': email.fromName,
+    'email.resend_api_key': email.resendApiKey,
+    'email.brevo_api_key': email.brevoApiKey,
+    'email.zepto_api_key': email.zeptoApiKey,
+    'integrations.turnstile_site_key': integrations.turnstileSiteKey,
+    'frontend.show_header': appearance.showHeader,
+    'frontend.show_search': appearance.showSearch,
+    'frontend.show_sticky_header': appearance.showStickyHeader,
+    'frontend.show_reading_time': appearance.showReadingTime,
+    'frontend.show_toc': appearance.showToc,
+    'frontend.logo_size': appearance.logoSize,
+    'appearance.favicon_url': appearance.faviconUrl || null,
+    'appearance.logo_url': appearance.logoUrl || null,
+    'appearance.custom_head_html': appearance.customHeadHtml || null,
+    'appearance.custom_body_html': appearance.customBodyHtml || null,
+    'notificationEmail': general.notificationEmail || null,
+    'auth.allow_public_registration': general.allowPublicRegistration ? 'true' : 'false',
+    'push.events.content_published': push.eventsContentPublished ? 'true' : 'false',
+    'push.events.payment_confirmation': push.eventsPaymentConfirmation ? 'true' : 'false',
+    'push.events.form_submission': push.eventsFormSubmission ? 'true' : 'false',
+    'payments.signups_disabled': payments.signupsDisabled ? 'true' : 'false',
+    'payments.signups_disabled_message': payments.signupsDisabledMessage || null,
+    'payments.stripe_secret_key': payments.stripeSecretKey,
+    'payments.stripe_webhook_secret': payments.stripeWebhookSecret,
+    'payments.ls_api_key': payments.lsApiKey,
+    'payments.ls_store_id': payments.lsStoreId,
+    'payments.ls_webhook_secret': payments.lsWebhookSecret,
+    'payments.paddle_api_key': payments.paddleApiKey,
+    'payments.paddle_vendor_id': payments.paddleVendorId,
+    'payments.paddle_webhook_secret': payments.paddleWebhookSecret,
+    'payments.paddle_sandbox': payments.paddleSandbox ? 'true' : 'false',
+  }
+  return {
+    name: general.name,
+    domain: general.domain,
+    locale: general.locale,
+    timezone: general.timezone,
+    status: general.status,
+    settings: settingsMap,
+    cloudflare: {
+      accountId: cloudflare.accountId,
+      streamToken: cloudflare.streamToken,
+      imagesToken: cloudflare.imagesToken,
+      imagesDeliveryUrl: cloudflare.imagesDeliveryUrl,
+    },
+    media: {
+      r2PublicUrl: r2.publicUrl,
+      enableImageTransformations: cloudflare.enableImageTransformations,
+    },
+    auth: {
+      googleClientId: social.googleClientId,
+      googleClientSecret: social.googleClientSecret,
+      githubClientId: social.githubClientId,
+      githubClientSecret: social.githubClientSecret,
+      turnstileSignIn: social.turnstileSignIn,
+    },
+  }
+}
+
+type SaveBody = ReturnType<typeof buildSaveBody>
+// The body as loaded: Save sends only what differs from it. Sending everything used to write
+// defaults and values shown from the server's environment (email provider, R2 URL, OAuth
+// client ids…) into the site's own settings on any save, after which changes to those
+// environment values were ignored.
+function snapshotSaveBody() {
+  savedBody = JSON.parse(JSON.stringify(buildSaveBody())) as SaveBody
+}
+
+function changedFields(current: Record<string, unknown>, before: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(current)) {
+    const was = before[key]
+    if (value && typeof value === 'object' && !Array.isArray(value) && was && typeof was === 'object') {
+      const nested = changedFields(value as Record<string, unknown>, was as Record<string, unknown>)
+      if (Object.keys(nested).length) out[key] = nested
     }
-    await $fetch<unknown>('/api/v1/settings', {
-      method: 'PATCH',
-      body: {
-        name: general.name,
-        domain: general.domain,
-        locale: general.locale,
-        timezone: general.timezone,
-        status: general.status,
-        settings: settingsMap,
-        cloudflare: {
-          accountId: cloudflare.accountId,
-          streamToken: cloudflare.streamToken,
-          imagesToken: cloudflare.imagesToken,
-          imagesDeliveryUrl: cloudflare.imagesDeliveryUrl,
-        },
-        media: {
-          r2PublicUrl: r2.publicUrl,
-          enableImageTransformations: cloudflare.enableImageTransformations,
-        },
-        auth: {
-          googleClientId: social.googleClientId,
-          googleClientSecret: social.googleClientSecret,
-          githubClientId: social.githubClientId,
-          githubClientSecret: social.githubClientSecret,
-          turnstileSignIn: social.turnstileSignIn,
-        },
-      },
-    })
+    else if (JSON.stringify(value) !== JSON.stringify(was)) out[key] = value
+  }
+  return out
+}
+
+async function save() {
+  // After a failed load the form is all blank defaults; never save that.
+  if (loadError.value) return
+  const current = buildSaveBody()
+  const body = savedBody ? changedFields(current as unknown as Record<string, unknown>, savedBody as unknown as Record<string, unknown>) : current
+  if (!Object.keys(body).length) {
+    toast.add({ title: 'Nothing to save', description: 'No settings have changed.', color: 'neutral' })
+    return
+  }
+  await runSave(async () => {
+    await $fetch<unknown>('/api/v1/settings', { method: 'PATCH', body })
     await refresh()
   }, { successTitle: 'Settings saved', errorTitle: "Couldn't save settings" })
 }

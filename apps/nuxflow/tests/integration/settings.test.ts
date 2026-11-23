@@ -205,6 +205,21 @@ describe('PATCH /api/v1/settings in the public demo', () => {
 })
 
 describe('PATCH /api/v1/settings (end-to-end multi-section save)', () => {
+  it('refuses an unknown email provider and an invalid From address', async () => {
+    const id = `${siteId}-email-check`
+    await seedSite(getCurrentTestDb(), { id, domain: `email-check-${Date.now()}.localhost` })
+    const adminId = await seedUser(getCurrentTestDb(), { email: `admin-${Date.now()}@settings-email.test` })
+    await seedRole(getCurrentTestDb(), adminId, id, 'admin')
+    const ev = (settings: Record<string, unknown>) => createMockEvent({
+      siteId: id,
+      session: { user: { id: adminId, name: 'Admin', email: 'a@settings-email.test' } },
+      body: { settings },
+    }) as unknown as H3Event
+    await expect((patchHandler as (e: H3Event) => Promise<unknown>)(ev({ 'email.provider': 'mailchimp' }))).rejects.toMatchObject({ statusCode: 422 })
+    await expect((patchHandler as (e: H3Event) => Promise<unknown>)(ev({ 'email.from_address': 'not an address' }))).rejects.toMatchObject({ statusCode: 422 })
+    await expect((patchHandler as (e: H3Event) => Promise<unknown>)(ev({ 'email.from_address': 'hello@example.com', 'email.provider': 'resend' }))).resolves.toEqual({ success: true })
+  })
+
   it('saves site columns, generic settings, and structured ai/media/auth fields together', async () => {
     const routeSiteId = `${siteId}-route`
     // Primary: social-login credentials are only stored for the primary site.

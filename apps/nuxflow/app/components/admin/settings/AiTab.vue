@@ -38,7 +38,12 @@ const { run, isRunning } = useAdminAction()
 async function save() {
   await run(() => $fetch<unknown>('/api/v1/settings', {
     method: 'PATCH',
-    body: { ai: ai.value, cloudflare: { accountId: cloudflare.value.accountId } },
+    // Ollama's address and model only for Ollama: the form shows example values for them,
+    // which used to be saved for every provider.
+    body: {
+      ai: ai.value.provider === 'ollama' ? ai.value : { ...ai.value, ollamaBaseUrl: undefined, ollamaModel: undefined },
+      cloudflare: { accountId: cloudflare.value.accountId },
+    },
   }), { successTitle: 'AI settings saved', errorTitle: "Couldn't save AI settings", key: 'save' })
 }
 
