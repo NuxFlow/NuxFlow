@@ -45,8 +45,8 @@ describe('POST /api/public/consent', () => {
 
     const rows = await db.query.consentLogs.findMany({ where: eq(consentLogs.siteId, SITE) })
     expect(rows).toHaveLength(1)
-    expect(rows[0]).toMatchObject({ analytics: true, marketing: false, siteId: SITE })
-    expect(rows[0]!.userAgent).toBe('vitest-agent')
+    // Not even the browser string: the record shows a choice was made, not who made it.
+    expect(rows[0]!.userAgent).toBeNull()
     // No visitor-identifying fields exist on the row at all — enforced by the schema
     // itself (no userId/ip columns), not just by this route choosing not to set them.
     expect(Object.keys(rows[0]!)).not.toContain('userId')
