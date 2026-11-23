@@ -255,7 +255,16 @@ export interface Violation {
   caller: string
   tables: string[]
   sql: string
+  /** Set when the statement binds more parameters than D1 allows. */
+  params?: number
 }
+
+/**
+ * D1 rejects a statement with more than 100 bound parameters; the libSQL driver the tests
+ * use allows 32,766, so a long `inArray()` list passes every test and fails in production.
+ * The guard fails those too (split the list with `chunk(list, IN_LIST_CHUNK)` or use a subquery).
+ */
+export const D1_MAX_BOUND_PARAMS = 100
 
 const violations: Violation[] = []
 let checked = 0
@@ -297,10 +306,11 @@ export function checkStatement(sql: string, caller: string): string[] {
   return uncovered
 }
 
-export function recordStatement(sql: string, caller: string): void {
+export function recordStatement(sql: string, caller: string, params: readonly unknown[] = []): void {
   checked++
   const tables = checkStatement(sql, caller)
   if (tables.length) violations.push({ caller, tables, sql })
+  if (params.length > D1_MAX_BOUND_PARAMS) violations.push({ caller, tables: [], sql, params: params.length })
 }
 
 const SERVER_FRAME = /[\\/]apps[\\/]nuxflow[\\/](server[\\/][^:)]+):(\d+)/
@@ -322,14 +332,24 @@ export function serverCaller(): string | null {
 }
 
 export function formatViolations(all: Violation[]): string {
-  const list = [...new Map(all.map(v => [`${v.caller} ${v.sql}`, v])).values()]
-  const lines = list.map(v =>
-    `  • ${v.caller} — no site_id filter on ${v.tables.join(', ')}\n      ${v.sql.slice(0, 300)}`,
-  )
-  return [
-    `Tenant query guard: ${list.length} statement(s) touch a site-scoped table without filtering by site_id.`,
-    'Add a site_id condition, or — if the query is cross-site on purpose — an ALLOWLIST entry with a reason',
-    'in tests/helpers/tenant-query-guard.ts.',
-    ...lines,
-  ].join('\n')
+  const list = [...new Map(all.map(v => [`${v.caller} ${v.params ?? ''} ${v.sql}`, v])).values()]
+  const tenant = list.filter(v => v.params === undefined)
+  const oversized = list.filter(v => v.params !== undefined)
+  const out: string[] = []
+  if (tenant.length) {
+    out.push(
+      `Tenant query guard: ${tenant.length} statement(s) touch a site-scoped table without filtering by site_id.`,
+      'Add a site_id condition, or — if the query is cross-site on purpose — an ALLOWLIST entry with a reason',
+      'in tests/helpers/tenant-query-guard.ts.',
+      ...tenant.map(v => `  • ${v.caller} — no site_id filter on ${v.tables.join(', ')}\n      ${v.sql.slice(0, 300)}`),
+    )
+  }
+  if (oversized.length) {
+    out.push(
+      `D1 parameter limit: ${oversized.length} statement(s) bind more than ${D1_MAX_BOUND_PARAMS} parameters, which real D1 rejects.`,
+      'Split the list with chunk(list, IN_LIST_CHUNK) (server/utils/db-helpers.ts) or use a subquery.',
+      ...oversized.map(v => `  • ${v.caller} — ${v.params} parameters\n      ${v.sql.slice(0, 300)}`),
+    )
+  }
+  return out.join('\n')
 }

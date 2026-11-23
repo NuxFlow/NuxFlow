@@ -2,6 +2,8 @@ import { contentItems, siteSettings, sites } from '@nuxflow/db/schema'
 import { and, eq, inArray, like } from 'drizzle-orm'
 import type { Db } from './db'
 import { createIsolateCache } from './isolate-cache'
+import { IN_LIST_CHUNK } from './db-helpers'
+import { chunk } from '../../shared/lib/array'
 import type { CrawlerCategory } from '../../shared/lib/seo-types'
 
 /**
@@ -316,9 +318,11 @@ export async function withPublicPaths<T extends { slug: string, locale: string |
   const sourceIds = [...new Set(rows.map(r => r.sourceItemId).filter((id): id is string => Boolean(id)))]
   const [site, sources] = await Promise.all([
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { locale: true } }),
-    sourceIds.length
-      ? db.select({ id: contentItems.id, slug: contentItems.slug }).from(contentItems).where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, sourceIds)))
-      : Promise.resolve([]),
+    // In chunks: D1 allows 100 bound parameters per query, and a feed or sitemap can hold
+    // more translations than that.
+    Promise.all(chunk(sourceIds, IN_LIST_CHUNK).map(ids =>
+      db.select({ id: contentItems.id, slug: contentItems.slug }).from(contentItems).where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, ids))),
+    )).then(parts => parts.flat()),
   ])
   const sourceSlug = new Map(sources.map(s => [s.id, s.slug]))
   return rows.map(({ sourceItemId, ...rest }) => ({

@@ -8,6 +8,8 @@ import { checkPlanLimit } from '../hosting-plans'
 import { noteLimit } from './plan-limits'
 import type { NuxFlowBackup, RestoreOptions, RestoreResult } from '../backup-types'
 import { archiveSuffix, freeArchiveSlug } from './shared'
+import { IN_LIST_CHUNK } from '../db-helpers'
+import { chunk } from '../../../shared/lib/array'
 
 const META_ROBOTS_VALUES = new Set(['index,follow', 'noindex,follow', 'noindex,nofollow', 'index,nofollow'])
 
@@ -111,9 +113,10 @@ export async function restoreContent(
   // One prefetch instead of one findFirst() per backup item, which for a large backup
   // would be thousands of sequential round trips before the first write.
   const existingBySlug = new Map<string, { id: string; title: string }>()
-  if (backup.content.length > 0) {
+  // In chunks: D1 allows 100 bound parameters per query.
+  for (const slugs of chunk([...new Set(backup.content.map(i => i.slug))], IN_LIST_CHUNK)) {
     const existingItems = await db.query.contentItems.findMany({
-      where: and(eq(contentItems.siteId, siteId), inArray(contentItems.slug, backup.content.map(i => i.slug))),
+      where: and(eq(contentItems.siteId, siteId), inArray(contentItems.slug, slugs)),
       columns: { id: true, title: true, slug: true },
     })
     for (const item of existingItems) existingBySlug.set(item.slug, { id: item.id, title: item.title })

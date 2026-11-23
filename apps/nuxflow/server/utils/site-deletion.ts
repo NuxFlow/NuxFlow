@@ -1,3 +1,6 @@
+import { IN_LIST_CHUNK } from './db-helpers'
+import { chunk } from '../../shared/lib/array'
+import type { BatchItem } from 'drizzle-orm/batch'
 import type { H3Event } from 'h3'
 import { useDb, type Db } from './db'
 import { clearSiteCache } from './site-resolution'
@@ -326,9 +329,13 @@ export async function sitePeople(db: Db, siteId: string): Promise<SitePeople> {
  */
 export async function deleteUnneededAccounts(event: H3Event, siteId: string, people: SitePeople): Promise<void> {
   const db = useDb(event)
-  const unclaimedInvited = people.invited.length
-    ? (await db.select({ id: users.id }).from(users).where(and(inArray(users.id, people.invited), eq(users.emailVerified, false)))).map(r => r.id)
-    : []
+  // Every id list here is chunked: D1 allows 100 bound parameters per query, and a site
+  // can have far more people than that.
+  const unclaimedInvited: string[] = []
+  for (const ids of chunk(people.invited, IN_LIST_CHUNK)) {
+    const rows = await db.select({ id: users.id }).from(users).where(and(inArray(users.id, ids), eq(users.emailVerified, false)))
+    unclaimedInvited.push(...rows.map(r => r.id))
+  }
   const candidates = [...people.roles, ...unclaimedInvited]
   if (!candidates.length) return
   const keep = await usersStillNeeded(event, candidates, siteId)
@@ -337,13 +344,17 @@ export async function deleteUnneededAccounts(event: H3Event, siteId: string, peo
   // users/accounts/sessions/passkeys have no FK to sites.id at all (accounts are global, not
   // per-site — see the multi-site note in CLAUDE.md), so these deletes are genuinely manual
   // — no cascade from the site delete could ever reach them. Batched so the 4 deletes are
-  // one atomic round trip.
-  await db.batch([
-    db.delete(accounts).where(inArray(accounts.userId, toDelete)),
-    db.delete(sessions).where(inArray(sessions.userId, toDelete)),
-    db.delete(passkeys).where(inArray(passkeys.userId, toDelete)),
-    db.delete(users).where(inArray(users.id, toDelete)),
-  ])
+  // one atomic round trip (in chunks of ids — D1's 100-parameter cap).
+  const parts = chunk(toDelete, IN_LIST_CHUNK)
+  const statements: BatchItem<'sqlite'>[] = [
+    ...parts.flatMap(ids => [
+      db.delete(accounts).where(inArray(accounts.userId, ids)),
+      db.delete(sessions).where(inArray(sessions.userId, ids)),
+      db.delete(passkeys).where(inArray(passkeys.userId, ids)),
+    ]),
+    ...parts.map(ids => db.delete(users).where(inArray(users.id, ids))),
+  ]
+  await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])
 }
 
 /**
@@ -378,6 +389,11 @@ async function usersStillNeeded(event: H3Event, userIds: string[], siteId: strin
 }
 
 async function usersInUseLocally(db: Db, userIds: string[], exceptSiteId: string | null): Promise<string[]> {
+  const found = await Promise.all(chunk([...new Set(userIds)], IN_LIST_CHUNK).map(ids => usersInUseChunk(db, ids, exceptSiteId)))
+  return [...new Set(found.flat())]
+}
+
+async function usersInUseChunk(db: Db, userIds: string[], exceptSiteId: string | null): Promise<string[]> {
   const [roles, invitations, hosting] = await Promise.all([
     db.select({ userId: userSiteRoles.userId }).from(userSiteRoles).where(and(
       inArray(userSiteRoles.userId, userIds),

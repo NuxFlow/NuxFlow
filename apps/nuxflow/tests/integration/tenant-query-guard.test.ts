@@ -10,7 +10,7 @@ import { contentItems } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite } from '../helpers/seed'
-import { ALLOWLIST, SITE_SCOPED_TABLES, checkStatement, statementsChecked } from '../helpers/tenant-query-guard'
+import { ALLOWLIST, D1_MAX_BOUND_PARAMS, SITE_SCOPED_TABLES, checkStatement, formatViolations, recordStatement, statementsChecked, takeViolations } from '../helpers/tenant-query-guard'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
@@ -97,5 +97,18 @@ describe('wiring', () => {
 
     await resolveSetting(createMockEvent({ siteId: 'site-guard' }) as unknown as H3Event, 'guard.test_key')
     expect(statementsChecked()).toBeGreaterThan(before)
+  })
+})
+
+describe('the D1 parameter limit', () => {
+  it('flags a statement binding more than 100 parameters, and not one at the limit', () => {
+    const sql = 'select "id" from "media" where "site_id" = ? and "url" in (?)'
+    recordStatement(sql, 'server/utils/example.ts:1', Array.from({ length: D1_MAX_BOUND_PARAMS }))
+    expect(takeViolations()).toEqual([])
+
+    recordStatement(sql, 'server/utils/example.ts:1', Array.from({ length: D1_MAX_BOUND_PARAMS + 1 }))
+    const found = takeViolations()
+    expect(found).toHaveLength(1)
+    expect(formatViolations(found)).toContain('101 parameters')
   })
 })

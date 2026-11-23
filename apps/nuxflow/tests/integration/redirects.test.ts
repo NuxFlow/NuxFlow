@@ -139,3 +139,63 @@ describe('DELETE /api/v1/redirects/:id', () => {
     ).rejects.toMatchObject({ statusCode: 404 })
   })
 })
+
+describe('POST /api/v1/redirects/import', () => {
+  const IMPORT_SITE = 'site-redirects-import'
+
+  function importEvent(body: unknown) {
+    return createMockEvent({
+      siteId: IMPORT_SITE,
+      session: { user: { id: editorId, name: 'Editor', email: 'editor@redirects.test' } },
+      body,
+    }) as unknown as H3Event
+  }
+
+  beforeAll(async () => {
+    const db = getCurrentTestDb()
+    await seedSite(db, { id: IMPORT_SITE, domain: 'redirects-import.localhost' })
+    await seedRole(db, editorId, IMPORT_SITE, 'editor')
+  })
+
+  // 1,500 rules used to cost ~3,000 queries (a read and a batch per rule), over D1's
+  // 1,000-per-request cap; they're now one read and one batch of multi-row statements.
+  it('imports a large file in one go', async () => {
+    const { default: importHandler } = await import('../../server/api/v1/redirects/import.post')
+    const db = getCurrentTestDb()
+    const csv = ['from,to', ...Array.from({ length: 1500 }, (_, i) => `/old-${i},/new-${i}`)].join('\n')
+
+    const res = await (importHandler as Handler)(importEvent({ csv })) as { created: number; errors: unknown[] }
+
+    expect(res.created).toBe(1500)
+    expect(res.errors).toEqual([])
+    const rows = await db.query.redirects.findMany({ where: eq(redirects.siteId, IMPORT_SITE) })
+    expect(rows).toHaveLength(1500)
+  })
+
+  it('flattens chains within one file and keeps existing rules unless told to overwrite', async () => {
+    const { default: importHandler } = await import('../../server/api/v1/redirects/import.post')
+    const db = getCurrentTestDb()
+    const csv = '/chain-a,/chain-b\n/chain-b,/chain-c\n/old-1,/elsewhere'
+
+    const res = await (importHandler as Handler)(importEvent({ csv })) as { created: number; skipped: number }
+    expect(res).toMatchObject({ created: 2, skipped: 1 })
+    const a = await db.query.redirects.findFirst({ where: and(eq(redirects.siteId, IMPORT_SITE), eq(redirects.from, '/chain-a')) })
+    expect(a?.to).toBe('/chain-c')
+    const kept = await db.query.redirects.findFirst({ where: and(eq(redirects.siteId, IMPORT_SITE), eq(redirects.from, '/old-1')) })
+    expect(kept?.to).toBe('/new-1')
+
+    const again = await (importHandler as Handler)(importEvent({ csv: '/old-1,/elsewhere', overwrite: true })) as { updated: number }
+    expect(again.updated).toBe(1)
+    const replaced = await db.query.redirects.findMany({ where: and(eq(redirects.siteId, IMPORT_SITE), eq(redirects.from, '/old-1')) })
+    expect(replaced).toHaveLength(1)
+    expect(replaced[0]?.id).toBe(kept?.id)
+    expect(replaced[0]?.to).toBe('/elsewhere')
+  })
+
+  it('refuses a protocol-relative destination', async () => {
+    const { default: importHandler } = await import('../../server/api/v1/redirects/import.post')
+    const res = await (importHandler as Handler)(importEvent({ csv: '/x,//evil.example\n/y,/\\evil.example' })) as { created: number; errors: { line: number }[] }
+    expect(res.created).toBe(0)
+    expect(res.errors.map(e => e.line)).toEqual([1, 2])
+  })
+})

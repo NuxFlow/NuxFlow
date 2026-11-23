@@ -8,6 +8,8 @@ import {
 import type { Db } from './db'
 import { SUPPORTED_LOCALES } from './public-page'
 import { getActiveLocales } from './locale-cache'
+import { IN_LIST_CHUNK } from './db-helpers'
+import { chunk } from '../../shared/lib/array'
 import { publicPathForItem } from './seo'
 import { purgeContentCache, purgeEdgeCache } from './edge-cache'
 import { badRequest, conflict, notFound, validationError } from './response'
@@ -193,9 +195,9 @@ export async function getTermAncestors(db: Db, taxonomyId: string, termId: strin
  */
 export async function getTermRefsWithAncestors(db: Db, siteId: string, termIds: string[]): Promise<TermRef[]> {
   if (termIds.length === 0) return []
-  const direct = await db.select({ taxonomyId: taxonomyTerms.taxonomyId })
-    .from(taxonomyTerms)
-    .where(inArray(taxonomyTerms.id, termIds))
+  const direct = (await Promise.all(chunk([...new Set(termIds)], IN_LIST_CHUNK).map(ids =>
+    db.select({ taxonomyId: taxonomyTerms.taxonomyId }).from(taxonomyTerms).where(inArray(taxonomyTerms.id, ids)),
+  ))).flat()
   const taxonomyIds = [...new Set(direct.map(d => d.taxonomyId))]
   if (taxonomyIds.length === 0) return []
   const rows = await db.select({
@@ -230,10 +232,10 @@ export async function getTermRefsWithAncestors(db: Db, siteId: string, termIds: 
 export async function validateSiteTermIds(db: Db, siteId: string, termIds: string[]): Promise<string[]> {
   const unique = [...new Set(termIds)]
   if (unique.length === 0) return unique
-  const valid = await db.select({ id: taxonomyTerms.id })
+  const valid = (await Promise.all(chunk(unique, IN_LIST_CHUNK).map(ids => db.select({ id: taxonomyTerms.id })
     .from(taxonomyTerms)
     .innerJoin(taxonomies, eq(taxonomyTerms.taxonomyId, taxonomies.id))
-    .where(and(inArray(taxonomyTerms.id, unique), eq(taxonomies.siteId, siteId)))
+    .where(and(inArray(taxonomyTerms.id, ids), eq(taxonomies.siteId, siteId)))))).flat()
   if (valid.length !== unique.length) validationError('One or more termIds do not belong to this site')
   return unique
 }

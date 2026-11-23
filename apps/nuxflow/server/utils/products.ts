@@ -1,3 +1,5 @@
+import { IN_LIST_CHUNK } from './db-helpers'
+import { chunk } from '../../shared/lib/array'
 import type { H3Event } from 'h3'
 import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
@@ -119,14 +121,17 @@ export async function planProductSave(event: H3Event, db: Db, siteId: string, it
   const fresh = input.variants.filter(v => !known.has(v.id)).map(v => v.id)
   if (fresh.length) {
     // Ids are global, so one sent for another product (or site) must not take that row over.
-    const taken = await db.select({ id: productVariants.id }).from(productVariants).where(inArray(productVariants.id, fresh))
+    // Chunked: up to MAX_VARIANTS (100) ids, and D1 allows 100 bound parameters per query.
+    const taken = (await Promise.all(chunk(fresh, IN_LIST_CHUNK).map(ids =>
+      db.select({ id: productVariants.id }).from(productVariants).where(inArray(productVariants.id, ids)),
+    ))).flat()
     if (taken.length) validationError('A variant id is already in use. Reload the editor and try again.')
   }
   const skus = input.variants.map(v => v.sku?.trim()).filter((s): s is string => Boolean(s))
   if (skus.length) {
-    const clash = await db.select({ sku: productVariants.sku }).from(productVariants)
-      .where(and(eq(productVariants.siteId, siteId), inArray(productVariants.sku, skus), sql`${productVariants.contentItemId} <> ${itemId}`))
-      .limit(1)
+    const clash = (await Promise.all(chunk(skus, IN_LIST_CHUNK).map(part => db.select({ sku: productVariants.sku }).from(productVariants)
+      .where(and(eq(productVariants.siteId, siteId), inArray(productVariants.sku, part), sql`${productVariants.contentItemId} <> ${itemId}`))
+      .limit(1)))).flat()
     if (clash[0]) validationError(`Another product already uses the SKU ${clash[0].sku}.`)
   }
 

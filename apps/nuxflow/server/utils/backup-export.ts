@@ -232,10 +232,15 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
   const backupContent: BackupContentItem[] = []
   const slugById = new Map(itemRows.map(i => [i.id, i.slug]))
 
+  // A subquery, not a list of every item id: D1 allows 100 bound parameters per query, so
+  // a site with more items than that couldn't be backed up.
   const allAssignments = itemRows.length > 0
-    ? await db.query.contentTaxonomyTerms.findMany({
-        where: inArray(contentTaxonomyTerms.contentItemId, itemRows.map(i => i.id)),
-      })
+    ? (await db.query.contentTaxonomyTerms.findMany({
+        where: inArray(
+          contentTaxonomyTerms.contentItemId,
+          db.select({ id: contentItems.id }).from(contentItems).where(eq(contentItems.siteId, siteId)),
+        ),
+      })).filter(a => slugById.has(a.contentItemId))
     : []
   const assignmentsByItemId = new Map<string, typeof allAssignments>()
   for (const a of allAssignments) {
