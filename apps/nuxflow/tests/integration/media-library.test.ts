@@ -16,7 +16,7 @@ import type * as MediaProviders from '../../server/utils/media-providers/index'
 import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
-import { seedSite, seedUser, seedRole, seedMedia, seedMediaFolder, seedSetting } from '../helpers/seed'
+import { seedSite, seedUser, seedRole, seedMedia, seedMediaFolder, seedSetting, seedContentType, seedContentItem } from '../helpers/seed'
 import { media, auditLogs, mediaFolders } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 
@@ -37,6 +37,8 @@ vi.mock('../../server/utils/media-providers/index', async (importOriginal) => {
     findMediaProvider: vi.fn(find),
     hasMediaStorage: vi.fn(async () => (await find()) !== null),
     getActiveProvider: vi.fn(async () => (await find()) ?? actual.storageRequiredError()),
+    // Deleting acts on the provider the row was stored with.
+    findStoredMediaProvider: vi.fn(async (_event: unknown, name: string) => (mockProvider.name === name ? mockProvider : null)),
   }
 })
 
@@ -148,6 +150,25 @@ describe('GET /api/v1/media/:id', () => {
 })
 
 describe('DELETE /api/v1/media/:id', () => {
+  it('lists where a file is used, and refuses to delete it in use unless confirmed', async () => {
+    const db = getCurrentTestDb()
+    const key = `${SITE}/01JUSEDINPAGE0000000000000.jpg`
+    const id = await seedMedia(db, SITE, { storageKey: key, storageProvider: 'r2', url: `/_nuxflow/media/${key}` })
+    const typeId = await seedContentType(db, SITE, { slug: 'usage-page', name: 'Page', singularName: 'Page' })
+    const pageId = await seedContentItem(db, SITE, typeId, { slug: 'uses-it', title: 'Uses it', ogImage: `/_nuxflow/media/${key}` })
+    await seedSetting(db, SITE, 'theme.logo_url', `/_nuxflow/media/${key}`)
+
+    const full = await (getHandler as Handler)(ev(editorId, { params: { id } })) as { usage: { items: { id: string }[]; settings: string[] } }
+    expect(full.usage.items.map(i => i.id)).toContain(pageId)
+    expect(full.usage.settings).toContain('theme.logo_url')
+
+    await expect((deleteHandler as Handler)(ev(editorId, { params: { id } }))).rejects.toMatchObject({ statusCode: 409, data: { code: 'in_use' } })
+    expect(await db.query.media.findFirst({ where: eq(media.id, id) })).toBeDefined()
+
+    await (deleteHandler as Handler)(ev(editorId, { params: { id }, query: { force: '1' } }))
+    expect(await db.query.media.findFirst({ where: eq(media.id, id) })).toBeUndefined()
+  })
+
   it('forbids an author', async () => {
     const db = getCurrentTestDb()
     const id = await seedMedia(db, SITE)

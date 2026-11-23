@@ -138,14 +138,16 @@ On your site:
 Manage all your assets in one place.
 
 ### Standard Media Library
-- **Upload**: Drag and drop images or documents directly into the library.
+- **Upload**: Drag and drop images, PDFs, audio or video files into the library (up to 20 MB each). Word and other office documents aren't accepted here; they can be sent through a form's file upload.
+- **Where files are stored**: with an R2 bucket, everything goes there. When Cloudflare Images is also set up (Settings → Media), images up to 10 MB go to Cloudflare Images and everything else stays in R2.
 - **Editing**: Add Alt Text and Captions to improve SEO and accessibility.
+- **Used on**: a file's detail panel lists the pages, posts and site settings (such as the logo) that use it. Deleting a file that's still in use asks you to confirm first, because those places would show a broken image or link.
 - **Focal Point**: Set a focal point for images to control how they are cropped. Click anywhere on the live crop preview to move the focal point; the preview instantly re-centres on that spot so you can see the exact crop before saving.
 - **EXIF Metadata**: When you upload a JPEG captured by a camera or smartphone, NuxFlow automatically extracts and displays the camera model, aperture (ƒ-number), shutter speed, ISO, focal length, and capture date from the file's embedded EXIF data. No configuration is required — the data is stored alongside the image record and shown in the media detail panel.
 
 ### Video Library (Cloudflare Stream)
 For video bloggers and videographers, NuxFlow features an integrated, high-performance video hosting interface powered by Cloudflare Stream:
-- **Direct-to-Cloudflare Uploads**: Videos upload directly from your browser to Cloudflare via an XHR request, so very large files upload without hitting server payload limits or edge worker CPU timeouts.
+- **Direct-to-Cloudflare Uploads**: Videos upload directly from your browser to Cloudflare in resumable pieces, so very large files upload without hitting server payload limits or edge worker CPU timeouts.
 - **Processing & Transcoding**: Once uploaded, videos are processed into adaptive bitrate streams in the background. NuxFlow polls the status automatically and updates the video record once it is ready.
 - **Visual Previews**: Play your uploaded videos directly from the dashboard in a popup media player.
 - **Copy URL for Canvas**: Open any video's **Manage** panel and click the copy icon next to the Stream URL to copy a ready-to-paste URL for use in a Canvas Video block.

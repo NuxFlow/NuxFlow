@@ -5,7 +5,7 @@ import { media } from '@nuxflow/db/schema'
 import { requireRole } from '../../../../utils/permissions'
 import { useDb } from '../../../../utils/db'
 import { writeAuditLog } from '../../../../utils/audit'
-import { getActiveProvider } from '../../../../utils/media-providers/index'
+import { getActiveProvider, providerForFile } from '../../../../utils/media-providers/index'
 import { checkPlanLimit, planLimitMessage } from '../../../../utils/hosting-plans'
 import { isSafeUrl } from '../../../../utils/ssrf'
 import { fetchBytesCapped } from '../../../../utils/bounded-fetch'
@@ -66,7 +66,9 @@ export default defineEventHandler(async (event) => {
 
       const room = await checkPlanLimit(db, siteId, 'storage', file.size)
       if (!room.allowed) return { url: remoteUrl, error: planLimitMessage('storage', room.max ?? 0) }
-      const { url: localUrl } = await provider.upload(file, storageKey, siteId)
+      // A PDF or a big image can't go to Cloudflare Images: R2 takes it instead.
+      const target = await providerForFile(event, provider, { type: contentType, size: file.size })
+      const { url: localUrl } = await target.upload(file, storageKey, siteId)
       await db.insert(media).values({
         id: ulid(),
         siteId,
@@ -76,7 +78,7 @@ export default defineEventHandler(async (event) => {
         mimeType: contentType,
         size: file.size,
         url: localUrl,
-        storageProvider: provider.name as 'cloudflare' | 'r2',
+        storageProvider: target.name as 'cloudflare' | 'r2',
         storageKey,
       })
       return { url: remoteUrl, localUrl, created: true }

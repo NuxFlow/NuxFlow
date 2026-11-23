@@ -259,14 +259,25 @@ async function saveDetail() {
 async function deleteFile() {
   if (!detail.value) return
   const target = detail.value
+  // The full row (opened in the panel) says where the file is used; deleting it breaks those.
+  const usage = target.usage
+  const used = Boolean(usage && (usage.items.length || usage.settings.length))
+  const where = used
+    ? [
+        ...(usage!.items.length ? [`${usage!.items.length} page${usage!.items.length === 1 ? '' : 's'} (${usage!.items.slice(0, 3).map(i => `"${i.title}"`).join(', ')}${usage!.items.length > 3 ? '…' : ''})`] : []),
+        ...(usage!.settings.length ? ['your site settings (such as the logo or share image)'] : []),
+      ].join(' and ')
+    : ''
   const ok = await useConfirm().confirm({
     title: `Delete "${target.originalName}"?`,
-    description: 'This cannot be undone.',
-    confirmLabel: 'Delete',
+    description: used
+      ? `It's still used on ${where}. Those places will show a broken image or link. This can't be undone.`
+      : 'This cannot be undone.',
+    confirmLabel: used ? 'Delete anyway' : 'Delete',
   })
   if (!ok) return
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/media/${target.id}`, { method: 'DELETE' })
+    await $fetch<unknown>(`/api/v1/media/${target.id}`, { method: 'DELETE', query: used ? { force: '1' } : undefined })
     showDetail.value = false
     await refresh()
   }, { errorTitle: "Couldn't delete file", key: 'deleteFile' })

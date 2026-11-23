@@ -22,9 +22,11 @@ export class CloudflareImagesProvider implements MediaProvider {
 
     await assertProviderOk(res, 'Cloudflare Images upload')
 
-    const json = await res.json() as { result: { variants: string[] } }
+    // The `public` variant at its delivery URL — not variants[0], whose order Cloudflare
+    // doesn't promise (a site with a thumbnail variant could store the thumbnail).
+    await res.json()
     return {
-      url: json.result.variants[0] ?? '',
+      url: this.getUrl(key),
       storageKey: key,
       provider: 'cloudflare',
     }
