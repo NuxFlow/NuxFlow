@@ -4,7 +4,7 @@ import { requireRole } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { menus } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
-import { MENU_LOCATIONS, purgeMenuLocations } from '../../../utils/menus'
+import { freeMenuLocation, MENU_LOCATIONS, purgeMenuLocations } from '../../../utils/menus'
 import { requireSiteId } from '../../../utils/site-context'
 
 const bodySchema = z.object({
@@ -28,7 +28,8 @@ export default defineEventHandler(async (event) => {
     after: { name: body.name, location: body.location ?? null },
   })
 
-  await batchWithAudit(db, [menuInsert], auditInsert)
+  const freeLocation = body.location ? [freeMenuLocation(db, siteId, body.location, id)] : []
+  await batchWithAudit(db, [...freeLocation, menuInsert], auditInsert)
   await purgeMenuLocations(event, siteId, [body.location])
 
   return { id }

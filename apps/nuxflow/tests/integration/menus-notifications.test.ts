@@ -8,7 +8,7 @@ import type { H3Event } from 'h3'
 import type { TemplatedEmail } from '../../server/utils/email-template'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
-import { seedSite, seedUser, seedRole } from '../helpers/seed'
+import { seedSite, seedUser, seedRole, seedContentType, seedContentItem } from '../helpers/seed'
 import { menus, notifications } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -28,6 +28,7 @@ const { mockPurgeEdge, mockPurgeAllPages, mockSendEmail, mockSendPush } = vi.hoi
 vi.mock('../../server/utils/edge-cache', () => ({
   purgeEdgeCache: mockPurgeEdge,
   purgeAllPublicPages: mockPurgeAllPages,
+  withEdgeCache: (_event: unknown, _maxAge: number, fn: () => Promise<unknown>) => fn(),
 }))
 vi.mock('../../server/utils/cf-env', async importOriginal => ({
   ...(await importOriginal<typeof CfEnv>()),
@@ -44,6 +45,7 @@ const { default: listMenusHandler } = await import('../../server/api/v1/menus/in
 const { default: getMenuHandler } = await import('../../server/api/v1/menus/[id].get')
 const { default: patchMenuHandler } = await import('../../server/api/v1/menus/[id].patch')
 const { default: deleteMenuHandler } = await import('../../server/api/v1/menus/[id].delete')
+const { default: publicMenuHandler } = await import('../../server/api/public/menus/[location].get')
 const { default: listNotificationsHandler } = await import('../../server/api/v1/notifications/index.get')
 const { default: readNotificationHandler } = await import('../../server/api/v1/notifications/[id]/read.post')
 const { sendNotification } = await import('../../server/utils/notify')
@@ -116,7 +118,8 @@ describe('PATCH /api/v1/menus/:id', () => {
       { label: 'Docs', url: '/docs', target: '_self', children: [{ label: 'API', url: '/docs/api', target: '_self' }] },
     ])
     expect(mockPurgeEdge).toHaveBeenCalledWith(expect.anything(), ['/api/public/menus/sidebar'])
-    expect(mockPurgeAllPages).not.toHaveBeenCalled()
+    // The sidebar is rendered into every page too, so cached pages are refreshed.
+    expect(mockPurgeAllPages).toHaveBeenCalledWith(expect.anything(), SITE)
   })
 
   it('purges both old and new locations when a menu moves, plus all pages for header/footer', async () => {
@@ -148,6 +151,45 @@ describe('PATCH /api/v1/menus/:id', () => {
       .rejects.toMatchObject({ statusCode: 404 })
     const row = await getCurrentTestDb().query.menus.findFirst({ where: eq(menus.id, theirs) })
     expect(row?.name).toBe('Foreign')
+  })
+})
+
+describe('public menus', () => {
+  it('links pages by their current address, the homepage at /, and drops unpublished pages', async () => {
+    const db = getCurrentTestDb()
+    const typeId = await seedContentType(db, SITE, { slug: 'menu-page', name: 'Page', singularName: 'Page' })
+    const home = await seedContentItem(db, SITE, typeId, { slug: 'home', title: 'Home', status: 'published', visibility: 'public' })
+    const renamed = await seedContentItem(db, SITE, typeId, { slug: 'about-us', title: 'About', status: 'published', visibility: 'public' })
+    const draft = await seedContentItem(db, SITE, typeId, { slug: 'secret', title: 'Secret', status: 'draft', visibility: 'public' })
+    await seedMenu(SITE, {
+      location: 'footer',
+      // Newer than any footer menu an earlier test left behind.
+      updatedAt: '2999-01-01 00:00:00',
+      items: [
+        { id: 'a', label: 'Home', type: 'page', contentId: home, slug: 'home', target: '_self', children: [] },
+        // Stored with its old slug: the link follows the page's rename.
+        { id: 'b', label: 'About', type: 'page', contentId: renamed, slug: 'about', target: '_self', children: [] },
+        { id: 'c', label: 'Secret', type: 'page', contentId: draft, slug: 'secret', target: '_self', children: [] },
+        { id: 'd', label: 'Docs', type: 'url', url: 'https://example.com', target: '_blank', children: [] },
+      ],
+    })
+    const menu = await (publicMenuHandler as Handler)(createMockEvent({ siteId: SITE, params: { location: 'footer' } }) as unknown as H3Event) as { items: { label: string; path?: string }[] }
+    expect(menu.items.map(i => [i.label, i.path])).toEqual([['Home', '/'], ['About', '/about-us'], ['Docs', undefined]])
+  })
+
+  it('gives a location to one menu only: taking it frees it from the other', async () => {
+    const first = await seedMenu(SITE, { location: 'sidebar' })
+    const second = await seedMenu(SITE, { location: null })
+    await (patchMenuHandler as Handler)(ev(editorId, { params: { id: second }, body: { location: 'sidebar' } }))
+    const db = getCurrentTestDb()
+    expect((await db.query.menus.findFirst({ where: eq(menus.id, first) }))?.location).toBeNull()
+    expect((await db.query.menus.findFirst({ where: eq(menus.id, second) }))?.location).toBe('sidebar')
+  })
+
+  it('refuses a javascript: link', async () => {
+    const id = await seedMenu(SITE, { location: null })
+    await expect((patchMenuHandler as Handler)(ev(editorId, { params: { id }, body: { items: [{ label: 'x', type: 'url', url: 'javascript:alert(1)', children: [] }] } })))
+      .rejects.toMatchObject({ statusCode: 422 })
   })
 })
 

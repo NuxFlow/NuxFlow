@@ -1,8 +1,10 @@
 import { useDb } from '../../../utils/db'
 import { menus } from '@nuxflow/db/schema'
-import { and, eq } from 'drizzle-orm'
+import { and, desc, eq } from 'drizzle-orm'
 import { withEdgeCache } from '../../../utils/edge-cache'
 import { notFound } from '../../../utils/response'
+import { resolvePublicMenuLinks } from '../../../utils/menus'
+import type { MenuItem } from '../../../../shared/lib/menu-types'
 
 const CACHE_MAX_AGE = 300
 
@@ -13,16 +15,18 @@ export default defineEventHandler(async (event) => {
   const db = useDb(event)
   const location = getRouterParam(event, 'location')!
 
-  // Navigation changes only via the admin menu editor. Cached at the edge (Cloudflare
-  // Cache API) — TTL-only, no explicit invalidation, matching the Cache-Control window
-  // below.
+  // Cached at the edge; a menu change purges its location (purgeMenuLocations), and a
+  // page rename or unpublish starts a new cache version for the site (purgeContentCache).
   setHeader(event, 'Cache-Control', `public, max-age=${CACHE_MAX_AGE}, stale-while-revalidate=3600`)
 
   return withEdgeCache(event, CACHE_MAX_AGE, async () => {
+    // Newest first: one menu per location is kept on save, but older data may have two.
     const menu = await db.query.menus.findFirst({
       where: and(eq(menus.siteId, siteId), eq(menus.location, location)),
       columns: { id: true, name: true, items: true },
+      orderBy: [desc(menus.updatedAt)],
     })
-    return menu ?? null
+    if (!menu) return null
+    return { ...menu, items: await resolvePublicMenuLinks(db, siteId, (menu.items ?? []) as MenuItem[]) }
   })
 })

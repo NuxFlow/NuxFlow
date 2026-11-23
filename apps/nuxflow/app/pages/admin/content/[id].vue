@@ -40,6 +40,7 @@ const { data: item, error: loadError, refresh } = await useAsyncData(
     fields?: CustomFieldValues | null
     canEdit?: boolean
     version?: number
+    publicPath?: string
     sourceItemId?: string | null
     termIds?: string[]
     product?: Omit<ProductForm, 'variants'> & { variants: Omit<ProductFormVariant, 'stockWas'>[] } | null
@@ -506,7 +507,37 @@ async function publish() {
   await save(form.status === 'scheduled' ? 'scheduled' : 'published')
 }
 
-const { run: runAction } = useAdminAction()
+const { run: runAction, isRunning: isActionRunning } = useAdminAction()
+
+// The homepage is the item with the slug `home`; this swaps it in (the old one is kept as a
+// draft, `previous-home`) and publishes it.
+async function makeHomepage() {
+  const ok = await useConfirm().confirm({
+    title: 'Make this the homepage?',
+    description: 'It becomes what visitors see at your site address and is published. The current homepage is kept as a draft called "Previous home".',
+    confirmLabel: 'Make homepage',
+  })
+  if (!ok) return
+  await runAction(async () => {
+    await save()
+    const url: string = `/api/v1/content/${id.value}/make-homepage`
+    await $fetch<unknown>(url, { method: 'POST' })
+    formSeeded = false
+    dirty.value = false
+    await refresh()
+  }, { successTitle: 'This is now your homepage', errorTitle: "Couldn't make it the homepage", key: 'homepage' })
+}
+
+// A draft isn't on the site yet: open it through a preview link instead of a 404.
+async function openPreview() {
+  const tab = window.open('about:blank', '_blank')
+  await runAction(async () => {
+    await save()
+    const result = await $fetch<{ url: string }>(`/api/v1/content/${id.value}/preview-link`, { method: 'POST' })
+    if (tab) tab.location.href = result.url
+    else window.open(result.url, '_blank')
+  }, { errorTitle: "Couldn't open a preview", key: 'preview' })
+}
 
 async function generatePreviewLink() {
   await runAction(async () => {
@@ -593,6 +624,17 @@ onUnmounted(() => {
         </div>
 
         <UButton
+          v-if="!isNew && siteRole.can('editor') && !item?.sourceItemId && form.slug !== 'home'"
+          variant="ghost"
+          size="sm"
+          icon="i-lucide-home"
+          title="Make this page what visitors see at your site's address"
+          :loading="isActionRunning('homepage')"
+          @click="makeHomepage"
+        >
+          Set as homepage
+        </UButton>
+        <UButton
           v-if="!isNew && siteRole.can('editor') && !item?.sourceItemId"
           variant="ghost"
           size="sm"
@@ -615,14 +657,25 @@ onUnmounted(() => {
           Preview link
         </UButton>
         <UButton
-          v-if="!isNew"
+          v-if="!isNew && item?.status === 'published'"
           variant="outline"
           size="sm"
           icon="i-lucide-eye"
-          :to="`/${form.slug}`"
+          :to="item?.publicPath ?? `/${form.slug}`"
           target="_blank"
         >
           View
+        </UButton>
+        <UButton
+          v-else-if="!isNew"
+          variant="outline"
+          size="sm"
+          icon="i-lucide-eye"
+          title="Opens a preview of the saved version; only you (and anyone you send the link to, for 48 hours) can see it"
+          :loading="isActionRunning('preview')"
+          @click="openPreview"
+        >
+          Preview
         </UButton>
       </div>
     </div>

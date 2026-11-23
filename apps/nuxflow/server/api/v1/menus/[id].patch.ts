@@ -6,7 +6,7 @@ import { getMenuByIdOrThrow } from '../../../utils/resource-queries'
 import { menus } from '@nuxflow/db/schema'
 import { sql } from 'drizzle-orm'
 import { scopedById } from '../../../utils/db-helpers'
-import { MENU_LOCATIONS, menuItemsSchema, purgeMenuLocations } from '../../../utils/menus'
+import { freeMenuLocation, MENU_LOCATIONS, menuItemsSchema, purgeMenuLocations } from '../../../utils/menus'
 import { requireSiteId } from '../../../utils/site-context'
 
 const bodySchema = z.object({
@@ -41,7 +41,9 @@ export default defineEventHandler(async (event) => {
     after: body,
   })
 
-  await batchWithAudit(db, [menuUpdate], auditInsert)
+  // One menu per place: taking a location frees it from whichever menu had it.
+  const freeLocation = 'location' in body && body.location ? [freeMenuLocation(db, siteId, body.location, id)] : []
+  await batchWithAudit(db, [...freeLocation, menuUpdate], auditInsert)
 
   // Both the old and the new location: covers a move as well as an in-place items edit.
   const newLocation = 'location' in body ? (body.location ?? null) : existing.location
