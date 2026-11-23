@@ -13,10 +13,14 @@ export interface SiteUser {
   image: string | null
   createdAt: string
   role: Role
+  /** When they joined (or were invited to) this site; `createdAt` is the global account's. */
+  addedAt: string
   /** Invited but never signed in. */
   pending: boolean
   /** Set for an invitation not yet accepted. */
   invitationExpiresAt?: string
+  /** The invitation's link has run out: Resend gives a fresh one. */
+  invitationExpired?: boolean
 }
 
 export interface SiteUsersResponse {

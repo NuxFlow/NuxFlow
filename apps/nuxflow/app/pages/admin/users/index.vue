@@ -5,7 +5,26 @@ import type { EmailDeliveryOutcome, SiteUsersResponse } from '#shared/lib/team-t
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
 const { data, refresh } = await useFetch<SiteUsersResponse>('/api/v1/users')
-const users = computed(() => data.value?.users ?? [])
+const allUsers = computed(() => data.value?.users ?? [])
+
+// Team (people who work on the site) and members (visitors who signed up) are listed apart.
+const show = ref<'team' | 'members' | 'all'>('team')
+const search = ref('')
+const counts = computed(() => ({
+  team: allUsers.value.filter(u => u.role !== 'member').length,
+  members: allUsers.value.filter(u => u.role === 'member').length,
+}))
+const users = computed(() => {
+  const q = search.value.trim().toLowerCase()
+  return allUsers.value
+    .filter(u => show.value === 'all' || (show.value === 'members') === (u.role === 'member'))
+    .filter(u => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q))
+})
+const showOptions = computed(() => [
+  { label: `Team (${counts.value.team})`, value: 'team' },
+  { label: `Members (${counts.value.members})`, value: 'members' },
+  { label: 'Everyone', value: 'all' },
+])
 
 const { user: currentUser } = useUserSession()
 const access = await fetchAdminAccess()
@@ -96,7 +115,7 @@ const columns = [
   { accessorKey: 'email', header: 'Email' },
   { accessorKey: 'role', header: 'Role' },
   { id: 'status', header: 'Status' },
-  { accessorKey: 'createdAt', header: 'Added' },
+  { accessorKey: 'addedAt', header: 'Added' },
   { id: 'actions', header: actionsHeader },
 ]
 </script>
@@ -109,10 +128,14 @@ const columns = [
     </div>
 
     <UCard>
+      <div class="flex flex-wrap items-center gap-2 pb-3">
+        <UTabs v-model="show" :items="showOptions" :content="false" size="sm" />
+        <UInput v-model="search" icon="i-lucide-search" placeholder="Search by name or email" size="sm" class="w-full sm:w-64 sm:ml-auto" aria-label="Search people" />
+      </div>
       <UTable :data="users" :columns="columns">
         <template #name-cell="{ row }">
           <div class="flex items-center gap-3">
-            <UAvatar :alt="row.original.name" size="sm" />
+            <UAvatar :src="row.original.image || undefined" :alt="row.original.name" size="sm" />
             <span class="font-medium text-gray-900 dark:text-white">{{ row.original.name }}</span>
           </div>
         </template>
@@ -135,18 +158,21 @@ const columns = [
 
         <template #status-cell="{ row }">
           <div v-if="row.original.pending" class="flex flex-col gap-0.5">
-            <UBadge color="warning" variant="subtle" size="sm" icon="i-lucide-mail" class="w-fit">Invited</UBadge>
+            <UBadge v-if="row.original.invitationExpired" color="error" variant="subtle" size="sm" icon="i-lucide-mail-x" class="w-fit">Invitation expired</UBadge>
+            <UBadge v-else color="warning" variant="subtle" size="sm" icon="i-lucide-mail" class="w-fit">Invited</UBadge>
             <span class="text-xs text-gray-400">
-              {{ row.original.invitationExpiresAt
-                ? `Invitation open until ${formatLocalDate(row.original.invitationExpiresAt)}`
-                : "Hasn't accepted yet" }}
+              {{ row.original.invitationExpired
+                ? 'Resend it to give them a fresh link'
+                : row.original.invitationExpiresAt
+                  ? `Invitation open until ${formatLocalDate(row.original.invitationExpiresAt)}`
+                  : "Hasn't accepted yet" }}
             </span>
           </div>
           <UBadge v-else color="success" variant="subtle" size="sm" icon="i-lucide-check" class="w-fit">Active</UBadge>
         </template>
 
-        <template #createdAt-cell="{ row }">
-          <span class="text-sm text-gray-400">{{ formatLocalDate(row.original.createdAt) }}</span>
+        <template #addedAt-cell="{ row }">
+          <span class="text-sm text-gray-400">{{ formatLocalDate(row.original.addedAt) }}</span>
         </template>
 
         <template #actions-cell="{ row }">

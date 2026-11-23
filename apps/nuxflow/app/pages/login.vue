@@ -4,6 +4,7 @@ import { z } from 'zod'
 definePageMeta({ layout: 'auth' })
 
 const route = useRoute()
+const { providers: socialProviders, has: hasProvider } = await useSocialProviders()
 const { isAccountsHost, onSiteDomain, signInUrl } = useAccounts()
 
 // Under central sign-in a site's own domain never shows a password field — where that
@@ -182,22 +183,24 @@ async function signInSocial(provider: 'google' | 'github') {
         </UButton>
       </div>
 
+      <template v-if="socialProviders.length">
       <div class="relative flex items-center gap-3">
         <div class="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
         <span class="text-xs text-gray-400">or</span>
         <div class="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
       </div>
 
-      <div class="grid grid-cols-2 gap-3">
-        <UButton variant="outline" block @click="signInSocial('google')">
+      <div class="grid gap-3" :class="socialProviders.length > 1 ? 'grid-cols-2' : 'grid-cols-1'">
+        <UButton v-if="hasProvider('google')" variant="outline" block @click="signInSocial('google')">
           <UIcon name="i-simple-icons-google" class="w-4 h-4 mr-2" />
           Google
         </UButton>
-        <UButton variant="outline" block @click="signInSocial('github')">
+        <UButton v-if="hasProvider('github')" variant="outline" block @click="signInSocial('github')">
           <UIcon name="i-simple-icons-github" class="w-4 h-4 mr-2" />
           GitHub
         </UButton>
       </div>
+      </template>
 
       <!-- Registration is per site (a site's own "public registration" setting), so on the
            accounts origin it's only offered when signing in to a particular site. -->

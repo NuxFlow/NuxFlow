@@ -39,6 +39,9 @@ export interface PublicEventInfo {
 export interface PageAuthor {
   name: string
   image: string | null
+  /** From the author's own profile (/account), for the "About the author" box on posts. */
+  bio?: string | null
+  website?: string | null
 }
 
 /** A taxonomy term the page is filed under, with its archive's address. */

@@ -13,6 +13,9 @@ export interface ApiKeySummary {
   lastUsedAt: string | null
   expiresAt: string | null
   createdAt: string
+  /** The admin it acts as. */
+  ownerName: string | null
+  ownerEmail: string | null
 }
 
 /** One audit log row (GET /api/v1/audit-log). */

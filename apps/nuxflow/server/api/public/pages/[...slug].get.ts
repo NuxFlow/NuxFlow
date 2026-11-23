@@ -114,7 +114,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     page.authorId
       ? db.query.users.findFirst({
           where: eq(users.id, page.authorId),
-          columns: { name: true, image: true },
+          columns: { name: true, image: true, bio: true, website: true },
         })
       : Promise.resolve(null),
     // Scoped to this site and to published items: this feeds the public language switcher,
@@ -165,7 +165,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     ? page.allowComments
     : (type?.hasComments ?? false)
 
-  const author: { name: string; image: string | null } | null = authorUser ?? null
+  const author: { name: string; image: string | null; bio: string | null; website: string | null } | null = authorUser ?? null
 
   // Resolve available translations for the switcher
   const availableLocales: Array<{ locale: string; slug: string; rawSlug: string }> = []

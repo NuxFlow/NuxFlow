@@ -7,10 +7,13 @@ const route = useRoute()
 // Better Auth's own shape for a linked sign-in method, not a copy of it.
 type LinkedAccount = NonNullable<Awaited<ReturnType<typeof client.listAccounts>>['data']>[number]
 
-const PROVIDERS = [
+const ALL_PROVIDERS = [
   { id: 'google', label: 'Google', icon: 'i-simple-icons-google' },
   { id: 'github', label: 'GitHub', icon: 'i-simple-icons-github' },
-]
+] as const
+// Only providers the operator has set up; a linked one stays listed so it can be removed.
+const { has: providerEnabled } = await useSocialProviders()
+const PROVIDERS = computed(() => ALL_PROVIDERS.filter(p => providerEnabled(p.id) || accounts.value.some(a => a.providerId === p.id)))
 
 const accounts = ref<LinkedAccount[]>([])
 const loading = ref(true)
@@ -41,9 +44,8 @@ async function linkProvider(providerId: string) {
   const started = await run(async () => {
     throwIfAuthError(await client.linkSocial({
       provider: providerId,
-      // Back to wherever this panel is shown: the account page on the accounts origin, or the
-      // admin Security tab on a single-site install.
-      callbackURL: `${window.location.origin}${isAccountsHost ? '/account' : '/admin/settings?tab=Security'}`,
+      // Back to the page this panel is on (/account, or the admin Security tab for an admin).
+      callbackURL: `${window.location.origin}${isAccountsHost ? '/account' : route.fullPath}`,
     }))
     return true
   }, { errorTitle: "Couldn't connect provider" })

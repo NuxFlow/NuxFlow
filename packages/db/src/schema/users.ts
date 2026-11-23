@@ -33,6 +33,9 @@ export const users = sqliteTable('users', {
   emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
   image: text('image'),
   phone: text('phone'),
+  // Public profile, shown with the posts a person writes (author box). Edited on /account.
+  bio: text('bio'),
+  website: text('website'),
   createdAt: dateText('created_at').notNull().default(sql`(datetime('now'))`),
   updatedAt: dateText('updated_at').notNull().default(sql`(datetime('now'))`),
 })
@@ -208,6 +211,10 @@ export const usersRelations = relations(users, ({ many }) => ({
   sessions: many(sessions),
   siteRoles: many(userSiteRoles),
   passkeys: many(passkeys),
+}))
+
+export const apiKeysRelations = relations(apiKeys, ({ one }) => ({
+  user: one(users, { fields: [apiKeys.userId], references: [users.id] }),
 }))
 
 export const userSiteRolesRelations = relations(userSiteRoles, ({ one }) => ({

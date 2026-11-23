@@ -4,14 +4,26 @@
 // origin (or on a single-site install) — see requireAccountSession.
 const { run } = useAdminAction()
 const confirmOpen = ref(false)
+// The sign-in is over a day old: sign in again first (same rule as adding a passkey).
+const needsReauth = ref(false)
 const confirmText = ref('')
 // Not isRunning(): stays set on success, because the browser is about to leave.
 const deleting = ref(false)
 
 async function deleteAccount() {
   deleting.value = true
+  needsReauth.value = false
   const done = await run(async () => {
-    await $fetch<unknown>('/api/v1/account', { method: 'DELETE' })
+    try {
+      await $fetch<unknown>('/api/v1/account', { method: 'DELETE' })
+    }
+    catch (e) {
+      if ((e as { data?: { data?: { code?: string } } })?.data?.data?.code === 'reauth_required') {
+        needsReauth.value = true
+        return false
+      }
+      throw e
+    }
     return true
   }, { errorTitle: "Your account wasn't deleted" })
   if (done) window.location.href = '/login'
@@ -48,6 +60,7 @@ async function deleteAccount() {
         <p class="text-sm text-gray-600 dark:text-gray-300">
           This can't be undone. You'll lose access to every site you belong to, and your comments and form answers are erased.
         </p>
+        <AccountReauthNotice v-if="needsReauth" action="delete your account" />
         <UFormField label="Type DELETE to confirm">
           <UInput v-model="confirmText" class="w-full" autocomplete="off" />
         </UFormField>

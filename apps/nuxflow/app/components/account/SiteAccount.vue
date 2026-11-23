@@ -25,7 +25,6 @@ async function togglePush() {
 
 
 
-const { user } = useUserSession()
 const { onSiteDomain, accountsLink } = useAccounts()
 const { run, isRunning, toast } = useAdminAction()
 
@@ -108,19 +107,7 @@ async function cancelSubscription() {
       <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">Manage your profile and membership</p>
     </div>
 
-    <!-- Profile card -->
-    <UCard>
-      <template #header>
-        <p class="text-sm font-semibold text-gray-900 dark:text-white">Profile</p>
-      </template>
-      <div class="flex items-center gap-4">
-        <UAvatar :alt="(user as { name?: string })?.name ?? 'User'" size="lg" />
-        <div>
-          <p class="font-medium text-gray-900 dark:text-white">{{ (user as { name?: string })?.name }}</p>
-          <p class="text-sm text-gray-500 dark:text-gray-400">{{ (user as { email?: string })?.email }}</p>
-        </div>
-      </div>
-    </UCard>
+    <AccountProfileCard />
 
     <!-- Subscription card: only where the site sells memberships, or the person has one -->
     <UCard v-if="showMembershipCard">

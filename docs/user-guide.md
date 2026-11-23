@@ -517,12 +517,11 @@ NuxFlow supports state-of-the-art **Passkeys (WebAuthn)** for passwordless, high
 
 ### Enabling Passkeys for your Account
 To register a passkey for passwordless sign-in:
-1. Log into the NuxFlow Admin dashboard (`/admin`) using your email and password.
-2. Go to **Administration → Settings** in the admin menu and navigate to the **Security** tab.
-3. Locate the **Passkeys & Passwordless Login** card.
-4. Enter a memorable name for your device (e.g. "Work MacBook Pro", "Personal iPhone").
-5. Click **Register Passkey**; your browser will trigger a secure system prompt to set up biometrics.
-6. Once registered, your device will appear in the **Registered Passkeys** list. You can view, manage, or delete keys at any time.
+1. Sign in, then open **My account**: click your name at the bottom of the admin menu, or go to `/account`.
+2. Locate the **Passkeys & Passwordless Login** card. (Admins also find it under **Settings → Security**.)
+3. Enter a memorable name for your device (e.g. "Work MacBook Pro", "Personal iPhone").
+4. Click **Register Passkey**; your browser will trigger a secure system prompt to set up biometrics.
+5. Once registered, your device will appear in the **Registered Passkeys** list. You can view, manage, or delete keys at any time.
 
 **On an install with several sites**, passwords, passkeys and connected accounts aren't in a site's Settings. They're on your account page on the sign-in domain (for example `https://accounts.yourplatform.com/account`), and **Settings → Security** links to it. A passkey made there works on every site.
 
@@ -534,16 +533,42 @@ Once a passkey is registered:
 
 ---
 
+## People, roles and your account
+
+### Admin → Users
+
+**Users** (admins only) lists everyone with a role on the site. **Team** shows the people who work on it; **Members** shows visitors who signed up or joined a membership. Search by name or email.
+
+- **Invite user**: enter their name and email and pick a role. A new person gets an email to set their password; someone who already has an account is told they've been added.
+- **Roles**, from most to least access: **Admin** (everything, including settings and people), **Editor** (all content, media, forms and bookings), **Author** (their own drafts, which an editor publishes), **Viewer** (can look around the admin but not change anything) and **Member** (a visitor: members-only pages and their own account, never the admin).
+- An invitation shows as **Invited** until it's accepted. Its link expires; **Resend invite** sends a fresh one. **Remove** takes someone's role away on this site (their account stays, for any other site they use).
+- **Super admin** (the platform operator) can grant or revoke super admin from this page.
+
+### My account
+
+Everyone has a **My account** page at `/account`. In the admin, click your name at the bottom of the menu.
+
+- **Profile**: your name, photo, a short bio and a website. Your name and photo show on the posts you write, and posts show your bio and website in an "About the author" box. The same profile is used on every site, because accounts are shared. Your email address is how you sign in, so it isn't changed here.
+- **Email and push notifications**: choose which notifications reach you by email or push.
+- **Password, passkeys and connected Google or GitHub sign-in.**
+- **Your data**: download everything the platform holds about you, or delete your account. Deleting asks you to have signed in within the last day; if not, it asks you to sign in again first.
+
+### API keys
+
+**Settings → API keys** (admins) makes keys for AI assistants (MCP) and the `nuxflow` command-line tool. Pick what a key may do, and when it expires. A key acts as the admin who made it, and stops working if they stop being an admin. **Revoke** a key to stop it straight away. The key is shown only once, when it's made.
+
+---
+
 ## Social Login & Account Linking
 
-If the site administrator has configured Google or GitHub OAuth credentials, you can sign in — and register — using either provider from both the `/login` and `/register` pages.
+If the site administrator has configured Google or GitHub OAuth credentials, you can sign in, and register, with either provider from the `/login` and `/register` pages. A button only shows for a provider that's set up.
 
 ### Signing in with Google or GitHub
 
 On the login page, click the **Google** or **GitHub** button. You will be redirected to the provider to authenticate, then returned to the admin dashboard automatically.
 
-- **New user:** if no account with your email exists, NuxFlow creates one for you automatically (as long as public registration is enabled).
-- **Existing user:** if an account with your email already exists, NuxFlow links the social login to it silently — you land in the dashboard just as you would with your password.
+- **New user:** if no account with your email exists, NuxFlow creates one and makes you a member of the site, but only when the site has public registration switched on (**Settings → General**). Otherwise the sign-in is refused.
+- **Existing user:** if an account with your email already exists and its email address is confirmed, NuxFlow links the social login to it. (An unconfirmed account isn't linked, so nobody can claim an account by registering someone else's address first.)
 
 ### After onboarding with email & password
 
@@ -558,7 +583,7 @@ Simply click **Google** on the login page. If the Google account's email matches
 If you want to link a social account whose email is *different* from your NuxFlow account email, or you prefer to do it explicitly:
 
 1. Sign in with your email and password
-2. Go to **Settings → Security** (or, on an install with several sites, your account page on the sign-in domain)
+2. Open **My account** (or, on an install with several sites, your account page on the sign-in domain)
 3. Find the **Connected Social Accounts** card
 4. Click **Connect** next to Google or GitHub and complete the OAuth flow
 
@@ -570,7 +595,7 @@ If clicking a social button returns you to the login page with an error message,
 
 | Error | Meaning |
 |---|---|
-| "not linked to any NuxFlow account" | The social email does not match any existing account and registration is closed. Sign in with email/password first, then link from Settings → Security. |
+| "Registration is closed on this site" | The social email doesn't match an account, and the site doesn't take new sign-ups. Ask the site's owner for an invitation, or sign in with your password and connect the provider from My account. |
 | "already connected to a different user" | That Google/GitHub account is already linked to another NuxFlow account. |
 | "provider is not enabled" | The site administrator has not configured credentials for this provider. |
 

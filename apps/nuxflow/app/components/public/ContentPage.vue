@@ -392,6 +392,19 @@ onMounted(async () => {
         <!-- Social share -->
         <PublicShareButtons :title="page.title" class="mt-10 pt-8 border-t border-gray-100 dark:border-gray-800" />
 
+        <!-- About the author: shown when they've written a bio or given a website (/account) -->
+        <aside v-if="isArticle && page.author && (page.author.bio || page.author.website)" class="mt-8 flex gap-4 rounded-xl border border-gray-100 dark:border-gray-800 p-5" aria-label="About the author">
+          <UAvatar :src="page.author.image ?? undefined" :alt="page.author.name" size="lg" />
+          <div class="min-w-0 space-y-1">
+            <p class="font-semibold text-gray-900 dark:text-white">{{ page.author.name }}</p>
+            <p v-if="page.author.bio" class="text-sm text-gray-600 dark:text-gray-400 whitespace-pre-line">{{ page.author.bio }}</p>
+            <a v-if="page.author.website" :href="page.author.website" target="_blank" rel="noopener nofollow ugc" class="inline-flex items-center gap-1 text-sm text-primary-600 dark:text-primary-400 hover:underline">
+              <UIcon name="i-lucide-globe" class="w-3.5 h-3.5" />
+              {{ page.author.website.replace(/^https:\/\//, '').replace(/\/$/, '') }}
+            </a>
+          </div>
+        </aside>
+
         <CommentSection v-if="page.hasComments" :item-id="page.id" />
       </div>
     </template>

@@ -34,6 +34,8 @@ function siteLink(site: AccountSiteListing): string {
       <p class="mt-2 text-xs text-gray-400">One account for every site on this platform. This is the only place you'll ever enter your password.</p>
     </div>
 
+    <AccountProfileCard />
+
     <UCard>
       <template #header>
         <p class="text-sm font-semibold text-gray-900 dark:text-white">Your sites</p>

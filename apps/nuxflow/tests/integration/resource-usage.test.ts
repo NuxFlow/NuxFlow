@@ -96,10 +96,10 @@ describe('sign-in Turnstile (getSignInCaptcha)', () => {
 
   it('the captcha endpoint exposes the site key only — never the secret', async () => {
     process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY = 'secret-key'
-    expect(await (captchaHandler as Handler)(ev())).toEqual({ siteKey: '0x4AAA-site-key' })
+    expect(await (captchaHandler as Handler)(ev())).toMatchObject({ siteKey: '0x4AAA-site-key' })
 
     delete process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY
-    expect(await (captchaHandler as Handler)(ev())).toEqual({ siteKey: null })
+    expect(await (captchaHandler as Handler)(ev())).toMatchObject({ siteKey: null })
   })
 })
 

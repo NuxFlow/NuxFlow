@@ -33,10 +33,10 @@ const SITE_B = 'site-acct-del-b'
 
 type HandlerFn = (e: H3Event) => Promise<unknown>
 
-function mkEvent(uid: string | null, siteId = SITE_A) {
+function mkEvent(uid: string | null, siteId = SITE_A, signedInAt = new Date()) {
   return createMockEvent({
     siteId,
-    session: uid ? { user: { id: uid, name: 'User', email: `${uid}@acct-del.test` } } : null,
+    session: uid ? { user: { id: uid, name: 'User', email: `${uid}@acct-del.test` }, session: { createdAt: signedInAt.toISOString() } } : null,
   }) as unknown as H3Event
 }
 
@@ -51,6 +51,13 @@ beforeAll(async () => {
 afterAll(teardownTestDb)
 
 describe('DELETE /api/v1/account', () => {
+  it('asks for a fresh sign-in when the session is over a day old', async () => {
+    const uid = await seedUser(getCurrentTestDb(), { email: 'stale@acct-del.test' })
+    const old = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)
+    await expect((handler as HandlerFn)(mkEvent(uid, SITE_A, old))).rejects.toMatchObject({ statusCode: 403, data: { code: 'reauth_required' } })
+    expect(await getCurrentTestDb().query.users.findFirst({ where: (u, { eq }) => eq(u.id, uid) })).toBeDefined()
+  })
+
   it('throws 401 when not authenticated', async () => {
     await expect((handler as HandlerFn)(mkEvent(null))).rejects.toMatchObject({ statusCode: 401 })
   })

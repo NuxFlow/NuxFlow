@@ -30,12 +30,13 @@ export default defineEventHandler(async (event) => {
   // who has neither a session nor a verified email. Sessions alone weren't enough — signing
   // out deletes the session row, so a member who had signed out showed as "Pending" again.
   // Accepting an invite (setting a password from the emailed link) verifies the email.
+  // A subquery, not a list of ids: D1 refuses more than 100 bound parameters, so an id list
+  // broke this page once a site had ~100 people.
   const everLoggedIn = userRows.length > 0
     ? new Set(
-        (await db.query.sessions.findMany({
-          where: inArray(sessions.userId, userRows.map(r => r.user!.id)),
-          columns: { userId: true },
-        })).map(s => s.userId),
+        (await db.selectDistinct({ userId: sessions.userId }).from(sessions)
+          .where(inArray(sessions.userId, db.select({ id: userSiteRoles.userId }).from(userSiteRoles).where(eq(userSiteRoles.siteId, siteId)))))
+          .map(s => s.userId),
       )
     : new Set<string>()
 
@@ -44,13 +45,15 @@ export default defineEventHandler(async (event) => {
     users: [
       ...userRows.map((r) => {
         const { emailVerified, ...user } = r.user!
-        return { ...(user as UserRow), role: r.role, pending: !everLoggedIn.has(user.id) && !emailVerified }
+        return { ...(user as UserRow), role: r.role, addedAt: r.createdAt, pending: !everLoggedIn.has(user.id) && !emailVerified }
       }),
       ...invitations.filter(i => i.user).map(i => ({
         ...(i.user as UserRow),
         role: i.role,
+        addedAt: i.createdAt,
         pending: true,
         invitationExpiresAt: i.expiresAt,
+        invitationExpired: new Date(i.expiresAt).getTime() < Date.now(),
       })),
     ],
   } satisfies SiteUsersResponse
