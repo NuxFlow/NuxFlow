@@ -11,7 +11,7 @@ import type { WrittenItem } from './restore-content'
 import { IN_LIST_CHUNK } from '../db-helpers'
 import { chunk } from '../../../shared/lib/array'
 import { isValidMailboxLocalPart } from '../inbox'
-import { CHAT_MAILBOX_LOCAL_PART } from '../chatbot'
+import { CHAT_MAILBOX_LOCAL_PART } from '../inbound-email'
 
 const isEmail = (value: string) => z.email().max(254).safeParse(value).success
 // A comment row binds 10 parameters, so 9 rows stay under D1's 100 per statement.

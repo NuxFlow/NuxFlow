@@ -14,7 +14,7 @@ import { sha256Hex } from './buffer'
 import { notifySiteRole } from './notify'
 import { queuePluginHook } from './plugin-hooks'
 import { ensureInboundHandle, mailboxAddresses } from './inbox'
-import { makeSnippet } from './inbound-email'
+import { CHAT_MAILBOX_LOCAL_PART, makeSnippet } from './inbound-email'
 import { validationError } from './response'
 import { CHATBOT_LIMITS, CHATBOT_SETTING_KEY, chatNamespace, parseChatbotSettings, splitLeadMarker, type ChatbotSettings } from '../../shared/lib/chatbot'
 
@@ -254,7 +254,6 @@ export async function findOwnConversation(db: Db, siteId: string, token: string,
 // ── Leads into the Inbox ──────────────────────────────────────────────────────────────
 
 /** The Inbox mailbox chat enquiries land in, made the first time one arrives. */
-export const CHAT_MAILBOX_LOCAL_PART = 'chat'
 
 async function chatMailbox(event: H3Event, db: Db, siteId: string): Promise<{ id: string; address: string }> {
   const site = await db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { domain: true } })

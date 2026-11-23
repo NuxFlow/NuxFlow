@@ -16,7 +16,18 @@ const broadcastTitle = ref('')
 const broadcastBody = ref('')
 const broadcastUrl = ref('')
 
+const { confirm } = useConfirm()
+
 async function generateVapidKeys() {
+  // New keys end every existing subscription: each browser has to allow notifications again.
+  if (push.value.vapidPublicKey) {
+    const ok = await confirm({
+      title: 'Regenerate the push keys?',
+      description: 'Everyone who turned on notifications for this site stops getting them until they turn them on again. Only do this if the keys were exposed.',
+      confirmLabel: 'Regenerate',
+    })
+    if (!ok) return
+  }
   const result = await runGenerateVapid(
     () => $fetch<{ publicKey: string }>('/api/v1/push/vapid-keys', { method: 'POST' }),
     { successTitle: 'VAPID keys generated', errorTitle: "Couldn't generate VAPID keys" },

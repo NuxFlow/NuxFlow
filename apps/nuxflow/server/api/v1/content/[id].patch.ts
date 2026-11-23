@@ -1,3 +1,4 @@
+import { notifyReviewChange } from '../../../utils/review-notify'
 import { z } from 'zod'
 import { assertDemoAllowsContent } from '../../../utils/demo-mode'
 import { useDb } from '../../../utils/db'
@@ -265,6 +266,8 @@ export default defineEventHandler(async (event) => {
   }
 
   // Plugins granted content hooks hear about public items going live, changing, or leaving.
+  // Sent for review, or out of review by an editor: the people waiting on it hear.
+  waitUntil(event, notifyReviewChange(event, siteId, existing, { id, title: updateFields.title ?? existing.title, status: nextStatus, authorId: existing.authorId }, userId))
   queueContentHook(event, siteId, existing, { status: nextStatus, visibility: nextVisibility }, {
     id,
     typeId: existing.typeId,

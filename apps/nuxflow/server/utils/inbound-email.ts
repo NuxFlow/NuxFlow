@@ -56,6 +56,8 @@ export const MAX_STORED_BODY_CHARS = 200_000
 export const MAX_ATTACHMENTS = 20
 /** A local part of `*` is the site's catch-all mailbox. */
 export const CATCH_ALL_LOCAL_PART = '*'
+/** The "Website chat" inbox chatbot leads land in (chatbot.ts). Real email never goes there. */
+export const CHAT_MAILBOX_LOCAL_PART = 'chat'
 export const INBOUND_HANDLE_SETTING = 'email.inbound_handle'
 
 type MailboxRow = typeof mailboxes.$inferSelect
@@ -89,7 +91,9 @@ export interface ResolvedRecipient {
 }
 
 async function findMailbox(db: Db, siteId: string, localPart: string | null): Promise<MailboxRow | null> {
-  if (localPart) {
+  // chat@ is the chatbot's own inbox: mail sent to it is treated like any other unknown
+  // address (the catch-all, else a bounce), so it can't mix with or bury chat leads.
+  if (localPart && localPart !== CHAT_MAILBOX_LOCAL_PART) {
     const exact = await db.query.mailboxes.findFirst({
       where: and(eq(mailboxes.siteId, siteId), eq(mailboxes.localPart, localPart), eq(mailboxes.enabled, true)),
     })
@@ -468,6 +472,7 @@ async function storeRawAndAttachments(event: H3Event, siteId: string, id: string
       contentType: (att.mimeType || 'application/octet-stream').toLowerCase(),
       size: bytes.byteLength,
       key: null,
+      contentId: att.contentId ? att.contentId.replace(/^<|>$/g, '').slice(0, 200) : null,
     }
     if (bucket) {
       try {

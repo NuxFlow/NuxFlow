@@ -161,7 +161,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(data.value.total / data.
               </p>
               <p class="text-xs text-gray-400 truncate mt-0.5">{{ m.aiSummary || m.snippet }}</p>
               <div class="flex items-center gap-1.5 mt-1.5">
-                <UBadge :label="m.mailboxName" variant="outline" size="xs" color="neutral" />
+                <UBadge :label="m.mailboxName ?? 'Deleted address'" variant="outline" size="xs" color="neutral" />
                 <UBadge v-if="m.category" :label="m.category" variant="soft" size="xs" :color="m.category === 'lead' ? 'success' : m.category === 'support' ? 'info' : 'neutral'" />
                 <UIcon v-if="m.attachmentCount" name="i-lucide-paperclip" class="w-3.5 h-3.5 text-gray-400" />
               </div>

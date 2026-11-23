@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, or, sql } from 'drizzle-orm'
 import { emailMessages, mailboxes, siteSettings, sites } from '@nuxflow/db/schema'
 import type { Db } from './db'
 import { getCfBindings } from './cf-env'
@@ -96,9 +96,19 @@ export function mailboxAddresses(localPart: string, siteDomain: string, handle: 
   }
 }
 
+/**
+ * Messages that belong in the Inbox: those at an inbox address, and those whose address was
+ * deleted since (mailbox_id nulled by the delete route) — deleting an address keeps its mail.
+ * Post-by-email records (a `post` mailbox, or the dangling id of a rotated one) stay out.
+ * Use with a LEFT JOIN on mailboxes.
+ */
+export function inInboxCondition() {
+  return or(isNull(emailMessages.mailboxId), eq(mailboxes.kind, 'inbox'))!
+}
+
 export async function countUnreadInbox(db: Db, siteId: string): Promise<number> {
   const [row] = await db.select({ n: sql<number>`count(*)` }).from(emailMessages)
-    .innerJoin(mailboxes, eq(mailboxes.id, emailMessages.mailboxId))
-    .where(and(eq(emailMessages.siteId, siteId), eq(emailMessages.status, 'new'), eq(mailboxes.kind, 'inbox')))
+    .leftJoin(mailboxes, eq(mailboxes.id, emailMessages.mailboxId))
+    .where(and(eq(emailMessages.siteId, siteId), eq(emailMessages.status, 'new'), eq(emailMessages.direction, 'inbound'), inInboxCondition()))
   return row?.n ?? 0
 }

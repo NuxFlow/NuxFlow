@@ -7,7 +7,7 @@ import { waitUntil } from './cf-env'
 import { moderateText } from './moderation'
 import { dispatchPluginHook } from './plugin-hooks'
 import { sendTemplatedEmail } from './email-template'
-import { siteNotificationEmail } from './notify'
+import { notifySiteRole, siteNotificationEmail } from './notify'
 import { formValueText, publicSubmissionData, type IncomingFormFile } from './form-files'
 import { formatFileSize, storedFormFiles } from '../../shared/lib/form-files'
 import { hiddenFieldNames, parseShowIf } from '../../shared/lib/form-logic'
@@ -187,6 +187,15 @@ export async function saveFormSubmission(event: H3Event, form: FormRow, input: {
       submissionId: id, formId: form.id, formSlug: form.slug, formName: form.name, data: publicSubmissionData(data),
     })
     await notifyFormSubmission(event, form, data, storedBytes)
+    await notifySiteRole(event, {
+      siteId,
+      minRole: 'editor',
+      type: 'form.submission',
+      title: `New submission: ${form.name}`,
+      body: 'Someone filled in the form.',
+      pushUrl: `/admin/forms/${form.id}/submissions`,
+      actionLabel: 'See submissions',
+    }).catch(err => console.error('[forms] Team notification failed:', err))
   })().catch(err => console.error('[forms] Post-submission processing failed:', err)))
 }
 

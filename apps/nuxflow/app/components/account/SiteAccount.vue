@@ -255,6 +255,7 @@ async function cancelSubscription() {
       </UCard>
     </ClientOnly>
 
+    <AccountNotifications />
     <AccountNotificationPreferences />
     <AccountPostByEmail />
 

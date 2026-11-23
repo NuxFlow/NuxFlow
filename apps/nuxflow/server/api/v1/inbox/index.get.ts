@@ -3,7 +3,7 @@ import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
 import { parseQuery } from '../../../utils/validate'
 import { parsePagination } from '../../../utils/pagination'
-import { countUnreadInbox } from '../../../utils/inbox'
+import { countUnreadInbox, inInboxCondition } from '../../../utils/inbox'
 import { emailMessages, mailboxes } from '@nuxflow/db/schema'
 import { and, desc, eq, inArray, like, or, sql } from 'drizzle-orm'
 import { requireSiteId } from '../../../utils/site-context'
@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
   const conditions = [
     eq(emailMessages.siteId, siteId),
     eq(emailMessages.direction, 'inbound'),
-    eq(mailboxes.kind, 'inbox'),
+    inInboxCondition(),
   ]
   if (query.folder === 'inbox') conditions.push(inArray(emailMessages.status, ['new', 'read']))
   else conditions.push(eq(emailMessages.status, query.folder))
@@ -66,13 +66,13 @@ export default defineEventHandler(async (event) => {
       createdAt: emailMessages.createdAt,
     })
       .from(emailMessages)
-      .innerJoin(mailboxes, eq(mailboxes.id, emailMessages.mailboxId))
+      .leftJoin(mailboxes, eq(mailboxes.id, emailMessages.mailboxId))
       .where(where)
       .orderBy(desc(emailMessages.createdAt))
       .limit(limit)
       .offset(offset),
     db.select({ n: sql<number>`count(*)` }).from(emailMessages)
-      .innerJoin(mailboxes, eq(mailboxes.id, emailMessages.mailboxId))
+      .leftJoin(mailboxes, eq(mailboxes.id, emailMessages.mailboxId))
       .where(where),
     countUnreadInbox(db, siteId),
   ])

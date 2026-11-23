@@ -56,7 +56,7 @@ export default defineEventHandler(async (event) => {
     thread: thread.map(m => ({
       ...m,
       // Storage keys stay server-side — the UI downloads attachments by index.
-      attachments: (m.attachments ?? []).map((a, index) => ({ index, filename: a.filename, contentType: a.contentType, size: a.size, available: !!a.key })),
+      attachments: (m.attachments ?? []).map((a, index) => ({ index, filename: a.filename, contentType: a.contentType, size: a.size, available: !!a.key, contentId: a.contentId ?? null })),
     })),
   } satisfies InboxThreadResponse
 })

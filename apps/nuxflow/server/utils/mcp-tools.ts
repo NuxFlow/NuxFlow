@@ -1,3 +1,4 @@
+import { notifyReviewChange } from './review-notify'
 import { z } from 'zod'
 import { and, asc, eq, desc, inArray, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -358,6 +359,7 @@ async function syncAfterContentWrite(
     : deleteContentEmbedding(ctx.event, itemId))
   const item = after ?? before!
   queueContentHook(ctx.event, ctx.siteId, before, after, item)
+  if (before && after) waitUntil(ctx.event, notifyReviewChange(ctx.event, ctx.siteId, before, after, ctx.apiKeyUserId))
   queueContentPublishedPush(ctx.event, ctx.siteId, before, after, item)
 }
 

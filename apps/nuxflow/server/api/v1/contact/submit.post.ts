@@ -9,7 +9,7 @@ import { rateLimit } from '../../../utils/rate-limit'
 import { sendTemplatedEmail } from '../../../utils/email-template'
 import { resolveBooleanSetting } from '../../../utils/settings'
 import { created } from '../../../utils/response'
-import { sendNotification, siteNotificationEmail } from '../../../utils/notify'
+import { notifySiteRole, sendNotification, siteNotificationEmail } from '../../../utils/notify'
 import { dispatchPluginHook } from '../../../utils/plugin-hooks'
 import { waitUntil } from '../../../utils/cf-env'
 import { moderateText } from '../../../utils/moderation'
@@ -95,6 +95,15 @@ export default defineEventHandler(async (event) => {
     await dispatchPluginHook(event, siteId, 'form.submitted', {
       submissionId, formId, formSlug: 'contact', formName: 'Contact', data: { name: body.name, email: body.email, subject: body.subject ?? '', message: body.message },
     })
+    await notifySiteRole(event, {
+      siteId,
+      minRole: 'editor',
+      type: 'form.submission',
+      title: 'New contact message',
+      body: `${body.name} sent a message${body.subject ? `: ${body.subject}` : ''}.`,
+      pushUrl: `/admin/forms/${formId}/submissions`,
+      actionLabel: 'Read it',
+    }).catch(err => console.error('[contact] Team notification failed:', err))
     // Only mail that isn't spam reaches the team.
     try {
       const notifyEmail = await siteNotificationEmail(event, siteId)
@@ -133,7 +142,6 @@ export default defineEventHandler(async (event) => {
         type: 'form_submission',
         title: 'Message received',
         body: 'Thanks for your message. We\'ll be in touch soon.',
-        sendPush: true,
       }, event).catch(err => console.error('[notify] Form submission notification failed:', err)))
     }
   }

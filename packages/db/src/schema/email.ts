@@ -44,6 +44,8 @@ export interface EmailAttachmentMeta {
   size: number
   /** R2 key under `<siteId>/email/…`, or null when no bucket was bound at receive time. */
   key: string | null
+  /** The Content-ID (no angle brackets) an inline image is referenced by as `cid:…` in the HTML. */
+  contentId?: string | null
 }
 
 export interface EmailAuthResults {
