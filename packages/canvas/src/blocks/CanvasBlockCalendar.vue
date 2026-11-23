@@ -177,8 +177,11 @@ function getEventMonth(event: CanvasEventItem) {
   return new Date(`${dayOf(event)}T00:00:00.000Z`).toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' })
 }
 
-// webcal:// opens the visitor's calendar app and offers to subscribe.
-const subscribeUrl = computed(() => (feedUrl.value && props.showSubscribe ? `webcal://${window.location.host}${feedUrl.value}` : null))
+// webcal:// opens the visitor's calendar app and offers to subscribe. Built in the browser:
+// the server render has no window (the events themselves are server-rendered now).
+const pageHost = ref('')
+onMounted(() => { pageHost.value = window.location.host })
+const subscribeUrl = computed(() => (pageHost.value && feedUrl.value && props.showSubscribe ? `webcal://${pageHost.value}${feedUrl.value}` : null))
 
 // ── Calendar Month View State & Logic ──────────────────────────────────────────
 

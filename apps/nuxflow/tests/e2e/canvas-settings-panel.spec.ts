@@ -112,7 +112,7 @@ test.describe('Canvas settings panel', () => {
     await expect(panelOf(page).locator('select').last()).toBeInViewport()
   })
 
-  test('the hero settings end at the Padding fields, with no blank space, on a phone', async ({ page }) => {
+  test('the hero settings end at the Anchor field, with no blank space, on a phone', async ({ page }) => {
     await openEditor(page, PHONE)
     await selectBlock(blocksOf(page).first())
 
@@ -124,11 +124,14 @@ test.describe('Canvas settings panel', () => {
     await expect(unit).toBeInViewport()
     await expectPanelOnScreen(page)
 
-    // Scrolled to the end, what's left below the last field is only the list's own padding.
+    // Scrolled to the end, what's left below the last field (every block's Anchor, under its
+    // own settings) is only the list's own padding.
     await fields.evaluate((el) => { el.scrollTop = el.scrollHeight })
-    const unitBox = await unit.boundingBox()
+    const lastHint = panelOf(page).locator('#canvas-block-anchor + p')
+    await expect(lastHint).toBeInViewport()
+    const lastBox = await lastHint.boundingBox()
     const panelBox = await panelOf(page).boundingBox()
-    expect(panelBox!.y + panelBox!.height - (unitBox!.y + unitBox!.height)).toBeLessThan(40)
+    expect(panelBox!.y + panelBox!.height - (lastBox!.y + lastBox!.height)).toBeLessThan(40)
   })
 })
 
