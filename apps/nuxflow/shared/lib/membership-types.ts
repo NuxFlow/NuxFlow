@@ -69,6 +69,8 @@ export interface MemberSubscription {
   cancelAtPeriodEnd: boolean
   /** A free tier: no provider or billing period behind it, so cancelling ends it at once. */
   isFree: boolean
+  /** Bought once (a one-time tier): nothing renews, nothing to cancel. */
+  oneTime: boolean
 }
 
 export interface AccountMembership {

@@ -44,7 +44,7 @@ const appointmentsArgs = z.object({ when: z.enum(['upcoming', 'past']).default('
 
 const ordersArgs = z.object({
   filter: z.enum(['sales', 'all', 'pending', 'paid', 'partially_refunded', 'refunded', 'expired', 'cancelled']).default('sales'),
-  kind: z.enum(['product', 'booking', 'pass', 'tier']).optional(),
+  kind: z.enum(['product', 'booking', 'pass', 'tier', 'appointment']).optional(),
   search: z.string().trim().max(200).optional(),
   ...pageArgs,
 })

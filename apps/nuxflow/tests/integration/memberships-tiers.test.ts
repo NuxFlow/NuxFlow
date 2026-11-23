@@ -18,16 +18,17 @@ vi.mock('../../server/utils/payments/stripe', () => ({
       createProduct: vi.fn().mockResolvedValue({ id: 'prod_mock123' }),
       createPrice: vi.fn().mockResolvedValue({ id: 'price_mock123' }),
       updateProduct: vi.fn().mockResolvedValue({}),
+      archivePrice: vi.fn().mockResolvedValue({}),
     }
   }),
 }))
 
+// Lemon Squeezy's API can't create products or variants, so tiers never call it.
+const lsConstructed = vi.fn()
 vi.mock('../../server/utils/payments/lemonsqueezy', () => ({
   LemonSqueezyProvider: vi.fn().mockImplementation(function () {
-    return {
-      createProduct: vi.fn().mockResolvedValue({ data: { id: 'ls_prod_mock123' } }),
-      createVariant: vi.fn().mockResolvedValue({ data: { id: 'ls_var_mock123' } }),
-    }
+    lsConstructed()
+    return {}
   }),
 }))
 
@@ -108,15 +109,16 @@ describe('POST /api/v1/memberships', () => {
     expect(result.stripePriceId).toBe('price_mock123')
   })
 
-  it('creates a paid tier and auto-syncs to Lemon Squeezy when LS keys are configured', async () => {
+  it('creates a paid tier with Lemon Squeezy keys set without calling Lemon Squeezy', async () => {
     await seedSetting(getCurrentTestDb(), SITE, 'payments.ls_api_key', 'ls_key_test')
     await seedSetting(getCurrentTestDb(), SITE, 'payments.ls_store_id', '99')
 
     const result = await (createHandler as HandlerFn)(
-      mkEvent({ name: 'LS Pro Plan', price: 14.99, currency: 'USD', interval: 'month' }),
+      mkEvent({ name: 'LS Pro Plan', price: 14.99, currency: 'USD', interval: 'month', lsVariantId: 'ls_var_typed' }),
     ) as { lsVariantId: string | null }
 
-    expect(result.lsVariantId).toBe('ls_var_mock123')
+    expect(result.lsVariantId).toBe('ls_var_typed')
+    expect(lsConstructed).not.toHaveBeenCalled()
   })
 
   it('allows explicit provider IDs to bypass auto-sync', async () => {
@@ -216,16 +218,7 @@ describe('PATCH /api/v1/memberships/:id', () => {
     expect(result.stripePriceId).toBe('price_mock123')
   })
 
-  it('auto-creates LS product and variant when LS is configured and tier has no variant', async () => {
-    // LS keys already seeded from the POST tests above
-    const result = await (patchHandler as HandlerFn)(
-      mkEvent({ name: 'LS Synced' }, adminId, { id: tierId }),
-    ) as { lsVariantId: string | null }
-
-    expect(result.lsVariantId).toBe('ls_var_mock123')
-  })
-
-  it('creates a new LS variant when price changes', async () => {
+  it('leaves the Lemon Squeezy variant alone on edit (it is copied in by hand)', async () => {
     // Seed a tier that already has an lsVariantId so we can test the price-change branch
     const db = getCurrentTestDb()
     const lsTierId = await seedTier(db, SITE, {
@@ -238,8 +231,8 @@ describe('PATCH /api/v1/memberships/:id', () => {
       mkEvent({ price: 20 }, adminId, { id: lsTierId }),
     ) as { lsVariantId: string | null }
 
-    // Price changed => new variant created
-    expect(result.lsVariantId).toBe('ls_var_mock123')
+    expect(result.lsVariantId).toBe('ls_var_existing')
+    expect(lsConstructed).not.toHaveBeenCalled()
   })
 })
 

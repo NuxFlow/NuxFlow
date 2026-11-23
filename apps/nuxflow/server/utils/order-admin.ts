@@ -77,6 +77,7 @@ export function refundConsequences(lines: { kind: OrderLineKind }[]): string[] {
   if (kinds.has('booking')) notes.push('A full refund cancels the booking and frees the place.')
   if (kinds.has('pass')) notes.push('A full refund stops the class pass, so no more credits can be spent.')
   if (kinds.has('tier')) notes.push('A full refund ends the membership access it bought.')
+  if (kinds.has('appointment')) notes.push('A full refund cancels the appointment and frees the time.')
   return notes
 }
 

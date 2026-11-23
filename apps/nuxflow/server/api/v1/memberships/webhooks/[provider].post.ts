@@ -24,7 +24,8 @@ async function handleStripeWebhook(event: H3Event, rawBody: string) {
   }
 
   const statusMap: Record<string, 'active' | 'cancelled' | 'past_due' | 'trialing' | 'unpaid'> = {
-    ...STATUS_MAP_ACTIVE_TRIAL_PASTDUE_UNPAID, canceled: 'cancelled',
+    // Not paid yet (incomplete), never paid (incomplete_expired) or paused: no access.
+    ...STATUS_MAP_ACTIVE_TRIAL_PASTDUE_UNPAID, canceled: 'cancelled', incomplete: 'past_due', incomplete_expired: 'cancelled', paused: 'past_due',
   }
 
   switch (stripeEvent.type) {
@@ -78,7 +79,7 @@ async function handleStripeWebhook(event: H3Event, rawBody: string) {
         userId,
         providerSubscriptionId: stripeSub.id,
         providerCustomerId: typeof stripeSub.customer === 'string' ? stripeSub.customer : stripeSub.customer.id,
-        status: statusMap[stripeSub.status] ?? 'active',
+        status: statusMap[stripeSub.status] ?? 'past_due',
         tierLookupId: stripeSubItem?.price?.id,
         currentPeriodStart: stripeSubItem ? new Date(stripeSubItem.current_period_start * 1000).toISOString() : undefined,
         currentPeriodEnd: stripeSubItem ? new Date(stripeSubItem.current_period_end * 1000).toISOString() : undefined,
@@ -119,7 +120,7 @@ async function handleStripeWebhook(event: H3Event, rawBody: string) {
         userId,
         providerSubscriptionId: stripeSub.id,
         providerCustomerId: typeof stripeSub.customer === 'string' ? stripeSub.customer : stripeSub.customer.id,
-        status: statusMap[stripeSub.status] ?? 'active',
+        status: statusMap[stripeSub.status] ?? 'past_due',
         tierLookupId: stripeSubItem?.price?.id,
         currentPeriodStart: stripeSubItem ? new Date(stripeSubItem.current_period_start * 1000).toISOString() : undefined,
         currentPeriodEnd: stripeSubItem ? new Date(stripeSubItem.current_period_end * 1000).toISOString() : undefined,
@@ -168,7 +169,7 @@ async function handleLemonSqueezyWebhook(event: H3Event, rawBody: string) {
 
   if (['subscription_created', 'subscription_updated', 'subscription_resumed'].includes(eventName)) {
     const statusMap: Record<string, 'active' | 'cancelled' | 'past_due' | 'trialing' | 'unpaid'> = {
-      ...STATUS_MAP_ACTIVE_TRIAL_PASTDUE_UNPAID, on_trial: 'trialing', cancelled: 'cancelled', expired: 'cancelled',
+      ...STATUS_MAP_ACTIVE_TRIAL_PASTDUE_UNPAID, on_trial: 'trialing', cancelled: 'cancelled', expired: 'cancelled', paused: 'past_due',
     }
     // Re-fetch current state — LS gives no delivery-order guarantee across webhook events
     // either; trusting the embedded payload risks the same stale-reactivation window
@@ -179,7 +180,7 @@ async function handleLemonSqueezyWebhook(event: H3Event, rawBody: string) {
       userId,
       providerSubscriptionId: fresh.id,
       providerCustomerId: String(fresh.attributes.customer_id),
-      status: statusMap[fresh.attributes.status] ?? 'active',
+      status: statusMap[fresh.attributes.status] ?? 'past_due',
       tierLookupId: String(fresh.attributes.variant_id),
       currentPeriodEnd: fresh.attributes.renews_at ?? undefined,
       pushOnActivation: eventName === 'subscription_created',
@@ -233,7 +234,7 @@ async function handlePaddleWebhook(event: H3Event, rawBody: string) {
       userId,
       providerSubscriptionId: fresh.id,
       providerCustomerId: fresh.customer_id,
-      status: statusMap[fresh.status] ?? 'active',
+      status: statusMap[fresh.status] ?? 'past_due',
       tierLookupId: fresh.items?.[0]?.price?.id,
       currentPeriodStart: fresh.current_billing_period?.starts_at,
       currentPeriodEnd: fresh.current_billing_period?.ends_at,

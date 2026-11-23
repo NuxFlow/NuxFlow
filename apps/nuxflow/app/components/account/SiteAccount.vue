@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { tierIntervalLabel, type AccountMembership } from '#shared/lib/membership-types'
+import { tierIntervalLabel, type AccountMembership, type TierSummary } from '#shared/lib/membership-types'
+import Paywall from '~/components/memberships/Paywall.vue'
 // This site's side of "My account": membership, notifications and post-by-email for the
 // site you're on. The account's own sign-in settings are at the bottom — on a site's
 // own domain under central sign-in, only a link to the accounts origin (see useAccounts).
@@ -62,9 +63,15 @@ const statusLabel = computed(() => {
 
 const canCancel = computed(() =>
   subscription.value !== null
+  && !subscription.value.oneTime
   && ['active', 'trialing'].includes(subscription.value.status)
   && !subscription.value.cancelledAt,
 )
+
+// Plans on sale, offered when there's no membership. A site with none shows no Membership card.
+const { data: publicTiers } = await useFetch<{ tiers: TierSummary[]; signupsDisabled: boolean }>('/api/public/memberships', { server: false })
+const tiersOnSale = computed(() => publicTiers.value?.signupsDisabled ? [] : (publicTiers.value?.tiers ?? []))
+const showMembershipCard = computed(() => Boolean(subscription.value) || tiersOnSale.value.length > 0)
 
 async function manageBilling() {
   const res = await run(() => $fetch<{ url: string }>('/api/v1/memberships/billing-portal', {
@@ -115,8 +122,8 @@ async function cancelSubscription() {
       </div>
     </UCard>
 
-    <!-- Subscription card -->
-    <UCard>
+    <!-- Subscription card: only where the site sells memberships, or the person has one -->
+    <UCard v-if="showMembershipCard">
       <template #header>
         <div class="flex items-center justify-between">
           <p class="text-sm font-semibold text-gray-900 dark:text-white">Membership</p>
@@ -161,8 +168,14 @@ async function cancelSubscription() {
 
         <div class="grid grid-cols-2 gap-4 text-sm">
           <div>
-            <p class="text-gray-400 text-xs uppercase tracking-wide">{{ subscription.cancelAtPeriodEnd ? 'Ends' : 'Renews' }}</p>
-            <p class="mt-0.5 text-gray-700 dark:text-gray-300">{{ formatDate(subscription.currentPeriodEnd) }}</p>
+            <template v-if="subscription.oneTime || subscription.isFree">
+              <p class="text-gray-400 text-xs uppercase tracking-wide">Renews</p>
+              <p class="mt-0.5 text-gray-700 dark:text-gray-300">{{ subscription.oneTime ? 'Paid once, no renewal' : 'Free, no end date' }}</p>
+            </template>
+            <template v-else>
+              <p class="text-gray-400 text-xs uppercase tracking-wide">{{ subscription.cancelAtPeriodEnd ? 'Ends' : 'Renews' }}</p>
+              <p class="mt-0.5 text-gray-700 dark:text-gray-300">{{ formatDate(subscription.currentPeriodEnd) }}</p>
+            </template>
           </div>
           <div v-if="subscription.status === 'cancelled' && subscription.cancelledAt">
             <p class="text-gray-400 text-xs uppercase tracking-wide">Cancelled</p>
@@ -175,7 +188,7 @@ async function cancelSubscription() {
           real providers now have one; free-tier rows (isFree) have no real billing behind
           them to manage. -->
           <UButton
-            v-if="!subscription.isFree"
+            v-if="!subscription.isFree && !subscription.oneTime"
             variant="outline"
             icon="i-lucide-credit-card"
             :loading="managingBilling"
@@ -198,16 +211,12 @@ async function cancelSubscription() {
         </div>
       </div>
 
-      <div v-else class="py-6 text-center space-y-4">
-        <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-gray-100 dark:bg-gray-800">
-          <UIcon name="i-lucide-lock" class="w-6 h-6 text-gray-400" />
-        </div>
-        <div>
-          <p class="font-medium text-gray-900 dark:text-white">No active membership</p>
-          <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">Subscribe to unlock premium content</p>
-        </div>
-        <UButton to="/pricing" icon="i-lucide-star">View plans</UButton>
-      </div>
+      <Paywall
+        v-else
+        :tiers="tiersOnSale"
+        heading="No membership yet"
+        subheading="Choose a plan to unlock members-only pages."
+      />
     </UCard>
 
     <!-- Cancel confirmation modal -->

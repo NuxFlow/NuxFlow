@@ -73,7 +73,8 @@ export default defineEventHandler(async (event) => {
   if (gate?.blocked) {
     throw httpError({
       status: 402,
-      data: { gated: true, requiredTier: gate.requiredTier, tiers: gate.tiers },
+      // `reason: 'tier'` = signed in with a membership that doesn't include this page.
+      data: { gated: true, reason: gate.reason, requiredTier: gate.requiredTier, tiers: gate.tiers },
     })
   }
 

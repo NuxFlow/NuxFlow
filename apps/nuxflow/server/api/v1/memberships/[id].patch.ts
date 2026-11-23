@@ -7,7 +7,6 @@ import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { getMembershipTierByIdOrThrow } from '../../../utils/resource-queries'
 import { resolveStringSetting } from '../../../utils/settings'
 import { StripeProvider } from '../../../utils/payments/stripe'
-import { LemonSqueezyProvider } from '../../../utils/payments/lemonsqueezy'
 import { syncPaymentProvider } from '../../../utils/payments/sync'
 import { requireSiteId } from '../../../utils/site-context'
 
@@ -37,8 +36,8 @@ export default defineEventHandler(async (event) => {
 
   let stripeProductId = body.stripeProductId !== undefined ? body.stripeProductId : tier.stripeProductId
   let stripePriceId = body.stripePriceId !== undefined ? body.stripePriceId : tier.stripePriceId
-  let lsProductId = body.lsProductId !== undefined ? body.lsProductId : tier.lsProductId
-  let lsVariantId = body.lsVariantId !== undefined ? body.lsVariantId : tier.lsVariantId
+  const lsProductId = body.lsProductId !== undefined ? body.lsProductId : tier.lsProductId
+  const lsVariantId = body.lsVariantId !== undefined ? body.lsVariantId : tier.lsVariantId
 
   const targetPrice = body.price !== undefined ? body.price : tier.price
   const targetCurrency = body.currency !== undefined ? body.currency : tier.currency
@@ -65,40 +64,19 @@ export default defineEventHandler(async (event) => {
           const currencyChanged = body.currency !== undefined && body.currency !== tier.currency
           const intervalChanged = body.interval !== undefined && body.interval !== tier.interval
           if (priceChanged || currencyChanged || intervalChanged || !stripePriceId) {
+            const oldPriceId = stripePriceId
             const price = await stripe.createPrice(stripeProductId, targetPrice, targetCurrency, targetInterval)
             stripePriceId = price.id
+            // Existing subscribers stay on the old price (and keep their tier, see
+            // webhook-sync.ts); archiving only stops new checkouts using it.
+            if (oldPriceId) await stripe.archivePrice(oldPriceId).catch(err => console.warn('[memberships] Archiving the old Stripe price failed:', err))
           }
         }
       })
     }
 
-    // ── Lemon Squeezy sync ────────────────────────────────────────────────
-    const lsApiKey = await resolveStringSetting(event, 'payments.ls_api_key', 'lsApiKey')
-    const lsStoreId = await resolveStringSetting(event, 'payments.ls_store_id', 'lsStoreId')
-    if (lsApiKey && lsStoreId) {
-      await syncPaymentProvider('Lemon Squeezy', 'tier update', async () => {
-        const ls = new LemonSqueezyProvider(lsApiKey, lsStoreId)
-        const priceChanged = body.price !== undefined && body.price !== tier.price
-        const intervalChanged = body.interval !== undefined && body.interval !== tier.interval
-
-        // Reuse the existing LS product across edits (mirrors the Stripe path above) —
-        // only the first-ever sync should mint a new product. Without a stored
-        // `lsProductId`, every price/interval change used to create a brand-new product
-        // because there was nowhere to persist the id returned by the first sync.
-        if (!lsProductId) {
-          const product = await ls.createProduct(targetName, targetDescription)
-          lsProductId = product.data.id
-        }
-
-        if (!lsVariantId || priceChanged || intervalChanged) {
-          // First variant, or price/interval changed — mint a new variant under the
-          // existing product; existing subscriptions keep the old variant so their price
-          // doesn't change retroactively.
-          const variant = await ls.createVariant(lsProductId, targetName, targetPrice, targetInterval)
-          lsVariantId = variant.data.id
-        }
-      })
-    }
+    // Lemon Squeezy has no API for creating products or variants: its variant id is
+    // copied in by hand (Admin → Memberships), and never changed here.
   }
 
   const update = db.update(membershipTiers)

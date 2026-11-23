@@ -157,7 +157,9 @@ export async function upsertSubscriptionFromWebhook(event: H3Event, evt: Subscri
       target: [subscriptions.siteId, subscriptions.provider, subscriptions.providerSubscriptionId],
       set: {
         status: evt.status,
-        tierId: tier?.id ?? null,
+        // Only when the price matched a tier. A tier whose price was edited keeps the old
+        // price on existing subscriptions, which no longer matches: they keep their tier.
+        ...(tier ? { tierId: tier.id } : {}),
         currentPeriodStart: evt.currentPeriodStart,
         currentPeriodEnd: evt.currentPeriodEnd,
         updatedAt: sql`(datetime('now'))`,

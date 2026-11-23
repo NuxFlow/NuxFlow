@@ -19,6 +19,7 @@ const props = defineProps<{ slugPath: string }>()
 
 interface GateData {
   gated: true
+  reason?: 'members' | 'tier'
   requiredTier: string | null
   tiers: TierSummary[]
 }
@@ -237,13 +238,32 @@ onBeforeUnmount(() => {
 })
 
 const formattedDate = computed(() => formatDate(page.value?.publishedAt, '') || null)
+
+// Back from a membership checkout (?subscribed=1): the payment provider's webhook may not
+// have arrived yet, so wait a little and check again rather than show the paywall at once.
+const justSubscribed = computed(() => currentRoute.query.subscribed === '1')
+const waitingForMembership = ref(false)
+onMounted(async () => {
+  if (!justSubscribed.value || !gated.value) return
+  waitingForMembership.value = true
+  for (let i = 0; i < 10 && gated.value; i++) {
+    await new Promise(resolve => setTimeout(resolve, 3000))
+    await refresh()
+  }
+  waitingForMembership.value = false
+})
 </script>
 
 <template>
   <div>
     <!-- Membership gate: 402 response -->
     <div v-if="gated" class="max-w-4xl mx-auto px-6 py-12">
-      <Paywall :tiers="gated.tiers" />
+      <div v-if="waitingForMembership" class="max-w-md mx-auto text-center py-16 space-y-3" role="status">
+        <UIcon name="i-lucide-loader-2" class="w-8 h-8 animate-spin text-primary-500 mx-auto" />
+        <p class="font-semibold text-gray-900 dark:text-white">Thanks — setting up your membership</p>
+        <p class="text-sm text-gray-500">This page opens as soon as your payment is confirmed. It usually takes a few seconds.</p>
+      </div>
+      <Paywall v-else :tiers="gated.tiers" :reason="gated.reason" :required-tier="gated.requiredTier" />
     </div>
 
     <!-- Password-protected page: 401 response -->

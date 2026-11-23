@@ -68,7 +68,7 @@ defineProps<{
           <code class="bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded font-mono break-all select-all">
             https://{{ domain || 'yourdomain.com' }}/api/v1/memberships/webhooks/stripe
           </code>
-          Taking paid bookings or selling class passes also needs the events <code class="font-mono">checkout.session.expired</code> and <code class="font-mono">charge.refunded</code> on it.
+          and tick these events: <code class="font-mono">checkout.session.completed</code>, <code class="font-mono">checkout.session.expired</code>, <code class="font-mono">charge.refunded</code>, <code class="font-mono">customer.subscription.created</code>, <code class="font-mono">customer.subscription.updated</code> and <code class="font-mono">customer.subscription.deleted</code>. Memberships, the shop, paid bookings, appointments and class passes all use this one webhook.
         </p>
       </div>
 
