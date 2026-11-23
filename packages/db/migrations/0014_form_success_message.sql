@@ -1,0 +1,1 @@
+ALTER TABLE `forms` ADD `success_message` text;

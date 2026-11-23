@@ -92,6 +92,22 @@ async function setStatus(sub: InboxSubmission, status: SubmissionStatus, opts: {
   return done === true
 }
 
+// Deleting erases the answers and any uploaded files for good (a person's erasure request).
+const { can } = useSiteRole()
+const confirmingDelete = ref(false)
+async function deleteSelected() {
+  const sub = selected.value
+  if (!sub) return
+  const url: string = `/api/v1/forms/${id}/submissions/${sub.id}`
+  await run(async () => {
+    await $fetch<unknown>(url, { method: 'DELETE' })
+    confirmingDelete.value = false
+    selectedId.value = null
+    extra.value = []
+    await refresh()
+  }, { successTitle: 'Submission deleted', errorTitle: "Couldn't delete the submission", key: 'delete' })
+}
+
 // Opening an unread submission marks it read, like an email inbox (it stays in view).
 async function open(sub: InboxSubmission) {
   selectedId.value = sub.id
@@ -233,6 +249,7 @@ async function downloadCsv() {
             <UButton v-if="selected.status !== 'archived'" size="xs" variant="outline" color="neutral" icon="i-lucide-archive" @click="setStatus(selected, 'archived')">Archive</UButton>
             <UButton v-if="selected.status === 'archived' || selected.status === 'spam'" size="xs" variant="outline" color="neutral" icon="i-lucide-inbox" @click="setStatus(selected, 'read')">Move to inbox</UButton>
             <UButton v-if="selected.status !== 'spam'" size="xs" variant="outline" color="error" icon="i-lucide-shield-off" @click="setStatus(selected, 'spam')">Mark spam</UButton>
+            <UButton v-if="can('admin')" size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" @click="confirmingDelete = true">Delete</UButton>
           </div>
         </div>
       </UCard>
@@ -240,5 +257,14 @@ async function downloadCsv() {
         Select a submission to read it
       </div>
     </div>
+    <UModal v-model:open="confirmingDelete" title="Delete this submission?">
+      <template #body>
+        <p class="text-sm text-gray-600 dark:text-gray-400">The answers and any files sent with them are deleted for good. Use this when someone asks for their details to be removed.</p>
+      </template>
+      <template #footer>
+        <UButton variant="ghost" color="neutral" @click="confirmingDelete = false">Cancel</UButton>
+        <UButton color="error" :loading="isRunning('delete')" @click="deleteSelected">Delete</UButton>
+      </template>
+    </UModal>
   </div>
 </template>

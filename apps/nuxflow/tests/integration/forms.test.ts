@@ -36,12 +36,15 @@ const { default: patchHandler } = await import('../../server/api/v1/forms/[formI
 const { default: submissionsHandler } = await import('../../server/api/v1/forms/[formIdentifier]/submissions.get')
 const { default: submitHandler } = await import('../../server/api/v1/forms/[formIdentifier]/submit.post')
 const { default: submissionPatchHandler } = await import('../../server/api/v1/forms/[formIdentifier]/submissions/[id].patch')
+const { default: submissionDeleteHandler } = await import('../../server/api/v1/forms/[formIdentifier]/submissions/[id].delete')
+const { default: formDeleteHandler } = await import('../../server/api/v1/forms/[formIdentifier]/index.delete')
 
 const SITE = 'site-forms-01'
 const OTHER_SITE = 'site-forms-02'
 
 let editorId: string
 let authorId: string
+let adminId: string
 
 const SAMPLE_FIELDS: FormField[] = [
   { id: 'f1', type: 'text', label: 'Full name', name: 'fullName', required: true },
@@ -60,7 +63,18 @@ beforeAll(async () => {
 
   await seedRole(db, editorId, SITE, 'editor')
   await seedRole(db, authorId, SITE, 'author')
+  adminId = await seedUser(db, { email: 'admin@forms.test', name: 'Admin' })
+  await seedRole(db, adminId, SITE, 'admin')
 })
+
+function adminEvent(opts: { body?: unknown; params?: Record<string, string> } = {}) {
+  return createMockEvent({
+    siteId: SITE,
+    session: { user: { id: adminId, name: 'Admin', email: 'admin@forms.test' } },
+    body: opts.body,
+    params: opts.params,
+  }) as unknown as H3Event
+}
 
 afterAll(teardownTestDb)
 
@@ -419,5 +433,92 @@ describe('POST /api/v1/forms/:formIdentifier/submit — steps and conditional qu
     const { id, slug } = await seedForm({ fields: LOGIC_FIELDS })
     await (submitHandler as Handler)(publicEvent({ params: { formIdentifier: slug }, body: { data: { service: 'boiler', boilerMake: 'Worcester', postcode: 'YO1', step_1: 'x' } } }))
     expect((await latest(id)).data).toEqual({ service: 'boiler', boilerMake: 'Worcester', postcode: 'YO1' })
+  })
+})
+
+describe('form definitions (builder rules)', () => {
+  it('makes a new form live by default', async () => {
+    const { id } = await (createHandler as Handler)(editorEvent({ body: { name: 'Live', slug: 'live-by-default', fields: SAMPLE_FIELDS } })) as { id: string }
+    const row = await getCurrentTestDb().query.forms.findFirst({ where: eq(forms.id, id) })
+    expect(row?.status).toBe('active')
+  })
+
+  it("refuses an address another form uses, or the contact form's", async () => {
+    await seedForm({ slug: 'taken-slug' })
+    await expect((createHandler as Handler)(editorEvent({ body: { name: 'Dup', slug: 'taken-slug' } }))).rejects.toMatchObject({ statusCode: 409 })
+    await expect((createHandler as Handler)(editorEvent({ body: { name: 'Contact', slug: 'contact' } }))).rejects.toMatchObject({ statusCode: 409 })
+    await expect((createHandler as Handler)(editorEvent({ body: { name: 'Bad', slug: 'Has Spaces' } }))).rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it('refuses malformed field definitions and duplicate field names', async () => {
+    await expect((createHandler as Handler)(editorEvent({ body: { name: 'X', slug: 'bad-fields', fields: [{ id: 'a', type: 'nonsense', label: 'A', name: 'a' }] } }))).rejects.toMatchObject({ statusCode: 422 })
+    await expect((createHandler as Handler)(editorEvent({ body: { name: 'X', slug: 'dup-fields', fields: [{ id: 'a', type: 'text', label: 'A', name: 'same' }, { id: 'b', type: 'text', label: 'B', name: 'same' }] } }))).rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it('returns the confirmation message after submitting', async () => {
+    const { slug } = await seedForm({ successMessage: 'Thanks, we will call you.', redirectUrl: null })
+    const result = await (submitHandler as Handler)(publicEvent({ params: { formIdentifier: slug }, body: { data: { fullName: 'A', email: 'a@example.com' } } })) as { successMessage: string }
+    expect(result.successMessage).toBe('Thanks, we will call you.')
+  })
+
+  it('keeps the saved redirect when an update leaves it out', async () => {
+    const { id } = await seedForm({ redirectUrl: '/thanks' })
+    await (patchHandler as Handler)(editorEvent({ params: { formIdentifier: id }, body: { name: 'Renamed' } }))
+    expect((await getCurrentTestDb().query.forms.findFirst({ where: eq(forms.id, id) }))?.redirectUrl).toBe('/thanks')
+  })
+})
+
+describe('submitted answers are checked against their field types', () => {
+  const TYPED: FormField[] = [
+    { id: 't1', type: 'email', label: 'Email', name: 'email', required: true },
+    { id: 't2', type: 'number', label: 'Guests', name: 'guests' },
+    { id: 't3', type: 'select', label: 'Room', name: 'room', options: [{ label: 'Big', value: 'big' }] },
+    { id: 't4', type: 'checkbox', label: 'Extras', name: 'extras', required: true, options: [{ label: 'Tea', value: 'tea' }] },
+  ]
+  const submit = async (slug: string, data: Record<string, unknown>) =>
+    (submitHandler as Handler)(publicEvent({ params: { formIdentifier: slug }, body: { data } }))
+
+  it('accepts well-formed answers', async () => {
+    const { slug } = await seedForm({ fields: TYPED })
+    await expect(submit(slug, { email: 'a@example.com', guests: '3', room: 'big', extras: ['tea'] })).resolves.toBeDefined()
+  })
+
+  it('refuses a bad email, a non-number, an unlisted choice and no ticked required box', async () => {
+    const { slug } = await seedForm({ fields: TYPED })
+    for (const bad of [
+      { email: 'nope', extras: ['tea'] },
+      { email: 'a@example.com', guests: 'lots', extras: ['tea'] },
+      { email: 'a@example.com', room: 'shed', extras: ['tea'] },
+      { email: 'a@example.com', extras: [] },
+    ]) {
+      await expect(submit(slug, bad)).rejects.toMatchObject({ statusCode: 422 })
+    }
+  })
+
+  it('pretends to accept a submission that fills the honeypot, and keeps nothing', async () => {
+    const { id, slug } = await seedForm()
+    await (submitHandler as Handler)(publicEvent({ params: { formIdentifier: slug }, body: { data: { fullName: 'Bot', email: 'b@example.com' }, website: 'http://spam' } }))
+    const rows = await getCurrentTestDb().select().from(formSubmissions).where(eq(formSubmissions.formId, id))
+    expect(rows).toHaveLength(0)
+  })
+})
+
+describe('deleting forms and submissions', () => {
+  it('deletes one submission (admin only)', async () => {
+    const { id, slug } = await seedForm()
+    await (submitHandler as Handler)(publicEvent({ params: { formIdentifier: slug }, body: { data: { fullName: 'A', email: 'a@example.com' } } }))
+    const [row] = await getCurrentTestDb().select().from(formSubmissions).where(eq(formSubmissions.formId, id))
+    await expect((submissionDeleteHandler as Handler)(editorEvent({ params: { formIdentifier: id, id: row!.id } }))).rejects.toMatchObject({ statusCode: 403 })
+    await (submissionDeleteHandler as Handler)(adminEvent({ params: { formIdentifier: id, id: row!.id } }))
+    expect(await getCurrentTestDb().select().from(formSubmissions).where(eq(formSubmissions.id, row!.id))).toHaveLength(0)
+  })
+
+  it('deletes a form with its submissions', async () => {
+    const { id, slug } = await seedForm()
+    await (submitHandler as Handler)(publicEvent({ params: { formIdentifier: slug }, body: { data: { fullName: 'A', email: 'a@example.com' } } }))
+    await (formDeleteHandler as Handler)(adminEvent({ params: { formIdentifier: id } }))
+    const db = getCurrentTestDb()
+    expect(await db.query.forms.findFirst({ where: eq(forms.id, id) })).toBeUndefined()
+    expect(await db.select().from(formSubmissions).where(eq(formSubmissions.formId, id))).toHaveLength(0)
   })
 })

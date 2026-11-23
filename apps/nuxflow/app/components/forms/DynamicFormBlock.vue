@@ -80,6 +80,9 @@ watchEffect(() => {
 
 const loading = ref(false)
 const submitted = ref(false)
+const successMessage = ref('')
+// Left empty by people (it's off-screen); bots that fill every input reveal themselves.
+const honeypot = ref('')
 
 // ── Steps and conditional questions (shared/lib/form-logic.ts — the server applies the
 // same rules on submit). A form with no Step fields is a single step.
@@ -162,7 +165,7 @@ async function submit() {
         data[f.name] = values.value[f.name]
       }
     }
-    const payload = { data, turnstileToken: turnstileToken.value || undefined }
+    const payload = { data, turnstileToken: turnstileToken.value || undefined, ...(honeypot.value ? { website: honeypot.value } : {}) }
     let body: FormData | typeof payload = payload
     if (attached.length) {
       const multipart = new FormData()
@@ -172,7 +175,13 @@ async function submit() {
     }
 
     const url: string = `/api/v1/forms/${encodeURIComponent(props.formSlug)}/submit`
-    await $fetch<unknown>(url, { method: 'POST', body })
+    const result = await $fetch<{ redirectUrl?: string | null; successMessage?: string | null }>(url, { method: 'POST', body })
+    // The form's own "after submitting" choice (Admin → Forms → the builder).
+    if (result?.redirectUrl) {
+      await navigateTo(result.redirectUrl, { external: /^https?:\/\//.test(result.redirectUrl) })
+      return
+    }
+    successMessage.value = result?.successMessage || ''
     submitted.value = true
   } catch (e: unknown) {
     const msg = getErrorMessage(e, 'Could not submit the form. Please try again.')
@@ -207,14 +216,20 @@ async function submit() {
         <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-green-100 dark:bg-green-900/30">
           <UIcon name="i-lucide-check" class="w-6 h-6 text-green-600 dark:text-green-400" />
         </div>
-        <p class="font-semibold text-gray-900 dark:text-white">Thank you!</p>
-        <p class="text-sm text-gray-500">Your submission has been received.</p>
+        <p v-if="successMessage" class="text-gray-900 dark:text-white whitespace-pre-wrap">{{ successMessage }}</p>
+        <template v-else>
+          <p class="font-semibold text-gray-900 dark:text-white">Thank you!</p>
+          <p class="text-sm text-gray-500">Your submission has been received.</p>
+        </template>
         <UButton variant="ghost" size="sm" @click="submitted = false; resetForm()">
           Submit another response
         </UButton>
       </div>
 
       <form v-else ref="formEl" class="space-y-4 scroll-mt-24" @submit.prevent="submit">
+        <div aria-hidden="true" style="position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden">
+          <label>Website <input v-model="honeypot" type="text" name="website" tabindex="-1" autocomplete="off"></label>
+        </div>
         <div v-if="steps.length > 1" class="dynamic-form-progress space-y-2">
           <p class="text-sm font-medium opacity-80">
             Step {{ stepIndex + 1 }} of {{ steps.length }}<template v-if="currentStep?.title"> · {{ currentStep.title }}</template>

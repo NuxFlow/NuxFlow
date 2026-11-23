@@ -5,6 +5,7 @@ import type { FieldSchema, SpacingValue } from '../types'
 import RichTextInput from './RichTextInput.vue'
 import FieldImages from './FieldImages.vue'
 import FieldList from './FieldList.vue'
+import FieldSourceSelect from './FieldSourceSelect.vue'
 import AiAlternativesPicker from './AiAlternativesPicker.vue'
 import MediaLibraryPickerButton from './MediaLibraryPickerButton.vue'
 import { useAiImprove, AI_IMPROVE_ACTIONS, type AiInstruction } from './useAiImprove'
@@ -54,8 +55,11 @@ function applyAlternative(alt: string) {
 </script>
 
 <template>
+  <!-- Picked from the site's own data (a form, …) -->
+  <FieldSourceSelect v-if="field.source" :field="field" :model-value="modelValue" @update:model-value="update" />
+
   <!-- Text / URL -->
-  <div v-if="field.type === 'text' || field.type === 'url'" class="space-y-1.5">
+  <div v-else-if="field.type === 'text' || field.type === 'url'" class="space-y-1.5">
     <div class="flex gap-1">
       <input
         :value="(modelValue as string) ?? ''"

@@ -6,6 +6,7 @@
 
 import { defineAsyncComponent } from 'vue'
 import { canvasHostKey, type AiPageEditResponse, type CanvasAvailability, type CanvasClassPass, type CanvasContent, type CanvasEventList, type CanvasHost, type CanvasGalleryPicks, type CanvasGoogleReviews, type CanvasPostFilter, type CanvasPostItem, type CanvasProductCard, type CanvasSiteStyles } from '@nuxflow/canvas'
+import type { AdminFormsResponse } from '#shared/lib/form-types'
 
 // Every method rejects with an Error carrying the server's own message, which the package
 // shows to the user as-is.
@@ -70,6 +71,16 @@ export default defineNuxtPlugin((nuxtApp) => {
     },
     async listClassPasses() {
       return call(() => $fetch<{ passes: CanvasClassPass[]; canBuy: boolean }>('/api/public/class-passes'), 'Could not load passes')
+    },
+    async listFieldOptions(source) {
+      // Only 'forms' today; the stored value stays the plain identifier (the form's address).
+      if (source === 'forms') {
+        const data = await call(() => $fetch<AdminFormsResponse>('/api/v1/forms'), 'Could not load your forms')
+        return data.forms
+          .filter(f => f.slug !== 'contact')
+          .map(f => ({ value: f.slug, label: f.status === 'active' ? f.name : `${f.name} (${f.status === 'draft' ? 'draft' : 'closed'})` }))
+      }
+      return []
     },
     async improveText(text, instruction) {
       const data = await call(() => $fetch<{ alternatives?: string[] }>('/api/v1/ai/improve', { method: 'POST', body: { text, instruction } }), 'AI request failed')
