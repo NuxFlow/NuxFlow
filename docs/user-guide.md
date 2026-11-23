@@ -868,7 +868,20 @@ All forms live under **Admin → Forms**, and every form's messages are collecte
 - **Contact Form block** — a ready-made form asking for name, email, subject and message. Its messages go to the **Contact Form** entry in Admin → Forms, marked **Built-in**. Its fields are fixed; it's created automatically the first time someone uses it.
 - **Form block** — any form you build in Admin → Forms with **New form**: dates, choices, file uploads, signatures and more. Use it when you need to ask different questions, such as a booking enquiry.
 
-Submissions are protected by Cloudflare Turnstile spam detection (when configured), rate-limited, and checked by AI moderation when an AI provider is set up — anything it flags is moved to **Spam** automatically.
+Submissions are protected by a hidden "honeypot" field that catches most bots, Cloudflare Turnstile spam detection (when configured), a rate limit, and AI moderation when an AI provider is set up — anything it flags is moved to **Spam** automatically, and you're not emailed about it.
+
+### Form settings
+
+Under the questions in the form builder:
+
+- **Status**: **Live** (visitors can fill it in), **Draft** (hidden while you build it) or **Closed** (no new submissions). New forms start as Live.
+- **Form address**: the short name, such as `quote-request`, that a **Form block** uses to show this form. It's also shown, with a copy button, in the Forms list. Each form on a site has its own.
+- **Message after submitting**: what visitors see once they've sent the form. Leave it empty for "Thank you! Your submission has been received."
+- **Or send people to a page**: a page on your site (such as `/thanks`) or a full https:// address to go to instead of the message.
+
+Answers are checked when they're sent: an email field must hold an email address, a number field a number, a date field a date, and a choice must be one of the listed answers.
+
+In the Forms list you can also **Duplicate** a form (the copy starts as a draft) or **Delete** it (admins only — this deletes its submissions and any uploaded files too).
 
 ### Steps and conditional questions
 
@@ -890,9 +903,10 @@ Open a form's inbox from the **Submissions** count in the Forms list (the badge 
 
 - **Inbox** shows unread and read messages; **Unread**, **Archived** and **Spam** narrow it down, and **All** shows everything.
 - Click a message to read it — this marks it as read. From there you can **Reply** by email, **Mark unread**, **Archive**, **Mark spam**, or **Move to inbox** again.
+- Admins can **Delete** a message, with any files sent with it. Use this when someone asks for their details to be removed.
 - **Export CSV** downloads every message in the current view, with the form's field labels as column headings.
 
-To receive email notifications when a message arrives, set a **Notification email** in **Admin → Settings** (the contact form), or in the form's own settings (forms you build).
+To receive email notifications when a message arrives, set a **Notification email** in **Admin → Settings** (the contact form), or in the form's own settings (forms you build). The email lists each answer under its question, and replying to it answers the sender when the form asked for their email.
 
 The old **Admin → Contact Forms** page has been merged into Forms; links to it open the contact form's inbox.
 

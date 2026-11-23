@@ -1509,7 +1509,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
     ai: { requires: ['forms'], hint: 'Embeds one of the site\'s existing forms (see FORMS).' },
     thumbnailColor: '#eef2ff',
     fields: [
-      { key: 'formSlug', translatable: false, ai: 'slug of one of the site\'s FORMS', label: 'Form (slug)', type: 'text', placeholder: 'contact' },
+      { key: 'formSlug', translatable: false, ai: 'slug of one of the site\'s FORMS', label: 'Form', type: 'text', source: 'forms', placeholder: 'form address' },
       { key: 'title', label: 'Title', type: 'text', placeholder: 'Get in touch' },
       { key: 'description', label: 'Description', type: 'textarea', placeholder: 'Fill out the form below.' },
       { key: 'submitLabel', label: 'Submit button label', type: 'text', placeholder: 'Submit' },

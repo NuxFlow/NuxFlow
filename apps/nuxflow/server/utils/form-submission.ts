@@ -22,7 +22,41 @@ import type { PublicFormField } from '../../shared/lib/form-types'
 type FormRow = typeof forms.$inferSelect
 
 const MAX_FIELD_VALUE_LENGTH = 10_000
+// A drawn signature arrives as a PNG data URL, far longer than any typed answer.
+const MAX_SIGNATURE_LENGTH = 300_000
 const MAX_CHECKBOX_VALUES = 100
+const EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/** True when nothing was answered: no value, blank text, or no ticked boxes. */
+function isEmptyAnswer(value: unknown): boolean {
+  return value === undefined || value === null || (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0)
+}
+
+/** The answer's shape for its field type, or a problem to show the visitor. */
+function typeProblem(field: FormField, value: unknown): string | null {
+  const label = field.label || field.name
+  const allowed = field.options?.length ? new Set(field.options.map(o => o.value)) : null
+  switch (field.type) {
+    case 'email':
+      return typeof value === 'string' && EMAIL_RE.test(value.trim()) ? null : `Please enter a valid email address for "${label}".`
+    case 'number':
+      return Number.isFinite(typeof value === 'number' ? value : Number(String(value).trim())) ? null : `Please enter a number for "${label}".`
+    case 'date':
+      return typeof value === 'string' && DATE_RE.test(value) && !Number.isNaN(Date.parse(value)) ? null : `Please enter a date for "${label}".`
+    case 'select':
+    case 'radio':
+      return !allowed || allowed.has(String(value)) ? null : `Please choose one of the listed answers for "${label}".`
+    case 'checkbox':
+      if (Array.isArray(value) && allowed && value.some(v => !allowed.has(String(v)))) return `Please choose from the listed answers for "${label}".`
+      return null
+    case 'signature':
+      // A drawn signature (PNG data URL) or a typed name.
+      return typeof value === 'string' && (value.startsWith('data:image/png;base64,') || (!value.startsWith('data:') && value.length <= 200)) ? null : `Please sign "${label}" again.`
+    default:
+      return null
+  }
+}
 
 // This is public input — values are checked against the form's own declared fields rather
 // than trusting an arbitrary record. Blocks extra keys, missing required answers and
@@ -48,10 +82,10 @@ function firstProblem(data: Record<string, unknown>, fields: FormField[], files:
       if (field.required && !files.get(field.name)?.length) return `Missing required field: ${field.name}`
       continue
     }
-    if (field.required && (value === undefined || value === null || value === '')) {
+    if (field.required && isEmptyAnswer(value)) {
       return `Missing required field: ${field.label || field.name}`
     }
-    if (value === undefined || value === null) continue
+    if (isEmptyAnswer(value)) continue
 
     if (field.type === 'checkbox' && Array.isArray(value)) {
       if (value.length > MAX_CHECKBOX_VALUES) return `Too many values for field: ${field.name}`
@@ -61,15 +95,19 @@ function firstProblem(data: Record<string, unknown>, fields: FormField[], files:
       if (value.some(v => typeof v === 'string' && v.length > MAX_FIELD_VALUE_LENGTH)) {
         return `Value too long for field: ${field.name}`
       }
+      const problem = typeProblem(field, value)
+      if (problem) return problem
       continue
     }
 
     if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
       return `Invalid value for field: ${field.name}`
     }
-    if (typeof value === 'string' && value.length > MAX_FIELD_VALUE_LENGTH) {
+    if (typeof value === 'string' && value.length > (field.type === 'signature' ? MAX_SIGNATURE_LENGTH : MAX_FIELD_VALUE_LENGTH)) {
       return `Value too long for field: ${field.name}`
     }
+    const problem = typeProblem(field, value)
+    if (problem) return problem
   }
   return null
 }
@@ -114,11 +152,15 @@ export async function saveFormSubmission(event: H3Event, form: FormRow, input: {
   const siteId = form.siteId
   const storedBytes = input.storedBytes ?? 0
 
+  // A signed-in visitor's answers are theirs: included in their account export and erasure.
+  const userId = (await getAuthSession(event).catch(() => null))?.user.id ?? null
+
   try {
     await db.insert(formSubmissions).values({
       id,
       formId: form.id,
       siteId,
+      userId,
       data,
       storedBytes,
       ipAddress: input.ip ?? null,
@@ -131,8 +173,9 @@ export async function saveFormSubmission(event: H3Event, form: FormRow, input: {
     throw err
   }
 
-  // Best-effort AI spam check, same reasoning as comments.post.ts — a supplementary
-  // content-based filter on top of Turnstile, which only proves "a real browser sent this".
+  // In the background: the AI spam check (a content-based filter on top of Turnstile, which
+  // only proves "a real browser sent this"), then — only for mail that isn't spam — the
+  // `form.submitted` plugin hook and the team's notification email.
   waitUntil(event, (async () => {
     const text = Object.values(data).map(formValueText).join('\n')
     const result = await moderateText(event, text)
@@ -140,24 +183,31 @@ export async function saveFormSubmission(event: H3Event, form: FormRow, input: {
       await db.update(formSubmissions).set({ status: 'spam' }).where(and(eq(formSubmissions.id, id), eq(formSubmissions.siteId, siteId)))
       return
     }
-    // After the spam check, so plugins (`hook:form.submitted`) never act on spam.
     await dispatchPluginHook(event, siteId, 'form.submitted', {
       submissionId: id, formId: form.id, formSlug: form.slug, formName: form.name, data: publicSubmissionData(data),
     })
+    await notifyFormSubmission(event, form, data, storedBytes)
   })().catch(err => console.error('[forms] Post-submission processing failed:', err)))
+}
 
-  // Best-effort admin notification, like the contact form's: the form's own address, else the
-  // site's notification address, else the first admin.
+/**
+ * Emails the form's notification address (else the site's notification address, else the
+ * first admin). Answers are listed under their question labels, in the form's order.
+ */
+async function notifyFormSubmission(event: H3Event, form: FormRow, data: Record<string, unknown>, storedBytes: number): Promise<void> {
   const notifyConfig = form.notifications as FormNotificationsConfig | null
   if (!notifyConfig?.enabled) return
   try {
-    const notifyEmail = notifyConfig.email || await siteNotificationEmail(event, siteId)
+    const notifyEmail = notifyConfig.email || await siteNotificationEmail(event, form.siteId)
     if (!notifyEmail) {
       throw new Error('No notification email address is configured, and no admin users were found to use as a fallback.')
     }
     // Reply-To the submitter when the form collected an email-typed field.
     const emailField = form.fields.find(f => f.type === 'email')
     const submitterEmail = emailField ? data[emailField.name] : undefined
+    const labelled = form.fields
+      .filter(f => f.name in data)
+      .map(f => [f.label || f.name, data[f.name]] as const)
     await sendTemplatedEmail(event, {
       to: notifyEmail,
       subject: `New submission: ${form.name}`,
@@ -165,11 +215,11 @@ export async function saveFormSubmission(event: H3Event, form: FormRow, input: {
       ...(typeof submitterEmail === 'string' && submitterEmail.includes('@') ? { replyTo: submitterEmail } : {}),
       template: {
         heading: `New submission: ${form.name}`,
-        paragraphs: Object.entries(data).map(([key, value]) => {
+        paragraphs: labelled.map(([label, value]) => {
           const attached = storedFormFiles(value)
-          return attached.length
-            ? `${key}: ${attached.map(f => `${f.name} (${formatFileSize(f.size)})`).join(', ')}`
-            : `${key}: ${formValueText(value)}`
+          if (attached.length) return `${label}: ${attached.map(f => `${f.name} (${formatFileSize(f.size)})`).join(', ')}`
+          if (typeof value === 'string' && value.startsWith('data:image/')) return `${label}: (signed — open the submission to see it)`
+          return `${label}: ${formValueText(value)}`
         }),
         ...(storedBytes > 0 ? { footnote: 'Files are kept on your site. Open this submission in Admin → Forms to download them.' } : {}),
       },

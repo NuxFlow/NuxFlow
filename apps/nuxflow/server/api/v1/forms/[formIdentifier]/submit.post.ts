@@ -24,6 +24,8 @@ import { storedFormFiles } from '../../../../../shared/lib/form-files'
 
 const bodySchema = z.object({
   turnstileToken: z.string().optional(),
+  // Honeypot: an input people never see. Bots that fill every field get a fake success.
+  website: z.string().max(500).optional(),
   data: z.record(z.string(), z.unknown()),
 })
 
@@ -63,6 +65,7 @@ export default defineEventHandler(async (event) => {
 
   const form = await getFormBySlugOrThrow(db, siteId, formIdentifier)
   if (form.status !== 'active') throw forbidden('This form is not accepting submissions')
+  if (body.website) return created(event, { success: true, redirectUrl: form.redirectUrl, successMessage: form.successMessage })
 
   const { files, error: fileError } = collectFormFiles(parts, form.fields)
   if (fileError) throw validationError(fileError)
@@ -103,5 +106,5 @@ export default defineEventHandler(async (event) => {
     onInsertError: () => discardStoredFormFiles(event, Object.fromEntries(Object.entries(data).map(([k, v]) => [k, storedFormFiles(v)]))),
   })
 
-  return created(event, { success: true, redirectUrl: form.redirectUrl })
+  return created(event, { success: true, redirectUrl: form.redirectUrl, successMessage: form.successMessage })
 })

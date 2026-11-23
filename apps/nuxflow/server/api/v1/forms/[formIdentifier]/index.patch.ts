@@ -3,18 +3,19 @@ import { useDb } from '../../../../utils/db'
 import { requireRole } from '../../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../../utils/audit'
 import { forms } from '@nuxflow/db/schema'
-import type { FormField } from '@nuxflow/db/schema'
 import { and, eq, sql } from 'drizzle-orm'
 import { getFormByIdOrThrow } from '../../../../utils/resource-queries'
 import { purgeEdgeCache } from '../../../../utils/edge-cache'
 import { requireSiteId } from '../../../../utils/site-context'
+import { assertFormSlugAvailable, formFieldsSchema, formRedirectSchema, formSlugSchema } from '../../../../utils/form-defs'
 
 const bodySchema = z.object({
   name: z.string().min(1).max(200).optional(),
-  slug: z.string().min(1).max(200).optional(),
-  fields: z.array(z.unknown()).optional(),
+  slug: formSlugSchema.optional(),
+  fields: formFieldsSchema.optional(),
   status: z.enum(['active', 'draft', 'closed']).optional(),
-  redirectUrl: z.url().optional(),
+  redirectUrl: formRedirectSchema,
+  successMessage: z.string().max(2000).nullish(),
   notifications: z.object({
     enabled: z.boolean().default(false),
     email: z.email().optional(),
@@ -29,11 +30,12 @@ export default defineEventHandler(async (event) => {
   const body = await parseBody(event, bodySchema)
 
   const existing = await getFormByIdOrThrow(db, siteId, formIdentifier)
+  if (body.slug !== undefined && body.slug !== existing.slug) await assertFormSlugAvailable(db, siteId, body.slug, existing.id)
 
   const update = db.update(forms)
     .set({
       ...body,
-      fields: body.fields as FormField[] | undefined,
+      ...(body.successMessage !== undefined ? { successMessage: body.successMessage?.trim() || null } : {}),
       updatedAt: sql`(datetime('now'))`,
     })
     .where(and(eq(forms.id, formIdentifier), eq(forms.siteId, siteId)))

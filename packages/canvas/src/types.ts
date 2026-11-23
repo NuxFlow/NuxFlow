@@ -19,6 +19,12 @@ export interface SelectOption {
   value: string
 }
 
+/**
+ * Site data a field can be picked from instead of typed (CanvasHost.listFieldOptions): the
+ * stored value is still the plain identifier (a form's address), so blocks don't change.
+ */
+export type FieldOptionSource = 'forms'
+
 export interface SpacingValue {
   top: number
   right: number
@@ -34,6 +40,8 @@ export interface FieldSchema {
   default?: unknown
   placeholder?: string
   options?: SelectOption[]     // for 'select'
+  /** For 'text': offer a picker over this site data (falls back to typing when unavailable). */
+  source?: FieldOptionSource
   min?: number                 // for 'number'
   max?: number
   step?: number

@@ -70,6 +70,10 @@ export interface AdminForm {
   status: FormStatus
   fields: AdminFormField[]
   notifications: FormNotifications | null
+  /** Where the visitor goes after submitting (a site path or an https address). */
+  redirectUrl: string | null
+  /** Shown after submitting when there's no redirect. */
+  successMessage: string | null
 }
 
 export type FormSubmissionStatus = 'new' | 'read' | 'spam' | 'archived'

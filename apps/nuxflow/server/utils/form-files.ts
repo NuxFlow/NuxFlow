@@ -141,10 +141,18 @@ export async function discardStoredFormFiles(event: H3Event, data: Record<string
  * left is only clutter, and goes when the site is deleted.
  */
 export async function deleteFormFiles(event: H3Event, siteId: string, formIds: string[]): Promise<void> {
+  await deleteFormFilePrefixes(event, formIds.map(formId => `_private/${siteId}/forms/${formId}/`))
+}
+
+/** The files people uploaded with these submissions of one form (a submission being deleted). */
+export async function deleteSubmissionFiles(event: H3Event, siteId: string, formId: string, submissionIds: string[]): Promise<void> {
+  await deleteFormFilePrefixes(event, submissionIds.map(id => `_private/${siteId}/forms/${formId}/${id}/`))
+}
+
+async function deleteFormFilePrefixes(event: H3Event, prefixes: string[]): Promise<void> {
   const { r2 } = getCfBindings(event)
   if (!r2) return
-  for (const formId of formIds) {
-    const prefix = `_private/${siteId}/forms/${formId}/`
+  for (const prefix of prefixes) {
     try {
       let cursor: string | undefined
       do {
@@ -154,7 +162,7 @@ export async function deleteFormFiles(event: H3Event, siteId: string, formIds: s
       } while (cursor)
     }
     catch (err) {
-      console.error(`[forms] Deleting the uploaded files of form ${formId} failed:`, err)
+      console.error(`[forms] Deleting uploaded form files under ${prefix} failed:`, err)
     }
   }
 }

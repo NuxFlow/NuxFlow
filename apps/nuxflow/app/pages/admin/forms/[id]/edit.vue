@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { FORM_FILE_RULES_TEXT } from '#shared/lib/form-files'
 import { SHOW_IF_OPS, describeShowIf, parseShowIf } from '#shared/lib/form-logic'
-import type { AdminForm, AdminFormField, FormFieldType } from '#shared/lib/form-types'
+import type { AdminForm, AdminFormField, FormFieldType, FormStatus } from '#shared/lib/form-types'
+import { slugify } from '#shared/lib/slug'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
@@ -44,8 +45,19 @@ const name = ref('Untitled form')
 const slug = ref('untitled-form')
 const fields = ref<AdminFormField[]>([])
 const notifications = ref<NotificationsConfig>({ enabled: false, email: '' })
+const status = ref<FormStatus>('active')
+const successMessage = ref('')
+const redirectUrl = ref('')
 const selectedField = ref<AdminFormField | null>(null)
-const saving = ref(false)
+const { run, isRunning } = useAdminAction()
+// Once someone edits the address by hand, the name stops rewriting it.
+const slugTouched = ref(!isNew)
+
+const STATUS_ITEMS: { label: string; value: FormStatus; description: string }[] = [
+  { label: 'Live', value: 'active', description: 'Visitors can fill it in.' },
+  { label: 'Draft', value: 'draft', description: 'Hidden from visitors while you build it.' },
+  { label: 'Closed', value: 'closed', description: 'Shown as closed; no new submissions.' },
+]
 
 // server: false — this endpoint requires an editor session; the SSR $fetch
 // never carries the browser session cookie (same reasoning as the content
@@ -63,6 +75,9 @@ watch(existingForm, (val) => {
   formSeeded = true
   name.value = val.name
   slug.value = val.slug
+  status.value = val.status
+  successMessage.value = val.successMessage ?? ''
+  redirectUrl.value = val.redirectUrl ?? ''
   fields.value = val.fields ?? []
   notifications.value = {
     enabled: val.notifications?.enabled ?? false,
@@ -71,7 +86,7 @@ watch(existingForm, (val) => {
 }, { immediate: true })
 
 watch(name, (v) => {
-  if (isNew) slug.value = v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  if (!slugTouched.value) slug.value = slugify(v) || 'form'
 })
 
 function addField(type: FormFieldType) {
@@ -130,12 +145,14 @@ function removeOption(field: AdminFormField, index: number) {
 }
 
 async function save() {
-  saving.value = true
-  try {
+  await run(async () => {
     const body = {
       name: name.value,
       slug: slug.value,
+      status: status.value,
       fields: fields.value,
+      successMessage: successMessage.value,
+      redirectUrl: redirectUrl.value,
       notifications: {
         enabled: notifications.value.enabled,
         email: notifications.value.email || undefined,
@@ -143,13 +160,12 @@ async function save() {
     }
     if (isNew) {
       const result = await $fetch<{ id: string }>('/api/v1/forms', { method: 'POST', body })
-      await navigateTo(`/admin/forms/${result.id}/edit`)
+      await navigateTo(`/admin/forms/${result.id}/edit`, { replace: true })
     } else {
-      await $fetch(`/api/v1/forms/${id}`, { method: 'PATCH', body })
+      const url: string = `/api/v1/forms/${id}`
+      await $fetch<unknown>(url, { method: 'PATCH', body })
     }
-  } finally {
-    saving.value = false
-  }
+  }, { successTitle: 'Form saved', errorTitle: "Couldn't save the form", key: 'save' })
 }
 </script>
 
@@ -175,7 +191,7 @@ async function save() {
         <UInput v-model="name" class="text-lg font-bold border-0 shadow-none" />
         <div class="flex gap-2">
           <UButton :to="`/admin/forms/${id}/submissions`" variant="outline" icon="i-lucide-inbox" size="sm">Submissions</UButton>
-          <UButton :loading="saving" @click="save">Save form</UButton>
+          <UButton :loading="isRunning('save')" @click="save">Save form</UButton>
         </div>
       </div>
 
@@ -208,6 +224,25 @@ async function save() {
           <UIcon name="i-lucide-list-plus" class="w-8 h-8 mx-auto mb-2 opacity-50" />
           <p class="text-sm">Click a field type on the left to add it</p>
         </div>
+      </div>
+
+      <!-- Publishing and what happens after submit -->
+      <div class="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 p-4 space-y-4">
+        <p class="text-xs font-semibold text-gray-400 uppercase tracking-wide">Form settings</p>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <UFormField label="Status" :description="STATUS_ITEMS.find(s => s.value === status)?.description">
+            <USelect v-model="status" :items="STATUS_ITEMS" class="w-full" />
+          </UFormField>
+          <UFormField label="Form address" description="Pick this form in a Form block by this name.">
+            <UInput v-model="slug" class="w-full font-mono" @update:model-value="slugTouched = true" />
+          </UFormField>
+        </div>
+        <UFormField label="Message after submitting" description="Leave empty for “Thank you! Your submission has been received.”">
+          <UTextarea v-model="successMessage" :rows="2" class="w-full" />
+        </UFormField>
+        <UFormField label="Or send people to a page" description="A page on your site, like /thanks, or a full https:// address. Replaces the message.">
+          <UInput v-model="redirectUrl" placeholder="/thanks" class="w-full" />
+        </UFormField>
       </div>
 
       <!-- Form settings -->

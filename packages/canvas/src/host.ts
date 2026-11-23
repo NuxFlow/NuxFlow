@@ -1,5 +1,5 @@
 import { inject, type Component, type InjectionKey } from 'vue'
-import type { AiPageEditRequest, AiPageEditResponse, CanvasContent } from './types'
+import type { AiPageEditRequest, AiPageEditResponse, CanvasContent, FieldOptionSource, SelectOption } from './types'
 import type { AiInstruction } from './editor/useAiImprove'
 
 /** A post as the Posts block lists it (GET /api/public/posts in NuxFlow). */
@@ -195,6 +195,8 @@ export interface CanvasHost {
   listProducts?(query: CanvasProductsQuery): Promise<CanvasProductCard[]>
   /** Puts a one-variant product in the visitor's basket. */
   addToBasket?(product: CanvasProductCard): void
+  /** Choices for a field with a `source` (a picker of the site's forms, …), for the editor. */
+  listFieldOptions?(source: FieldOptionSource): Promise<SelectOption[]>
   /** Alternative wordings of `text` for the inline AI menu. */
   improveText(text: string, instruction: AiInstruction): Promise<string[]>
   /** A whole Canvas page from a description (the editor's "Generate with AI"). */

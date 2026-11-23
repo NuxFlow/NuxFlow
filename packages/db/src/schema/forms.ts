@@ -16,6 +16,8 @@ export const forms = sqliteTable('forms', {
   fields: text('fields', { mode: 'json' }).$type<FormField[]>().notNull().default([]),
   notifications: text('notifications', { mode: 'json' }).$type<Record<string, unknown>>(),
   redirectUrl: text('redirect_url'),
+  // Shown to the visitor after a successful submit (when there's no redirectUrl).
+  successMessage: text('success_message'),
   status: text('status', { enum: ['active', 'draft', 'closed'] }).notNull().default('active'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
   updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
