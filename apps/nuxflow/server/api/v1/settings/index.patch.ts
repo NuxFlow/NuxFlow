@@ -78,6 +78,9 @@ const bodySchema = z.object({
   }).optional(),
 })
 
+// Email providers the Settings → Email tab offers (email.ts sendEmailWithConfig()).
+const EMAIL_PROVIDERS = new Set(['console', 'cloudflare', 'resend', 'brevo', 'zepto'])
+
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'admin')
   const db = useDb(event)
@@ -146,6 +149,13 @@ export default defineEventHandler(async (event) => {
     const normalized = normalizeSeoSettings(Object.entries(body.settings))
       // Settings → Business is checked here too (it has no route of its own).
       .map(([k, v]): [string, unknown] => (k === BUSINESS_SETTING_KEY ? [k, normalizeBusinessSetting(v)] : k === PODCAST_SETTING_KEY ? [k, normalizePodcastSetting(v)] : k === APPOINTMENT_SETTINGS_KEY ? [k, normalizeAppointmentSetting(v)] : k === CHATBOT_SETTING_KEY ? [k, normalizeChatbotSetting(v)] : [k, v]))
+    // Email sending: a typo here only shows up later, when every email fails.
+    for (const [k, v] of normalized) {
+      if (k === 'email.provider' && v !== null && v !== '' && !EMAIL_PROVIDERS.has(String(v))) throw validationError(`Unknown email provider "${String(v)}"`)
+      if ((k === 'email.from_address' || k === 'notificationEmail') && typeof v === 'string' && v.trim() && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(v.trim())) {
+        throw validationError(k === 'email.from_address' ? 'The "From" email address isn’t a valid address' : 'The notification email isn’t a valid address')
+      }
+    }
     settingEntries.push(...normalized)
 
     // Turning IndexNow on generates the site's key the first time — it's served at

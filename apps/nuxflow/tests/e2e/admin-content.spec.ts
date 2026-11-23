@@ -164,12 +164,16 @@ test.describe('Admin settings pages', () => {
 
   // The shared Save used to send the AI block too, and a site that had never chosen a provider
   // was written as 'openai': saving the site's name quietly stopped its AI working.
+  // Save now sends only what changed, so change one field and check nothing else rides along.
   test('saving another settings tab leaves the AI provider alone', async ({ page }) => {
     await page.route('**/api/v1/settings', route => route.request().method() === 'PATCH' ? route.fulfill({ json: {} }) : route.fallback())
     await gotoHydrated(page, '/admin/settings')
+    await page.getByPlaceholder('My Site').fill('Renamed in e2e')
     const patch = page.waitForRequest(r => r.url().endsWith('/api/v1/settings') && r.method() === 'PATCH')
     await page.getByRole('button', { name: /save/i }).first().click()
-    expect((await patch).postDataJSON().ai).toBeUndefined()
+    const body = (await patch).postDataJSON()
+    expect(body.ai).toBeUndefined()
+    expect(body).toEqual({ name: 'Renamed in e2e' })
   })
 
   test('the AI tab saves only AI settings', async ({ page }) => {

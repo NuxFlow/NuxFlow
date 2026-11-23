@@ -33,17 +33,24 @@ watch(settingsData, (d) => {
 
 const savingAppearance = computed(() => isRunning('save'))
 
+function changedAppearance(): Record<string, string> {
+  const s = (settingsData.value?.settings ?? {}) as Record<string, unknown>
+  const next: Record<string, string> = {
+    'theme.dark_mode': appearance.darkMode,
+    'theme.primary_color': appearance.primaryColor,
+    'theme.font_sans': appearance.fontSans,
+  }
+  const defaults: Record<string, string> = { 'theme.dark_mode': 'auto', 'theme.primary_color': '#00dc82', 'theme.font_sans': 'system' }
+  return Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== ((s[key] as string | undefined) ?? defaults[key])))
+}
+
 async function saveAppearance() {
   await run(async () => {
     await $fetch<unknown>('/api/v1/settings', {
       method: 'PATCH',
-      body: {
-        settings: {
-          'theme.dark_mode': appearance.darkMode,
-          'theme.primary_color': appearance.primaryColor,
-          'theme.font_sans': appearance.fontSans,
-        },
-      },
+      // Only what changed: the form shows defaults for unset values, and saving those
+      // turned on the accent colour and fonts for sites that never chose them.
+      body: { settings: changedAppearance() },
     })
     await refreshSettings()
   }, { successTitle: 'Appearance saved', errorTitle: "Couldn't save appearance", key: 'save' })
