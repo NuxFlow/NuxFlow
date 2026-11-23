@@ -317,7 +317,7 @@ export async function notifyAdmins(ctx: PluginCallContext, input: unknown): Prom
     type: 'system.plugin_message',
     title: `${plugin?.name ?? ctx.pluginId}: ${title}`,
     body,
-    sendEmailNotification: false,
+    // Email/push only for admins who switched them on (both default off for this type).
     ...(url ? { pushUrl: url } : {}),
   })
   return { sent }

@@ -68,6 +68,7 @@ export default defineEventHandler(async (event) => {
         title: 'A full database export was downloaded',
         body: `A super admin downloaded a complete export of every site's data (${tableCount} tables, ${rowCount} rows).`,
         sendEmailNotification: true,
+        pushUrl: '/admin/settings/audit-log',
       }).catch(err => console.error('[db-export] Notification failed:', err))
     } catch (err) {
       console.error('[db-export] D1 export failed mid-stream:', err)

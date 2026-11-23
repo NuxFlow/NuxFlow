@@ -53,6 +53,7 @@ export const NOTIFICATION_TYPES: Record<string, NotificationTypeDef> = {
   'appointment.booked': { label: 'Appointments', description: 'Someone booked or cancelled an appointment.', email: true, push: true, minRole: 'editor' },
   'event.rsvp': { label: 'Event RSVPs', description: 'Someone said they\'re coming to an event, joined its waitlist or cancelled.', email: false, push: false, minRole: 'editor' },
   'shop.order': { label: 'Shop orders', description: 'Someone bought something from the shop, or an order had to be refunded automatically.', email: true, push: true, minRole: 'admin' },
+  'comment.pending': { label: 'Comments to approve', description: 'A visitor left a comment that is waiting for approval.', email: true, push: false, minRole: 'editor' },
   'chat.lead': { label: 'Chat enquiries', description: 'A visitor left their details in the website chat.', email: true, push: true, minRole: 'editor' },
   'inbox.message': { label: 'New inbox email', description: 'An email arrived at one of this site\'s inbox addresses.', email: true, push: true, minRole: 'editor' },
   'content.post_by_email': { label: 'Draft from email', description: 'An email you sent to your posting address became a draft.', email: true, push: false, minRole: 'author' },
@@ -76,11 +77,12 @@ interface NotifyOptions {
   body: string
   data?: Record<string, unknown>
   /**
-   * Also send an email. Honoured subject to the user's preference for this type, except
-   * for mandatoryEmail types, which are always emailed.
+   * Email it too. Unset = yes: the user's preference for this type (or its default in
+   * NOTIFICATION_TYPES) decides, so every switch on the preferences screen means something.
+   * `false` = never (in-app only). mandatoryEmail types are always emailed.
    */
   sendEmailNotification?: boolean
-  /** Also send a browser push notification (requires VAPID keys configured). */
+  /** Browser push too (requires VAPID keys). Same rule: unset = per the user's preference. */
   sendPush?: boolean
   /** Deep link — used for the push click-through and the email's button. Site-relative OK. */
   pushUrl?: string
@@ -125,10 +127,12 @@ export async function sendNotification(opts: NotifyOptions, event: H3Event) {
     data: opts.pushUrl?.startsWith('/') ? { ...opts.data, url: opts.pushUrl } : opts.data,
   })
 
-  if (!opts.sendEmailNotification && !opts.sendPush) return
+  const wantEmail = opts.sendEmailNotification ?? true
+  const wantPush = opts.sendPush ?? true
+  if (!wantEmail && !wantPush) return
   const prefs = await channelPrefs(event, opts)
 
-  if (opts.sendEmailNotification && prefs.email) {
+  if (wantEmail && prefs.email) {
     const user = await db.query.users.findFirst({
       where: eq(users.id, opts.userId),
       columns: { email: true, name: true },
@@ -148,13 +152,13 @@ export async function sendNotification(opts: NotifyOptions, event: H3Event) {
           action: actionUrl ? { label: opts.actionLabel ?? 'Open', url: actionUrl } : undefined,
           footnote: NOTIFICATION_TYPES[opts.type]?.mandatoryEmail
             ? 'Security alerts are always emailed. If this wasn\'t you, reset your password and review your account\'s passkeys and API keys.'
-            : 'You can change which emails you receive under Account → Notifications.',
+            : 'You can change which emails you receive under My account → Email and push notifications.',
         },
       }).catch(err => console.error('[notify] Email delivery failed:', err))
     }
   }
 
-  if (opts.sendPush && prefs.push) {
+  if (wantPush && prefs.push) {
     // Subscriptions and VAPID keys belong to the site being notified about, which isn't
     // always the request's own — a super admin suspending a tenant from the primary site
     // notifies that tenant's admins. Pushing with the request's site looked for their

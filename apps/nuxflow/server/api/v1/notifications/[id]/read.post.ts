@@ -1,7 +1,7 @@
 import { useDb } from '../../../../utils/db'
 import { requireSiteUser } from '../../../../utils/permissions'
 import { notifications } from '@nuxflow/db/schema'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { requireSiteId } from '../../../../utils/site-context'
 
 export default defineEventHandler(async (event) => {
@@ -15,9 +15,11 @@ export default defineEventHandler(async (event) => {
   // Site A notification read via a request made against Site B's domain, since ULIDs are
   // guessable/enumerable by design (monotonic, time-based). The list route already scopes
   // by both; this route needs to match it.
+  // `all` = the bell's "Mark all read": every unread one of this user's on this site.
+  const which = id === 'all' ? isNull(notifications.readAt) : eq(notifications.id, id)
   await db.update(notifications)
     .set({ readAt: sql`(datetime('now'))` })
-    .where(and(eq(notifications.id, id), eq(notifications.userId, userId), eq(notifications.siteId, siteId)))
+    .where(and(which, eq(notifications.userId, userId), eq(notifications.siteId, siteId)))
 
   return { success: true }
 })

@@ -125,6 +125,7 @@ export async function updateSiteRecord(event: H3Event, siteId: string, changes: 
         : `${existing.name} (${existing.domain}) was ${described}.`,
       sendEmailNotification: true,
       sendPush: true,
+      pushUrl: '/admin/settings',
     }).catch(err => console.error('[sites] Status notification failed:', err)))
   }
   return true

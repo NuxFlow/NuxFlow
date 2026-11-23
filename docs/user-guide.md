@@ -912,6 +912,14 @@ The old **Admin → Contact Forms** page has been merged into Forms; links to it
 
 ---
 
+## Notifications
+
+The bell at the top of the admin shows what's happened on your site: new orders, bookings, inbox email, client picks, comments waiting for you and more. It checks for new ones every minute. Click a notification to open what it's about, or **Mark all read** to clear the count.
+
+Each notification type can also reach you by **email** and **push** (a browser notification). Choose which under **My account → Email and push notifications**: every switch there applies to that type on this site. Security alerts (a new sign-in, a password or passkey change) are always emailed.
+
+---
+
 ## Mailing list and signup popup
 
 **Admin → Mailing list** (admins only) collects email addresses from visitors who want to hear from you. There are two ways to ask:
