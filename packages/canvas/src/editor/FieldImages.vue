@@ -43,6 +43,7 @@ function toItem(file: PickedMedia): ImageListItem {
     ...(file.width ? { width: file.width } : {}),
     ...(file.height ? { height: file.height } : {}),
     ...(file.caption ? { caption: file.caption } : {}),
+    ...(file.focalX !== undefined ? { focalX: file.focalX, focalY: file.focalY } : {}),
   }
 }
 

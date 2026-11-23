@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accentOr, THEME_ON_ACCENT } from '../utils/theme-colors'
 import { ref, onMounted, computed } from 'vue'
 import type { SpacingValue } from '../types'
 import { safeHref } from '../utils/sanitize-html'
@@ -42,7 +43,7 @@ const props = withDefaults(defineProps<{
   policyUrl: '/privacy',
   bgColor: '#0f172a',
   textColor: '#ffffff',
-  btnColor: '#00dc82',
+  btnColor: '',
   targeting: 'gdpr-only',
   showPreferences: true,
   preferencesLabel: 'Manage Preferences',
@@ -154,7 +155,7 @@ const wrapperStyle = computed(() => {
           </button>
           <button
             class="px-5 py-2 text-xs font-bold rounded-lg shadow-lg hover:scale-105 transition-transform whitespace-nowrap"
-            :style="{ backgroundColor: btnColor, color: '#030712' }"
+            :style="{ backgroundColor: accentOr(btnColor), color: btnColor ? '#030712' : THEME_ON_ACCENT }"
             @click="accept"
           >
             {{ acceptLabel }}
@@ -188,7 +189,7 @@ const wrapperStyle = computed(() => {
           </button>
           <button
             class="px-4 py-1.5 font-bold rounded shadow hover:scale-105 transition-transform"
-            :style="{ backgroundColor: btnColor, color: '#030712' }"
+            :style="{ backgroundColor: accentOr(btnColor), color: btnColor ? '#030712' : THEME_ON_ACCENT }"
             @click="savePreferences"
           >
             Save Choices

@@ -397,9 +397,16 @@ describe('canvas-image block definition', () => {
     expect(fy.max).toBe(100)
   })
 
-  it('defaults focal point to center (50, 50)', () => {
-    expect(image.defaultProps.focalX).toBe(50)
-    expect(image.defaultProps.focalY).toBe(50)
+  it('defaults to the whole image, focusing where the media library says (no fixed focal point)', () => {
+    expect(image.defaultProps.aspect).toBe('original')
+    expect(image.defaultProps.focalX).toBeNull()
+    expect(image.defaultProps.focalY).toBeNull()
+  })
+
+  it('shows the focal point fields only for a cropped shape', () => {
+    const focal = image.fields.find(f => f.key === 'focalX')!
+    expect(focal.condition?.({ aspect: 'original' })).toBe(false)
+    expect(focal.condition?.({ aspect: '1/1' })).toBe(true)
   })
 })
 

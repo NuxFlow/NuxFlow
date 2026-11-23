@@ -16,8 +16,10 @@ const props = withDefaults(defineProps<{
   width?: 'full' | 'lg' | 'md' | 'sm'
   align?: 'left' | 'center' | 'right'
   rounded?: boolean
-  focalX?: number
-  focalY?: number
+  /** 'original' shows the whole image; any other shape crops it around the focal point. */
+  aspect?: 'original' | '16/9' | '4/3' | '1/1' | '3/4'
+  focalX?: number | null
+  focalY?: number | null
   lightbox?: boolean
   padding?: SpacingValue
 }>(), {
@@ -27,8 +29,9 @@ const props = withDefaults(defineProps<{
   width: 'full',
   align: 'center',
   rounded: false,
-  focalX: 50,
-  focalY: 50,
+  aspect: 'original',
+  focalX: null,
+  focalY: null,
   lightbox: false,
   padding: undefined,
 })
@@ -50,6 +53,10 @@ const containerStyle = computed(() => ({ padding: spacingToCss(props.padding, '1
 
 const image = computed(() => normalizeImageValue(props.src))
 
+// The block's own focal point when set, else the one set on the image in the media library.
+const focus = computed(() => `${props.focalX ?? image.value.focalX ?? 50}% ${props.focalY ?? image.value.focalY ?? 50}%`)
+const cropped = computed(() => props.aspect && props.aspect !== 'original')
+
 const lightboxOpen = ref(false)
 
 function handleClick() {
@@ -67,8 +74,8 @@ function handleClick() {
         :width="image.width"
         :height="image.height"
         class="w-full"
-        :class="[{ 'rounded-xl': rounded }, lightbox ? 'cursor-zoom-in' : '']"
-        :style="{ objectPosition: `${focalX}% ${focalY}%` }"
+        :class="[{ 'rounded-xl': rounded, 'object-cover': cropped }, lightbox ? 'cursor-zoom-in' : '']"
+        :style="{ objectPosition: focus, ...(cropped ? { aspectRatio: aspect } : {}) }"
         @click="handleClick"
       />
       <div

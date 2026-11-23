@@ -45,7 +45,7 @@ function closePicker() {
   previouslyFocused?.focus()
 }
 
-interface RawPicked { url: string; width?: number | null; height?: number | null; altText?: string | null; caption?: string | null }
+interface RawPicked { url: string; width?: number | null; height?: number | null; altText?: string | null; caption?: string | null; focalX?: number | null; focalY?: number | null }
 
 function toPicked(file: RawPicked): PickedMedia {
   return {
@@ -54,6 +54,8 @@ function toPicked(file: RawPicked): PickedMedia {
     height: file.height ?? undefined,
     altText: file.altText ?? undefined,
     caption: file.caption ?? undefined,
+    focalX: file.focalX ?? undefined,
+    focalY: file.focalY ?? undefined,
   }
 }
 
