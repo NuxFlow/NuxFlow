@@ -24,6 +24,7 @@ import { requireSiteId } from '../../../utils/site-context'
 import { getSiteInfo } from '../../../utils/site-info'
 import { checkContentDates, contentDateFields } from '../../../utils/content-dates'
 import { inlineImageProblem } from '../../../utils/inline-images'
+import { contentPageFields } from '../../../utils/content-seo-fields'
 import { checkFieldValues, fieldDefsForType } from '../../../utils/content-type-fields'
 
 const bodySchema = z.object({
@@ -36,6 +37,7 @@ const bodySchema = z.object({
   content: z.unknown().optional(),
   seoTitle: z.string().max(200).optional(),
   seoDescription: z.string().max(500).optional(),
+  ...contentPageFields,
   settings: z.record(z.string(), z.unknown()).optional(),
   // The content type's custom fields (Admin → Content types), checked against its definitions.
   fields: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])).nullable().optional(),
@@ -111,6 +113,12 @@ export default defineEventHandler(async (event) => {
     content: body.content,
     seoTitle: body.seoTitle,
     seoDescription: body.seoDescription,
+    canonicalUrl: body.canonicalUrl ?? null,
+    focusKeyword: body.focusKeyword ?? null,
+    metaRobots: body.metaRobots ?? null,
+    excerpt: body.excerpt ?? null,
+    ogImage: body.ogImage ?? null,
+    allowComments: body.allowComments ?? null,
     settings: body.settings,
     fields: fieldValues,
     locale: body.locale || siteLocale,
@@ -150,6 +158,7 @@ export default defineEventHandler(async (event) => {
     contentItemId: id,
     siteId,
     title: body.title,
+    excerpt: body.excerpt,
     seoDescription: body.seoDescription,
     status: body.status,
     visibility: deriveVisibilityFromSettings(body.settings),

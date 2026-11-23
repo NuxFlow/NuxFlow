@@ -28,3 +28,9 @@ export function isSessionNotFresh(res: { error?: object | null } | null | undefi
 export function throwIfAuthError(res: { error?: { message?: string } | null } | null | undefined): void {
   if (res?.error) throw new Error(res.error.message || 'Request failed')
 }
+
+/** The HTTP status of a failed $fetch, or undefined when it isn't an HTTP error. */
+export function getErrorStatus(e: unknown): number | undefined {
+  const err = e as { statusCode?: number; status?: number; response?: { status?: number } } | null
+  return err?.statusCode ?? err?.status ?? err?.response?.status
+}

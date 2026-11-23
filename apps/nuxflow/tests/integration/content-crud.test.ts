@@ -134,6 +134,20 @@ describe('POST /api/v1/content', () => {
     expect(item!.siteId).toBe(SITE)
   })
 
+  it('keeps the SEO and page fields sent with the first save', async () => {
+    const event = mkCreateEvent({
+      title: 'Full Post', slug: 'full-post', typeSlug: 'post',
+      excerpt: 'Short summary', ogImage: 'https://cdn.example.com/a.jpg', canonicalUrl: 'https://example.com/full-post',
+      focusKeyword: 'summary', metaRobots: 'noindex,follow', allowComments: true,
+    })
+    const { id } = await (createHandler as HandlerFn)(event) as { id: string }
+    const item = await getCurrentTestDb().query.contentItems.findFirst({ where: eq(contentItems.id, id) })
+    expect(item).toMatchObject({
+      excerpt: 'Short summary', ogImage: 'https://cdn.example.com/a.jpg', canonicalUrl: 'https://example.com/full-post',
+      focusKeyword: 'summary', metaRobots: 'noindex,follow', allowComments: true,
+    })
+  })
+
   it('accepts an explicit status', async () => {
     // Publishing directly requires editor+ (author is limited to draft/review).
     const event = mkCreateEvent({ title: 'Published Post', slug: 'pub-post', typeSlug: 'post', status: 'published' }, 'editor')

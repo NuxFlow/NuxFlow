@@ -18,6 +18,11 @@ export default defineEventHandler(async (event) => {
   const { userId } = await requireSuperAdmin(event)
   const id = getRouterParam(event, 'id')!
   const changes = await parseBody(event, siteChangesSchema)
+  // Suspending the site this request arrived on would close it to the super admin doing it
+  // (platform actions only work on the site where they hold super_admin).
+  if (changes.status === 'suspended' && id === event.context.siteId) {
+    throw validationError("You can't suspend the site you're using. Open Super Admin on another site to suspend this one.")
+  }
 
   if (await updateSiteRecord(event, id, changes, userId)) return { id }
 

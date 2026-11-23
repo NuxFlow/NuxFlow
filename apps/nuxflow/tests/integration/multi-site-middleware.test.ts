@@ -156,6 +156,21 @@ describe('02.multi-site middleware', () => {
     expect(result).toBeUndefined()
   })
 
+  it('keeps the sign-in pages open during maintenance mode (or nobody could switch it off)', async () => {
+    for (const path of ['/login', '/forgot-password', '/reset-password']) {
+      const event = mkSiteEvent({ host: 'site-b.localhost', path })
+      expect(await (multiSiteMiddleware as MiddlewareFn)(event)).toBeUndefined()
+    }
+  })
+
+  it("shows the site's team the real site during maintenance mode", async () => {
+    const editor = await seedUser(getCurrentTestDb(), { email: 'maint-editor@middleware.test' })
+    await seedRole(getCurrentTestDb(), editor, SITE_B, 'editor')
+    const event = mkSiteEvent({ host: 'site-b.localhost', path: '/my-page' }) as unknown as { context: Record<string, unknown> }
+    event.context._session = { user: { id: editor } }
+    expect(await (multiSiteMiddleware as MiddlewareFn)(event as unknown as H3Event)).toBeUndefined()
+  })
+
   describe('suspended site — blocks everything except a super admin', () => {
     let suspendedSuperAdmin: string
 
@@ -166,6 +181,11 @@ describe('02.multi-site middleware', () => {
       // from their own super-admin grant elsewhere, not a role row on that site.
       suspendedSuperAdmin = await seedUser(getCurrentTestDb(), { email: 'suspended-super@middleware.test' })
       await seedRole(getCurrentTestDb(), suspendedSuperAdmin, SITE_A, 'super_admin')
+    })
+
+    it('keeps /login open on a suspended site so a signed-out super admin can get back in', async () => {
+      const event = mkSiteEvent({ host: 'site-c.localhost', path: '/login' })
+      expect(await (multiSiteMiddleware as MiddlewareFn)(event)).toBeUndefined()
     })
 
     it('returns a 403 suspended page for public paths', async () => {

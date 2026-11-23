@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import type Stripe from 'stripe'
-import { and, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, eq, gt, inArray, isNotNull, isNull, ne, notInArray, or, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { auditLogs, contentTypes, hostingPlans, hostingSubscriptions, sites, userSiteRoles, users } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
@@ -600,13 +600,15 @@ export async function listCustomerHosting(db: Db, userId: string, event?: H3Even
 
 /**
  * Called before a site is deleted: ends its hosting subscription now, so the customer
- * isn't charged for a site that's gone. Throws when Stripe can't be reached — better to
+ * isn't charged for a site that's gone. Every subscription that hasn't already ended counts,
+ * `paused` included: paying a paused one's invoice later would otherwise restart billing and
+ * make the webhook provision a fresh site under the deleted one's id. Throws when Stripe can't be reached — better to
  * refuse the deletion than to keep billing for nothing.
  */
 export async function cancelHostingForDeletedSite(event: H3Event, siteId: string): Promise<void> {
   const db = useDb(event)
   const rows = await db.select().from(hostingSubscriptions)
-    .where(and(eq(hostingSubscriptions.hostedSiteId, siteId), inArray(hostingSubscriptions.status, ['active', 'trialing', 'past_due', 'unpaid', 'incomplete'])))
+    .where(and(eq(hostingSubscriptions.hostedSiteId, siteId), notInArray(hostingSubscriptions.status, ['canceled', 'incomplete_expired'])))
   if (!rows.length) return
   const primary = await getPrimarySite(event)
   const stripe = primary ? await resolveStripeProvider(eventForSite(event, primary.id)) : null

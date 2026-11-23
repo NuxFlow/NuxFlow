@@ -6,6 +6,7 @@ import { parseEpisode } from '#shared/lib/podcast'
 import type { CustomFieldValues } from '#shared/lib/custom-fields'
 import { eventDay, floatingDate, todayIn, utcToZoned, zonedToUtc, type EventRecurrence } from '@nuxflow/canvas/events'
 import { renderTipTap } from '#shared/lib/render-tiptap'
+import { slugify } from '#shared/lib/slug'
 import { ulid } from 'ulid'
 import type { ProductForm, ProductFormVariant } from '~/components/editor/EditorProductSettingsPanel.vue'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -38,6 +39,7 @@ const { data: item, error: loadError, refresh } = await useAsyncData(
     eventCancelHours?: number | null; eventPassesAllowed?: boolean | null
     fields?: CustomFieldValues | null
     canEdit?: boolean
+    version?: number
     sourceItemId?: string | null
     termIds?: string[]
     product?: Omit<ProductForm, 'variants'> & { variants: Omit<ProductFormVariant, 'stockWas'>[] } | null
@@ -169,9 +171,15 @@ if (isNew.value) {
 // Populate (once) when the async data resolves — works for both SSR hydration
 // and CSR fetches. A flag prevents overwriting edits the user has already made.
 let formSeeded = false
+// The version this tab last saw — sent with every save so a change made elsewhere (another
+// tab, another person, a scheduled publish, a revision restore) is refused, not overwritten.
+const itemVersion = ref<number | null>(null)
+const versionConflict = ref(false)
 watch(item, (val) => {
   if (!val || formSeeded) return
   formSeeded = true
+  itemVersion.value = val.version ?? null
+  versionConflict.value = false
   form.title = val.title ?? ''
   form.slug = val.slug ?? ''
   form.status = val.status ?? 'draft'
@@ -212,6 +220,11 @@ watch(item, (val) => {
     ? { ...val.product, variants: val.product.variants.map(v => ({ ...v, stockWas: v.stock })) }
     : val.typeSlug === 'product' && !val.sourceItemId ? newProductForm() : null
   if (val.shopCurrency) shopCurrency.value = val.shopCurrency
+  // Filling the form from the server isn't an edit: no unsaved-changes warning, no autosave.
+  nextTick(() => {
+    dirty.value = false
+    clearTimeout(autoSaveTimer)
+  })
 }, { immediate: true })
 
 // ── Editor mode (TipTap vs Canvas) ───────────────────────────────────────────
@@ -229,8 +242,25 @@ const editorMode = computed<'tiptap' | 'canvas'>(() =>
 // Per-session backups so toggling between modes doesn't destroy content
 const modeBackup: { tiptap?: unknown; canvas?: unknown } = {}
 
+/** True for a body with nothing in it: an empty Canvas page or a doc of empty paragraphs. */
+function isEmptyBody(content: unknown): boolean {
+  if (!content || typeof content !== 'object') return true
+  const c = content as { type?: string; blocks?: unknown[]; content?: { type?: string; content?: unknown[] }[] }
+  if (c.type === 'canvas') return !c.blocks?.length
+  return !c.content?.length || c.content.every(n => n.type === 'paragraph' && !n.content?.length)
+}
+
+// Switching editors starts the other kind of body empty (the two formats don't convert), so
+// ask first when there's something to lose. The empty body is never autosaved over the
+// stored one either (see the autosave watch); only an explicit Save writes it.
+function confirmModeSwitch(target: string): boolean {
+  if (isEmptyBody(form.content)) return true
+  return window.confirm(`Switch to the ${target} editor? It starts with an empty page: what you have now isn't converted. You can switch back to it until you leave this page, and the empty page isn't saved unless you press Save.`)
+}
+
 function switchToCanvas() {
   if (editorMode.value === 'canvas') return
+  if (!modeBackup.canvas && !confirmModeSwitch('Canvas')) return
   clearTimeout(autoSaveTimer)
   modeBackup.tiptap = form.content
   form.content = modeBackup.canvas ?? { ...EMPTY_CANVAS }
@@ -238,6 +268,7 @@ function switchToCanvas() {
 
 function switchToTipTap() {
   if (editorMode.value === 'tiptap') return
+  if (!modeBackup.tiptap && !confirmModeSwitch('text')) return
   clearTimeout(autoSaveTimer)
   modeBackup.canvas = form.content
   form.content = modeBackup.tiptap ?? { ...EMPTY_DOC }
@@ -254,7 +285,7 @@ useHead({ title: computed(() => form.title || (isNew.value ? 'New page' : 'Edit 
 
 // Auto-generate slug from title on new items
 function slugFromTitle(title: string): string {
-  return title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  return slugify(title)
 }
 watch(() => form.title, (title) => {
   if (isNew.value) form.slug = slugFromTitle(title)
@@ -312,13 +343,44 @@ function onAiKept(info: { kind: 'generate' | 'edit'; instruction: string; summar
 }
 
 let autoSaveTimer: ReturnType<typeof setTimeout>
+// Unsaved edits: warns before leaving the page (a new item is never autosaved, and autosave
+// waits 10 s), and cleared by every successful save.
+const dirty = ref(false)
 watch(form, () => {
-  if (isNew.value) return // don't auto-save before first explicit save
-  if (aiReviewing.value) return
+  if (isNew.value) {
+    if (form.title || !isEmptyBody(form.content)) dirty.value = true
+    return // don't auto-save before first explicit save
+  }
   if (!formSeeded) return  // don't auto-save while initial data is still loading
+  dirty.value = true
+  if (aiReviewing.value) return
   if (!canEdit.value) return
+  if (versionConflict.value) return
+  // Never autosave an empty body over stored content (an editor switch, or a slip): only an
+  // explicit Save can do that.
+  if (isEmptyBody(form.content) && !isEmptyBody(item.value?.content)) return
   clearTimeout(autoSaveTimer)
   autoSaveTimer = setTimeout(() => save(), 10_000)
+})
+
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!dirty.value) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+onBeforeRouteLeave(() => {
+  if (dirty.value && !window.confirm('You have unsaved changes. Leave this page anyway?')) return false
+})
+// Ctrl/Cmd+S saves (the Canvas frame re-emits its keydowns on this window).
+function onSaveShortcut(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault()
+    if (canEdit.value && !saving.value) save()
+  }
+}
+onMounted(() => {
+  window.addEventListener('beforeunload', onBeforeUnload)
+  window.addEventListener('keydown', onSaveShortcut)
 })
 
 // Ref onto the (dynamically-resolved) Canvas editor so we can flush any
@@ -388,6 +450,7 @@ async function save(overrideStatus?: string) {
       pagePassword: newPassword,
       ...(form.product ? { product: form.product } : {}),
       ...(pendingAiAssist.value ? { aiAssist: pendingAiAssist.value } : {}),
+      ...(!isNew.value && itemVersion.value ? { expectedVersion: itemVersion.value } : {}),
     }
     const sentAiAssist = pendingAiAssist.value
     if (isNew.value) {
@@ -395,6 +458,7 @@ async function save(overrideStatus?: string) {
         method: 'POST',
         body: { ...body, typeSlug: (route.query.type as string) || 'page' },
       })
+      dirty.value = false
       await navigateTo(`/admin/content/${result.id}`, { replace: true })
     } else {
       // Explicit `string` widening works around a Nitro $fetch type-inference
@@ -407,7 +471,9 @@ async function save(overrideStatus?: string) {
       // matching path entirely. Confirmed independent of any Nuxt auth
       // module — reproduces identically with none installed.
       const contentUrl: string = `/api/v1/content/${id.value}`
-      await $fetch(contentUrl, { method: 'PATCH', body })
+      const result = await $fetch<{ id: string; version: number }>(contentUrl, { method: 'PATCH', body })
+      itemVersion.value = result.version
+      dirty.value = false
       lastSaved.value = new Date()
       if (pendingAiAssist.value === sentAiAssist) pendingAiAssist.value = null
       // Stock just saved is the new starting point for the next change (sent as a difference).
@@ -421,7 +487,13 @@ async function save(overrideStatus?: string) {
       if (form.pagePassword === newPassword) form.pagePassword = ''
     }
   } catch (e: unknown) {
-    saveError.value = getErrorMessage(e, 'Failed to save. Please try again.')
+    if (getErrorStatus(e) === 409 && !isNew.value) {
+      // Someone (or something) saved a newer version. Stop autosaving rather than keep failing.
+      versionConflict.value = true
+      clearTimeout(autoSaveTimer)
+      saveError.value = 'This page was changed somewhere else (another tab, another person, or a scheduled publish). Copy anything you need, then reload to see the latest version.'
+    }
+    else saveError.value = getErrorMessage(e, 'Failed to save. Please try again.')
   } finally {
     saving.value = false
   }
@@ -459,6 +531,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearTimeout(autoSaveTimer)
+  window.removeEventListener('beforeunload', onBeforeUnload)
+  window.removeEventListener('keydown', onSaveShortcut)
   narrowQuery?.removeEventListener('change', onNarrowChange)
 })
 </script>
