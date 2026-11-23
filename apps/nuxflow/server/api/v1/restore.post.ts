@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { mediaFolderResolver } from '../../utils/backup-restore/restore-media-folders'
 import { eq } from 'drizzle-orm'
 import { requireRole } from '../../utils/permissions'
 import { applyBackup, parseBackupJson, rewriteImageUrls } from '../../utils/backup'
@@ -128,6 +129,8 @@ export default defineEventHandler(async (event) => {
     const existingByIdentity = new Map(
       existingMediaRows.map(m => [`${m.originalName}::${m.size}`, m]),
     )
+    // Library folders travel as a path of names (their ids are new here).
+    const folderFor = await mediaFolderResolver(db, siteId)
 
     for (const item of backup.media) {
       const identityKey = `${item.originalName}::${item.size}`
@@ -188,6 +191,7 @@ export default defineEventHandler(async (event) => {
           altText: item.altText ?? undefined,
           caption: item.caption ?? undefined,
           ...mediaDetails(item),
+          folderId: await folderFor(item.folderPath),
         }
         if (existing) {
           await db.update(media).set(values).where(eq(media.id, existing.id))
@@ -216,6 +220,8 @@ export default defineEventHandler(async (event) => {
     settingsMode: query.settingsMode,
     settingsGroups,
     readFile: readZipEntry,
+    // Items whose author isn't on this site's team stay editable by whoever restored them.
+    authorId: userId,
   })
 
   // Restored content, settings (SEO, appearance) and redirects all feed cached pages,

@@ -13,7 +13,10 @@ import {
   themes, dynamicPlugins, pluginStorage,
   userSiteRoles, membershipTiers, redirects,
   products, productVariants, availabilityFeeds, availabilityBlocks, classPasses, chatKnowledge,
+  comments, mailboxes, mediaFolders, users,
 } from '@nuxflow/db/schema'
+import { IN_LIST_CHUNK } from './db-helpers'
+import { chunk } from '../../shared/lib/array'
 import { parseFieldDefs } from '../../shared/lib/custom-fields'
 import { and, asc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm'
 import { SENSITIVE_SETTING_KEYS, SERVER_MANAGED_SETTING_KEYS } from './settings'
@@ -60,7 +63,7 @@ export interface BuildBackupOptions {
 export async function buildBackup(event: H3Event, siteId: string, options: BuildBackupOptions = {}): Promise<NuxFlowBackup> {
   const db = useDb(event)
 
-  const [site, settingRows, ctRows, itemRows, taxRows, menuRows, formRows, mediaRows, themeRows, pluginRows, roleRows, tierRows, redirectRows, productRows, variantRows, feedRows, ownBlockRows, passRows, chatKnowledgeRows] = await Promise.all([
+  const [site, settingRows, ctRows, itemRows, taxRows, menuRows, formRows, mediaRows, themeRows, pluginRows, roleRows, tierRows, redirectRows, productRows, variantRows, feedRows, ownBlockRows, passRows, chatKnowledgeRows, commentRows, mailboxRows, folderRows] = await Promise.all([
     db.query.sites.findFirst({
       where: eq(sites.id, siteId),
       columns: { name: true, locale: true, timezone: true },
@@ -73,6 +76,7 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
         id: true, typeId: true, slug: true, title: true, status: true, visibility: true,
         content: true, excerpt: true, seoTitle: true, seoDescription: true, ogImage: true,
         publishedAt: true, settings: true, locale: true, sourceItemId: true,
+        authorId: true, scheduledAt: true, createdAt: true,
         canonicalUrl: true, metaRobots: true, focusKeyword: true, allowComments: true,
         eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRsvpEnabled: true, eventRsvpCapacity: true, eventRsvpClosesAt: true, eventRecurrence: true, eventPrice: true, eventCurrency: true, eventCancelHours: true, eventPassesAllowed: true, fields: true,
       },
@@ -88,7 +92,7 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
     }),
     db.query.media.findMany({
       where: eq(media.siteId, siteId),
-      columns: { id: true, originalName: true, mimeType: true, size: true, width: true, height: true, url: true, altText: true, caption: true, metadata: true, focalX: true, focalY: true },
+      columns: { id: true, originalName: true, mimeType: true, size: true, width: true, height: true, url: true, altText: true, caption: true, metadata: true, focalX: true, focalY: true, folderId: true },
     }),
     db.query.themes.findMany({ where: eq(themes.siteId, siteId) }),
     db.query.dynamicPlugins.findMany({ where: eq(dynamicPlugins.siteId, siteId) }),
@@ -119,7 +123,48 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
       columns: { kind: true, title: true, body: true, enabled: true, fileName: true, fileSize: true },
       orderBy: [asc(chatKnowledge.kind), asc(chatKnowledge.title)],
     }),
+    // Approved and waiting comments, oldest first (replies after what they answer).
+    db.select({
+      id: comments.id, itemId: comments.itemId, parentId: comments.parentId, body: comments.body,
+      status: comments.status, createdAt: comments.createdAt, guestName: comments.guestName,
+      guestEmail: comments.guestEmail, authorEmail: users.email, authorName: users.name,
+    }).from(comments)
+      .leftJoin(users, eq(users.id, comments.authorId))
+      .where(and(eq(comments.siteId, siteId), inArray(comments.status, ['approved', 'pending'])))
+      .orderBy(asc(comments.createdAt), asc(comments.id)),
+    // Inbox addresses only: post-by-email addresses are each person's own secret.
+    db.query.mailboxes.findMany({
+      where: and(eq(mailboxes.siteId, siteId), eq(mailboxes.kind, 'inbox')),
+      columns: { localPart: true, name: true, forwardTo: true, notify: true, enabled: true },
+    }),
+    db.query.mediaFolders.findMany({ where: eq(mediaFolders.siteId, siteId), columns: { id: true, parentId: true, name: true } }),
   ])
+
+  // Authors travel by email; ids mean nothing on another site.
+  const authorIds = [...new Set(itemRows.map(i => i.authorId).filter((id): id is string => Boolean(id)))]
+  const authorEmailById = new Map<string, string>()
+  for (const ids of chunk(authorIds, IN_LIST_CHUNK)) {
+    for (const u of await db.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, ids))) {
+      authorEmailById.set(u.id, u.email)
+    }
+  }
+
+  // A file's folder as names from the top down (folder ids are new on restore).
+  // parentId has no FK, so the walk is cycle-guarded.
+  const folderById = new Map(folderRows.map(f => [f.id, f]))
+  const folderPath = (id: string | null): string[] => {
+    const names: string[] = []
+    const seen = new Set<string>()
+    let cursor = id
+    while (cursor && !seen.has(cursor)) {
+      seen.add(cursor)
+      const folder = folderById.get(cursor)
+      if (!folder) break
+      names.unshift(folder.name)
+      cursor = folder.parentId
+    }
+    return names
+  }
 
   // Themes: D1 row plus its KV-only CSS/demo payload (see BackupTheme). getThemeCSS()
   // is reused here rather than a raw kv.get() so it resolves the current versioned key
@@ -326,6 +371,9 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
       ...itemLinks(item.settings, formSlugById, tierNameById),
       product: productByItem.get(item.id)?.variants.length ? productByItem.get(item.id)! : null,
       availability: availabilityByItem.get(item.id) ?? null,
+      authorEmail: item.authorId ? (authorEmailById.get(item.authorId) ?? null) : null,
+      scheduledAt: item.scheduledAt,
+      createdAt: item.createdAt,
     })
   }
 
@@ -391,6 +439,7 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
       metadata: m.metadata ?? null,
       focalX: m.focalX ?? null,
       focalY: m.focalY ?? null,
+      folderPath: folderPath(m.folderId),
     })),
     themes: backupThemes,
     plugins: backupPlugins,
@@ -408,6 +457,22 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
     })),
     shop: { enabled: shopEnabled },
     chatKnowledge: chatKnowledgeRows,
+    comments: commentRows.flatMap((c) => {
+      const itemSlug = slugById.get(c.itemId)
+      if (!itemSlug) return []
+      return [{
+        itemSlug,
+        key: c.id,
+        parentKey: c.parentId,
+        authorEmail: c.authorEmail ?? null,
+        name: c.guestName ?? c.authorName ?? null,
+        guestEmail: c.guestEmail,
+        body: c.body,
+        status: c.status as 'approved' | 'pending',
+        createdAt: c.createdAt,
+      }]
+    }),
+    mailboxes: mailboxRows,
   }
 }
 

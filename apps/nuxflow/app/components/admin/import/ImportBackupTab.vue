@@ -1,5 +1,12 @@
 <script setup lang="ts">
 const downloading = ref(false)
+// Keep in step with buildBackup() (server/utils/backup-export.ts).
+const INCLUDED = [
+  'Pages, posts and their authors', 'Comments', 'Categories & tags', 'Content types and custom fields',
+  'Menus', 'Forms', 'Redirects', 'Site settings', 'Inbox addresses', 'Media files and folders',
+  'Themes (CSS)', 'Plugins (code)', 'Team members & roles', 'Membership tiers and class passes',
+  'Products and downloads', 'Holiday-let calendars', 'Chatbot knowledge',
+]
 const includeSecrets = ref(false)
 const toast = useToast()
 // Not useAdminAction(): a raw fetch() (streamed download), whose interrupted-download
@@ -42,7 +49,7 @@ async function downloadBackup() {
         </div>
         <div>
           <p class="font-semibold text-sm text-gray-900 dark:text-white">Download backup</p>
-          <p class="text-xs text-gray-400">Export your full site as a portable JSON file</p>
+          <p class="text-xs text-gray-400">Download your whole site as one .zip file</p>
         </div>
       </div>
     </template>
@@ -64,7 +71,7 @@ async function downloadBackup() {
       </UAlert>
 
       <div class="grid grid-cols-2 gap-3 text-sm">
-        <div v-for="item in ['Content & pages', 'Categories & tags', 'Menus', 'Forms', 'Site settings', 'Content types', 'Media files', 'Themes (CSS)', 'Dynamic plugins (code)', 'Team members & roles', 'Membership tiers']" :key="item" class="flex items-center gap-2 text-gray-800 dark:text-gray-200 font-medium">
+        <div v-for="item in INCLUDED" :key="item" class="flex items-center gap-2 text-gray-800 dark:text-gray-200 font-medium">
           <UIcon name="i-lucide-check" class="w-4 h-4 text-green-500 shrink-0" />
           {{ item }}
         </div>
@@ -98,10 +105,13 @@ async function downloadBackup() {
 
       <UAlert icon="i-lucide-info" color="neutral" variant="soft">
         <template #title>
-          <span class="font-semibold">Not included: subscriptions and API keys</span>
+          <span class="font-semibold">Not included</span>
         </template>
         <template #description>
           <span class="text-gray-800 dark:text-gray-200">
+            People's own records stay out: orders, bookings, appointments, RSVPs, class pass holdings, gallery picks, form entries, mailing list subscribers, inbox messages, chatbot conversations, cookie consent records and page history (revisions). So do videos (they live in Cloudflare Stream), each person's notification settings and push subscriptions, and post-by-email addresses.
+          </span>
+          <span class="block mt-2 text-gray-800 dark:text-gray-200">
             Membership tiers (plan definitions) are backed up, but active subscriber billing state isn't — a copied subscription row would look migrated but silently desync, since your payment provider's webhook still points at the original deployment. If you move a site with paying subscribers, update that webhook afterward. API keys can't be restored either — only their one-way hash is ever stored — regenerate them on the target site.
           </span>
         </template>

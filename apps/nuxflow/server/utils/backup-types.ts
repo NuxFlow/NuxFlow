@@ -74,6 +74,44 @@ export interface BackupContentItem {
   product?: BackupProduct | null
   /** A holiday let's followed calendars and own blocked nights. Absent for anything else. */
   availability?: BackupAvailability | null
+  /**
+   * The author's email (the id means nothing on another site). Restore gives the item to
+   * the team member with that email, else to whoever runs the restore. Absent in older backups.
+   */
+  authorEmail?: string | null
+  /** When a scheduled item publishes (ISO 8601). Absent in older backups. */
+  scheduledAt?: string | null
+  /** When the item was first created. Absent in older backups. */
+  createdAt?: string | null
+}
+
+/**
+ * A comment on a content item (Admin → Comments). Approved and waiting ones travel; spam and
+ * trash don't, and neither do IP addresses or browser details (never stored anyway).
+ */
+export interface BackupComment {
+  /** The item it belongs to, by slug. */
+  itemSlug: string
+  /** The original id — only to link replies (`parentKey`), never reused as an id. */
+  key: string
+  parentKey: string | null
+  /** A signed-in commenter's account email; restore links it to their account if they're on the site. */
+  authorEmail: string | null
+  /** Shown name: the guest's, or the account's at export time. */
+  name: string | null
+  guestEmail: string | null
+  body: string
+  status: 'pending' | 'approved'
+  createdAt: string
+}
+
+/** An inbox address (Admin → Inbox → Addresses). Post-by-email addresses are personal and stay out. */
+export interface BackupMailbox {
+  localPart: string
+  name: string
+  forwardTo: string | null
+  notify: boolean
+  enabled: boolean
 }
 
 export interface BackupProductVariant {
@@ -190,6 +228,8 @@ export interface BackupMediaItem {
   metadata?: Record<string, unknown> | null
   focalX?: number | null
   focalY?: number | null
+  /** Folder names from the top of the library down ([] or absent = not in a folder). */
+  folderPath?: string[] | null
 }
 
 // Theme CSS and the customizer's generated CSS live only in KV (see cf-env.ts /
@@ -313,6 +353,10 @@ export interface NuxFlowBackup {
   shop?: { enabled: boolean }
   /** Optional: absent from backups made before the chatbot. Restored with the settings. */
   chatKnowledge?: BackupChatKnowledge[]
+  /** Optional: absent in older backups. Restored with the content. */
+  comments?: BackupComment[]
+  /** Optional: absent in older backups. Restored with the settings. */
+  mailboxes?: BackupMailbox[]
 }
 
 // ── Backup format runtime validation ──────────────────────────────────────────
@@ -394,6 +438,32 @@ const backupContentItemSchema = z.object({
   accessTierName: z.string().max(200).nullable().optional(),
   product: z.lazy(() => backupProductSchema).nullable().optional(),
   availability: z.lazy(() => backupAvailabilitySchema).nullable().optional(),
+  authorEmail: z.string().max(254).nullable().optional(),
+  scheduledAt: z.string().max(40).nullable().optional(),
+  createdAt: z.string().max(40).nullable().optional(),
+})
+
+/** At most this many comments are restored (a batch of inserts within D1's per-request query cap). */
+export const MAX_BACKUP_COMMENTS = 5000
+
+const backupCommentSchema = z.object({
+  itemSlug: z.string().max(500),
+  key: z.string().max(64),
+  parentKey: z.string().max(64).nullable(),
+  authorEmail: z.string().max(254).nullable(),
+  name: z.string().max(200).nullable(),
+  guestEmail: z.string().max(254).nullable(),
+  body: z.string().min(1).max(10_000),
+  status: z.enum(['pending', 'approved']),
+  createdAt: z.string().max(40),
+})
+
+const backupMailboxSchema = z.object({
+  localPart: z.string().trim().toLowerCase().min(1).max(64),
+  name: z.string().trim().min(1).max(100),
+  forwardTo: z.string().max(254).nullable(),
+  notify: z.boolean(),
+  enabled: z.boolean(),
 })
 
 // Bounds match the editor's own (products.ts productInputSchema, availability.ts).
@@ -500,6 +570,7 @@ const backupMediaItemSchema = z.object({
   metadata: z.record(z.string(), z.unknown()).nullable().optional(),
   focalX: z.number().int().min(0).max(100).nullable().optional(),
   focalY: z.number().int().min(0).max(100).nullable().optional(),
+  folderPath: z.array(z.string().trim().min(1).max(200)).max(20).nullable().optional(),
 })
 
 const backupThemeSchema = z.object({
@@ -597,6 +668,9 @@ export const nuxFlowBackupSchema = z.object({
   classPasses: z.array(backupClassPassSchema).max(200).optional(),
   shop: z.object({ enabled: z.boolean() }).optional(),
   chatKnowledge: z.array(backupChatKnowledgeSchema).max(500).optional(),
+  // Not capped: a longer list is restored up to MAX_BACKUP_COMMENTS with a warning.
+  comments: z.array(backupCommentSchema).optional(),
+  mailboxes: z.array(backupMailboxSchema).max(200).optional(),
 }) satisfies z.ZodType<NuxFlowBackup>
 
 // Parses and validates an uploaded backup.json against the schema above, throwing a
@@ -672,6 +746,8 @@ export interface RestoreResult {
   /** Optional so callers that build a result by hand (tests, older code) still type-check. */
   classPasses?: { created: number; updated: number; skipped: number }
   chatKnowledge?: { created: number; updated: number; skipped: number }
+  comments?: { created: number; skipped: number }
+  mailboxes?: { created: number; updated: number; skipped: number }
   products?: { restored: number; files: number }
   availability?: { feeds: number; blocks: number }
   /** Hosting-plan limits that stopped part of the restore (their items count as skipped). */

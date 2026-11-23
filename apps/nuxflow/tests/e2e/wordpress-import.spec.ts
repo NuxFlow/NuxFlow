@@ -5,6 +5,7 @@
  */
 import { test, expect, type Page } from '@playwright/test'
 import { ADMIN_STORAGE_STATE_PATH } from './global-setup'
+import { gotoHydrated } from './helpers'
 
 test.use({ storageState: ADMIN_STORAGE_STATE_PATH })
 
@@ -60,7 +61,8 @@ const WXR = `<?xml version="1.0" encoding="UTF-8" ?>
 </rss>`
 
 async function runImport(page: Page) {
-  await page.goto('/admin/import')
+  // The tabs only switch once the page has hydrated; a click before that is lost.
+  await gotoHydrated(page, '/admin/import')
   await page.getByRole('button', { name: 'WordPress import' }).click()
   await page.locator('input[type="file"][accept=".xml"]').setInputFiles({
     name: 'export.xml',

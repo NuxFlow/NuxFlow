@@ -1,5 +1,5 @@
 // ── Content types + content items restore ─────────────────────────────────────
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { contentTypes, contentItems, contentTaxonomyTerms } from '@nuxflow/db/schema'
 import { parseFieldDefs } from '../../../shared/lib/custom-fields'
 import { ulid } from 'ulid'
@@ -12,6 +12,26 @@ import { IN_LIST_CHUNK } from '../db-helpers'
 import { chunk } from '../../../shared/lib/array'
 
 const META_ROBOTS_VALUES = new Set(['index,follow', 'noindex,follow', 'noindex,nofollow', 'index,nofollow'])
+const STATUSES = new Set(['draft', 'review', 'scheduled', 'published', 'archived'])
+type ItemStatus = 'draft' | 'review' | 'scheduled' | 'published' | 'archived'
+
+/** A stored date in either of its two text forms (ISO 8601 or SQLite's `YYYY-MM-DD HH:MM:SS`), else null. */
+function restorableDate(value: string | null | undefined): string | null {
+  if (!value) return null
+  return Number.isNaN(Date.parse(value.includes('T') ? value : value.replace(' ', 'T') + 'Z')) ? null : value
+}
+
+/**
+ * The status and publish date to restore. A backup file is user-editable, so an unknown
+ * status becomes a draft; a scheduled item needs its date (older backups didn't carry it,
+ * and a scheduled item without one never publishes), so without one it's a draft too.
+ */
+function restoredSchedule(item: NuxFlowBackup['content'][number]): { status: ItemStatus; scheduledAt: string | null } {
+  const scheduledAt = restorableDate(item.scheduledAt)
+  const status = STATUSES.has(item.status) ? item.status as ItemStatus : 'draft'
+  if (status === 'scheduled' && !scheduledAt) return { status: 'draft', scheduledAt: null }
+  return { status, scheduledAt }
+}
 
 // Per-page SEO + event columns. Only keys actually present in the backup are returned, so
 // restoring an older backup (made before these were exported) never blanks out values an
@@ -147,7 +167,9 @@ export async function restoreContent(
       } else if (opts.conflictMode === 'overwrite') {
         await db.update(contentItems).set({
           title: backupItem.title,
-          status: backupItem.status as 'draft' | 'published' | 'scheduled' | 'archived' | 'review',
+          ...restoredSchedule(backupItem),
+          // An editor open on this item must notice it changed underneath it.
+          version: sql`${contentItems.version} + 1`,
           // 'password' is a password-protected page (its hash travels in settings, so the
           // same password works after restore). Anything unknown falls back to 'members'.
           visibility: (backupItem.visibility === 'public' || backupItem.visibility === 'private' || backupItem.visibility === 'members' || backupItem.visibility === 'password')
@@ -185,10 +207,12 @@ export async function restoreContent(
     idBySlug.set(backupItem.slug, id)
     await db.insert(contentItems).values({
       id, siteId, typeId,
+      // Set to the backup's author by email once users are restored (restore-authors.ts).
       authorId: opts.authorId ?? null,
       slug: backupItem.slug,
       title: backupItem.title,
-      status: backupItem.status as 'draft' | 'published' | 'scheduled' | 'archived' | 'review',
+      ...restoredSchedule(backupItem),
+      ...(restorableDate(backupItem.createdAt) ? { createdAt: backupItem.createdAt! } : {}),
       visibility: (backupItem.visibility === 'public' || backupItem.visibility === 'private' || backupItem.visibility === 'members' || backupItem.visibility === 'password')
         ? backupItem.visibility
         : 'members',

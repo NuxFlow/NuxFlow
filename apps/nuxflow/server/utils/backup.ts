@@ -30,6 +30,7 @@ import { restoreRedirects } from './backup-restore/restore-redirects'
 import { restoreItemExtras } from './backup-restore/restore-item-extras'
 import { restoreClassPasses, restoreShopSwitch } from './backup-restore/restore-shop'
 import { restoreChatKnowledge } from './backup-restore/restore-chatbot'
+import { restoreAuthors, restoreComments, restoreMailboxes } from './backup-restore/restore-people'
 
 export * from './backup-types'
 export * from './backup-export'
@@ -74,6 +75,10 @@ export async function applyBackup(
   await restoreThemes(event, db, siteId, backup, opts, result)
   await restorePlugins(event, db, siteId, backup, opts, result)
   await restoreUsers(event, db, siteId, backup, opts, result)
+  // After users: authors and commenters are matched to this site's people by email.
+  await restoreAuthors(db, siteId, backup, opts, written)
+  await restoreComments(db, siteId, backup, opts, result, written)
+  await restoreMailboxes(db, siteId, backup, opts, result)
   await restoreMembershipTiers(db, siteId, backup, opts, result)
   await restoreRedirects(db, siteId, backup, opts, result)
   await restoreClassPasses(db, siteId, backup, opts, result)
