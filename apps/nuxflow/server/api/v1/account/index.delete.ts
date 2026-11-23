@@ -49,6 +49,13 @@ export default defineEventHandler(async (event) => {
   const userId = session.user.id as string
   const db = useDb(event)
 
+  // Same rule Better Auth uses for adding a passkey or unlinking a sign-in method: a
+  // sign-in from the last day, so a stolen, long-lived session cookie can't erase the account.
+  const signedInAt = new Date((session.session as { createdAt?: string | Date } | undefined)?.createdAt ?? 0).getTime()
+  if (!signedInAt || Date.now() - signedInAt > 24 * 60 * 60 * 1000) {
+    throw forbidden('Sign in again to confirm it is you before deleting your account.', { code: 'reauth_required' })
+  }
+
   // A super admin's access spans every site in this deployment (hasSuperAdminRole
   // checks "any site", matching requireSuperAdmin elsewhere) — self-deleting here would
   // silently strip that from every one of those sites with no confirmation step,

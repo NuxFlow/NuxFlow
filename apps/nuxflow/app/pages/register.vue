@@ -4,6 +4,7 @@ import { z } from 'zod'
 definePageMeta({ layout: 'auth' })
 
 const route = useRoute()
+const { providers: socialProviders, has: hasProvider } = await useSocialProviders()
 const { isAccountsHost, onSiteDomain } = useAccounts()
 
 // Under central sign-in passwords are only ever set on the accounts origin (the server
@@ -79,7 +80,9 @@ async function submit() {
 
 async function signInSocial(provider: 'google' | 'github') {
   // A new social account isn't a member of anything yet — continue into the site's join step.
-  await signInSocialAction.execute({ provider, callbackURL: isAccountsHost && siteId.value ? joinPath.value : '/admin' })
+  // On a site's own domain the new account becomes a member there (social-sign-up.ts), whose
+  // page is /account.
+  await signInSocialAction.execute({ provider, callbackURL: isAccountsHost && siteId.value ? joinPath.value : '/account' })
 }
 </script>
 
@@ -116,22 +119,24 @@ async function signInSocial(provider: 'google' | 'github') {
     <UForm v-else :schema="schema" :state="form" class="glass rounded-2xl p-6 space-y-4" @submit="submit">
       <p class="text-sm text-center text-gray-500 dark:text-gray-400">Join us — it only takes a moment</p>
 
-      <div class="grid grid-cols-2 gap-3">
-        <UButton variant="outline" block @click="signInSocial('google')">
-          <UIcon name="i-simple-icons-google" class="w-4 h-4 mr-2" />
-          Google
-        </UButton>
-        <UButton variant="outline" block @click="signInSocial('github')">
-          <UIcon name="i-simple-icons-github" class="w-4 h-4 mr-2" />
-          GitHub
-        </UButton>
-      </div>
+      <template v-if="socialProviders.length">
+        <div class="grid gap-3" :class="socialProviders.length > 1 ? 'grid-cols-2' : 'grid-cols-1'">
+          <UButton v-if="hasProvider('google')" variant="outline" block @click="signInSocial('google')">
+            <UIcon name="i-simple-icons-google" class="w-4 h-4 mr-2" />
+            Google
+          </UButton>
+          <UButton v-if="hasProvider('github')" variant="outline" block @click="signInSocial('github')">
+            <UIcon name="i-simple-icons-github" class="w-4 h-4 mr-2" />
+            GitHub
+          </UButton>
+        </div>
 
-      <div class="relative flex items-center gap-3">
-        <div class="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
-        <span class="text-xs text-gray-400">or sign up with email</span>
-        <div class="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
-      </div>
+        <div class="relative flex items-center gap-3">
+          <div class="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
+          <span class="text-xs text-gray-400">or sign up with email</span>
+          <div class="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
+        </div>
+      </template>
 
       <UFormField name="name" label="Full name">
         <UInput v-model="form.name" placeholder="Jane Smith" autocomplete="name" class="w-full" autofocus />

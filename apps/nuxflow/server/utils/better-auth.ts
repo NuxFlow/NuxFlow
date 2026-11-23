@@ -17,6 +17,8 @@ import { activatePendingInvitations } from './invitations'
 import { clearCachedRole } from './role-cache'
 import { getPrimarySite, eventForSite } from './site-info'
 import { getSignInCaptcha, SIGN_IN_CAPTCHA_ENDPOINTS } from './sign-in-captcha'
+import { addSocialSignUpMember, isSocialSignUpPath, socialSignUpSite } from './social-sign-up'
+import { APIError } from 'better-auth/api'
 
 // Auth instance cache with 5-minute TTL so newly-registered custom domains and
 // social-login credential changes start working without a redeployment. Under central
@@ -25,6 +27,32 @@ import { getSignInCaptcha, SIGN_IN_CAPTCHA_ENDPOINTS } from './sign-in-captcha'
 // /api/auth/** bypasses multi-site resolution, so the Host header (free to read, no D1
 // round trip) is the stable key.
 const _cachedBetterAuth = createIsolateCache<Awaited<ReturnType<typeof buildBetterAuthInstance>>>(5 * 60 * 1000)
+
+/**
+ * The deployment's Google/GitHub OAuth credentials: one app for every site, configured on the
+ * primary (operator's) site, env vars as the fallback. Under central sign-in every OAuth
+ * callback lands on the accounts origin, so one callback URL serves every site.
+ */
+async function socialLoginCredentials(event: H3Event) {
+  const primary = await getPrimarySite(event)
+  const settingsEvent = primary ? eventForSite(event, primary.id) : event
+  const [googleClientId, googleClientSecret, githubClientId, githubClientSecret] = await Promise.all([
+    resolveStringSetting(settingsEvent, 'auth.google_client_id', 'googleClientId'),
+    resolveStringSetting(settingsEvent, 'auth.google_client_secret', 'googleClientSecret'),
+    resolveStringSetting(settingsEvent, 'auth.github_client_id', 'githubClientId'),
+    resolveStringSetting(settingsEvent, 'auth.github_client_secret', 'githubClientSecret'),
+  ])
+  return { googleClientId, googleClientSecret, githubClientId, githubClientSecret }
+}
+
+/** Which of Google and GitHub sign-in are set up, for showing only buttons that work. */
+export async function enabledSocialProviders(event: H3Event): Promise<Array<'google' | 'github'>> {
+  const c = await socialLoginCredentials(event)
+  return [
+    ...(c.googleClientId && c.googleClientSecret ? ['google' as const] : []),
+    ...(c.githubClientId && c.githubClientSecret ? ['github' as const] : []),
+  ]
+}
 
 async function buildBetterAuthInstance(event: H3Event) {
   const config = useRuntimeConfig()
@@ -38,14 +66,7 @@ async function buildBetterAuthInstance(event: H3Event) {
   // (operator's) site — Admin → Settings → Integrations there — with the env vars as the
   // fallback. Under central sign-in every OAuth callback lands on the accounts origin, so
   // one app with one callback URL serves every site; per-site OAuth apps no longer exist.
-  const primary = await getPrimarySite(event)
-  const settingsEvent = primary ? eventForSite(event, primary.id) : event
-  const [googleClientId, googleClientSecret, githubClientId, githubClientSecret] = await Promise.all([
-    resolveStringSetting(settingsEvent, 'auth.google_client_id', 'googleClientId'),
-    resolveStringSetting(settingsEvent, 'auth.google_client_secret', 'googleClientSecret'),
-    resolveStringSetting(settingsEvent, 'auth.github_client_id', 'githubClientId'),
-    resolveStringSetting(settingsEvent, 'auth.github_client_secret', 'githubClientSecret'),
-  ])
+  const { googleClientId, googleClientSecret, githubClientId, githubClientSecret } = await socialLoginCredentials(event)
 
   const signInCaptcha = await getSignInCaptcha(event)
 
@@ -312,6 +333,28 @@ async function buildBetterAuthInstance(event: H3Event) {
     // auth-request-context.ts); a session created outside an /api/auth request has no
     // request context and is skipped.
     databaseHooks: {
+      // Google/GitHub sign-ups: the site's registration switch, then its member role
+      // (social-sign-up.ts). The site joined is worked out once, in `before`.
+      user: {
+        create: {
+          before: async (_user, ctx) => {
+            const requestEvent = currentAuthEvent()
+            if (!requestEvent || !isSocialSignUpPath(ctx?.path)) return
+            try {
+              requestEvent.context.socialSignUpSiteId = await socialSignUpSite(requestEvent)
+            }
+            catch (err) {
+              throw new APIError('FORBIDDEN', { message: err instanceof Error ? err.message : 'Registration is closed on this site.' })
+            }
+          },
+          after: async (user, ctx) => {
+            const requestEvent = currentAuthEvent()
+            const siteId = requestEvent?.context.socialSignUpSiteId
+            if (!requestEvent || !siteId || !isSocialSignUpPath(ctx?.path)) return
+            await addSocialSignUpMember(requestEvent, siteId, user.id)
+          },
+        },
+      },
       session: {
         create: {
           after: async (session) => {

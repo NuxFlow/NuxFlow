@@ -12,7 +12,11 @@ export default defineEventHandler(async (event) => {
   const keys = await db.query.apiKeys.findMany({
     where: eq(apiKeys.siteId, siteId),
     columns: { id: true, name: true, scopes: true, lastUsedAt: true, expiresAt: true, createdAt: true },
+    // Who it belongs to: a key acts as its owner, with their role.
+    with: { user: { columns: { name: true, email: true } } },
     limit: 1000,
   })
-  return { apiKeys: keys satisfies ApiKeySummary[] }
+  return {
+    apiKeys: keys.map(({ user, ...k }) => ({ ...k, ownerName: user?.name ?? null, ownerEmail: user?.email ?? null })) satisfies ApiKeySummary[],
+  }
 })

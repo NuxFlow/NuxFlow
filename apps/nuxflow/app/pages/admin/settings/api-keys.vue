@@ -5,12 +5,21 @@ definePageMeta({ layout: 'admin', middleware: ['auth'] })
 const { data, refresh } = await useFetch<{ apiKeys: ApiKeySummary[] }>('/api/v1/api-keys')
 const keys = computed(() => data.value?.apiKeys ?? [])
 
-const creating = ref(false)
 const newKey = ref('')
-const form = reactive({ name: '', scopes: ['read:content'] as string[] })
+const { run, isRunning } = useAdminAction()
+const { confirm } = useConfirm()
+const form = reactive({ name: '', scopes: ['read:content'] as string[], expires: 'never' })
+const EXPIRY_OPTIONS = [
+  { label: 'Never', value: 'never' },
+  { label: 'In 30 days', value: '30' },
+  { label: 'In 90 days', value: '90' },
+  { label: 'In a year', value: '365' },
+]
+// What each scope opens. Content scopes work over MCP (AI assistants) and the public
+// read API; the admin's own REST routes need a signed-in session (docs/mcp.md).
 const SCOPE_OPTIONS = [
-  { value: 'read:content', label: 'Read content, media, menus and redirects' },
-  { value: 'write:content', label: 'Write content (create, update, delete, publish), media, menus and redirects' },
+  { value: 'read:content', label: 'Read content, media, menus and redirects (MCP and the content list API)' },
+  { value: 'write:content', label: 'Create, update and publish content, media, menus and redirects (over MCP)' },
   { value: 'read:personal', label: "Read people's data: form submissions, bookings, appointments, orders and the inbox (for AI assistants over MCP)" },
   { value: 'manage:plugins', label: 'Install and remove plugins (for the nuxflow CLI)' },
   { value: 'manage:themes', label: 'Upload and update themes (for the nuxflow CLI)' },
@@ -21,26 +30,44 @@ const SCOPE_OPTIONS = [
 const grantsAdminPower = computed(() => form.scopes.some(s => s.startsWith('manage:')))
 
 async function create() {
-  creating.value = true
-  try {
-    const res = await $fetch<{ id: string; key: string }>('/api/v1/api-keys', { method: 'POST', body: form })
-    newKey.value = res.key
-    await refresh()
-  } finally {
-    creating.value = false
-  }
-}
-
-function copyNewKey() { window.navigator.clipboard.writeText(newKey.value) }
-
-async function revoke(id: string) {
-  await $fetch(`/api/v1/api-keys/${id}`, { method: 'DELETE' })
+  const expiresAt = form.expires === 'never' ? undefined : new Date(Date.now() + Number(form.expires) * 86_400_000).toISOString()
+  const res = await run(
+    () => $fetch<{ id: string; key: string }>('/api/v1/api-keys', { method: 'POST', body: { name: form.name, scopes: form.scopes, expiresAt } }),
+    { errorTitle: "Couldn't create the key", key: 'create' },
+  )
+  if (!res) return
+  newKey.value = res.key
+  Object.assign(form, { name: '', scopes: ['read:content'], expires: 'never' })
   await refresh()
 }
 
+async function copyNewKey() {
+  await run(() => window.navigator.clipboard.writeText(newKey.value), { successTitle: 'Key copied', errorTitle: "Couldn't copy the key" })
+}
+
+async function revoke(key: { id: string; name: string }) {
+  const ok = await confirm({
+    title: `Revoke "${key.name}"?`,
+    description: 'Anything using this key (an AI assistant, the nuxflow CLI, an app) stops working straight away.',
+    confirmLabel: 'Revoke key',
+  })
+  if (!ok) return
+  await run(async () => {
+    await $fetch<unknown>(`/api/v1/api-keys/${key.id}`, { method: 'DELETE' })
+    await refresh()
+  }, { successTitle: 'Key revoked', errorTitle: "Couldn't revoke the key", key: `revoke:${key.id}` })
+}
+
+function expiryText(expiresAt: string | null): string {
+  if (!expiresAt) return 'Never'
+  return new Date(expiresAt).getTime() < Date.now() ? `Expired ${formatLocalDate(expiresAt)}` : formatLocalDate(expiresAt)
+}
 const columns = [
   { accessorKey: 'name', header: 'Name' },
+  { accessorKey: 'ownerName', header: 'Acts as' },
   { accessorKey: 'scopes', header: 'Scopes' },
+  { accessorKey: 'createdAt', header: 'Created' },
+  { accessorKey: 'expiresAt', header: 'Expires' },
   { accessorKey: 'lastUsedAt', header: 'Last used' },
   { id: 'actions', header: actionsHeader },
 ]
@@ -73,7 +100,10 @@ const columns = [
           <UFormField label="Key name" class="flex-1">
             <UInput v-model="form.name" placeholder="My app" />
           </UFormField>
-          <UButton :loading="creating" :disabled="!form.name || form.scopes.length === 0" @click="create">Create</UButton>
+          <UFormField label="Expires">
+            <USelect v-model="form.expires" :items="EXPIRY_OPTIONS" class="w-36" />
+          </UFormField>
+          <UButton :loading="isRunning('create')" :disabled="!form.name || form.scopes.length === 0" @click="create">Create</UButton>
         </div>
         <UFormField label="Scopes">
           <div class="flex flex-col gap-2">
@@ -109,11 +139,20 @@ const columns = [
             <UBadge v-for="s in row.original.scopes" :key="s" variant="soft" size="xs">{{ s }}</UBadge>
           </div>
         </template>
+        <template #ownerName-cell="{ row }">
+          <span class="text-sm text-gray-600 dark:text-gray-300" :title="row.original.ownerEmail ?? undefined">{{ row.original.ownerName ?? 'Removed user' }}</span>
+        </template>
+        <template #createdAt-cell="{ row }">
+          <span class="text-sm text-gray-400">{{ formatLocalDate(row.original.createdAt) }}</span>
+        </template>
+        <template #expiresAt-cell="{ row }">
+          <span class="text-sm text-gray-400">{{ expiryText(row.original.expiresAt) }}</span>
+        </template>
         <template #lastUsedAt-cell="{ row }">
           <span class="text-sm text-gray-400">{{ formatLocalDate(row.original.lastUsedAt, 'Never') }}</span>
         </template>
         <template #actions-cell="{ row }">
-          <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" @click="revoke(row.original.id)" />
+          <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" :aria-label="`Revoke ${row.original.name}`" :loading="isRunning(`revoke:${row.original.id}`)" @click="revoke(row.original)" />
         </template>
       </UTable>
     </UCard>

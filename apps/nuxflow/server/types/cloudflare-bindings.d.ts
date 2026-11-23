@@ -59,6 +59,8 @@ declare module 'h3' {
 
     /** 06.theme-preview.ts: an inactive theme an admin is previewing. */
     themePreviewId?: string
+    /** A Google/GitHub sign-up's site, between Better Auth's user-create hooks (social-sign-up.ts). */
+    socialSignUpSiteId?: string | null
     /** 07.page-cache.ts: the site's cache version used for this request's page-cache key. */
     pageCacheVersion?: string
   }

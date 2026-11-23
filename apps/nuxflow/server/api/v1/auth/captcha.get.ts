@@ -1,8 +1,13 @@
 import { getSignInCaptcha } from '../../../utils/sign-in-captcha'
+import { enabledSocialProviders } from '../../../utils/better-auth'
 
-// The Turnstile site key the sign-in and forgot-password pages must show, or null when
-// sign-in Turnstile is off (see sign-in-captcha.ts). Public: a site key is public by design.
+// What the sign-in pages need before showing their form: the Turnstile site key (null when
+// sign-in Turnstile is off — see sign-in-captcha.ts) and which social sign-in buttons work.
+// Public: a site key and a provider list are public by design.
 export default defineEventHandler(async (event) => {
-  const captcha = await getSignInCaptcha(event).catch(() => null)
-  return { siteKey: captcha?.siteKey ?? null }
+  const [captcha, socialProviders] = await Promise.all([
+    getSignInCaptcha(event).catch(() => null),
+    enabledSocialProviders(event).catch(() => [] as Array<'google' | 'github'>),
+  ])
+  return { siteKey: captcha?.siteKey ?? null, socialProviders }
 })

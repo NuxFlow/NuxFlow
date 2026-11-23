@@ -232,7 +232,7 @@ describe('deleting an account', () => {
       siteId: undefined,
       method: 'DELETE',
       headers: { host: 'accounts.platform.test' },
-      session: { user: { id: userId, name: 'U', email: `${userId}@x.test` } },
+      session: { user: { id: userId, name: 'U', email: `${userId}@x.test` }, session: { createdAt: new Date().toISOString() } },
     }) as MockEvent, pools)
   }
   const pool = (over: Record<string, unknown> = {}) => {

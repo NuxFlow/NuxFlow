@@ -176,12 +176,11 @@ You can build pages, write posts, upload images, manage menus and taxonomies, sw
 - **Voice** — dictation into prompts, and "Listen to this article" on public posts
 - **Semantic search** (optional, Vectorize) alongside built-in full-text search
 
-### REST API & MCP
-- **REST API v1** — full CRUD on all content types, paginated and filterable
-- **MCP server** — let AI agents read and edit content (see [docs/mcp.md](docs/mcp.md))
-- **API keys** — generate named keys with `read:content` / `write:content` scopes (plus `manage:plugins` / `manage:themes` for the CLI), revoke anytime
-- Bearer token authentication for external consumers
-- Unauthenticated requests automatically restricted to published content
+### Headless API & MCP
+- **Public read API** — pages, posts, menus, taxonomies, events, forms and site settings as JSON, plus RSS/Atom, sitemaps and Markdown versions of every page (see [docs/api.md](docs/api.md))
+- **MCP server** — let AI agents read, create and edit content with an API key (see [docs/mcp.md](docs/mcp.md))
+- **API keys** — named, expiring keys with `read:content` / `write:content` scopes for MCP, plus `manage:plugins` / `manage:themes` for the CLI; revoke anytime
+- Requests without a key only ever see published, public content
 
 ### Operations & Developer Experience
 - **In-app notifications** — bell icon in admin header for publish, submission, comment events
