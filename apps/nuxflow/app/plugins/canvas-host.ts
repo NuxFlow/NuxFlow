@@ -4,7 +4,7 @@
  * and Calendar blocks inject it during SSR too.
  */
 
-import { defineAsyncComponent } from 'vue'
+import { defineAsyncComponent, onMounted, type Ref } from 'vue'
 import { canvasHostKey, type AiPageEditResponse, type CanvasAvailability, type CanvasClassPass, type CanvasContent, type CanvasEventList, type CanvasHost, type CanvasGalleryPicks, type CanvasGoogleReviews, type CanvasPostFilter, type CanvasPostItem, type CanvasProductCard, type CanvasSiteStyles } from '@nuxflow/canvas'
 import type { AdminFormsResponse } from '#shared/lib/form-types'
 
@@ -19,17 +19,30 @@ async function call<T>(request: () => Promise<T>, fallback: string): Promise<T> 
 }
 
 export default defineNuxtPlugin((nuxtApp) => {
+  // Public reads that data blocks make while the page renders on the server must carry the
+  // visitor's Host header (the site is resolved from it), which a plain $fetch doesn't.
+  const publicFetch = import.meta.server ? useRequestFetch() : $fetch
+
   const host: CanvasHost = {
+    // Data blocks load through useAsyncData, so their content is in the server-rendered
+    // (and cached) page and reused while it hydrates; a changed key loads again.
+    blockData<T>(key: () => string, load: () => Promise<T>, opts: { refreshOnMount?: boolean } = {}) {
+      const hydrating = nuxtApp.isHydrating
+      const { data, pending, error, refresh } = useAsyncData(() => `canvas:${key()}`, load)
+      // Stock and places left can change after the page was cached: check again once shown.
+      if (opts.refreshOnMount && import.meta.client && hydrating) onMounted(() => { void refresh() })
+      return { data: data as Ref<T | undefined>, pending, error: error as Ref<unknown>, refresh: () => refresh() }
+    },
     async listPosts({ filters, ...query }) {
-      const data = await call(() => $fetch<{ posts?: CanvasPostItem[] }>('/api/public/posts', { query: { ...query, ...filters } }), 'Could not load posts')
+      const data = await call(() => publicFetch<{ posts?: CanvasPostItem[] }>('/api/public/posts', { query: { ...query, ...filters } }), 'Could not load posts')
       return data.posts ?? []
     },
     async googleReviews() {
-      const data = await call(() => $fetch<{ reviews: CanvasGoogleReviews | null }>('/_nuxflow/google-reviews'), 'Could not load the reviews')
+      const data = await call(() => publicFetch<{ reviews: CanvasGoogleReviews | null }>('/_nuxflow/google-reviews'), 'Could not load the reviews')
       return data.reviews
     },
     async availability(path) {
-      return call(() => $fetch<CanvasAvailability>('/_nuxflow/availability', { query: { path } }), 'Could not load the calendar')
+      return call(() => publicFetch<CanvasAvailability>('/_nuxflow/availability', { query: { path } }), 'Could not load the calendar')
     },
     async loadGalleryPicks(query) {
       const data = await call(() => $fetch<{ picks: CanvasGalleryPicks | null }>('/_nuxflow/gallery-picks', { query }), 'Could not load your picks')
@@ -39,16 +52,16 @@ export default defineNuxtPlugin((nuxtApp) => {
       return call(() => $fetch<{ count: number; submitted: boolean }>('/_nuxflow/gallery-picks', { method: 'POST', body: { action: 'save', ...input } }), input.submit ? 'Could not send your picks' : 'Could not save your picks')
     },
     async listPostFilters(type) {
-      const data = await call(() => $fetch<{ filters?: CanvasPostFilter[] }>('/api/public/posts', { query: { type, limit: 1 } }), 'Could not load filters')
+      const data = await call(() => publicFetch<{ filters?: CanvasPostFilter[] }>('/api/public/posts', { query: { type, limit: 1 } }), 'Could not load filters')
       return data.filters ?? []
     },
     async listEvents({ limit, from, to, past, taxonomy }) {
-      const data = await call(() => $fetch<Partial<CanvasEventList>>('/api/public/events', { query: { limit, from, to, past: past ? '1' : undefined, taxonomy } }), 'Could not load events')
+      const data = await call(() => publicFetch<Partial<CanvasEventList>>('/api/public/events', { query: { limit, from, to, past: past ? '1' : undefined, taxonomy } }), 'Could not load events')
       return { events: data.events ?? [], timeZone: data.timeZone ?? 'UTC', feedUrl: data.feedUrl }
     },
     async listProducts({ limit, collection, slugs }) {
       try {
-        const data = await $fetch<{ products?: CanvasProductCard[] }>('/api/public/shop', { query: { limit, collection, slugs: slugs?.join(',') } })
+        const data = await publicFetch<{ products?: CanvasProductCard[] }>('/api/public/shop', { query: { limit, collection, slugs: slugs?.join(',') } })
         return data.products ?? []
       }
       catch (e: unknown) {
@@ -70,7 +83,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       }))
     },
     async listClassPasses() {
-      return call(() => $fetch<{ passes: CanvasClassPass[]; canBuy: boolean }>('/api/public/class-passes'), 'Could not load passes')
+      return call(() => publicFetch<{ passes: CanvasClassPass[]; canBuy: boolean }>('/api/public/class-passes'), 'Could not load passes')
     },
     async listFieldOptions(source) {
       // Only 'forms' today; the stored value stays the plain identifier (the form's address).

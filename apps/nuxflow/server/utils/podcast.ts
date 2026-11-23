@@ -5,7 +5,7 @@ import { contentItems, contentTypes, media, sites } from '@nuxflow/db/schema'
 import { useReplicaDb } from './db'
 import { resolveSetting } from './settings'
 import { validationError } from './response'
-import { withPublicPaths } from './seo'
+import { getSeoSettings, siteBaseUrl, withPublicPaths } from './seo'
 import { absoluteUrl } from './media-url'
 import { escXml, cdataSafe } from './xml'
 import { APPLE_CATEGORIES, audioMimeType, durationSeconds, parseEpisode, parsePodcastSettings, type PodcastSettings } from '../../shared/lib/podcast'
@@ -49,7 +49,8 @@ export async function buildPodcastFeed(event: H3Event, siteId: string): Promise<
   if (!podcast.enabled) return null
   const db = useReplicaDb(event)
   const site = await db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { name: true, domain: true, locale: true } })
-  const base = `https://${site?.domain ?? ''}`
+  // The canonical host when one is set (Admin → SEO), like the sitemap and page canonicals.
+  const base = siteBaseUrl(await getSeoSettings(db, siteId), site?.domain)
 
   const rows = await db.select({
     id: contentItems.id,

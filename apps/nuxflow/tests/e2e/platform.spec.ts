@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { ADMIN_STORAGE_STATE_PATH } from './global-setup'
+import { gotoHydrated } from './helpers'
 
 /**
  * Super Admin → Platform: the "run this install as a hosting platform" switch.
@@ -32,7 +33,8 @@ test.describe('Super Admin → Platform', () => {
   })
 
   test('turning it on shows Plans and Usage; turning it off asks first and hides them again', async ({ page }) => {
-    await page.goto('/admin/super/platform')
+    // The switch only works once the page has hydrated; a click before that is lost.
+    await gotoHydrated(page, '/admin/super/platform')
     const toggle = page.getByRole('switch', { name: /hosting platform/i })
 
     await toggle.click()

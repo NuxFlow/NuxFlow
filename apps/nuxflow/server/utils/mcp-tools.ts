@@ -15,6 +15,7 @@ import { searchIndex } from './search'
 import { purgeContentCache } from './edge-cache'
 import { waitUntil } from './cf-env'
 import { itemPublicPath } from './public-page'
+import { contentUrlMoves, notifyIndexNow, redirectContentMoves } from './content-url-moves'
 import { queueContentHook } from './plugin-hooks'
 import { queueContentPublishedPush } from './push-content'
 import { checkContentDates, contentDateFields } from './content-dates'
@@ -334,12 +335,16 @@ async function syncAfterContentWrite(
     Promise.all(rows.map(r => itemPublicPath(ctx.db, ctx.siteId, r))),
     (termIds ? Promise.resolve(termIds) : getContentTermIds(ctx.db, itemId)).then(ids => getTermRefsWithAncestors(ctx.db, ctx.siteId, ids)),
   ])
+  // A slug change through MCP 301s the old URLs like an edit in the admin does.
+  const urls = before && after ? await contentUrlMoves(ctx.db, ctx.siteId, before, after) : null
+  if (urls) await redirectContentMoves(ctx.db, ctx.siteId, before!.status === 'published', urls.moves)
   await purgeContentCache(ctx.event, {
     published: rows.some(r => r.status === 'published'),
     slugs: [...new Set(rows.map(r => r.slug))],
     taxonomyTerms: termRefs,
-    extraPaths: paths,
+    extraPaths: [...paths, ...(urls?.moves ?? []).flatMap(m => [m.from, m.to])],
   })
+  notifyIndexNow(ctx.event, ctx.db, ctx.siteId, before, after, { oldPath: paths[0], newPath: after ? paths.at(-1) : undefined, moves: urls?.moves })
   waitUntil(ctx.event, after
     ? upsertContentEmbedding(ctx.event, {
         contentItemId: after.id,

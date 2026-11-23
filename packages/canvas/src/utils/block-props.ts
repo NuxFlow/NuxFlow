@@ -15,10 +15,24 @@ const RESERVED_PROP_NAMES: Record<string, string> = {
   class: 'blockClass',
 }
 
+/** The prop every block can carry: an anchor name, so `/page#pricing` jumps to the block. */
+export const BLOCK_ANCHOR_PROP = 'anchor'
+
+/** An anchor as stored: lower-case letters, digits and dashes, up to 60 characters; '' for none. */
+export function normalizeBlockAnchor(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  return value.trim().toLowerCase().replace(/^#/, '').replace(/[^a-z0-9-]+/g, '-').replace(/-{2,}/g, '-').replace(/^-|-$/g, '').slice(0, 60)
+}
+
 export function toComponentProps(props: Record<string, unknown> | null | undefined): Record<string, unknown> {
   if (!props) return {}
   // Own-property checks: `k in obj` would also match inherited names like `constructor`.
   const rename = (k: string) => (Object.hasOwn(RESERVED_PROP_NAMES, k) ? RESERVED_PROP_NAMES[k]! : k)
-  if (!Object.keys(props).some(k => Object.hasOwn(RESERVED_PROP_NAMES, k))) return props
-  return Object.fromEntries(Object.entries(props).map(([k, v]) => [rename(k), v]))
+  // The anchor becomes the block's root element `id` (a fallthrough attribute).
+  const anchor = Object.hasOwn(props, BLOCK_ANCHOR_PROP) ? normalizeBlockAnchor(props[BLOCK_ANCHOR_PROP]) : ''
+  const needsWork = anchor || Object.hasOwn(props, BLOCK_ANCHOR_PROP) || Object.keys(props).some(k => Object.hasOwn(RESERVED_PROP_NAMES, k))
+  if (!needsWork) return props
+  const out = Object.fromEntries(Object.entries(props).filter(([k]) => k !== BLOCK_ANCHOR_PROP).map(([k, v]) => [rename(k), v]))
+  if (anchor) out.id = anchor
+  return out
 }

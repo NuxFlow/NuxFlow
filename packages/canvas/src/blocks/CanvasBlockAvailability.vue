@@ -42,6 +42,8 @@ function todayLocal(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
+// Loaded in the browser only, on purpose: booked nights change with every calendar sync,
+// mean nothing to search engines, and the grid uses the visitor's own language.
 onMounted(async () => {
   if (inEditor || !host.availability) {
     data.value = { today: todayLocal(), booked: [] }

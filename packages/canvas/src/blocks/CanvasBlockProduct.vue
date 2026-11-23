@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { SpacingValue } from '../types'
 import { spacingToCss } from '../utils/spacing'
 import { useCanvasHost, type CanvasProductCard } from '../host'
+import { useBlockData } from '../composables/useBlockData'
 import NuxImage from './NuxImage.vue'
 
 const props = withDefaults(defineProps<{
@@ -22,7 +23,6 @@ const props = withDefaults(defineProps<{
 })
 
 const host = useCanvasHost()
-const item = ref<CanvasProductCard | null>(null)
 const added = ref(false)
 
 function add() {
@@ -30,7 +30,6 @@ function add() {
   host.addToBasket?.(item.value)
   added.value = true
 }
-const loaded = ref(false)
 
 const containerStyle = computed(() => ({
   backgroundColor: props.bgColor || 'transparent',
@@ -38,26 +37,21 @@ const containerStyle = computed(() => ({
   padding: spacingToCss(props.padding, '60px 24px'),
 }))
 
-async function load() {
-  const slug = props.product.trim()
-  item.value = null
-  if (!slug) {
-    loaded.value = true
-    return
-  }
-  try {
-    const [found] = await host.listProducts?.({ limit: 1, slugs: [slug] }) ?? []
-    item.value = found ?? null
-  }
-  catch (err) {
-    console.error('Failed to load the product:', err)
-  }
-  finally {
-    loaded.value = true
-  }
-}
-onMounted(load)
-watch(() => props.product, load)
+// In the server-rendered page for search engines, then checked again in the browser (price
+// and stock change without the cached page being saved).
+const found = useBlockData<CanvasProductCard | null>(
+  () => `product:${props.product.trim()}`,
+  async () => {
+    const slug = props.product.trim()
+    if (!slug) return null
+    const [first] = await host.listProducts?.({ limit: 1, slugs: [slug] }) ?? []
+    return first ?? null
+  },
+  { refreshOnMount: true },
+)
+const item = computed(() => found.data.value ?? null)
+const loaded = computed(() => !found.pending.value || found.data.value !== undefined)
+watch(found.error, (err) => { if (err) console.error('Failed to load the product:', err) })
 </script>
 
 <template>

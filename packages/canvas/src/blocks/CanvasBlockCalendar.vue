@@ -4,7 +4,8 @@ import type { SpacingValue } from '../types'
 import { safeHref } from '../utils/sanitize-html'
 import { spacingToCss } from '../utils/spacing'
 import { addDays, eventDays, formatEventWhen, eventDay, todayIn, utcToZoned } from '../utils/event-dates'
-import { useCanvasHost, type CanvasEventItem } from '../host'
+import { useCanvasHost, type CanvasEventItem, type CanvasEventList } from '../host'
+import { useBlockData } from '../composables/useBlockData'
 
 const props = withDefaults(defineProps<{
   title?: string
@@ -45,10 +46,6 @@ const containerStyle = computed(() => {
 
 const host = useCanvasHost()
 
-const events = ref<CanvasEventItem[]>([])
-const timeZone = ref('UTC')
-const feedUrl = ref<string | undefined>()
-const loading = ref(true)
 
 // Most events one month of the grid asks for.
 const MONTH_LIMIT = 100
@@ -60,47 +57,28 @@ const selectedDate = ref<string | null>(null)
 
 const monthPrefix = computed(() => `${currentYear.value}-${String(currentMonth.value + 1).padStart(2, '0')}`)
 
-// Only the latest request counts: paging quickly mustn't let a slow answer overwrite it.
-let latestLoad = 0
+// What the block asks for: the shown week or month, or the list's upcoming/past events.
+const eventsQuery = computed((): Parameters<typeof host.listEvents>[0] => {
+  if (props.displayMode === 'week') {
+    return {
+      limit: MONTH_LIMIT,
+      from: `${addDays(weekStart.value, -1)}T00:00:00.000Z`,
+      to: `${addDays(weekStart.value, 7)}T23:59:59.999Z`,
+      taxonomy: props.filterTaxonomy || undefined,
+    }
+  }
+  if (props.displayMode === 'month') {
+    // A day either side covers every time zone; each event then lands on its own dates.
+    const lastDay = new Date(currentYear.value, currentMonth.value + 1, 0).getDate()
+    return {
+      limit: MONTH_LIMIT,
+      from: `${addDays(`${monthPrefix.value}-01`, -1)}T00:00:00.000Z`,
+      to: `${addDays(`${monthPrefix.value}-${String(lastDay).padStart(2, '0')}`, 1)}T23:59:59.999Z`,
+    }
+  }
+  return { limit: props.limit, past: props.timeframe === 'past' }
+})
 
-async function loadEvents() {
-  const thisLoad = ++latestLoad
-  loading.value = true
-  try {
-    let query: Parameters<typeof host.listEvents>[0]
-    if (props.displayMode === 'week') {
-      query = {
-        limit: MONTH_LIMIT,
-        from: `${addDays(weekStart.value, -1)}T00:00:00.000Z`,
-        to: `${addDays(weekStart.value, 7)}T23:59:59.999Z`,
-        taxonomy: props.filterTaxonomy || undefined,
-      }
-    }
-    else if (props.displayMode === 'month') {
-      // A day either side covers every time zone; each event then lands on its own dates.
-      const lastDay = new Date(currentYear.value, currentMonth.value + 1, 0).getDate()
-      query = {
-        limit: MONTH_LIMIT,
-        from: `${addDays(`${monthPrefix.value}-01`, -1)}T00:00:00.000Z`,
-        to: `${addDays(`${monthPrefix.value}-${String(lastDay).padStart(2, '0')}`, 1)}T23:59:59.999Z`,
-      }
-    }
-    else {
-      query = { limit: props.limit, past: props.timeframe === 'past' }
-    }
-    const result = await host.listEvents(query)
-    if (thisLoad !== latestLoad) return
-    events.value = result.events
-    timeZone.value = result.timeZone
-    feedUrl.value = result.feedUrl
-  }
-  catch (err) {
-    console.error('Failed to load events:', err)
-  }
-  finally {
-    if (thisLoad === latestLoad) loading.value = false
-  }
-}
 
 // ── Weekly timetable ──────────────────────────────────────────────────────
 
@@ -112,6 +90,15 @@ function weekContaining(day: string): string {
 // The site's own week: a visitor in another zone sees the same week as the venue. Set when
 // mounted, because the site's zone arrives with the first load and the page itself is cached.
 const weekStart = ref(weekContaining(now.toISOString().slice(0, 10)))
+
+// Loaded with the page (server-rendered, so the events are in the HTML search engines
+// read), then again on paging; only the latest answer counts (useBlockData).
+const loaded = useBlockData<CanvasEventList>(() => `events:${JSON.stringify(eventsQuery.value)}`, () => host.listEvents(eventsQuery.value))
+const events = computed<CanvasEventItem[]>(() => loaded.data.value?.events ?? [])
+const timeZone = computed(() => loaded.data.value?.timeZone ?? 'UTC')
+const feedUrl = computed(() => loaded.data.value?.feedUrl)
+const loading = computed(() => loaded.pending.value && !loaded.data.value)
+watch(loaded.error, (err) => { if (err) console.error('Failed to load events:', err) })
 const activeTerm = ref('')
 
 const weekTerms = computed(() => {
@@ -165,13 +152,13 @@ function priceLabel(event: CanvasEventItem): string {
   }
 }
 
-onMounted(async () => {
-  await loadEvents()
-  // Now the site's zone is known, the week might be a different one from the guess above.
+// Once the site's zone is known, the week might be a different one from the guess above.
+function useSiteWeek() {
   const siteWeek = weekContaining(todayIn(timeZone.value))
   if (props.displayMode === 'week' && !weekChosen && siteWeek !== weekStart.value) weekStart.value = siteWeek
-})
-watch(() => [props.displayMode, props.timeframe, props.limit, monthPrefix.value, weekStart.value, props.filterTaxonomy], loadEvents)
+}
+onMounted(useSiteWeek)
+watch(timeZone, useSiteWeek)
 watch(() => props.weekStartsOn, () => { weekStart.value = weekContaining(weekStart.value) })
 
 function when(event: CanvasEventItem) {
@@ -190,8 +177,11 @@ function getEventMonth(event: CanvasEventItem) {
   return new Date(`${dayOf(event)}T00:00:00.000Z`).toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' })
 }
 
-// webcal:// opens the visitor's calendar app and offers to subscribe.
-const subscribeUrl = computed(() => (feedUrl.value && props.showSubscribe ? `webcal://${window.location.host}${feedUrl.value}` : null))
+// webcal:// opens the visitor's calendar app and offers to subscribe. Built in the browser:
+// the server render has no window (the events themselves are server-rendered now).
+const pageHost = ref('')
+onMounted(() => { pageHost.value = window.location.host })
+const subscribeUrl = computed(() => (pageHost.value && feedUrl.value && props.showSubscribe ? `webcal://${pageHost.value}${feedUrl.value}` : null))
 
 // ── Calendar Month View State & Logic ──────────────────────────────────────────
 

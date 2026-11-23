@@ -3,7 +3,7 @@ import { useReplicaDb } from '../utils/db'
 import { getFeedSite, getPublishedPostsForFeed } from '@nuxflow/db/queries'
 import { withEdgeCache } from '../utils/edge-cache'
 import { escXml, cdataSafe } from '../utils/xml'
-import { withPublicPaths } from '../utils/seo'
+import { getSeoSettings, siteBaseUrl, withPublicPaths } from '../utils/seo'
 import { renderTipTap } from '../../shared/lib/render-tiptap'
 import { absolutizeHtmlUrls } from '../utils/media-url'
 import { requireSiteId } from '../utils/site-context'
@@ -26,7 +26,8 @@ async function buildAtomFeed(event: H3Event) {
     getFeedSite(db, siteId),
     getPublishedPostsForFeed(db, siteId),
   ])
-  const baseUrl = site ? `https://${site.domain}` : config.public.siteUrl as string
+  // The canonical host when one is set (Admin → SEO), like the sitemap and page canonicals.
+  const baseUrl = siteBaseUrl(await getSeoSettings(db, siteId), site?.domain, String(config.public.siteUrl ?? ''))
 
   const updated = posts[0]?.updatedAt ?? new Date().toISOString()
 

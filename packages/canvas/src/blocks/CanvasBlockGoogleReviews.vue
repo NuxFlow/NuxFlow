@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, ref } from 'vue'
+import { computed, inject } from 'vue'
 import type { SpacingValue } from '../types'
 import { spacingToCss } from '../utils/spacing'
 import { useCanvasHost, type CanvasGoogleReviews } from '../host'
+import { useBlockData } from '../composables/useBlockData'
 import { canvasApiKey } from '../editor/canvasApi'
 
 // Theme hooks: .canvas-google-reviews, .canvas-google-reviews-summary, .canvas-google-review,
@@ -28,18 +29,10 @@ const props = withDefaults(defineProps<{
 
 const host = useCanvasHost()
 const inEditor = inject(canvasApiKey, null) !== null
-const data = ref<CanvasGoogleReviews | null>(null)
-const loaded = ref(false)
-
-onMounted(async () => {
-  try {
-    data.value = await host.googleReviews?.() ?? null
-  }
-  catch {
-    data.value = null
-  }
-  loaded.value = true
-})
+// In the server-rendered page, so the reviews are part of what search engines read.
+const reviews = useBlockData<CanvasGoogleReviews | null>(() => 'google-reviews', async () => (await host.googleReviews?.()) ?? null)
+const data = computed(() => (reviews.error.value ? null : reviews.data.value ?? null))
+const loaded = computed(() => !reviews.pending.value || reviews.data.value !== undefined)
 
 const shown = computed(() => (data.value?.reviews ?? []).slice(0, Math.max(0, Math.min(5, Number(props.maxReviews) || 0))))
 const stars = (n: number) => Array.from({ length: 5 }, (_, i) => i < Math.round(n))

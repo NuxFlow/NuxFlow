@@ -38,7 +38,9 @@ async function buildImageSitemap(event: H3Event) {
   ])
   const rawBaseUrl = siteBaseUrl(seo, site?.domain, useRuntimeConfig().public.siteUrl as string)
 
-  const { entries } = await getIndexableEntries(db, siteId, seo, IMAGE_SITEMAP_PAGE_CAP)
+  // Site-wide noindex (Admin → SEO): an empty sitemap, rather than a list of pages that each
+  // say not to index them.
+  const { entries } = seo.noindex ? { entries: [] } : await getIndexableEntries(db, siteId, seo, IMAGE_SITEMAP_PAGE_CAP)
   const images = await imagesForEntries(db, siteId, entries, IMAGE_SITEMAP_PAGE_CAP)
 
   const urls = entries

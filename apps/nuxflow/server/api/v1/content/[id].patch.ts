@@ -17,9 +17,7 @@ import { makePageVideosPrivate } from '../../../utils/stream'
 import { assertContentSlugAvailable, getContentTermIds, getTermRefsWithAncestors, replaceContentTermsStatements, validateSiteTermIds } from '../../../utils/taxonomy'
 import { waitUntil } from '../../../utils/cf-env'
 import { upsertContentEmbedding } from '../../../utils/embeddings'
-import { itemPublicPath } from '../../../utils/public-page'
-import { redirectMovedPaths } from '../../../utils/redirects'
-import { indexablePathsForItems, submitToIndexNow } from '../../../utils/indexnow'
+import { contentUrlMoves, notifyIndexNow, redirectContentMoves } from '../../../utils/content-url-moves'
 import { queueContentHook } from '../../../utils/plugin-hooks'
 import { PAGE_PASSWORD_MAX_LENGTH, resolvePageSettings } from '../../../utils/page-password'
 import type { BatchItem } from 'drizzle-orm/batch'
@@ -206,32 +204,8 @@ export default defineEventHandler(async (event) => {
     locale: updateFields.locale ?? existing.locale,
     sourceItemId: updateFields.sourceItemId !== undefined ? updateFields.sourceItemId : existing.sourceItemId,
   }
-  const [oldPath, newPath] = await Promise.all([itemPublicPath(db, siteId, existing), itemPublicPath(db, siteId, nextItem)])
-  const moves: { from: string; to: string }[] = []
-  const slugChanged = updateFields.slug !== undefined && updateFields.slug !== existing.slug
-  if (slugChanged) {
-    moves.push({ from: `/${existing.slug}`, to: newPath })
-    if (oldPath !== `/${existing.slug}`) moves.push({ from: oldPath, to: newPath })
-    if (!existing.sourceItemId) {
-      const translations = await db.query.contentItems.findMany({
-        where: and(eq(contentItems.siteId, siteId), eq(contentItems.sourceItemId, id)),
-        columns: { locale: true },
-      })
-      for (const t of translations) {
-        moves.push({
-          from: existing.slug === 'home' ? `/${t.locale}` : `/${t.locale}/${existing.slug}`,
-          to: nextItem.slug === 'home' ? `/${t.locale}` : `/${t.locale}/${nextItem.slug}`,
-        })
-      }
-    }
-  }
-
-  // A published URL that moves keeps its search ranking and inbound links only if the old
-  // address 301s to the new one — done automatically (and chain-flattened) here rather
-  // than left for someone to remember in Admin → SEO → Redirects.
-  if (moves.length > 0 && existing.status === 'published') {
-    await redirectMovedPaths(db, siteId, moves)
-  }
+  const { oldPath, newPath, moves } = await contentUrlMoves(db, siteId, existing, nextItem)
+  await redirectContentMoves(db, siteId, existing.status === 'published', moves)
 
   // Old and new terms (plus their parents, whose archives roll sub-terms up) — any of
   // those archives can list this item differently after this edit.
@@ -243,20 +217,16 @@ export default defineEventHandler(async (event) => {
     extraPaths: [oldPath, newPath, ...moves.flatMap(m => [m.from, m.to])],
   })
 
-  // IndexNow: tell participating search engines about a live URL's change (or its
-  // removal, on unpublish/archive/visibility change). Throttled per URL inside
-  // submitToIndexNow, since the editor autosaves published pages repeatedly.
   const nextStatus = updateFields.status ?? existing.status
   const nextVisibility = visibility ?? existing.visibility
-  if (nextStatus === 'published' || existing.status === 'published') {
-    waitUntil(event, (async () => {
-      const paths = nextStatus === 'published' && nextVisibility === 'public'
-        ? await indexablePathsForItems(db, siteId, [{ ...nextItem, typeId: existing.typeId, metaRobots: updateFields.metaRobots !== undefined ? updateFields.metaRobots : existing.metaRobots }])
-        : [newPath]
-      if (existing.status === 'published') paths.push(...moves.map(m => m.from))
-      await submitToIndexNow(db, siteId, paths)
-    })().catch(err => console.error('[indexnow] Content update notification failed:', err)))
-  }
+  notifyIndexNow(event, db, siteId, existing, {
+    ...nextItem,
+    id,
+    typeId: existing.typeId,
+    status: nextStatus,
+    visibility: nextVisibility,
+    metaRobots: updateFields.metaRobots !== undefined ? updateFields.metaRobots : existing.metaRobots,
+  }, { newPath, moves })
 
   // Re-embed with the fully-merged state (fields not touched by this PATCH keep their
   // existing value) — not just updateFields, which would otherwise treat every untouched

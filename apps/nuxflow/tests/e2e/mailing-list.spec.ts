@@ -89,7 +89,7 @@ test.describe.serial('Mailing list', () => {
     // Leaves the shared e2e site as other specs expect it (no popup over public pages).
     const context = await browser.newContext({ storageState: ADMIN_STORAGE_STATE_PATH })
     const page = await context.newPage()
-    await page.goto('/admin/mailing-list?tab=signup')
+    await gotoHydrated(page, '/admin/mailing-list?tab=signup')
     const toggle = page.getByRole('switch', { name: 'Show the popup' })
     await expect(toggle).toBeVisible({ timeout: 15_000 })
     if ((await toggle.getAttribute('aria-checked')) === 'true') await toggle.click()
