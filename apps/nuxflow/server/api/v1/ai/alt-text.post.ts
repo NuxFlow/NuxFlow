@@ -12,7 +12,7 @@ const bodySchema = z.object({ mediaId: z.string() })
 const SYSTEM = `You are an accessibility expert. Write concise, descriptive alt text for an image. Return ONLY the alt text string, no quotes, no explanation.`
 
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'editor')
+  const { userId } = await requireRole(event, 'author')
   // One vision call per request, which costs provider tokens — same limit as the other
   // single-call AI routes (grammar.post.ts, generate-content.post.ts).
   await rateLimit(event, { limit: 15, windowMs: 60_000, keyPrefix: 'ai-alt-text' })

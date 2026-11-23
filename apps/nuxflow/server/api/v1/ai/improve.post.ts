@@ -24,7 +24,7 @@ const alternativesSchema = z.object({
 const SYSTEM = `You are a helpful writing assistant. Generate exactly 3 alternative versions of the given text. Write them in the same language as the text, and return only the rewritten text — no labels or commentary.`
 
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'editor')
+  const { userId } = await requireRole(event, 'author')
   await rateLimit(event, { limit: 20, windowMs: 60_000, keyPrefix: 'ai' })
 
   const model = await requireAiSdkModel(event, 'fast', { userId })

@@ -19,7 +19,7 @@ const bodySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'editor')
+  const { userId } = await requireRole(event, 'author')
   await rateLimit(event, { limit: 5, windowMs: 60_000, keyPrefix: 'ai-image' })
 
   const imageProvider = await getImageProvider(event, { userId })

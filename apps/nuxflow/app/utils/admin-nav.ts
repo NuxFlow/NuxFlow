@@ -72,7 +72,8 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { label: 'Generate with AI', to: '/admin/content/generate', icon: 'i-lucide-sparkles', minRole: 'editor', group: 'content' },
 
   { label: 'Library', to: '/admin/media', icon: 'i-lucide-images', group: 'media' },
-  { label: 'Videos', to: '/admin/media/videos', icon: 'i-lucide-video', group: 'media' },
+  // The page asks video/configured, which is author+.
+  { label: 'Videos', to: '/admin/media/videos', icon: 'i-lucide-video', group: 'media', minRole: 'author' },
 
   { label: 'Inbox', to: '/admin/inbox', icon: 'i-lucide-inbox', minRole: 'editor', group: 'audience' },
   { label: 'Inbox addresses', to: '/admin/inbox/mailboxes', icon: 'i-lucide-at-sign', minRole: 'admin', hidden: true, group: 'audience', highlights: '/admin/inbox' },

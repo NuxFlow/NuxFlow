@@ -13,7 +13,7 @@ import { requireSiteId } from '../../../utils/site-context'
 // (CanvasContentEditor.vue), so nothing is saved here. One route for both, rather than a
 // second address: one more typed /api route tips `nuxt typecheck` into TS2589.
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'editor')
+  const { userId } = await requireRole(event, 'author')
   await rateLimit(event, { limit: 10, windowMs: 60_000, keyPrefix: 'ai-canvas' })
 
   const model = await requireAiSdkModel(event, 'smart', { userId })

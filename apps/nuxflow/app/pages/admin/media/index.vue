@@ -53,6 +53,10 @@ async function refresh() {
   await Promise.all([refreshFolders(), refreshMedia()])
 }
 
+// Viewers browse; authors upload and describe files; editors also delete and organise
+// (the server checks the same: media/upload, media/[id].delete, media/folders).
+const { can } = useSiteRole()
+
 // ── Upload ────────────────────────────────────────────────────────────────────
 // One instance for the whole page; each action has its own key for its spinner.
 const { run, isRunning, toast } = useAdminAction()
@@ -306,6 +310,7 @@ function copyUrl(url: string) {
       <h1 class="text-xl font-bold text-gray-900 dark:text-white">Media library</h1>
       <div class="flex items-center gap-2">
         <UButton
+          v-if="can('author')"
           icon="i-lucide-image-plus"
           variant="outline"
           size="sm"
@@ -315,6 +320,7 @@ function copyUrl(url: string) {
           AI Image
         </UButton>
         <UButton
+          v-if="can('editor')"
           icon="i-lucide-sparkles"
           variant="outline"
           size="sm"
@@ -324,7 +330,7 @@ function copyUrl(url: string) {
         >
           {{ bulkAltLoading ? `Alt text… ${bulkAltProgress.done + bulkAltProgress.failed} done` : 'Auto alt text' }}
         </UButton>
-        <UButton icon="i-lucide-upload" :loading="uploading" @click="fileInput?.click()">
+        <UButton v-if="can('author')" icon="i-lucide-upload" :loading="uploading" @click="fileInput?.click()">
           Upload
         </UButton>
       </div>
@@ -340,6 +346,7 @@ function copyUrl(url: string) {
         :selected-folder-id="selectedFolderId"
         :creating-folder="creatingFolder"
         :new-folder-name="newFolderName"
+        :can-manage="can('editor')"
         @select="(id: string | null | undefined) => (selectedFolderId = id)"
         @update:new-folder-name="(v: string) => (newFolderName = v)"
         @start-create="startCreatingFolder"
@@ -416,6 +423,8 @@ function copyUrl(url: string) {
       :loading="detailLoading"
       :saving="savingDetail"
       :deleting="deletingDetail"
+      :can-delete="can('editor')"
+      :can-edit="can('author')"
       :ai-loading="detailAiLoading"
       @save="saveDetail"
       @delete="deleteFile"

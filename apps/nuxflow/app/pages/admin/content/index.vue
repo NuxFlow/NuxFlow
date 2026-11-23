@@ -5,6 +5,8 @@ import { formatEventWhen } from '@nuxflow/canvas/events'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
 const route = useRoute()
+// Deleting content is editor+ (content/[id].delete.ts).
+const siteRole = useSiteRole()
 const typeSlug = computed(() => (route.query.type as string) || 'page')
 
 // The type's own names (Admin → Content types), so a site's "Properties" reads right; the
@@ -226,7 +228,7 @@ async function doDelete() {
         <template #actions-cell="{ row }">
           <div class="flex items-center gap-1 justify-end">
             <UButton :to="`/admin/content/${row.original.id}`" variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${row.original.title}`" />
-            <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" :aria-label="`Delete ${row.original.title}`" @click="confirmDelete(row.original.id)" />
+            <UButton v-if="siteRole.can('editor')" variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" :aria-label="`Delete ${row.original.title}`" @click="confirmDelete(row.original.id)" />
           </div>
         </template>
       </UTable>

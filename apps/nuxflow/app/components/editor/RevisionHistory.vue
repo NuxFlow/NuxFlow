@@ -6,8 +6,17 @@ const emit = defineEmits<{ restored: [] }>()
 const { data, refresh } = await useFetch<{ revisions?: RevisionSummary[] }>(() => `/api/v1/content/${props.contentId}/revisions`)
 const revisions = computed(() => data.value?.revisions ?? [])
 const { run, isRunning } = useAdminAction()
+const { confirm } = useConfirm()
+// Restoring replaces the page's text (server: editor+); the current version is kept as a revision.
+const { can } = useSiteRole()
 
 async function restore(revisionId: string) {
+  const ok = await confirm({
+    title: 'Restore this version?',
+    description: "The title and text go back to this version. What's there now is kept in the history, so you can switch back.",
+    confirmLabel: 'Restore',
+  })
+  if (!ok) return
   await run(async () => {
     await $fetch<unknown>(`/api/v1/content/${props.contentId}/revisions/${revisionId}/restore`, { method: 'POST' })
     emit('restored')
@@ -32,6 +41,7 @@ async function restore(revisionId: string) {
           <p class="text-xs text-gray-400">{{ formatLocalDateTime(rev.createdAt) }}<template v-if="rev.summary"> · {{ rev.summary }}</template></p>
         </div>
         <UButton
+          v-if="can('editor')"
           size="xs"
           variant="ghost"
           class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity shrink-0"
