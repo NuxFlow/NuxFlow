@@ -146,7 +146,8 @@ describe('admin-nav', () => {
     '/admin/media/videos': 'server/api/v1/media/video/index.get.ts',
     '/admin/forms': 'server/api/v1/forms/index.get.ts',
     '/admin/users': 'server/api/v1/users/index.get.ts',
-    '/admin/memberships': 'server/api/v1/memberships/index.get.ts',
+    // The tier list (GET) is author+ for the editor's access picker; managing tiers is admin.
+    '/admin/memberships': 'server/api/v1/memberships/index.post.ts',
     '/admin/themes': 'server/api/v1/themes/index.get.ts',
     '/admin/plugins': 'server/api/v1/dynamic-plugins/index.get.ts',
     '/admin/import': 'server/api/v1/import/wordpress/items.post.ts',

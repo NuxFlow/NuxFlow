@@ -169,7 +169,7 @@ describe('POST /api/v1/memberships/checkout — Paddle', () => {
     expect(mockCreateTransaction).toHaveBeenCalledWith({
       priceId: 'pri_test_001',
       customData: { user_id: paddleUserId, site_id: PADDLE_SITE, tier_id: paddleTierId },
-      returnUrl: 'http://localhost/return',
+      returnUrl: 'http://localhost/return?subscribed=1',
     })
   })
 })

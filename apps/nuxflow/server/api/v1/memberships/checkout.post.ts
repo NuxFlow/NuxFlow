@@ -105,6 +105,9 @@ export default defineEventHandler(async (event) => {
         status: 'active',
         currentPeriodStart: periodStart,
         currentPeriodEnd: periodEnd,
+        // Re-joining after cancelling: a live membership again, which can be cancelled again.
+        cancelledAt: null,
+        cancelAtPeriodEnd: false,
         updatedAt: sql`(datetime('now'))`,
       },
     }).returning({ id: subscriptions.id })
@@ -152,7 +155,7 @@ export default defineEventHandler(async (event) => {
         const checkoutSession = await withPendingOrder(event, order, ({ id: orderId }) => stripe.createPaymentCheckout({
           customerId,
           priceId,
-          successUrl: body.returnUrl,
+          successUrl: subscribedUrl(body.returnUrl),
           cancelUrl: body.returnUrl,
           metadata: { nuxflowKind: 'tier', userId, siteId, tierId: tier.id, orderId },
         }))
@@ -161,11 +164,17 @@ export default defineEventHandler(async (event) => {
       const checkoutSession = await stripe.createCheckoutSession({
         customerId,
         priceId: tier.stripePriceId,
-        successUrl: body.returnUrl,
+        successUrl: subscribedUrl(body.returnUrl),
         cancelUrl: body.returnUrl,
         metadata: { userId, siteId, tierId: tier.id },
       })
       return { url: checkoutSession.url }
+    }
+
+    // Lemon Squeezy and Paddle orders aren't handled (their webhooks here are subscription
+    // events only): someone would pay for a one-time tier and get nothing.
+    if (tier.interval === 'one_time') {
+      throw conflict('One-time memberships can only be bought through Stripe. Set up Stripe in Settings → Payments to sell this one.')
     }
 
     if (ls && tier.lsVariantId) {
@@ -181,7 +190,7 @@ export default defineEventHandler(async (event) => {
       const transaction = await paddle.createTransaction({
         priceId: tier.paddleProductId,
         customData: { user_id: userId, site_id: siteId, tier_id: tier.id },
-        returnUrl: body.returnUrl,
+        returnUrl: subscribedUrl(body.returnUrl),
       })
       return { url: transaction.data.checkout.url }
     }
@@ -195,3 +204,10 @@ export default defineEventHandler(async (event) => {
 
   throw conflict(`"${tier.name}" has not been synced to any of the currently configured payment providers. Sync this tier to a configured provider (or configure the provider it's already synced to) before selling it.`)
 })
+
+/** Back on the page after paying: `?subscribed=1` tells it to wait for the webhook. */
+function subscribedUrl(returnUrl: string): string {
+  const url = new URL(returnUrl)
+  url.searchParams.set('subscribed', '1')
+  return url.toString()
+}

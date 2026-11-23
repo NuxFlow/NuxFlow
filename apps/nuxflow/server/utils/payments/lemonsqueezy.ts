@@ -49,51 +49,8 @@ export class LemonSqueezyProvider implements PaymentProvider {
     return res.json() as Promise<T>
   }
 
-  async createProduct(name: string, description?: string) {
-    return this.request<{ data: { id: string; attributes: { name: string } } }>('/products', {
-      method: 'POST',
-      body: JSON.stringify({
-        data: {
-          type: 'products',
-          attributes: {
-            name,
-            ...(description ? { description } : {}),
-            status: 'published',
-          },
-          relationships: {
-            store: { data: { type: 'stores', id: this.storeId } },
-          },
-        },
-      }),
-    })
-  }
-
-  async createVariant(productId: string, name: string, price: number, interval: 'month' | 'year' | 'one_time') {
-    const isSubscription = interval !== 'one_time'
-    return this.request<{ data: { id: string; attributes: { price: number } } }>('/variants', {
-      method: 'POST',
-      body: JSON.stringify({
-        data: {
-          type: 'variants',
-          attributes: {
-            name,
-            price: Math.round(price * 100),
-            is_subscription: isSubscription,
-            ...(isSubscription
-              ? {
-                  subscription_interval_count: 1,
-                  subscription_interval_unit: interval === 'month' ? 'month' : 'year',
-                }
-              : {}),
-            status: 'active',
-          },
-          relationships: {
-            product: { data: { type: 'products', id: productId } },
-          },
-        },
-      }),
-    })
-  }
+  // No createProduct/createVariant: Lemon Squeezy's API can't create either, so a tier's
+  // variant id is copied in from the Lemon Squeezy dashboard.
 
   async createCheckout(opts: { variantId: string; email: string; customData?: Record<string, unknown> }) {
     return this.request<{ data: { attributes: { url: string } } }>('/checkouts', {

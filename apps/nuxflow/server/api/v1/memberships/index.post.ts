@@ -7,7 +7,6 @@ import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { created } from '../../../utils/response'
 import { resolveStringSetting } from '../../../utils/settings'
 import { StripeProvider } from '../../../utils/payments/stripe'
-import { LemonSqueezyProvider } from '../../../utils/payments/lemonsqueezy'
 import { syncPaymentProvider } from '../../../utils/payments/sync'
 import { requireSiteId } from '../../../utils/site-context'
 
@@ -34,8 +33,8 @@ export default defineEventHandler(async (event) => {
 
   let stripeProductId = body.stripeProductId
   let stripePriceId = body.stripePriceId
-  let lsProductId = body.lsProductId
-  let lsVariantId = body.lsVariantId
+  const lsProductId = body.lsProductId
+  const lsVariantId = body.lsVariantId
 
   if (body.price > 0) {
     // Auto-sync to Stripe if configured and not manually provided
@@ -52,20 +51,8 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    // Auto-sync to Lemon Squeezy if configured and not manually provided
-    if (!lsVariantId) {
-      const lsApiKey = await resolveStringSetting(event, 'payments.ls_api_key', 'lsApiKey')
-      const lsStoreId = await resolveStringSetting(event, 'payments.ls_store_id', 'lsStoreId')
-      if (lsApiKey && lsStoreId) {
-        await syncPaymentProvider('Lemon Squeezy', 'tier creation', async () => {
-          const ls = new LemonSqueezyProvider(lsApiKey, lsStoreId)
-          const product = await ls.createProduct(body.name, body.description || undefined)
-          const variant = await ls.createVariant(product.data.id, body.name, body.price, body.interval)
-          lsProductId = product.data.id
-          lsVariantId = variant.data.id
-        })
-      }
-    }
+    // Lemon Squeezy has no API for creating products or variants: its variant id is
+    // copied in by hand (docs/payments-setup.md).
   }
 
   const id = ulid()

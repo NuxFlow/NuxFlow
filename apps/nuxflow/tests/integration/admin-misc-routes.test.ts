@@ -227,13 +227,13 @@ describe('GET /api/v1/auth/session', () => {
 })
 
 describe('membership admin lists', () => {
-  it('lists every tier (including inactive) cheapest first, admin-only', async () => {
+  it('lists every tier (including inactive) cheapest first, for the team (the access picker)', async () => {
     const db = getCurrentTestDb()
     await seedTier(db, SITE, { name: 'Pro', price: 900 })
     await seedTier(db, SITE, { name: 'Legacy', price: 100, isActive: false })
     await seedTier(db, OTHER, { name: 'Foreign', price: 1 })
-    await expect((tiersHandler as Handler)(ev(editorId))).rejects.toMatchObject({ statusCode: 403 })
-    const res = await (tiersHandler as Handler)(ev(adminId)) as { tiers: { name: string }[] }
+    // Editors (and authors) read it to gate a page by tier; only admins change tiers.
+    const res = await (tiersHandler as Handler)(ev(editorId)) as { tiers: { name: string }[] }
     expect(res.tiers.map(t => t.name)).toEqual(['Legacy', 'Pro'])
   })
 

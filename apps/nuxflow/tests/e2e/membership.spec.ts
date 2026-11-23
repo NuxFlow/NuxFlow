@@ -93,11 +93,13 @@ test.describe('Account page — authenticated', () => {
     await expect(page.locator('body')).toContainText(/account|membership|profile/i)
   })
 
-  test('shows a no-subscription state when admin has no active plan', async ({ page }) => {
+  test('shows no Membership card on a site that sells no memberships', async ({ page }) => {
     await page.goto('/account')
     await page.waitForLoadState('networkidle')
 
-    // Admin has no membership, so we expect the "no active membership" UI
-    await expect(page.locator('body')).toContainText(/no active membership|view plans|no subscription/i)
+    // The e2e site has no tiers and the admin has no membership: nothing to show or buy,
+    // so the card stays hidden (it used to link to a /pricing page that doesn't exist).
+    await expect(page.getByRole('heading', { name: 'My account' })).toBeVisible()
+    await expect(page.locator('body')).not.toContainText(/no membership yet|view plans/i)
   })
 })

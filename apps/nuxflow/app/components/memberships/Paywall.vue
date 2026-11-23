@@ -1,32 +1,54 @@
 <script setup lang="ts">
 import { tierIntervalLabel, type TierSummary } from '#shared/lib/membership-types'
 
-defineProps<{
+const props = defineProps<{
   tiers?: TierSummary[]
+  /** 'tier' = signed in with a membership that doesn't include this page. */
+  reason?: 'members' | 'tier'
+  requiredTier?: string | null
+  /** Headline and line under it, for using the tier list outside a locked page (/account). */
+  heading?: string
+  subheading?: string
 }>()
 
 const { loggedIn } = useUserSession()
-const loading = ref<string | null>(null)
-const toast = useToast()
+const { signInUrl } = useAccounts()
+const { run, isRunning } = useAdminAction()
 
+const needsUpgrade = computed(() => props.reason === 'tier')
+const signIn = computed(() => signInUrl(useRoute().fullPath))
+
+// A month's worth of a tier's price, so monthly and yearly tiers compare (same rule as the
+// server's tier ladder, server/utils/content-access.ts).
+const perMonth = (t: TierSummary) => t.interval === 'year' ? t.price / 12 : t.price
+// For a page set to one tier, only that tier and dearer ones open it.
+const offered = computed(() => {
+  const all = props.tiers ?? []
+  const required = all.find(t => t.id === props.requiredTier)
+  return required ? all.filter(t => t.currency === required.currency && perMonth(t) >= perMonth(required)) : all
+})
+
+// Not useAdminAction()'s toast-only flow for the redirect: the page leaves for the
+// provider's checkout, so only a failure is reported.
 async function subscribe(tierId: string) {
   if (!loggedIn.value) {
     window.location.href = `/register?redirect=${encodeURIComponent(window.location.pathname)}`
     return
   }
-  loading.value = tierId
-  try {
-    const { url } = await $fetch<{ url: string }>('/api/v1/memberships/checkout', {
-      method: 'POST',
-      body: { tierId, returnUrl: window.location.href },
-    })
-    window.location.href = url
-  } catch (e: unknown) {
-    const msg = getErrorMessage(e, 'Could not start checkout')
-    toast.add({ title: msg, color: 'error' })
-  } finally {
-    loading.value = null
-  }
+  const result = await run(
+    () => $fetch<{ url: string }>('/api/v1/memberships/checkout', { method: 'POST', body: { tierId, returnUrl: window.location.href } }),
+    { errorTitle: "Couldn't start checkout", key: `sub:${tierId}` },
+  )
+  if (result?.url) window.location.href = result.url
+}
+
+// An existing member changes plan in the provider's billing portal (no second subscription).
+async function changePlan() {
+  const result = await run(
+    () => $fetch<{ url: string }>('/api/v1/memberships/billing-portal', { method: 'POST', body: { returnUrl: window.location.href } }),
+    { errorTitle: "Couldn't open billing", key: 'portal' },
+  )
+  if (result?.url) window.location.href = result.url
 }
 </script>
 
@@ -36,32 +58,45 @@ async function subscribe(tierId: string) {
       <UIcon name="i-lucide-lock" class="w-7 h-7 text-gray-400" />
     </div>
 
-    <div>
-      <h2 class="text-xl font-bold text-gray-900 dark:text-white">Members only</h2>
-      <p class="text-sm text-gray-500 mt-1">Subscribe to access this content.</p>
+    <div v-if="needsUpgrade" class="space-y-3">
+      <h2 class="text-xl font-bold text-gray-900 dark:text-white">Your membership doesn't include this page</h2>
+      <p class="text-sm text-gray-500">
+        It's for {{ offered.map(t => t.name).join(' or ') || 'another membership' }}. Change your plan to open it.
+      </p>
+      <UButton icon="i-lucide-arrow-up-circle" :loading="isRunning('portal')" @click="changePlan">Change my plan</UButton>
     </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
-      <div
-        v-for="tier in tiers"
-        :key="tier.id"
-        class="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-5 space-y-3"
-      >
-        <div>
-          <p class="font-semibold text-gray-900 dark:text-white">{{ tier.name }}</p>
-          <p class="text-2xl font-bold text-primary-500 mt-1">
-            {{ formatPrice(tier.price, tier.currency) }}
-            <span class="text-sm font-normal text-gray-400">/ {{ tierIntervalLabel(tier.interval) }}</span>
-          </p>
-        </div>
-        <ul class="space-y-1">
-          <li v-for="feat in tier.features" :key="feat" class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
-            <UIcon name="i-lucide-check" class="w-3.5 h-3.5 text-primary-500 shrink-0" />
-            {{ feat }}
-          </li>
-        </ul>
-        <UButton block :loading="loading === tier.id" @click="subscribe(tier.id)">Subscribe</UButton>
+    <template v-else>
+      <div>
+        <h2 class="text-xl font-bold text-gray-900 dark:text-white">{{ heading ?? 'Members only' }}</h2>
+        <p class="text-sm text-gray-500 mt-1">
+          {{ subheading ?? 'Subscribe to access this content.' }}
+          <template v-if="!loggedIn">Already a member? <a :href="signIn" class="text-primary-600 dark:text-primary-400 underline">Sign in</a>.</template>
+        </p>
       </div>
-    </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
+        <div
+          v-for="tier in offered"
+          :key="tier.id"
+          class="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-700 p-5 space-y-3"
+        >
+          <div>
+            <p class="font-semibold text-gray-900 dark:text-white">{{ tier.name }}</p>
+            <p class="text-2xl font-bold text-primary-500 mt-1">
+              {{ formatPrice(tier.price, tier.currency) }}
+              <span class="text-sm font-normal text-gray-400">/ {{ tierIntervalLabel(tier.interval) }}</span>
+            </p>
+          </div>
+          <ul class="space-y-1">
+            <li v-for="feat in tier.features" :key="feat" class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+              <UIcon name="i-lucide-check" class="w-3.5 h-3.5 text-primary-500 shrink-0" />
+              {{ feat }}
+            </li>
+          </ul>
+          <UButton block :loading="isRunning(`sub:${tier.id}`)" @click="subscribe(tier.id)">Subscribe</UButton>
+        </div>
+      </div>
+    </template>
   </div>
 </template>

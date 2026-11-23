@@ -249,7 +249,9 @@ describe('GET /api/v1/content/:id/comments (public) — who sees what', () => {
     for (const id of [draft, priv, members]) {
       await seedComment({ itemId: id, status: 'approved', body: 'Behind the gate' })
       await expect(listAs(null, id)).rejects.toMatchObject({ statusCode: 404 })
-      await expect(listAs(authorId, id)).rejects.toMatchObject({ statusCode: 404 })
+      // The site's team gets past a members gate (as for password pages), not a draft's.
+      if (id === members) expect((await listAs(authorId, id)).comments).toHaveLength(1)
+      else await expect(listAs(authorId, id)).rejects.toMatchObject({ statusCode: 404 })
       expect((await listAs(editorId, id)).comments).toHaveLength(1)
     }
   })

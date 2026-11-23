@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
-import { seedSite, seedUser, seedContentType, seedContentItem, seedTier, seedSubscription } from '../helpers/seed'
+import { seedSite, seedUser, seedRole, seedContentType, seedContentItem, seedTier, seedSubscription } from '../helpers/seed'
 import handler from '../../server/api/public/pages/[...slug].get'
 
 vi.mock('../../server/utils/db', () => ({
@@ -142,5 +142,46 @@ describe('Public pages API — content gating', () => {
     await (handler as HandlerFn)(event)
     const headers = (event as unknown as { _responseHeaders: Record<string, string> })._responseHeaders
     expect(headers['Cache-Control']).toBe('private, no-store')
+  })
+})
+
+describe('Public pages API — who gets past a members gate', () => {
+  const as = (id: string) => ({ user: { id, name: 'U', email: `${id}@pages.test` } })
+
+  it("lets the site's own team see members-only pages without a subscription", async () => {
+    const editor = await seedUser(getCurrentTestDb(), { email: 'editor@pages.test' })
+    await seedRole(getCurrentTestDb(), editor, SITE, 'editor')
+    await expect((handler as HandlerFn)(mkEvent(membersSlug, as(editor)))).resolves.toMatchObject({ slug: membersSlug })
+  })
+
+  it('lets a member on a dearer tier into a page for a cheaper one, not the other way round', async () => {
+    const db = getCurrentTestDb()
+    const cheap = await seedTier(db, SITE, { name: 'Basic', price: 500 })
+    const dear = await seedTier(db, SITE, { name: 'Gold', price: 2000 })
+    await seedContentItem(db, SITE, typeId, { slug: 'basic-page', title: 'Basic', visibility: 'members', settings: { access: `tier:${cheap}` } })
+    await seedContentItem(db, SITE, typeId, { slug: 'gold-page', title: 'Gold', visibility: 'members', settings: { access: `tier:${dear}` } })
+    const goldMember = await seedUser(db, { email: 'gold@pages.test' })
+    const basicMember = await seedUser(db, { email: 'basic@pages.test' })
+    await seedSubscription(db, SITE, goldMember, dear, { status: 'active' })
+    await seedSubscription(db, SITE, basicMember, cheap, { status: 'active' })
+
+    await expect((handler as HandlerFn)(mkEvent('basic-page', as(goldMember)))).resolves.toMatchObject({ slug: 'basic-page' })
+    await expect((handler as HandlerFn)(mkEvent('gold-page', as(basicMember)))).rejects.toMatchObject({
+      statusCode: 402,
+      data: expect.objectContaining({ reason: 'tier' }),
+    })
+  })
+
+  it('never offers an archived tier on the paywall', async () => {
+    const db = getCurrentTestDb()
+    await seedTier(db, SITE, { name: 'Retired', isActive: false })
+    try {
+      await (handler as HandlerFn)(mkEvent(membersSlug, null))
+      expect.fail('Expected 402')
+    }
+    catch (err) {
+      const names = (err as { data: { tiers: { name: string }[] } }).data.tiers.map(t => t.name)
+      expect(names).not.toContain('Retired')
+    }
   })
 })

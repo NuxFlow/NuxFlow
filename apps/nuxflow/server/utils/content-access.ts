@@ -45,6 +45,10 @@ export async function checkContentAccess(
       return { blocked: true, reason: 'members' as const, requiredTier: null, tiers }
     }
 
+    // The site's own team sees members-only pages without a subscription, as they do
+    // password-protected ones.
+    if (await isSiteStaff(event, siteId)) return null
+
     const db = useDb(event)
     const requiredTierId = access.startsWith('tier:') ? access.slice(5) : null
 
@@ -71,7 +75,7 @@ export async function checkContentAccess(
       return { blocked: true, reason: 'members' as const, requiredTier: requiredTierId, tiers }
     }
 
-    if (requiredTierId && activeSub.tierId !== requiredTierId) {
+    if (requiredTierId && activeSub.tierId !== requiredTierId && !(await tierIncludes(event, siteId, activeSub.tierId, requiredTierId))) {
       const tiers = await fetchTiers(event, siteId)
       return { blocked: true, reason: 'tier' as const, requiredTier: requiredTierId, tiers }
     }
@@ -80,10 +84,32 @@ export async function checkContentAccess(
   return null
 }
 
+/** A month's worth of a tier's price, for comparing tiers billed differently. */
+function monthlyPrice(t: { price: number; interval: string }): number {
+  return t.interval === 'year' ? t.price / 12 : t.price
+}
+
+/**
+ * Tiers are a ladder: a member on a dearer tier (in the same currency) also gets pages set
+ * for a cheaper one, so upgrading never loses access. A one-time tier is compared on its price.
+ */
+async function tierIncludes(event: H3Event, siteId: string, heldTierId: string | null, requiredTierId: string): Promise<boolean> {
+  if (!heldTierId) return false
+  const rows = await useDb(event).query.membershipTiers.findMany({
+    where: and(eq(membershipTiers.siteId, siteId), inArray(membershipTiers.id, [heldTierId, requiredTierId])),
+    columns: { id: true, price: true, interval: true, currency: true },
+  })
+  const held = rows.find(r => r.id === heldTierId)
+  const required = rows.find(r => r.id === requiredTierId)
+  if (!held || !required || held.currency !== required.currency) return false
+  return monthlyPrice(held) >= monthlyPrice(required)
+}
+
+// Only tiers still on sale: an archived tier refuses checkout.
 async function fetchTiers(event: H3Event, siteId: string): Promise<TierSummary[]> {
   const db = useDb(event)
   const rows = await db.query.membershipTiers.findMany({
-    where: eq(membershipTiers.siteId, siteId),
+    where: and(eq(membershipTiers.siteId, siteId), eq(membershipTiers.isActive, true)),
     orderBy: (t, { asc }) => [asc(t.price)],
     columns: { id: true, name: true, price: true, currency: true, interval: true, features: true },
   })
