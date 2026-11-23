@@ -1,10 +1,10 @@
 import type { H3Event } from 'h3'
 import { and, eq, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { membershipTiers, subscriptions } from '@nuxflow/db/schema'
+import { membershipTiers, subscriptions, users } from '@nuxflow/db/schema'
 import { useDb } from '../db'
 import { resolveStringSetting, resolveBooleanSetting } from '../settings'
-import { sendNotification } from '../notify'
+import { notifySiteRole, sendNotification } from '../notify'
 import { writeAuditLog } from '../audit'
 import type { PaymentProviderName, SubscriptionStatus } from './types'
 import { requireSiteId } from '../site-context'
@@ -105,9 +105,33 @@ async function maybeSendPaymentPush(event: H3Event, siteId: string, userId: stri
     type: 'payment_confirmation',
     title: 'Subscription confirmed',
     body: tierName ? `You're now subscribed to ${tierName}.` : 'Your subscription is now active.',
-    sendPush: true,
     pushUrl: '/account',
   }, event).catch(err => console.error('[notify] Payment notification failed:', err))
+}
+
+type MembershipChange = 'joined' | 'payment_failed' | 'cancelled'
+
+/**
+ * Tells the site's admins about a membership change. Only on a real change (callers compare
+ * with the stored status first), so a provider redelivering the same webhook notifies once.
+ */
+async function notifyMembershipChange(event: H3Event, siteId: string, userId: string, change: MembershipChange, tierName: string | null | undefined): Promise<void> {
+  const user = await useDb(event).query.users.findFirst({ where: eq(users.id, userId), columns: { name: true, email: true } })
+  const who = user ? `${user.name} (${user.email})` : 'A member'
+  const plan = tierName ? ` — ${tierName}` : ''
+  const text: Record<MembershipChange, { title: string; body: string }> = {
+    joined: { title: 'New member', body: `${who} joined${plan}.` },
+    payment_failed: { title: 'Membership payment failed', body: `A payment from ${who} didn't go through${plan}. The provider retries it automatically.` },
+    cancelled: { title: 'Membership ended', body: `${who}'s membership ended${plan}.` },
+  }
+  await notifySiteRole(event, {
+    siteId,
+    minRole: 'admin',
+    type: 'membership.change',
+    ...text[change],
+    pushUrl: '/admin/memberships',
+    actionLabel: 'See members',
+  }).catch(err => console.error('[notify] Membership notification failed:', err))
 }
 
 /**
@@ -139,6 +163,12 @@ export async function upsertSubscriptionFromWebhook(event: H3Event, evt: Subscri
   // `newId` lets us tell which branch actually happened without a second read: on a real
   // insert `RETURNING id` is the id we just generated; on a conflict, `id` is left
   // untouched by the SET clause below, so it comes back as the pre-existing row's id.
+  // What it was before, to tell admins about real changes only (not a redelivery).
+  const before = await db.query.subscriptions.findFirst({
+    where: and(eq(subscriptions.siteId, siteId), eq(subscriptions.provider, evt.provider), eq(subscriptions.providerSubscriptionId, evt.providerSubscriptionId)),
+    columns: { status: true },
+  })
+
   const newId = ulid()
   const [row] = await db.insert(subscriptions).values({
     id: newId,
@@ -189,12 +219,25 @@ export async function upsertSubscriptionFromWebhook(event: H3Event, evt: Subscri
   if (wasInsert && evt.pushOnActivation && (evt.status === 'active' || evt.status === 'trialing')) {
     await maybeSendPaymentPush(event, siteId, evt.userId, tier?.name)
   }
+
+  const live = (s: string | undefined) => s === 'active' || s === 'trialing'
+  const failing = (s: string | undefined) => s === 'past_due' || s === 'unpaid'
+  if (live(evt.status) && !live(before?.status) && !failing(before?.status)) {
+    await notifyMembershipChange(event, siteId, evt.userId, 'joined', tier?.name)
+  }
+  else if (failing(evt.status) && !failing(before?.status)) {
+    await notifyMembershipChange(event, siteId, evt.userId, 'payment_failed', tier?.name)
+  }
 }
 
 /** Marks a subscription cancelled from a verified webhook event. */
 export async function cancelSubscriptionFromWebhook(event: H3Event, evt: SubscriptionCancellation): Promise<void> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
+  const before = await db.query.subscriptions.findFirst({
+    where: and(eq(subscriptions.siteId, siteId), eq(subscriptions.provider, evt.provider), eq(subscriptions.providerSubscriptionId, evt.providerSubscriptionId)),
+    columns: { status: true, userId: true, tierId: true },
+  })
   const [row] = await db.update(subscriptions)
     .set({
       status: 'cancelled',
@@ -222,4 +265,11 @@ export async function cancelSubscriptionFromWebhook(event: H3Event, evt: Subscri
     resourceId: row?.id ?? evt.providerSubscriptionId,
     after: { provider: evt.provider, providerSubscriptionId: evt.providerSubscriptionId, cancelledAt: evt.cancelledAt },
   })
+
+  if (before && before.status !== 'cancelled' && before.userId) {
+    const tier = before.tierId
+      ? await db.query.membershipTiers.findFirst({ where: and(eq(membershipTiers.id, before.tierId), eq(membershipTiers.siteId, siteId)), columns: { name: true } })
+      : null
+    await notifyMembershipChange(event, siteId, before.userId, 'cancelled', tier?.name)
+  }
 }

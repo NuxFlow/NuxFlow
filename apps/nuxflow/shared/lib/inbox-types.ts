@@ -8,7 +8,8 @@ export interface InboxMessage {
   id: string
   threadId: string
   mailboxId: string | null
-  mailboxName: string
+  /** null once the address it arrived at has been deleted. */
+  mailboxName: string | null
   fromAddress: string
   fromName: string | null
   toAddress: string
@@ -39,6 +40,8 @@ export interface InboxAttachment {
   size: number
   /** False when the file wasn't kept (storage full, or no R2). */
   available: boolean
+  /** Set for an inline image the HTML shows as `cid:…`. */
+  contentId: string | null
 }
 
 /** One message in a conversation, either direction. Its HTML is only ever shown in a

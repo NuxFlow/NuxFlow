@@ -59,6 +59,11 @@ const BLOCKED_WRITE_PREFIXES = [
   '/api/public/auth/register',
   // RSVPs send email to whatever address is typed in.
   '/api/public/rsvp',
+  // Test email, push to every subscriber, and inbox replies all reach real people.
+  '/api/v1/settings/email-test',
+  '/api/v1/push/broadcast',
+  '/api/v1/push/test',
+  '/api/v1/inbox/',
   '/api/public/class-passes',
   '/api/public/bookings',
   // Checkout takes stock and opens Stripe; the shop's admin uploads go to storage.

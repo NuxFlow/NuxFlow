@@ -59,7 +59,7 @@ async function saveForward(m: Mailbox) {
 async function remove(m: Mailbox) {
   const ok = await confirm({
     title: `Delete ${m.siteAddress}?`,
-    description: 'Mail sent to this address will stop arriving. Messages already received are kept but no longer shown under this address. To pause it instead, turn it off.',
+    description: 'Mail sent to this address will stop arriving. Messages already received stay in the Inbox, marked “Deleted address”. To pause it instead, turn it off.',
     confirmLabel: 'Delete',
   })
   if (!ok) return
@@ -108,7 +108,7 @@ async function copy(text: string) {
           <div class="flex items-center gap-4 shrink-0">
             <USwitch :model-value="m.notify" label="Notify team" :disabled="isRunning(m.id)" @update:model-value="update(m, { notify: $event })" />
             <USwitch :model-value="m.enabled" label="On" :disabled="isRunning(m.id)" @update:model-value="update(m, { enabled: $event })" />
-            <UButton size="xs" color="error" variant="ghost" icon="i-lucide-trash-2" :loading="isRunning(m.id)" @click="remove(m)" />
+            <UButton v-if="m.localPart !== 'chat'" size="xs" color="error" variant="ghost" icon="i-lucide-trash-2" :aria-label="`Delete ${m.siteAddress}`" :loading="isRunning(m.id)" @click="remove(m)" />
           </div>
         </li>
       </ul>

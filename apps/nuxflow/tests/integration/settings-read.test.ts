@@ -23,6 +23,9 @@ vi.mock('../../server/utils/db', () => ({
 }))
 
 const { mockSendEmailWithConfig } = vi.hoisted(() => ({ mockSendEmailWithConfig: vi.fn() }))
+// rate-limit.ts relies on Nitro's auto-imported useDb; the test-email route calls it.
+vi.mock('../../server/utils/rate-limit', () => ({ rateLimit: vi.fn().mockResolvedValue(undefined) }))
+
 vi.mock('../../server/utils/email', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   sendEmailWithConfig: mockSendEmailWithConfig,
@@ -154,9 +157,17 @@ describe('POST /api/v1/settings/email-test', () => {
 
   it('uses an explicitly supplied key over the stored one', async () => {
     mockSendEmailWithConfig.mockResolvedValueOnce(undefined)
-    await (emailTestHandler as Handler)(ev(adminId, { provider: 'resend', resendApiKey: 're_typed_in', sendTo: 'x@example.com' }))
+    await (emailTestHandler as Handler)(ev(adminId, { provider: 'resend', resendApiKey: 're_typed_in', sendTo: 'editor@sr.test' }))
     expect(mockSendEmailWithConfig.mock.calls[0][0]).toMatchObject({ resendApiKey: 're_typed_in' })
-    expect(mockSendEmailWithConfig.mock.calls[0][1]).toMatchObject({ to: 'x@example.com' })
+    expect(mockSendEmailWithConfig.mock.calls[0][1]).toMatchObject({ to: 'editor@sr.test' })
+  })
+
+  // It sends through the site's provider (on a hosting platform possibly the operator's
+  // shared quota), so it can't be pointed at strangers.
+  it('only sends to the caller or someone on the site’s team', async () => {
+    await expect((emailTestHandler as Handler)(ev(adminId, { provider: 'resend', resendApiKey: 're_x', sendTo: 'stranger@example.com' })))
+      .rejects.toMatchObject({ statusCode: 422 })
+    expect(mockSendEmailWithConfig).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ to: 'stranger@example.com' }), expect.anything())
   })
 
   it('surfaces a provider failure as a 422 with the provider\'s message', async () => {

@@ -1,8 +1,11 @@
 import { z } from 'zod'
 import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
-import { users } from '@nuxflow/db/schema'
-import { eq } from 'drizzle-orm'
+import { userSiteRoles, users } from '@nuxflow/db/schema'
+import { and, eq } from 'drizzle-orm'
+import { isTeamRole } from '@nuxflow/db/roles'
+import { rateLimit } from '../../../utils/rate-limit'
+import { requireSiteId } from '../../../utils/site-context'
 import { sendEmailWithConfig, loadEmailConfig } from '../../../utils/email'
 import { renderEmailTemplate } from '../../../utils/email-template'
 import { resolveStringSetting, SECRET_MASK } from '../../../utils/settings'
@@ -20,6 +23,10 @@ const bodySchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'admin')
+  // Sends through the site's provider — on a hosting platform possibly the operator's shared
+  // Cloudflare quota — so a few an hour, and only to the site's own team.
+  await rateLimit(event, { limit: 10, windowMs: 60 * 60_000, keyPrefix: `email-test:${userId}` })
+  const siteId = requireSiteId(event)
   const body = await parseBody(event, bodySchema)
 
   const db = useDb(event)
@@ -28,8 +35,14 @@ export default defineEventHandler(async (event) => {
     columns: { email: true, name: true },
   })
 
-  const sendTo = body.sendTo || user?.email
+  const sendTo = (body.sendTo || user?.email || '').trim().toLowerCase()
   if (!sendTo) throw badRequest('No recipient email address')
+  if (sendTo !== user?.email.toLowerCase()) {
+    const team = await db.select({ email: users.email, role: userSiteRoles.role }).from(userSiteRoles)
+      .innerJoin(users, eq(users.id, userSiteRoles.userId))
+      .where(and(eq(userSiteRoles.siteId, siteId), eq(users.email, sendTo)))
+    if (!team.some(t => isTeamRole(t.role))) throw validationError("A test email can only go to you or someone on this site's team.")
+  }
 
   if (body.provider === 'console') {
     return { success: true, message: 'Console provider — check your server logs' }

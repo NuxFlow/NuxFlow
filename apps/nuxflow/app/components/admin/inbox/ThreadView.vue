@@ -43,6 +43,23 @@ async function setStatus(status: InboxThreadMessage['status']) {
   }, { errorTitle: "Couldn't update message", key: 'message' })
 }
 
+// Corrects the AI's sorting by hand, on the message that's open (its full row is in the thread).
+const openMessage = computed(() => data.value?.thread.find(m => m.id === data.value?.message.id) ?? null)
+const CATEGORY_ITEMS = [
+  { label: 'Lead', value: 'lead' },
+  { label: 'Support', value: 'support' },
+  { label: 'Other', value: 'other' },
+  { label: 'Spam', value: 'spam' },
+]
+async function setCategory(category: string) {
+  const url: string = messageUrl.value
+  await run(async () => {
+    await $fetch<unknown>(url, { method: 'PATCH', body: { category } })
+    await refresh()
+    emit('changed')
+  }, { errorTitle: "Couldn't change the category", key: 'message' })
+}
+
 async function remove() {
   const ok = await confirm({
     title: 'Delete this message permanently?',
@@ -89,6 +106,16 @@ async function sendReply() {
         <UButton v-if="data.message.status !== 'spam'" size="xs" color="warning" variant="soft" icon="i-lucide-shield-x" :loading="busy" @click="setStatus('spam')">Spam</UButton>
         <UButton v-else size="xs" color="success" variant="soft" icon="i-lucide-shield-check" :loading="busy" @click="setStatus('read')">Not spam</UButton>
         <UButton size="xs" variant="ghost" icon="i-lucide-mail" :loading="busy" @click="setStatus('new')">Mark unread</UButton>
+        <USelect
+          v-if="openMessage?.direction === 'inbound'"
+          :model-value="openMessage.category ?? undefined"
+          :items="CATEGORY_ITEMS"
+          placeholder="Category"
+          size="xs"
+          class="w-28"
+          aria-label="Category"
+          @update:model-value="(v: string) => setCategory(v)"
+        />
         <UButton v-if="canDelete" size="xs" color="error" variant="ghost" icon="i-lucide-trash-2" :loading="busy" @click="remove">Delete</UButton>
       </div>
     </div>
@@ -110,7 +137,7 @@ async function sendReply() {
       <UAlert v-if="authWarning(m)" color="warning" variant="soft" icon="i-lucide-triangle-alert" :description="authWarning(m)!" />
       <p v-if="m.aiSummary" class="text-xs text-gray-500"><UIcon name="i-lucide-sparkles" class="w-3 h-3 align-[-1px]" /> {{ m.aiSummary }}</p>
 
-      <AdminInboxMessageBody :html="m.htmlBody" :text="m.textBody" />
+      <AdminInboxMessageBody :html="m.htmlBody" :text="m.textBody" :message-id="m.id" :attachments="m.attachments" />
 
       <div v-if="m.attachments.length" class="flex flex-wrap gap-2">
         <component
