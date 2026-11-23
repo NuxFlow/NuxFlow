@@ -1,3 +1,4 @@
+import { CONSENT_NEEDED_ATTR } from '../../shared/lib/cookie-banner'
 import { appearanceValues, loadSiteAppearance, safeSiteColor } from '../utils/site-styles'
 import { accentReadabilityCss, appearanceCss, parseColorMode, siteFontsHref } from '../../shared/lib/theme-customizer'
 import { escapeHtml } from '../../shared/lib/html-text'
@@ -131,9 +132,11 @@ export default defineNitroPlugin((nitro) => {
       // token from the URL. (Under central sign-in those pages don't exist on a site's
       // domain at all — see utils/accounts-origin.ts.)
       if (!isAdmin && !isAuthPath(path) && (customHeadHtml || customBodyHtml)) {
-        const regulatedVisitor = pageCacheVariant(event) === 'r'
+        // Settings → Cookies can let the code load straight away (fonts, verification tags,
+        // the site's own consent tool) — the owner's call, said next to the switch.
+        const holdBack = pageCacheVariant(event) === 'r' && appearance.codeWaitsForConsent
 
-        if (!regulatedVisitor) {
+        if (!holdBack) {
           if (customHeadHtml) html.head.push(customHeadHtml)
           if (customBodyHtml) html.bodyAppend.push(customBodyHtml)
         }
@@ -144,6 +147,8 @@ export default defineNitroPlugin((nitro) => {
           if (customHeadHtml) html.head.push(`<template data-nuxflow-consent-html="head">${customHeadHtml}</template>`)
           if (customBodyHtml) html.bodyAppend.push(`<template data-nuxflow-consent-html="body">${customBodyHtml}</template>`)
           html.bodyAppend.push(CONSENT_ACTIVATION_SCRIPT)
+          // Tells the cookie banner (mode 'auto') this visitor has code waiting on them.
+          html.htmlAttrs.push(CONSENT_NEEDED_ATTR)
         }
       }
     }

@@ -5,6 +5,7 @@
 import type { BusinessInfo } from '@nuxflow/canvas/business'
 import type { PublicSignupSettings } from './signup-prompt'
 import type { PublicChatbotSettings } from './chatbot'
+import type { PublicCookieBanner } from './cookie-banner'
 
 /** Site-wide SEO defaults (Admin → SEO). */
 export interface PublicSiteSeo {
@@ -59,6 +60,8 @@ export interface PublicSite {
   signup: PublicSignupSettings
   /** The website chatbot's bubble; null while it's off or not in the plan. */
   chatbot: PublicChatbotSettings | null
+  /** Settings → Cookies: when the cookie banner shows, and its wording. */
+  cookieBanner: PublicCookieBanner
   /** The shop, when it's on (Admin → Shop). */
   shop: { currency: string; pricesIncludeTax: boolean } | null
   seo: PublicSiteSeo

@@ -1,3 +1,4 @@
+import { COOKIE_BANNER_KEY, parseCookieBannerSettings, publicCookieBanner } from '../../../shared/lib/cookie-banner'
 import type { H3Event } from 'h3'
 import { useDb } from '../../utils/db'
 import { sites, siteSettings, dynamicPlugins, taxonomies } from '@nuxflow/db/schema'
@@ -21,7 +22,7 @@ import type { PublicSite } from '../../../shared/lib/public-site-types'
 import { parseColorMode } from '../../../shared/lib/theme-customizer'
 import { CHATBOT_SETTING_KEY, parseChatbotSettings, publicChatbotSettings } from '../../../shared/lib/chatbot'
 
-const FRONTEND_KEYS = ['frontend.show_header', 'frontend.show_color_toggle', 'theme.dark_mode', 'frontend.show_search', 'frontend.show_sticky_header', 'frontend.show_reading_time', 'frontend.show_toc', 'frontend.logo_size', 'appearance.favicon_url', 'appearance.logo_url', 'integrations.turnstile_site_key', 'layout.header_block', 'layout.footer_block', 'media.enable_image_transformations', SIGNUP_SETTING_KEY, SHOP_ENABLED_KEY, SHOP_CONFIG_KEY, BUSINESS_SETTING_KEY, PODCAST_SETTING_KEY, CHATBOT_SETTING_KEY] as const
+const FRONTEND_KEYS = ['frontend.show_header', 'frontend.show_color_toggle', 'theme.dark_mode', 'frontend.show_search', 'frontend.show_sticky_header', 'frontend.show_reading_time', 'frontend.show_toc', 'frontend.logo_size', 'appearance.favicon_url', 'appearance.logo_url', 'integrations.turnstile_site_key', 'layout.header_block', 'layout.footer_block', 'media.enable_image_transformations', SIGNUP_SETTING_KEY, SHOP_ENABLED_KEY, SHOP_CONFIG_KEY, BUSINESS_SETTING_KEY, PODCAST_SETTING_KEY, CHATBOT_SETTING_KEY, COOKIE_BANNER_KEY] as const
 
 const CACHE_MAX_AGE = 300
 
@@ -98,6 +99,8 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
     // Visitor analytics are being recorded (the AE binding exists), so the browser sends
     // its page-view beacon — page-views.client.ts stays silent otherwise.
     pageViews: getAnalyticsEngine(event) !== null,
+    // Settings → Cookies: the banner's mode and wording.
+    cookieBanner: publicCookieBanner(parseCookieBannerSettings(kvMap[COOKIE_BANNER_KEY])),
     // Every locale the site has content in (the default one included) — lets the
     // [taxonomySlug]/[termSlug] route recognize /es/about as a translated page rather
     // than a taxonomy archive.

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { menuLinkHref, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
+import { COOKIE_SETTINGS_HASH, cookieBannerApplies } from '#shared/lib/cookie-banner'
+import type { PublicSite } from '#shared/lib/public-site-types'
 
 const { data: menu } = await useFetch<{ items: unknown[] } | null>('/api/public/menus/footer', {
   headers: useRequestHeaders(['host']),
@@ -10,6 +12,14 @@ const navItems = computed<MenuItem[]>(() => (menu.value?.items ?? []) as MenuIte
 function href(item: MenuItem | MenuLink) {
   return menuLinkHref(item)
 }
+
+// "Cookie settings" reopens the cookie banner (PublicCookieConsent listens for the link). Only
+// in the browser, where the page's consent marker can be read, and only when the banner applies.
+const { data: site } = useFetch<PublicSite>('/api/public/site', { key: 'nuxflow-public-site', headers: useRequestHeaders(['host']) })
+const showCookieLink = ref(false)
+onMounted(() => {
+  showCookieLink.value = cookieBannerApplies(site.value?.cookieBanner, document.documentElement)
+})
 </script>
 
 <template>
@@ -36,6 +46,11 @@ function href(item: MenuItem | MenuLink) {
             <UIcon v-if="child.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 inline ml-0.5 align-middle" />
           </NuxtLink>
         </template>
+        <a
+          v-if="showCookieLink"
+          :href="COOKIE_SETTINGS_HASH"
+          class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
+        >Cookie settings</a>
       </nav>
     </div>
   </footer>

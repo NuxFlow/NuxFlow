@@ -26,6 +26,7 @@ const allTabs = [
   { label: 'Business', icon: 'i-lucide-store' },
   { label: 'Appointments', icon: 'i-lucide-calendar-clock' },
   { label: 'Podcast', icon: 'i-lucide-podcast' },
+  { label: 'Cookies', icon: 'i-lucide-cookie' },
   { label: 'Email', icon: 'i-lucide-mail' },
   { label: 'Payments', icon: 'i-lucide-credit-card' },
   { label: 'Media', icon: 'i-lucide-hard-drive' },
@@ -381,6 +382,7 @@ async function save() {
         <AdminSettingsBusinessTab v-if="active === 'Business'" />
         <AdminSettingsAppointmentsTab v-if="active === 'Appointments'" />
         <AdminSettingsPodcastTab v-if="active === 'Podcast'" />
+        <AdminSettingsCookiesTab v-if="active === 'Cookies'" />
         <AdminSettingsEmailTab v-if="active === 'Email'" v-model:email="email" :default-from="data?.emailDefaults?.fromAddress" :saving="saving" :on-save="save" />
         <AdminSettingsPaymentsTab v-if="active === 'Payments'" v-model:payments="payments" :domain="general.domain" :saving="saving" :on-save="save" />
         <AdminSettingsMediaTab v-if="active === 'Media'" v-model:cloudflare="cloudflare" v-model:r2="r2" :saving="saving" :on-save="save" :image-transformations-available="data?.imageTransformationsAvailable !== false" />

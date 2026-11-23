@@ -10,6 +10,8 @@ export interface AppearanceCache {
   fontHeading: string
   customHeadHtml: string
   customBodyHtml: string
+  /** Settings → Cookies: hold the custom code back until a visitor in the EU/UK accepts. */
+  codeWaitsForConsent: boolean
 }
 
 const cache = createIsolateCache<AppearanceCache>(60_000)

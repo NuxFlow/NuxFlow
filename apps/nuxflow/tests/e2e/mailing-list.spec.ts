@@ -1,6 +1,6 @@
 /**
  * E2E tests for the mailing list: turning the signup popup on in Admin → Mailing list,
- * a visitor seeing it (only after answering the cookie banner, on their second page),
+ * a visitor seeing it (on their second page; the e2e site has no custom code, so no cookie banner),
  * signing up and getting the reward, closing it for good, and the address showing up
  * in the admin list.
  *
@@ -38,9 +38,8 @@ test.describe.serial('Mailing list', () => {
 
   test('a visitor sees it on their second page, signs up and gets the reward', async ({ browser }) => {
     const { context, page } = await visitorPage(browser)
-    await page.goto('/')
-    // Nothing until the cookie banner is answered.
-    await page.getByRole('button', { name: 'Necessary only' }).click()
+    await gotoHydrated(page, '/')
+    // Not on the first page.
     await expect(page.locator('.nuxflow-signup')).toHaveCount(0)
 
     await page.goto('/blog')
@@ -63,8 +62,7 @@ test.describe.serial('Mailing list', () => {
 
   test('closing it keeps it away', async ({ browser }) => {
     const { context, page } = await visitorPage(browser)
-    await page.goto('/')
-    await page.getByRole('button', { name: 'Necessary only' }).click()
+    await gotoHydrated(page, '/')
     await page.goto('/blog')
     const popup = page.locator('.nuxflow-signup')
     await expect(popup).toBeVisible({ timeout: 15_000 })

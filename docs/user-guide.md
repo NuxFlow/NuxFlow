@@ -33,7 +33,7 @@ The menu on the left is grouped into **Content**, **Media**, **Audience**, **Sal
 
 ### What is and isn't counted
 
-NuxFlow's analytics don't use cookies and don't store anything about individual visitors. Each view records only the page, the visitor's country, the *name* of the website they came from (never the full link, which can contain search terms), and the type of device. That's why you don't need a cookie banner for them.
+NuxFlow's analytics don't use cookies and don't store anything about individual visitors. Each view records only the page, the visitor's country, the *name* of the website they came from (never the full link, which can contain search terms), and the type of device. That's why they don't need a cookie banner. Code you add yourself (Google Analytics, ad pixels, chat widgets) usually does — see [Cookie banner](#cookie-banner).
 
 - A view is counted when a page finishes loading in the visitor's browser, including pages served from the cache and pages opened from your menus.
 - Not counted: search engines and other bots, the admin and sign-in pages, pages that don't exist, and visitors whose browser blocks scripts.
@@ -725,9 +725,31 @@ Inject third-party scripts or HTML snippets into every public page without editi
 | Field | Where it is injected | Typical use |
 |---|---|---|
 | **Head code** | Before `</head>` | Analytics tags (GA4, Meta Pixel), early-loading scripts, custom font `<link>` tags |
-| **Body code** | Before `</body>` | Live chat widgets (Intercom, Crisp), deferred scripts, cookie consent overlays |
+| **Body code** | Before `</body>` | Live chat widgets (Intercom, Crisp), deferred scripts |
 
 > **Security note:** only paste code from sources you trust. The HTML you enter here is injected verbatim into your public pages. It is skipped entirely on all `/admin` routes, and on the sign-in, registration, password-reset, account and setup pages.
+
+For visitors in the UK, EU, EEA and Switzerland, this code waits until they accept optional cookies in the cookie banner (below). If your code sets no optional cookies (a font link, a verification tag) or brings its own consent tool, turn that off at **Admin → Settings → Cookies**.
+
+---
+
+### Cookie banner
+
+Configure it at **Admin → Settings → Cookies**.
+
+NuxFlow's own visitor stats set no cookies, so a site with no custom code doesn't need a banner and, by default, shows none. Once you add code in **Custom code** above, visitors in the UK, EU, EEA and Switzerland see a banner the first time they visit, and that code only runs for them after they accept. Everyone else gets the code straight away. The banner offers **Accept all**, **Reject optional** and **Choose** (analytics and marketing separately); rejecting is as easy as accepting, and nothing optional runs before a choice.
+
+| Setting | What it does |
+|---|---|
+| **Automatic** (default) | Banner shown only to visitors in those countries, only while custom code is waiting for them |
+| **Always** | Banner shown to every visitor until they choose |
+| **Off** | Never shown — for a site with its own consent tool. Turn off the wait too, or your code never runs for those visitors |
+| **Wait for consent before loading custom code** | On by default. Off loads your custom code for everyone straight away |
+| **Wording** | The message, the three buttons and the policy link — write them in your site's language |
+
+Visitors can change their mind at any time: **Cookie settings** in the footer (or a small button in the corner when the page has no footer menu) opens the banner again, and taking consent back reloads the page so the code stops. You can add your own link anywhere, for example a menu item pointing at `#cookie-settings`. Each choice is recorded (what was chosen and when, nothing about who) and kept for 400 days, so you can show consent was asked for.
+
+A page with its own **GDPR banner** block uses that instead of the site banner; both remember the same choice.
 
 ---
 
@@ -965,7 +987,7 @@ Most popups are annoying because they cover the page seconds after you arrive. N
 - By default it's a **small box in the corner**, not a window over the whole page. On phones it's always a small bar at the bottom of the screen, because Google ranks pages with full-screen mobile popups lower.
 - By default it appears **once the visitor is reading**: part-way down a page (50% unless you change it), or on the second page they open. You can choose **when they go to leave** instead (the mouse heads for the tabs or close button; on touch screens it falls back to the reading rule) or **after a number of seconds**.
 - It never appears to signed-in people, to anyone who has already signed up, on admin and account pages, or on any page you list under **Never show on these pages**.
-- It waits until the visitor has answered the cookie banner, so the two never stack.
+- When the cookie banner is showing, it waits until the visitor has answered it, so the two never stack.
 - Once closed, it stays away for 30 days (you can change this).
 
 ### Offering something in return

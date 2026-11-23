@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PublicSite } from '#shared/lib/public-site-types'
-import { CONSENT_EVENT, readConsentCookie } from '@nuxflow/canvas/consent'
+import { CONSENT_EVENT, GDPR_BLOCK_STATE_KEY, readConsentCookie } from '@nuxflow/canvas/consent'
+import { cookieBannerApplies } from '#shared/lib/cookie-banner'
 import {
   isBuiltInExcludedPath,
   isExcludedPath,
@@ -165,8 +166,12 @@ function onPage() {
 
 let consentListener: (() => void) | null = null
 
+// The cookie banner goes first when it's on this page (a GDPR block counts too); with no
+// banner there's nothing to wait for.
+const gdprBlockPresent = useState(GDPR_BLOCK_STATE_KEY, () => false)
 function waitForConsent(then: () => void) {
-  if (readConsentCookie()) {
+  const bannerHere = gdprBlockPresent.value || cookieBannerApplies(site.value?.cookieBanner, document.documentElement)
+  if (readConsentCookie() || !bannerHere) {
     then()
     return
   }
