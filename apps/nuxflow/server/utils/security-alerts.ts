@@ -103,6 +103,9 @@ export async function sendSecurityAlert(siteEvent: H3Event, userId: string, type
     data,
     sendEmailNotification: true,
     sendPush: true,
+    // Where to check (and change) sign-in methods: the person's own account page.
+    pushUrl: '/account',
+    actionLabel: 'Review your account',
   }, siteEvent)
 }
 
@@ -145,6 +148,8 @@ export async function alertOnNewSignIn(requestEvent: H3Event, session: { userId:
     data: { fingerprint, ipAddress: session.ipAddress ?? null },
     sendEmailNotification: !firstEver,
     sendPush: !firstEver,
+    pushUrl: '/account',
+    actionLabel: 'Review your account',
   }, siteEvent)
 }
 

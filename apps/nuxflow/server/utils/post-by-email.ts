@@ -68,6 +68,8 @@ async function rejectPost(input: InboundInput, reason: string, ownerId: string |
     type: 'content.post_by_email',
     title: 'An email to your posting address was not accepted',
     body: `A message from ${input.envelopeFrom} was ignored: ${reason}`,
+    sendEmailNotification: false,
+    sendPush: false,
   }, input.event).catch(err => console.error('[inbound-email] Notify failed:', err))
 }
 

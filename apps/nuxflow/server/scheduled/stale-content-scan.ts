@@ -1,7 +1,8 @@
 import { useDb } from '../utils/db'
 import { contentItems, notifications } from '@nuxflow/db/schema'
 import { and, eq, lt, sql } from 'drizzle-orm'
-import { ulid } from 'ulid'
+import { sendNotification } from '../utils/notify'
+import { createSystemEvent } from '../utils/system-event'
 
 // Bounds how many stale items get flagged per run — same reasoning as
 // MAX_OVERFLOW_ITEMS_PER_RUN in prune-old-data.ts (D1's per-invocation query ceiling).
@@ -58,15 +59,21 @@ export const scanStaleContent = async () => {
   const toNotify = staleItems.filter(item => item.authorId && !alreadyNotifiedIds.has(item.id))
   if (!toNotify.length) return { flagged: staleItems.length, notified: 0 }
 
-  await db.insert(notifications).values(toNotify.map(item => ({
-    id: ulid(),
-    siteId: item.siteId,
-    userId: item.authorId!,
-    type: 'stale_content',
-    title: 'Content may need a refresh',
-    body: `"${item.title}" hasn't been updated in over ${staleDays} days — consider reviewing it for accuracy.`,
-    data: { contentItemId: item.id, slug: item.slug },
-  })))
+  // Through sendNotification, so the author's email/push preferences for this type apply and
+  // the bell links to the item. Tasks have no request: each site gets a system event.
+  const env = globalThis.__env__
+  for (const item of toNotify) {
+    await sendNotification({
+      siteId: item.siteId,
+      userId: item.authorId!,
+      type: 'stale_content',
+      title: 'Content may need a refresh',
+      body: `"${item.title}" hasn't been updated in over ${staleDays} days. Consider reviewing it for accuracy.`,
+      data: { contentItemId: item.id, slug: item.slug },
+      pushUrl: `/admin/content/${item.id}`,
+      actionLabel: 'Review it',
+    }, createSystemEvent({ env, siteId: item.siteId })).catch(err => console.error('[stale-content] Notification failed for', item.id, err))
+  }
 
   return { flagged: staleItems.length, notified: toNotify.length }
 }

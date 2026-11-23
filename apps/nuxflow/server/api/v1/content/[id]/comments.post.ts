@@ -11,6 +11,7 @@ import { checkContentAccess } from '../../../../utils/content-access'
 import { waitUntil } from '../../../../utils/cf-env'
 import { moderateText } from '../../../../utils/moderation'
 import { dispatchPluginHook } from '../../../../utils/plugin-hooks'
+import { notifySiteRole } from '../../../../utils/notify'
 import { comments, contentTypes } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 
@@ -119,6 +120,19 @@ export default defineEventHandler(async (event) => {
         await db.update(comments).set({ status: 'spam' }).where(and(eq(comments.id, id), eq(comments.siteId, siteId)))
         return
       }
+    }
+    // The team hears about comments waiting for their approval (not spam, not their own).
+    if (status === 'pending') {
+      const who = session?.user?.name ?? parsed.guestName ?? 'A visitor'
+      await notifySiteRole(event, {
+        siteId,
+        minRole: 'editor',
+        type: 'comment.pending',
+        title: `New comment from ${who}`,
+        body: parsed.body.length > 160 ? `${parsed.body.slice(0, 157)}…` : parsed.body,
+        pushUrl: '/admin/comments',
+        actionLabel: 'Review comments',
+      })
     }
     // Plugins (`hook:comment.created`) hear about non-spam comments on public pages only —
     // a members-only page's discussion is as gated as the page.

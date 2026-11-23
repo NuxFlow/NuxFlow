@@ -168,8 +168,8 @@ describe('DELETE /api/v1/menus/:id', () => {
 })
 
 describe('notifications', () => {
-  it('sendNotification persists a row and only emails/pushes when asked', async () => {
-    await sendNotification({ siteId: SITE, userId: editorId, type: 'test', title: 'Hi', body: 'plain' }, ev(editorId))
+  it('sendNotification persists a row; explicit false keeps it in-app only', async () => {
+    await sendNotification({ siteId: SITE, userId: editorId, type: 'test', title: 'Hi', body: 'plain', sendEmailNotification: false, sendPush: false }, ev(editorId))
     expect(mockSendEmail).not.toHaveBeenCalled()
     expect(mockSendPush).not.toHaveBeenCalled()
 
@@ -190,6 +190,19 @@ describe('notifications', () => {
     expect(mockSendPush).toHaveBeenCalledWith(expect.anything(), editorId, expect.objectContaining({ url: '/admin' }))
   })
 
+  it("leaves email and push to the person's preference (and the type's default) when not set", async () => {
+    mockSendEmail.mockClear()
+    mockSendPush.mockClear()
+    // event.rsvp defaults to off for both channels.
+    await sendNotification({ siteId: SITE, userId: editorId, type: 'event.rsvp', title: 'RSVP', body: 'b' }, ev(editorId))
+    expect(mockSendEmail).not.toHaveBeenCalled()
+    expect(mockSendPush).not.toHaveBeenCalled()
+    // shop.order defaults to on: sent without the caller asking.
+    await sendNotification({ siteId: SITE, userId: editorId, type: 'shop.order', title: 'Order', body: 'b' }, ev(editorId))
+    expect(mockSendEmail).toHaveBeenCalledTimes(1)
+    expect(mockSendPush).toHaveBeenCalledTimes(1)
+  })
+
   it('does not fail when email or push delivery fails', async () => {
     mockSendEmail.mockRejectedValueOnce(new Error('smtp down'))
     mockSendPush.mockRejectedValueOnce(new Error('push down'))
@@ -206,9 +219,11 @@ describe('notifications', () => {
       { id: ulid(), siteId: SITE, userId: viewerId, type: 't', title: 'mine', body: 'b' },
       { id: ulid(), siteId: OTHER, userId: editorId, type: 't', title: 'other-site', body: 'b' },
     ])
-    const res = await (listNotificationsHandler as Handler)(ev(editorId)) as { notifications: { title: string; userId: string; siteId: string }[] }
+    const res = await (listNotificationsHandler as Handler)(ev(editorId)) as { notifications: { title: string }[]; unreadCount: number }
     expect(res.notifications.length).toBeGreaterThan(0)
-    expect(res.notifications.every(n => n.userId === editorId && n.siteId === SITE)).toBe(true)
+    expect(res.notifications.map(n => n.title)).not.toContain('mine')
+    expect(res.notifications.map(n => n.title)).not.toContain('other-site')
+    expect(res.unreadCount).toBeGreaterThan(0)
   })
 
   it('marks a notification read, but cannot mark someone else\'s', async () => {
@@ -226,5 +241,18 @@ describe('notifications', () => {
     const b = await db.query.notifications.findFirst({ where: and(eq(notifications.id, theirs)) })
     expect(a?.readAt).not.toBeNull()
     expect(b?.readAt).toBeNull()
+  })
+
+  it('marks all of the caller\'s notifications read on this site, nobody else\'s', async () => {
+    const db = getCurrentTestDb()
+    const theirs = ulid()
+    await db.insert(notifications).values([
+      { id: ulid(), siteId: SITE, userId: editorId, type: 't', title: 'x', body: 'b' },
+      { id: theirs, siteId: SITE, userId: viewerId, type: 't', title: 'y', body: 'b' },
+    ])
+    await (readNotificationHandler as Handler)(ev(editorId, { params: { id: 'all' } }))
+    const res = await (listNotificationsHandler as Handler)(ev(editorId)) as { unreadCount: number }
+    expect(res.unreadCount).toBe(0)
+    expect((await db.query.notifications.findFirst({ where: eq(notifications.id, theirs) }))?.readAt).toBeNull()
   })
 })
