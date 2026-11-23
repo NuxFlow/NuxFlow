@@ -29,6 +29,14 @@ export interface MediaItem {
   focalY: number | null
   metadata?: { exif?: ExifData } | null
   createdAt: string
+  /** Where it's used (GET /api/v1/media/:id only, not the list). */
+  usage?: MediaUsageSummary
+}
+
+/** Pages/posts and site settings that use a library file. */
+export interface MediaUsageSummary {
+  items: { id: string; title: string; slug: string; status: string }[]
+  settings: string[]
 }
 
 /** A media library folder, with how many files it holds (GET /api/v1/media/folders). */

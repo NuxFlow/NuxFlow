@@ -46,7 +46,7 @@ withDefaults(defineProps<{
         <UIcon name="i-lucide-image" class="w-4 h-4 text-primary-500" />
         <p class="text-sm font-semibold text-gray-900 dark:text-white">Cloudflare Images</p>
       </div>
-      <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Global CDN image hosting for the Media library. When configured, images are served from Cloudflare's edge instead of stored as base64.</p>
+      <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Global CDN image hosting for the Media library. When set up, new images up to 10 MB go to Cloudflare Images. Cloudflare Images only takes images, so PDFs, audio, video and bigger images go to your R2 bucket: keep one bound (MEDIA_BUCKET) for those.</p>
     </template>
     <div class="space-y-4">
       <UFormField label="Images API Token" hint="Create a token with Cloudflare Images:Edit permission">

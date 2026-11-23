@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
@@ -7,6 +8,13 @@ import { media } from '@nuxflow/db/schema'
 import { scopedById } from '../../../utils/db-helpers'
 import { mediaErrorMessage } from '../../../utils/errors'
 import { requireSiteId } from '../../../utils/site-context'
+import { parseQuery } from '../../../utils/validate'
+import { findMediaUsage, isMediaInUse } from '../../../utils/media-usage'
+import { purgeContentCache } from '../../../utils/edge-cache'
+
+const querySchema = z.object({
+  force: z.enum(['0', '1']).optional().transform(v => v === '1'),
+})
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'editor')
@@ -15,6 +23,14 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
 
   const file = await getMediaByIdOrThrow(db, siteId, id)
+  const { force } = parseQuery(event, querySchema)
+
+  // A file still on pages or in settings breaks them when it goes. Say where, and only
+  // delete when the person confirms (`?force=1`).
+  const usage = await findMediaUsage(db, siteId, file)
+  if (isMediaInUse(usage) && !force) {
+    throw conflict('This file is still in use. Delete it anyway, or replace it on these pages first.', { code: 'in_use', usage })
+  }
 
   // Deliberately not wrapped to swallow a failure — if the remote blob can't actually be
   // removed, the D1 row must not be deleted either, or the blob orphans in storage with
@@ -42,6 +58,11 @@ export default defineEventHandler(async (event) => {
     before: { originalName: file.originalName, storageKey: file.storageKey, mimeType: file.mimeType, ...(!reachable && { orphanedOn: file.storageProvider }) },
   })
   await batchWithAudit(db, [mediaDelete], auditInsert)
+
+  // Cached copies of the pages that showed it would keep pointing at the deleted file.
+  if (isMediaInUse(usage)) {
+    await purgeContentCache(event, { published: usage.items.some(i => i.status === 'published') || usage.settings.length > 0, slugs: usage.items.map(i => i.slug) })
+  }
 
   return noContent(event)
 })

@@ -4,7 +4,7 @@ import { requireRole } from '../../utils/permissions'
 import { applyBackup, parseBackupJson, rewriteImageUrls } from '../../utils/backup'
 import type { NuxFlowBackup, RestoreOptions } from '../../utils/backup'
 import { unzipSync } from 'fflate'
-import { getActiveProvider } from '../../utils/media-providers/index'
+import { getActiveProvider, providerForFile } from '../../utils/media-providers/index'
 import { decodeDataUri } from '../../utils/media-migration'
 import { checkPlanLimit } from '../../utils/hosting-plans'
 import { noteLimit } from '../../utils/backup-restore/plan-limits'
@@ -167,7 +167,8 @@ export default defineEventHandler(async (event) => {
           mediaResult.skipped++
           continue
         }
-        const { url } = await provider.upload(imageFile, storageKey, siteId)
+        const target = await providerForFile(event, provider, { type: item.mimeType, size: imageFile.size })
+        const { url } = await target.upload(imageFile, storageKey, siteId)
 
         urlMap.set(item.url, url)
         mediaResult.uploaded++
@@ -182,7 +183,7 @@ export default defineEventHandler(async (event) => {
           width: item.width ?? undefined,
           height: item.height ?? undefined,
           url,
-          storageProvider: provider.name as 'cloudflare' | 'r2',
+          storageProvider: target.name as 'cloudflare' | 'r2',
           storageKey,
           altText: item.altText ?? undefined,
           caption: item.caption ?? undefined,

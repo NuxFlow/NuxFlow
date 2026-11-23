@@ -77,8 +77,21 @@ export function storageRequiredError(): never {
   throw httpError({ status: 409, message: STORAGE_REQUIRED_MESSAGE, data: { code: 'storage_required' } })
 }
 
-/** The provider new uploads go to, or null when the site has no file storage. */
-export async function findMediaProvider(event: H3Event): Promise<MediaProvider | null> {
+/**
+ * What Cloudflare Images takes: raster images and SVG up to 10 MB (its documented limit).
+ * Everything else (PDFs, audio, video, bigger images) goes to R2.
+ */
+export const CLOUDFLARE_IMAGES_MAX_BYTES = 10 * 1024 * 1024
+export function cloudflareImagesAccepts(file: { type: string; size: number }): boolean {
+  return file.type.toLowerCase().split(';')[0]!.trim().startsWith('image/') && file.size <= CLOUDFLARE_IMAGES_MAX_BYTES
+}
+
+/**
+ * The provider new uploads go to, or null when the site has no file storage. With `file`
+ * (its type and size), a file Cloudflare Images can't take goes to R2 instead — or, with no
+ * bucket bound, is refused (415) with what to do about it.
+ */
+export async function findMediaProvider(event: H3Event, file?: { type: string; size: number }): Promise<MediaProvider | null> {
   // All candidate providers' settings are resolved up front in parallel —
   // each resolveSetting() call is its own D1 round trip (until the 30s
   // per-isolate cache warms up), and none of these values depend on each
@@ -96,7 +109,11 @@ export async function findMediaProvider(event: H3Event): Promise<MediaProvider |
   // deliveryUrl is required alongside the token/account — without it, getUrl() builds a
   // broken relative-path URL (`${deliveryUrl}/${storageKey}/public`) for every uploaded
   // image with no error at upload time.
-  if (imagesToken && accountId && deliveryUrl) {
+  const { r2 } = getCfBindings(event)
+  if (imagesToken && accountId && deliveryUrl && (!file || cloudflareImagesAccepts(file) || !r2)) {
+    if (file && !cloudflareImagesAccepts(file)) {
+      throw httpError({ status: 415, message: 'Cloudflare Images only stores images up to 10 MB. To upload other files (PDFs, audio, video) or bigger images, add an R2 bucket (MEDIA_BUCKET) as well.' })
+    }
     return new CloudflareImagesProvider(accountId, imagesToken, deliveryUrl)
   }
 
@@ -105,7 +122,6 @@ export async function findMediaProvider(event: H3Event): Promise<MediaProvider |
   // r2.dev subdomain) browsers fetch objects straight from R2; without one, objects are
   // served through this Worker at /_nuxflow/media/<key> (server/routes/_nuxflow/media/),
   // so having the bucket bound is all it takes for real media storage.
-  const { r2 } = getCfBindings(event)
   if (r2) {
     return new R2Provider({ bucket: r2, publicUrl: r2PublicUrl || null })
   }
@@ -114,8 +130,33 @@ export async function findMediaProvider(event: H3Event): Promise<MediaProvider |
 }
 
 /** The provider new uploads go to; 409 `storage_required` when the site has none. */
-export async function getActiveProvider(event: H3Event): Promise<MediaProvider> {
-  return (await findMediaProvider(event)) ?? storageRequiredError()
+/**
+ * `provider` for this file, unless it's Cloudflare Images and the file isn't an image it
+ * takes: then R2 (or a 415 saying an R2 bucket is needed).
+ */
+export async function providerForFile(event: H3Event, provider: MediaProvider, file: { type: string; size: number }): Promise<MediaProvider> {
+  return provider.name === 'cloudflare' && !cloudflareImagesAccepts(file) ? getActiveProvider(event, file) : provider
+}
+
+/**
+ * A site's provider by name ('cloudflare' | 'r2'), for acting on a file already stored with
+ * it: with both set up, a file's own provider isn't necessarily the one new images go to.
+ */
+export async function findStoredMediaProvider(event: H3Event, name: string): Promise<MediaProvider | null> {
+  if (name === 'cloudflare') {
+    const active = await findMediaProvider(event)
+    return active?.name === 'cloudflare' ? active : null
+  }
+  if (name === 'r2') {
+    const { r2 } = getCfBindings(event)
+    if (!r2) return null
+    return new R2Provider({ bucket: r2, publicUrl: (await resolveStringSetting(event, 'media.r2_public_url', 'r2PublicUrl')) || null })
+  }
+  return null
+}
+
+export async function getActiveProvider(event: H3Event, file?: { type: string; size: number }): Promise<MediaProvider> {
+  return (await findMediaProvider(event, file)) ?? storageRequiredError()
 }
 
 /** Whether this site can store files at all. */

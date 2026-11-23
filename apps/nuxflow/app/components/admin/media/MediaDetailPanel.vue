@@ -138,6 +138,20 @@ watch(() => props.file?.id, () => { copied.value = false })
                 <UButton v-if="form.focalX !== null || form.focalY !== null" size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" class="h-5 p-1" aria-label="Reset focal point" @click="resetFocalPoint" />
               </span>
             </div>
+            <!-- Where it's used -->
+            <div v-if="file.usage" class="mt-2 text-xs">
+              <p v-if="!file.usage.items.length && !file.usage.settings.length" class="text-gray-400">Not used on any page.</p>
+              <template v-else>
+                <p class="font-medium text-gray-600 dark:text-gray-300">Used on</p>
+                <ul class="mt-0.5 space-y-0.5">
+                  <li v-for="item in file.usage.items" :key="item.id">
+                    <NuxtLink :to="`/admin/content/${item.id}`" class="text-primary-600 dark:text-primary-400 hover:underline">{{ item.title }}</NuxtLink>
+                    <span v-if="item.status !== 'published'" class="text-gray-400"> ({{ item.status }})</span>
+                  </li>
+                  <li v-if="file.usage.settings.length" class="text-gray-500">Site settings ({{ file.usage.settings.join(', ') }})</li>
+                </ul>
+              </template>
+            </div>
             <!-- EXIF data -->
             <p v-if="loading && isImage(file.mimeType) && !detailExif" class="text-gray-400 text-xs mt-2 italic">Loading details…</p>
             <div v-if="detailExif" class="mt-2 text-xs text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800/50 px-2.5 py-1.5 rounded border border-gray-100 dark:border-gray-800 space-y-0.5">

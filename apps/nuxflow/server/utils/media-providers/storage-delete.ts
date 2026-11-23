@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { findMediaProvider } from './index'
+import { findMediaProvider, findStoredMediaProvider } from './index'
 import { eventForSite } from '../site-info'
 
 /**
@@ -36,8 +36,11 @@ export async function deleteStoredMedia(
     console.warn(`[media] Refusing to delete storage key outside site ${siteId}: ${file.storageKey}`)
     return false
   }
-  const provider = await findMediaProvider(eventForSite(event, siteId))
-  if (!provider || provider.name !== file.storageProvider) return false
+  // The site's current provider, or — with both set up — the one this file was stored on.
+  const siteEvent = eventForSite(event, siteId)
+  const active = await findMediaProvider(siteEvent)
+  const provider = active?.name === file.storageProvider ? active : await findStoredMediaProvider(siteEvent, file.storageProvider)
+  if (!provider) return false
   await provider.delete(file.storageKey)
   return true
 }

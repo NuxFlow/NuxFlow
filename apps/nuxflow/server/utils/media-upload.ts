@@ -2,7 +2,7 @@ import type { H3Event } from 'h3'
 import { ulid } from 'ulid'
 import { media } from '@nuxflow/db/schema'
 import { useDb } from './db'
-import type { MediaProvider } from './media-providers/index'
+import { cloudflareImagesAccepts, getActiveProvider, type MediaProvider } from './media-providers/index'
 import { assertWithinPlan } from './hosting-plans'
 import { extractExif } from './exif'
 import { extractImageDimensions } from './image-dimensions'
@@ -43,10 +43,11 @@ export interface StoredMedia { id: string; url: string; width: number | null; he
  */
 export async function storeMediaFile(
   event: H3Event,
-  provider: MediaProvider,
+  chosenProvider: MediaProvider,
   opts: { file: File; userId: string; siteId: string; altText?: string | null },
 ): Promise<StoredMedia> {
   const { file, userId, siteId } = opts
+  let provider = chosenProvider
   if (file.size > MAX_MEDIA_UPLOAD_BYTES) throw httpError({ status: 413, message: 'File too large (max 20 MB)' })
   // Every check below compares against the bare type — the SVG sanitizer used to test
   // `file.type === 'image/svg+xml'` exactly, so `image/svg+xml;x=1` passed the `image/`
@@ -54,6 +55,11 @@ export async function storeMediaFile(
   const mimeType = bareMimeType(file.type)
   if (!isAllowedMediaMimeType(mimeType)) {
     throw httpError({ status: 415, message: `Unsupported file type: ${mimeType || 'unknown'}` })
+  }
+  // Picked before the body was read (to refuse early without storage): Cloudflare Images
+  // only takes images up to 10 MB, so anything else goes to R2 (or is refused, 415).
+  if (provider.name === 'cloudflare' && !cloudflareImagesAccepts({ type: mimeType, size: file.size })) {
+    provider = await getActiveProvider(event, { type: mimeType, size: file.size })
   }
   // The public demo takes images only — a PDF or audio file on the operator's domain is
   // the easiest thing to abuse (demo-mode.ts).

@@ -20,7 +20,7 @@ vi.mock('../../server/utils/cf-env', () => ({
   getCfBindings: () => ({ r2: bucket, kv: null, loader: null }),
 }))
 
-const { getActiveProvider } = await import('../../server/utils/media-providers/index')
+const { getActiveProvider, findStoredMediaProvider } = await import('../../server/utils/media-providers/index')
 const { R2Provider } = await import('../../server/utils/media-providers/r2')
 const { absoluteUrl, absolutizeHtmlUrls, WORKER_MEDIA_PREFIX } = await import('../../server/utils/media-url')
 
@@ -55,6 +55,34 @@ describe('getActiveProvider — zero-config R2', () => {
     settings.set('cloudflare.images_token', 'tok123')
     settings.set('cloudflare.images_delivery_url', 'https://imagedelivery.net/abc123')
     expect((await getActiveProvider(mkEvent())).name).toBe('cloudflare')
+  })
+
+  it("sends files Cloudflare Images can't take (PDFs, audio, images over 10 MB) to R2", async () => {
+    bucket = fakeBucket
+    settings.set('cloudflare.account_id', 'acct123')
+    settings.set('cloudflare.images_token', 'tok123')
+    settings.set('cloudflare.images_delivery_url', 'https://imagedelivery.net/abc123')
+    expect((await getActiveProvider(mkEvent(), { type: 'image/jpeg', size: 2_000_000 })).name).toBe('cloudflare')
+    expect((await getActiveProvider(mkEvent(), { type: 'application/pdf', size: 50_000 })).name).toBe('r2')
+    expect((await getActiveProvider(mkEvent(), { type: 'audio/mpeg', size: 9_000_000 })).name).toBe('r2')
+    expect((await getActiveProvider(mkEvent(), { type: 'image/png', size: 15_000_000 })).name).toBe('r2')
+  })
+
+  it('refuses a non-image with a clear message when only Cloudflare Images is set up', async () => {
+    settings.set('cloudflare.account_id', 'acct123')
+    settings.set('cloudflare.images_token', 'tok123')
+    settings.set('cloudflare.images_delivery_url', 'https://imagedelivery.net/abc123')
+    await expect(getActiveProvider(mkEvent(), { type: 'application/pdf', size: 50_000 })).rejects.toMatchObject({ statusCode: 415 })
+  })
+
+  it("finds a stored file's own provider for deleting it, even when new images go elsewhere", async () => {
+    bucket = fakeBucket
+    settings.set('cloudflare.account_id', 'acct123')
+    settings.set('cloudflare.images_token', 'tok123')
+    settings.set('cloudflare.images_delivery_url', 'https://imagedelivery.net/abc123')
+    expect((await findStoredMediaProvider(mkEvent(), 'r2'))?.name).toBe('r2')
+    expect((await findStoredMediaProvider(mkEvent(), 'cloudflare'))?.name).toBe('cloudflare')
+    expect(await findStoredMediaProvider(mkEvent(), 'local')).toBeNull()
   })
 
   it('refuses uploads when there is no bucket and nothing configured', async () => {
