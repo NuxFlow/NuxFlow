@@ -5,7 +5,7 @@ import { requireRole } from '../../utils/permissions'
 import { buildBackup } from '../../utils/backup'
 import { isSafeUrl, safeFetch } from '../../utils/ssrf'
 import { writeAuditLog } from '../../utils/audit'
-import { getCfBindings } from '../../utils/cf-env'
+import { getCfBindings, waitUntil } from '../../utils/cf-env'
 import { workerMediaKey } from '../../utils/media-url'
 import { requireSiteId } from '../../utils/site-context'
 import { utcDay } from '../../utils/utc-day'
@@ -52,13 +52,6 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // With includeSecrets the export holds every site setting decrypted to plaintext (API
-  // keys, OAuth secrets, etc. — see buildBackup) — worth its own audit trail entry distinct
-  // from ordinary reads, since downloading one is effectively exporting live credentials.
-  await writeAuditLog(event, userId, {
-    action: 'export', resource: 'site', resourceId: siteId,
-    after: { includeSecrets: includeSecrets === '1' },
-  })
 
   const filename = `nuxflow-backup-${utcDay()}.zip`
   setHeader(event, 'Content-Type', 'application/zip')
@@ -118,7 +111,8 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  void (async () => {
+  // Kept alive with waitUntil so the audit entry after the last byte is written too.
+  waitUntil(event, (async () => {
     try {
       const limit = { bytes: 0 }
       for (const item of bundled) {
@@ -149,6 +143,15 @@ export default defineEventHandler(async (event) => {
       await pending
       if (zipError) throw zipError
       await writer.close()
+      // Written once the whole file has gone out: the setup checklist counts this entry as
+      // "backup downloaded", which a download that failed half-way mustn't tick.
+      // With includeSecrets the export holds every site setting decrypted to plaintext (API
+      // keys, OAuth secrets, etc. — see buildBackup) — worth its own audit trail entry distinct
+      // from ordinary reads, since downloading one is effectively exporting live credentials.
+      await writeAuditLog(event, userId, {
+        action: 'export', resource: 'site', resourceId: siteId,
+        after: { includeSecrets: includeSecrets === '1' },
+      })
     } catch (err) {
       // Headers are already sent, so this can't become an HTTP error. Aborting the stream
       // fails the download in the browser instead of leaving a truncated zip that looks
@@ -156,7 +159,7 @@ export default defineEventHandler(async (event) => {
       console.error('[backup] Streaming the backup failed:', err)
       await writer.abort(err).catch(() => {})
     }
-  })()
+  })())
 
   return sendStream(event, readable)
 })

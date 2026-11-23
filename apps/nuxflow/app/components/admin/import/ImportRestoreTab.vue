@@ -22,6 +22,9 @@ const restoreResult = ref<{
     membershipTiers: { created: number; updated: number; skipped: number }
     redirects?: { created: number; updated: number; skipped: number }
     classPasses?: { created: number; updated: number; skipped: number }
+    chatKnowledge?: { created: number; updated: number; skipped: number }
+    comments?: { created: number; skipped: number }
+    mailboxes?: { created: number; updated: number; skipped: number }
     products?: { restored: number; files: number }
     availability?: { feeds: number; blocks: number }
     planLimits?: string[]
@@ -88,13 +91,13 @@ async function runRestore() {
         </div>
         <div>
           <p class="font-semibold text-sm text-gray-900 dark:text-white">Restore from backup</p>
-          <p class="text-xs text-gray-400">Import a .json backup file exported from NuxFlow</p>
+          <p class="text-xs text-gray-400">Restore a backup downloaded from a NuxFlow site</p>
         </div>
       </div>
     </template>
 
     <div class="space-y-5">
-      <UFormField label="Backup file (.json)">
+      <UFormField label="Backup file (.zip or .json)">
         <div
           class="relative flex flex-col items-center justify-center gap-2 border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-xl px-6 py-8 hover:border-primary-400 transition-colors cursor-pointer"
           @click="($refs.restoreFileInput as HTMLInputElement).click()"
@@ -220,6 +223,15 @@ async function runRestore() {
             <li v-if="restoreResult.result.classPasses && (restoreResult.result.classPasses.created || restoreResult.result.classPasses.updated || restoreResult.result.classPasses.skipped)">
               Class passes: {{ restoreResult.result.classPasses.created }} created<span v-if="restoreResult.result.classPasses.updated">, {{ restoreResult.result.classPasses.updated }} updated</span><span v-if="restoreResult.result.classPasses.skipped">, {{ restoreResult.result.classPasses.skipped }} skipped</span>
             </li>
+            <li v-if="restoreResult.result.comments && (restoreResult.result.comments.created || restoreResult.result.comments.skipped)">
+              Comments: {{ restoreResult.result.comments.created }} restored<span v-if="restoreResult.result.comments.skipped">, {{ restoreResult.result.comments.skipped }} skipped</span>
+            </li>
+            <li v-if="restoreResult.result.mailboxes && (restoreResult.result.mailboxes.created || restoreResult.result.mailboxes.updated || restoreResult.result.mailboxes.skipped)">
+              Inbox addresses: {{ restoreResult.result.mailboxes.created }} created<span v-if="restoreResult.result.mailboxes.updated">, {{ restoreResult.result.mailboxes.updated }} updated</span><span v-if="restoreResult.result.mailboxes.skipped">, {{ restoreResult.result.mailboxes.skipped }} skipped</span>
+            </li>
+            <li v-if="restoreResult.result.chatKnowledge && (restoreResult.result.chatKnowledge.created || restoreResult.result.chatKnowledge.updated || restoreResult.result.chatKnowledge.skipped)">
+              Chatbot knowledge: {{ restoreResult.result.chatKnowledge.created }} created<span v-if="restoreResult.result.chatKnowledge.updated">, {{ restoreResult.result.chatKnowledge.updated }} updated</span><span v-if="restoreResult.result.chatKnowledge.skipped">, {{ restoreResult.result.chatKnowledge.skipped }} skipped</span>
+            </li>
             <li v-if="restoreResult.result.products?.restored">
               Products: {{ restoreResult.result.products.restored }} restored<span v-if="restoreResult.result.products.files">, {{ restoreResult.result.products.files }} download files</span>
             </li>
@@ -232,7 +244,7 @@ async function runRestore() {
             <li v-if="restoreResult.result.planLimits?.length" class="text-orange-500">
               Some items were skipped because this site's plan is full: {{ restoreResult.result.planLimits.join(', ') }}.
             </li>
-            <li v-if="restoreResult.media.uploaded">Media: {{ restoreResult.media.uploaded }} images uploaded<span v-if="restoreResult.media.skipped">, {{ restoreResult.media.skipped }} skipped</span></li>
+            <li v-if="restoreResult.media.uploaded">Media: {{ restoreResult.media.uploaded }} files uploaded<span v-if="restoreResult.media.skipped">, {{ restoreResult.media.skipped }} skipped</span></li>
           </ul>
         </template>
       </UAlert>
