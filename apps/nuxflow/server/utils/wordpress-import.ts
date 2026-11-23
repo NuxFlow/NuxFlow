@@ -4,6 +4,7 @@ import { contentTypes, taxonomies, taxonomyContentTypes, taxonomyTerms } from '@
 import type { Db } from './db'
 import { validationError } from './response'
 import { chunk } from '../../shared/lib/array'
+import { IN_LIST_CHUNK } from './db-helpers'
 
 // Server half of the WordPress import. The admin page parses the export in the browser
 // (shared/lib/wxr-parser.ts) and drives these routes one small batch at a time —
@@ -11,9 +12,6 @@ import { chunk } from '../../shared/lib/array'
 // single request has to hold a whole export (a big one exceeded the Worker's 128 MB of
 // memory) or run thousands of D1 queries (D1 allows 1,000 per request). Every step is safe
 // to retry: terms, media and items all reuse what an earlier attempt already created.
-
-/** D1 caps a statement at 100 bound parameters; lookups by a list stay well under it. */
-export const IN_LIST_CHUNK = 90
 
 export const WORDPRESS_TAXONOMIES = {
   category: { slug: 'category', name: 'Categories', isHierarchical: true },

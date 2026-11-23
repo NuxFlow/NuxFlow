@@ -26,7 +26,12 @@ export default defineEventHandler(async (event) => {
     ? await db.selectDistinct({ slug: contentItems.slug })
         .from(contentTaxonomyTerms)
         .innerJoin(contentItems, eq(contentItems.id, contentTaxonomyTerms.contentItemId))
-        .where(and(inArray(contentTaxonomyTerms.termId, terms.map(t => t.id)), eq(contentItems.siteId, siteId), eq(contentItems.status, 'published')))
+        // A subquery, not every term id (D1's 100-parameter cap; tag lists get long).
+        .where(and(
+          inArray(contentTaxonomyTerms.termId, db.select({ id: taxonomyTerms.id }).from(taxonomyTerms).where(eq(taxonomyTerms.taxonomyId, id))),
+          eq(contentItems.siteId, siteId),
+          eq(contentItems.status, 'published'),
+        ))
         .limit(500)
     : []
 

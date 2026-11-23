@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
 import { writeAuditLog } from '../../../utils/audit'
-import { parseRedirectCsv, redirectRuleSchema, saveRedirect } from '../../../utils/redirects'
+import { parseRedirectCsv, redirectRuleSchema, saveRedirects, type RedirectRule } from '../../../utils/redirects'
 import { requireSiteId } from '../../../utils/site-context'
 import type { RedirectImportResult } from '../../../../shared/lib/seo-types'
 
@@ -32,13 +32,17 @@ export default defineEventHandler(async (event) => {
   let updated = 0
   let skipped = 0
 
+  const valid: RedirectRule[] = []
   for (const { line, rule } of rules) {
     const parsed = redirectRuleSchema.safeParse(rule)
     if (!parsed.success) {
       errors.push({ line, message: parsed.error.issues.map(e => e.message).join('; ') })
       continue
     }
-    const saved = await saveRedirect(db, siteId, parsed.data, { overwrite })
+    valid.push(parsed.data)
+  }
+  // One read and one batch for the whole file (D1 caps a request at 1,000 queries).
+  for (const saved of await saveRedirects(db, siteId, valid, { overwrite })) {
     if (saved.action === 'created') createdCount++
     else if (saved.action === 'updated') updated++
     else skipped++

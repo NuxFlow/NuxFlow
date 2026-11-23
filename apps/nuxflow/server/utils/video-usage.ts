@@ -1,3 +1,5 @@
+import { IN_LIST_CHUNK } from './db-helpers'
+import { chunk } from '../../shared/lib/array'
 import type { H3Event } from 'h3'
 import { and, eq, inArray } from 'drizzle-orm'
 import { siteUsageDaily, sites, videoAssets } from '@nuxflow/db/schema'
@@ -142,8 +144,10 @@ export async function syncVideoWatchUsage(db: Db, eventFor: (siteId: string, hos
   if (!account) return result
   const bySite = new Map<string, typeof rows>()
   for (const r of rows) bySite.set(r.siteId, [...(bySite.get(r.siteId) ?? []), r])
-  const hosts = new Map((await db.select({ id: sites.id, domain: sites.domain }).from(sites)
-    .where(inArray(sites.id, [...bySite.keys()]))).map(s => [s.id, s.domain]))
+  // Chunked: D1 allows 100 bound parameters per query.
+  const hosts = new Map((await Promise.all(chunk([...bySite.keys()], IN_LIST_CHUNK).map(ids =>
+    db.select({ id: sites.id, domain: sites.domain }).from(sites).where(inArray(sites.id, ids)),
+  ))).flat().map(s => [s.id, s.domain]))
 
   for (const [siteId, videos] of bySite) {
     result.sites++

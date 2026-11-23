@@ -1,3 +1,5 @@
+import { IN_LIST_CHUNK } from './db-helpers'
+import { chunk } from '../../shared/lib/array'
 import type { H3Event } from 'h3'
 import { eq, inArray, sql } from 'drizzle-orm'
 import { siteDirectory, siteDomains, sites } from '@nuxflow/db/schema'
@@ -58,13 +60,13 @@ export async function syncSiteDirectory(event: H3Event): Promise<DirectorySyncRe
 
   // An address one of the control plane's own sites uses stays with it.
   const hostnames = candidates.map(e => e.hostname)
-  const [ownDomains, ownAliases] = hostnames.length
-    ? await Promise.all([
-        db.select({ hostname: sites.domain, moveState: sites.moveState }).from(sites).where(inArray(sites.domain, hostnames)),
-        db.select({ hostname: siteDomains.hostname, moveState: sites.moveState }).from(siteDomains)
-          .innerJoin(sites, eq(sites.id, siteDomains.siteId)).where(inArray(siteDomains.hostname, hostnames)),
-      ])
-    : [[], []]
+  // Chunked: D1 allows 100 bound parameters per query, and pools hold many sites.
+  const parts = chunk(hostnames, IN_LIST_CHUNK)
+  const [ownDomains, ownAliases] = await Promise.all([
+    Promise.all(parts.map(part => db.select({ hostname: sites.domain, moveState: sites.moveState }).from(sites).where(inArray(sites.domain, part)))).then(r => r.flat()),
+    Promise.all(parts.map(part => db.select({ hostname: siteDomains.hostname, moveState: sites.moveState }).from(siteDomains)
+      .innerJoin(sites, eq(sites.id, siteDomains.siteId)).where(inArray(siteDomains.hostname, part)))).then(r => r.flat()),
+  ])
   // A copy here that is mid-move or left behind by one (site-move.ts) doesn't hold its addresses.
   const ownHosts = new Set([...ownDomains, ...ownAliases].filter(r => isServedCopy(r.moveState)).map(r => r.hostname))
   const entries = candidates.filter((e) => {

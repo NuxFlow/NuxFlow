@@ -1,3 +1,5 @@
+import { IN_LIST_CHUNK } from './db-helpers'
+import { chunk } from '../../shared/lib/array'
 import type { H3Event } from 'h3'
 import { and, eq, inArray } from 'drizzle-orm'
 import { media } from '@nuxflow/db/schema'
@@ -114,12 +116,11 @@ export async function prepareGalleryDownload(event: H3Event, siteId: string, pat
 
   const urls = galleryImageUrls(block)
   const linkUrls = [...new Set(urls.filter(u => !u.startsWith('data:')))]
-  const rows = linkUrls.length
-    ? await db.query.media.findMany({
-        where: and(eq(media.siteId, siteId), inArray(media.url, linkUrls)),
-        columns: { url: true, originalName: true, mimeType: true, size: true, storageProvider: true, storageKey: true },
-      })
-    : []
+  // Chunked: D1 allows 100 bound parameters per query, and a gallery can hold more photos.
+  const rows = (await Promise.all(chunk(linkUrls, IN_LIST_CHUNK).map(part => db.query.media.findMany({
+    where: and(eq(media.siteId, siteId), inArray(media.url, part)),
+    columns: { url: true, originalName: true, mimeType: true, size: true, storageProvider: true, storageKey: true },
+  })))).flat()
   const byUrl = new Map(rows.map(r => [r.url, r]))
 
   const files: Array<Omit<GalleryFile, 'name'> & { baseName: string }> = []

@@ -4,6 +4,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { ulid } from 'ulid'
 import type { Db } from './db'
+import { chunk } from '../../shared/lib/array'
 import { clearRedirectCache, normalizeRedirectPath } from './redirect-cache'
 
 export const REDIRECT_STATUS_CODES = [301, 302, 307, 308, 410] as const
@@ -22,6 +23,11 @@ export const redirectRuleSchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['to'], message: 'A destination is required (or use 410 Gone)' })
     return
   }
+  if (rule.to.startsWith('//') || rule.to.startsWith('/\\')) {
+    // Browsers read //host (and /\host) as another site, not a path on this one.
+    ctx.addIssue({ code: 'custom', path: ['to'], message: 'Destination must be a site path starting with a single / or an http(s) URL' })
+    return
+  }
   if (!rule.to.startsWith('/') && !/^https?:\/\//i.test(rule.to)) {
     ctx.addIssue({ code: 'custom', path: ['to'], message: 'Destination must be a site path starting with / or an http(s) URL' })
     return
@@ -35,79 +41,147 @@ export type RedirectRule = z.infer<typeof redirectRuleSchema>
 
 export interface SavedRedirect { id: string; from: string; to: string; statusCode: number; action: 'created' | 'updated' | 'unchanged' }
 
+interface PlannedRow { id: string; from: string; to: string; statusCode: number; createdAt: string; normFrom: string; normTo: string | null }
+
+// D1 allows 100 bound parameters per statement: a redirects row binds 6, an id list 1 each.
+const INSERT_ROWS_PER_STATEMENT = 15
+const DELETE_IDS_PER_STATEMENT = 90
+
+function sqliteNow(): string {
+  return new Date().toISOString().replace('T', ' ').slice(0, 19)
+}
+
+/**
+ * Applies `rules` in order, by the rules saveRedirect() describes, against one read of the
+ * site's redirects, and writes only what changed in one atomic batch of multi-row
+ * statements. Saving rule by rule cost a full read plus a batch per rule, so a CSV import
+ * of a few hundred lines hit D1's 1,000-queries-per-request cap and stopped half-way.
+ * `removeFrom` first drops any rule whose source is one of those paths (used when a page
+ * moves onto a path that had a rule of its own).
+ */
+export async function saveRedirects(
+  db: Db,
+  siteId: string,
+  rules: RedirectRule[],
+  opts: { overwrite: boolean; removeFrom?: string[] },
+): Promise<SavedRedirect[]> {
+  const loaded = await db.query.redirects.findMany({
+    where: eq(redirects.siteId, siteId),
+    columns: { id: true, from: true, to: true, statusCode: true, createdAt: true },
+  })
+  const original = new Set(loaded.map(r => r.id))
+  const rows = new Map<string, PlannedRow>(loaded.map(r => [r.id, {
+    ...r,
+    normFrom: normalizeRedirectPath(r.from),
+    normTo: r.to.startsWith('/') ? normalizeRedirectPath(r.to) : null,
+  }]))
+  const deleted = new Set<string>()
+  const touched = new Set<string>()
+  const remove = (id: string) => {
+    rows.delete(id)
+    touched.delete(id)
+    if (original.has(id)) deleted.add(id)
+  }
+
+  if (opts.removeFrom?.length) {
+    const paths = new Set(opts.removeFrom.map(p => normalizeRedirectPath(p)))
+    for (const r of [...rows.values()]) if (paths.has(r.normFrom)) remove(r.id)
+  }
+
+  const results: SavedRedirect[] = []
+  for (const rule of rules) {
+    const from = normalizeRedirectPath(rule.from)
+    const to = rule.statusCode === 410 ? '' : rule.to
+    const normTo = to.startsWith('/') ? normalizeRedirectPath(to) : null
+    let existing: PlannedRow | undefined
+    for (const r of rows.values()) {
+      if (r.normFrom === from) { existing = r; break }
+    }
+
+    if (existing && !opts.overwrite) {
+      results.push({ id: existing.id, from: existing.from, to: existing.to, statusCode: existing.statusCode, action: 'unchanged' })
+      continue
+    }
+
+    let id: string
+    let action: SavedRedirect['action']
+    if (existing) {
+      id = existing.id
+      action = existing.to === to && existing.statusCode === rule.statusCode ? 'unchanged' : 'updated'
+      if (existing.from !== from || action === 'updated') {
+        Object.assign(existing, { from, to, statusCode: rule.statusCode, normFrom: from, normTo })
+        touched.add(id)
+      }
+    } else {
+      id = ulid()
+      action = 'created'
+      rows.set(id, { id, from, to, statusCode: rule.statusCode, createdAt: sqliteNow(), normFrom: from, normTo })
+      touched.add(id)
+    }
+
+    if (normTo !== null) {
+      // Flatten chains that now end at this rule's source.
+      for (const r of [...rows.values()]) {
+        if (r.id === id || r.normTo !== from) continue
+        if (r.normFrom === normTo) {
+          // B→A while adding A→B: the old rule would loop; the newer intent wins.
+          remove(r.id)
+        } else {
+          Object.assign(r, { to, normTo })
+          touched.add(r.id)
+        }
+      }
+    }
+    results.push({ id, from, to, statusCode: rule.statusCode, action })
+  }
+
+  // Changed rows are deleted and written back whole (same id and created date), so every
+  // write is a multi-row statement whatever the mix of new and edited rules.
+  const rewrite = [...touched].map(id => rows.get(id)!)
+  const deleteIds = [...deleted, ...rewrite.filter(r => original.has(r.id)).map(r => r.id)]
+  const statements: BatchItem<'sqlite'>[] = []
+  for (const ids of chunk(deleteIds, DELETE_IDS_PER_STATEMENT)) {
+    statements.push(db.delete(redirects).where(and(eq(redirects.siteId, siteId), inArray(redirects.id, ids))))
+  }
+  for (const part of chunk(rewrite, INSERT_ROWS_PER_STATEMENT)) {
+    statements.push(db.insert(redirects).values(part.map(r => ({
+      id: r.id, siteId, from: r.from, to: r.to, statusCode: r.statusCode, createdAt: r.createdAt,
+    }))))
+  }
+  if (statements.length) {
+    await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])
+    clearRedirectCache(siteId)
+  }
+  return results
+}
+
 /**
  * Creates or updates the rule for `from` (one rule per normalized path) and keeps the
  * table free of chains: any existing rule that pointed at this rule's `from` is repointed
  * straight to its new destination (A→B plus B→C becomes A→C, B→C — one hop for crawlers
- * instead of two), and a rule whose `from` is this rule's destination is removed, since it
- * would otherwise bounce visitors straight back out of the page they were sent to.
+ * instead of two), and an old rule going the other way (B→A while adding A→B) is removed,
+ * since it would otherwise send visitors straight back out of the page they were sent to.
  */
 export async function saveRedirect(db: Db, siteId: string, rule: RedirectRule, opts: { overwrite: boolean }): Promise<SavedRedirect> {
-  const from = normalizeRedirectPath(rule.from)
-  const to = rule.statusCode === 410 ? '' : rule.to
-
-  const all = await db.query.redirects.findMany({
-    where: eq(redirects.siteId, siteId),
-    columns: { id: true, from: true, to: true, statusCode: true },
-  })
-  const existing = all.find(r => normalizeRedirectPath(r.from) === from)
-
-  if (existing && !opts.overwrite) {
-    return { ...existing, action: 'unchanged' }
-  }
-
-  const statements: BatchItem<'sqlite'>[] = []
-  let id: string
-  let action: SavedRedirect['action']
-  if (existing) {
-    id = existing.id
-    action = existing.to === to && existing.statusCode === rule.statusCode ? 'unchanged' : 'updated'
-    statements.push(db.update(redirects).set({ from, to, statusCode: rule.statusCode }).where(and(eq(redirects.id, id), eq(redirects.siteId, siteId))))
-  } else {
-    id = ulid()
-    action = 'created'
-    statements.push(db.insert(redirects).values({ id, siteId, from, to, statusCode: rule.statusCode }))
-  }
-
-  if (to.startsWith('/')) {
-    // Flatten chains that now end at this rule's source.
-    const pointingHere = all.filter(r => r.id !== id && r.to.startsWith('/') && normalizeRedirectPath(r.to) === from)
-    for (const r of pointingHere) {
-      if (normalizeRedirectPath(r.from) === normalizeRedirectPath(to)) {
-        // B→A while adding A→B: the old rule would loop; the newer intent wins.
-        statements.push(db.delete(redirects).where(and(eq(redirects.id, r.id), eq(redirects.siteId, siteId))))
-      } else {
-        statements.push(db.update(redirects).set({ to }).where(and(eq(redirects.id, r.id), eq(redirects.siteId, siteId))))
-      }
-    }
-  }
-
-  await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])
-  clearRedirectCache(siteId)
-  return { id, from, to, statusCode: rule.statusCode, action }
+  const [saved] = await saveRedirects(db, siteId, [rule], opts)
+  return saved!
 }
 
 /**
  * Called when a published item's URL changes (slug edit): 301 each old public path to its
  * new one, and drop any rule on the new path so the page is actually reachable there
- * (e.g. an item renamed back to a slug it used to have).
+ * (e.g. an item renamed back to a slug it used to have). One read and one batch however
+ * many paths move (a taxonomy rename moves every term's archive).
  */
 export async function redirectMovedPaths(db: Db, siteId: string, moves: { from: string; to: string }[]): Promise<void> {
   const real = moves.filter(m => m.from !== m.to && m.from !== '/')
   if (real.length === 0) return
-
-  const newPaths = new Set(real.map(m => normalizeRedirectPath(m.to)))
-  const blocking = (await db.query.redirects.findMany({
-    where: eq(redirects.siteId, siteId),
-    columns: { id: true, from: true },
-  })).filter(r => newPaths.has(normalizeRedirectPath(r.from)))
-  if (blocking.length) {
-    await db.delete(redirects).where(and(eq(redirects.siteId, siteId), inArray(redirects.id, blocking.map(b => b.id))))
-  }
-  for (const m of real) {
-    await saveRedirect(db, siteId, { from: m.from, to: m.to, statusCode: 301 }, { overwrite: true })
-  }
-  clearRedirectCache(siteId)
+  await saveRedirects(
+    db,
+    siteId,
+    real.map(m => ({ from: m.from, to: m.to, statusCode: 301 as const })),
+    { overwrite: true, removeFrom: real.map(m => m.to) },
+  )
 }
 
 /**

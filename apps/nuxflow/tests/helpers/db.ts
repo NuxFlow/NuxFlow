@@ -35,7 +35,7 @@ export function getCurrentTestDb(): TestDb {
   if (!caller) return _currentDb
   let watched = _watchedDbs.get(caller)
   if (!watched) {
-    watched = drizzle(_currentClient, { schema, logger: { logQuery: q => recordStatement(q, caller) } })
+    watched = drizzle(_currentClient, { schema, logger: { logQuery: (q, params) => recordStatement(q, caller, params) } })
     _watchedDbs.set(caller, watched)
   }
   return watched
