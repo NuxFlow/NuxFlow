@@ -11,6 +11,8 @@ defineProps<{
   selectedFolderId: string | null | undefined
   creatingFolder: boolean
   newFolderName: string
+  /** Creating and deleting folders is editor+ (server: folders/*). */
+  canManage?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -75,17 +77,19 @@ defineExpose({
       <span class="flex items-center gap-1 shrink-0">
         <span class="text-xs opacity-60">{{ folder.fileCount }}</span>
         <UButton
+          v-if="canManage"
           icon="i-lucide-trash-2"
           size="xs"
           variant="ghost"
           color="error"
+          :aria-label="`Delete folder ${folder.name}`"
           class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 -mr-1"
           @click.stop="emit('delete', folder.id)"
         />
       </span>
     </div>
 
-    <div v-if="creatingFolder" class="px-1 pt-1">
+    <div v-if="creatingFolder && canManage" class="px-1 pt-1">
       <UInput
         ref="newFolderInput"
         :model-value="newFolderName"
@@ -102,7 +106,7 @@ defineExpose({
       </div>
     </div>
     <button
-      v-else
+      v-else-if="canManage"
       class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
       @click="emit('start-create')"
     >

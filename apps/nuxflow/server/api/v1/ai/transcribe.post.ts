@@ -20,7 +20,7 @@ const MAX_AUDIO_SIZE = 20 * 1024 * 1024
  * configured.
  */
 export default defineEventHandler(async (event) => {
-  await requireRole(event, 'editor')
+  await requireRole(event, 'author')
   await rateLimit(event, { limit: 10, windowMs: 60_000, keyPrefix: 'ai-transcribe' })
 
   const ai = getWorkersAiBinding(event)

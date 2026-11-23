@@ -95,6 +95,7 @@ vi.mock('ai', () => ({
 const SITE = 'site-ai-01'
 let userId: string
 let editorId: string
+let viewerId: string
 let mediaId: string
 
 type HandlerFn = (e: H3Event) => Promise<unknown>
@@ -108,6 +109,8 @@ beforeAll(async () => {
   await seedRole(db, userId, SITE, 'author')
   editorId = await seedUser(db, { email: 'editor@ai.test' })
   await seedRole(db, editorId, SITE, 'editor')
+  viewerId = await seedUser(db, { email: 'viewer@ai.test' })
+  await seedRole(db, viewerId, SITE, 'viewer')
   mediaId = await seedMedia(db, SITE, {
     originalName: 'hero-photo.jpg',
     mimeType: 'image/jpeg',
@@ -121,6 +124,14 @@ function mkEvent(body: unknown) {
   return createMockEvent({
     siteId: SITE,
     session: { user: { id: userId, name: 'Author', email: 'author@ai.test' } },
+    body,
+  }) as unknown as H3Event
+}
+
+function mkViewerEvent(body: unknown) {
+  return createMockEvent({
+    siteId: SITE,
+    session: { user: { id: viewerId, name: 'Viewer', email: 'viewer@ai.test' } },
     body,
   }) as unknown as H3Event
 }
@@ -485,14 +496,12 @@ describe('POST /api/v1/ai/generate-content', () => {
     ).rejects.toMatchObject({ statusCode: 502 })
   })
 
-  // AI generation is metered, provider-billed authoring tooling — same baseline as
-  // bulk-alt-text/generate-image (both already require 'editor'). A bare 'author' role
-  // (this file's `mkEvent`) must be rejected, not silently treated as sufficient the way
-  // a plain requireAuth() check would.
-  it('rejects an author-role caller — AI generation requires editor or above', async () => {
+  // AI writing help is for people who write (author+): it only suggests, nothing is saved.
+  // A viewer, who can't write, must still be refused.
+  it('rejects a viewer — AI writing help is for authors and up', async () => {
     await expect(
       (generateContentHandler as HandlerFn)(
-        mkEvent({ description: 'Write about something interesting', tone: 'friendly', format: 'howto' }),
+        mkViewerEvent({ description: 'Write about something interesting', tone: 'friendly', format: 'howto' }),
       ),
     ).rejects.toMatchObject({ statusCode: 403 })
   })
@@ -515,9 +524,17 @@ describe('POST /api/v1/ai/generate-canvas', () => {
     ).rejects.toMatchObject({ statusCode: 503 })
   })
 
-  it('rejects an author-role caller — requires editor or above', async () => {
+  it('lets an author generate a page (it only suggests; nothing is saved)', async () => {
+    mockGetAiSdkModel.mockResolvedValueOnce(Symbol('fake-model'))
+    mockGenerateObject.mockResolvedValueOnce({
+      object: { title: 'Home', slug: 'home', blocks: [{ type: 'canvas-hero', props: [{ key: 'headline', value: 'Welcome' }], children: [] }] },
+    })
+    await expect((generateCanvasHandler as HandlerFn)(mkEvent({ description: 'A landing page for a coffee shop' }))).resolves.toBeDefined()
+  })
+
+  it('rejects a viewer — requires author or above', async () => {
     await expect(
-      (generateCanvasHandler as HandlerFn)(mkEvent({ description: 'A landing page for a coffee shop' })),
+      (generateCanvasHandler as HandlerFn)(mkViewerEvent({ description: 'A landing page for a coffee shop' })),
     ).rejects.toMatchObject({ statusCode: 403 })
   })
 
@@ -900,9 +917,9 @@ describe('POST /api/v1/ai/generate-canvas — changing a page', () => {
     expect(nonBooleanAdditionalProperties(args.schema)).toEqual([])
   })
 
-  it('still requires editor or above', async () => {
+  it('still refuses a viewer', async () => {
     await expect(
-      (generateCanvasHandler as HandlerFn)(mkEvent({ instruction: 'Shorter heading', content: page })),
+      (generateCanvasHandler as HandlerFn)(mkViewerEvent({ instruction: 'Shorter heading', content: page })),
     ).rejects.toMatchObject({ statusCode: 403 })
   })
 })

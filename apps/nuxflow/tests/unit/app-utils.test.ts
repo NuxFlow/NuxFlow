@@ -143,7 +143,7 @@ describe('admin-nav', () => {
     // the create route's.
     '/admin/menus': 'server/api/v1/menus/index.post.ts',
     '/admin/media': 'server/api/v1/media/index.get.ts',
-    '/admin/media/videos': 'server/api/v1/media/video/index.get.ts',
+    '/admin/media/videos': 'server/api/v1/media/video/configured.get.ts',
     '/admin/forms': 'server/api/v1/forms/index.get.ts',
     '/admin/users': 'server/api/v1/users/index.get.ts',
     // The tier list (GET) is author+ for the editor's access picker; managing tiers is admin.

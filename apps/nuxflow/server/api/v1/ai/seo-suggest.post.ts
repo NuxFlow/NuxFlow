@@ -37,7 +37,7 @@ const seoSchema = z.object({
 const SYSTEM = `You are an SEO and GEO (generative engine optimization) expert. Write an SEO title (at most 60 characters) and meta description (at most 155 characters) that accurately summarize the given content, lead with its main topic, and read naturally — no clickbait, no keyword stuffing, no quotation marks around the output. Write in the same language as the content.`
 
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'editor')
+  const { userId } = await requireRole(event, 'author')
   // Single generateObject call, same order of magnitude as grammar.post.ts/
   // generate-content.post.ts (both 15/min).
   await rateLimit(event, { limit: 15, windowMs: 60_000, keyPrefix: 'ai-seo' })

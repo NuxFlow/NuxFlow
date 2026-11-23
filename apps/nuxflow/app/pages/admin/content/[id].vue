@@ -316,6 +316,9 @@ function onTranslated(newId: string) {
 // else's item, or their own item after it was published) — autosave is paused and a
 // notice is shown rather than letting every save fail.
 const canEdit = computed(() => isNew.value || item.value?.canEdit !== false)
+// What this person's role offers: authors write drafts; translating, restoring revisions and
+// client/booking panels are editor+ (the server checks the same).
+const siteRole = useSiteRole()
 
 // AI suggestions: while one is on the canvas waiting for Keep/Discard nothing is saved —
 // autosave used to publish a generated draft on a live page before anyone had looked at
@@ -590,7 +593,7 @@ onUnmounted(() => {
         </div>
 
         <UButton
-          v-if="!isNew"
+          v-if="!isNew && siteRole.can('editor') && !item?.sourceItemId"
           variant="ghost"
           size="sm"
           icon="i-lucide-languages"
@@ -599,7 +602,7 @@ onUnmounted(() => {
         >
           Translate
         </UButton>
-        <UButton variant="ghost" size="sm" icon="i-lucide-history" @click="showRevisions = !showRevisions">
+        <UButton v-if="!isNew" variant="ghost" size="sm" icon="i-lucide-history" @click="showRevisions = !showRevisions">
           Revisions
         </UButton>
         <UButton
@@ -662,6 +665,7 @@ onUnmounted(() => {
           :model-value="{ status: form.status, scheduledAt: form.scheduledAt }"
           :saving="saving"
           :time-zone="siteTimeZone"
+          :readonly="!canEdit"
           @update:model-value="v => { form.status = v.status; form.scheduledAt = v.scheduledAt }"
           @save="save()"
           @publish="publish()"
@@ -721,11 +725,12 @@ onUnmounted(() => {
           <EditorAppointmentPanel v-model:intake-form-id="form.intakeFormId" :disabled="!canEdit" />
         </UCard>
 
-        <UCard v-if="hasAvailabilityBlock">
+        <!-- Bookings data behind these blocks is editor+ (people's details). -->
+        <UCard v-if="hasAvailabilityBlock && siteRole.can('editor')">
           <EditorAvailabilityPanel :item-id="id" :disabled="!canEdit" />
         </UCard>
 
-        <UCard v-if="hasProofingGallery">
+        <UCard v-if="hasProofingGallery && siteRole.can('editor')">
           <EditorGalleryPicksPanel :item-id="id" />
         </UCard>
 

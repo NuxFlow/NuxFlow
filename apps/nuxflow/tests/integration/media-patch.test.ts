@@ -27,7 +27,9 @@ beforeAll(async () => {
   await seedRole(db, viewerUserId, SITE, 'viewer')
   await seedRole(db, authorUserId, SITE, 'author')
 
+  // The author's own upload: an author may only change files they uploaded.
   mediaId = await seedMedia(db, SITE, {
+    uploadedBy: authorUserId,
     originalName: 'landscape.jpg',
     altText: null,
     caption: null,
@@ -151,5 +153,11 @@ describe('PATCH /api/v1/media/:id', () => {
     await expect(
       (handler as HandlerFn)(mkEvent(otherId, { altText: 'cross-site' })),
     ).rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  it("refuses an author changing a file someone else uploaded", async () => {
+    const db = getCurrentTestDb()
+    const otherId = await seedMedia(db, SITE, { originalName: 'theirs.jpg' })
+    await expect((handler as HandlerFn)(mkEvent(otherId, { altText: 'x' }))).rejects.toMatchObject({ statusCode: 403 })
   })
 })

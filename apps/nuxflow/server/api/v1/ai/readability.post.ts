@@ -45,7 +45,7 @@ function stripHtml(html: string): string {
 }
 
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'editor')
+  const { userId } = await requireRole(event, 'author')
   await rateLimit(event, { limit: 15, windowMs: 60_000, keyPrefix: 'ai-readability' })
   const model = await requireAiSdkModel(event, 'fast', { userId })
 

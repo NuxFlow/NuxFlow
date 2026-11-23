@@ -30,14 +30,18 @@ const { data: homepageData } = await useFetch<{
 const homepage = computed(() => homepageData.value?.homepage ?? null)
 
 
+// Each card and quick action only for roles that can open what it links to.
+const { can } = useSiteRole()
+
 const statCards = computed(() => [
   {
-    label: 'Published pages',
+    label: 'Published',
     icon: 'i-lucide-file-text',
     value: stats.value?.publishedPages ?? 0,
     iconBg: 'bg-blue-500/10 dark:bg-blue-500/15',
     iconColor: 'text-blue-500',
     to: '/admin/content',
+    minRole: 'viewer' as const,
   },
   {
     label: 'Media files',
@@ -46,6 +50,7 @@ const statCards = computed(() => [
     iconBg: 'bg-purple-500/10 dark:bg-purple-500/15',
     iconColor: 'text-purple-500',
     to: '/admin/media',
+    minRole: 'viewer' as const,
   },
   {
     label: 'New submissions',
@@ -54,6 +59,7 @@ const statCards = computed(() => [
     iconBg: 'bg-orange-500/10 dark:bg-orange-500/15',
     iconColor: 'text-orange-500',
     to: '/admin/forms',
+    minRole: 'editor' as const,
   },
   {
     label: 'Team members',
@@ -62,8 +68,9 @@ const statCards = computed(() => [
     iconBg: 'bg-green-500/10 dark:bg-green-500/15',
     iconColor: 'text-green-500',
     to: '/admin/users',
+    minRole: 'admin' as const,
   },
-])
+].filter(card => can(card.minRole)))
 </script>
 
 <template>
@@ -87,7 +94,7 @@ const statCards = computed(() => [
     <AdminPlanUsageCard />
 
     <!-- Stat cards -->
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+    <div class="grid grid-cols-2 gap-4" :class="statCards.length > 2 ? 'md:grid-cols-4' : 'md:grid-cols-2'">
       <NuxtLink
         v-for="stat in statCards"
         :key="stat.label"
@@ -140,10 +147,11 @@ const statCards = computed(() => [
     <div>
       <h2 class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-3">Quick actions</h2>
       <div class="flex flex-wrap gap-3">
-        <UButton to="/admin/content/new" icon="i-lucide-plus">New page</UButton>
-        <UButton to="/admin/media" variant="outline" icon="i-lucide-upload">Upload media</UButton>
-        <UButton to="/admin/forms/new/edit" variant="outline" icon="i-lucide-list-plus">New form</UButton>
-        <UButton to="/admin/settings" variant="outline" icon="i-lucide-settings">Settings</UButton>
+        <UButton v-if="can('author')" to="/admin/content/new" icon="i-lucide-plus">New page</UButton>
+        <UButton v-if="can('author')" to="/admin/media" variant="outline" icon="i-lucide-upload">Upload media</UButton>
+        <UButton v-if="can('editor')" to="/admin/forms/new/edit" variant="outline" icon="i-lucide-list-plus">New form</UButton>
+        <UButton v-if="can('admin')" to="/admin/settings" variant="outline" icon="i-lucide-settings">Settings</UButton>
+        <UButton to="/" target="_blank" variant="outline" icon="i-lucide-external-link">View site</UButton>
       </div>
     </div>
   </div>

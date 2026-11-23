@@ -31,7 +31,7 @@ const SYSTEM = `You identify the main subject of an image for smart image croppi
  * to drop straight into that block's props.
  */
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'editor')
+  const { userId } = await requireRole(event, 'author')
   await rateLimit(event, { limit: 15, windowMs: 60_000, keyPrefix: 'ai-focal-point' })
   const model = await requireAiSdkModel(event, 'vision', { userId })
 

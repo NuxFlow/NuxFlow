@@ -260,11 +260,12 @@ describe('POST /api/v1/ai/translate', () => {
 })
 
 describe('POST /api/v1/ai/grammar', () => {
-  it('returns the model\'s corrections for editors only', async () => {
+  it("returns the model's corrections to anyone who writes (authors too)", async () => {
     const corrections = { corrections: [{ original: 'teh', corrected: 'the', reason: 'typo' }] }
     mockGenerateObject.mockResolvedValueOnce({ object: corrections })
     expect(await (grammarHandler as Handler)(ev(editorId, { text: 'teh cat' }))).toEqual(corrections)
-    await expect((grammarHandler as Handler)(ev(authorId, { text: 'x' }))).rejects.toMatchObject({ statusCode: 403 })
+    mockGenerateObject.mockResolvedValueOnce({ object: corrections })
+    expect(await (grammarHandler as Handler)(ev(authorId, { text: 'teh cat' }))).toEqual(corrections)
   })
 
   it('validates text length', async () => {

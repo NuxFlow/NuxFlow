@@ -22,6 +22,9 @@ const props = defineProps<{
   saving: boolean
   deleting: boolean
   aiLoading: boolean
+  /** Deleting is editor+; editing alt text and the rest is author+ (server checks the same). */
+  canDelete?: boolean
+  canEdit?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -213,6 +216,7 @@ watch(() => props.file?.id, () => { copied.value = false })
     <template #footer>
       <div class="flex justify-between w-full">
         <UButton
+          v-if="canDelete"
           color="error"
           variant="ghost"
           icon="i-lucide-trash-2"
@@ -221,9 +225,10 @@ watch(() => props.file?.id, () => { copied.value = false })
         >
           Delete file
         </UButton>
+        <span v-else />
         <div class="flex gap-2">
-          <UButton variant="ghost" @click="open = false">Cancel</UButton>
-          <UButton :loading="saving" @click="emit('save')">Save</UButton>
+          <UButton variant="ghost" @click="open = false">{{ canEdit ? 'Cancel' : 'Close' }}</UButton>
+          <UButton v-if="canEdit" :loading="saving" @click="emit('save')">Save</UButton>
         </div>
       </div>
     </template>

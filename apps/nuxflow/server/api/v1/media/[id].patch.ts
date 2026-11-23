@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { useDb } from '../../../utils/db'
-import { requireRole } from '../../../utils/permissions'
+import { requireRole, roleAtLeast } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { getMediaByIdOrThrow } from '../../../utils/resource-queries'
 import { media, mediaFolders } from '@nuxflow/db/schema'
@@ -17,13 +17,18 @@ const bodySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'author')
+  const { userId, role } = await requireRole(event, 'author')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const id = getRouterParam(event, 'id')!
   const body = await parseBody(event, bodySchema)
 
   const existing = await getMediaByIdOrThrow(db, siteId, id)
+  // An author describes their own uploads; other people's files are an editor's to change
+  // (the same rule as content items: canEditContentItem()).
+  if (!roleAtLeast(role, 'editor') && existing.uploadedBy !== userId) {
+    forbidden('Only an editor can change files someone else uploaded')
+  }
 
   if (body.folderId) {
     const folder = await db.query.mediaFolders.findFirst({

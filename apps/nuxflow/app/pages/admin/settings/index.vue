@@ -18,7 +18,9 @@ definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
 const { data, error: loadError, refresh } = await useFetch<SiteSettingsResponse>('/api/v1/settings')
 
-const tabs = [
+// Danger zone deletes the whole site, which only a super admin may do (settings/index.delete.ts).
+const access = useAdminAccessState()
+const allTabs = [
   { label: 'General', icon: 'i-lucide-settings' },
   { label: 'Appearance', icon: 'i-lucide-palette' },
   { label: 'Business', icon: 'i-lucide-store' },
@@ -33,13 +35,14 @@ const tabs = [
   { label: 'Security', icon: 'i-lucide-shield-check' },
   { label: 'Danger zone', icon: 'i-lucide-triangle-alert' },
 ]
+const tabs = computed(() => allTabs.filter(t => t.label !== 'Danger zone' || access.value?.isSuperAdmin))
 const pageLinks = [
   { label: 'API keys', icon: 'i-lucide-key-round', to: '/admin/settings/api-keys' },
   { label: 'Audit log', icon: 'i-lucide-scroll-text', to: '/admin/settings/audit-log' },
 ]
 const route = useRoute()
 const active = ref(
-  tabs.some(t => t.label === route.query.tab)
+  tabs.value.some(t => t.label === route.query.tab)
     ? (route.query.tab as string)
     : 'General',
 )
