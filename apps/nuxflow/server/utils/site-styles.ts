@@ -2,6 +2,7 @@
 // plugins (theme-resolver.ts, site-settings-resolver.ts), which write them into public
 // pages, and by /_nuxflow/editor-styles, which hands the same styling to the Canvas
 // editor's frame so the editor shows a page as it looks live.
+import { COOKIE_BANNER_KEY, parseCookieBannerSettings } from '../../shared/lib/cookie-banner'
 import type { H3Event } from 'h3'
 import { and, eq, inArray } from 'drizzle-orm'
 import { siteSettings, themes } from '@nuxflow/db/schema'
@@ -91,10 +92,11 @@ export async function loadSiteAppearance(event: H3Event, siteId: string): Promis
     .from(siteSettings)
     .where(and(
       eq(siteSettings.siteId, siteId),
-      inArray(siteSettings.key, ['theme.dark_mode', 'theme.primary_color', 'theme.font_sans', 'theme.font_heading', 'appearance.custom_head_html', 'appearance.custom_body_html']),
+      inArray(siteSettings.key, ['theme.dark_mode', 'theme.primary_color', 'theme.font_sans', 'theme.font_heading', 'appearance.custom_head_html', 'appearance.custom_body_html', COOKIE_BANNER_KEY]),
     ))
 
   const map = Object.fromEntries(rows.map(r => [r.key, String(r.value ?? '')]))
+  const banner = parseCookieBannerSettings(rows.find(r => r.key === COOKIE_BANNER_KEY)?.value)
   const entry: AppearanceCache = {
     darkMode: map['theme.dark_mode'] ?? 'auto',
     primaryColor: map['theme.primary_color'] ?? '',
@@ -102,6 +104,7 @@ export async function loadSiteAppearance(event: H3Event, siteId: string): Promis
     fontHeading: map['theme.font_heading'] ?? 'same',
     customHeadHtml: map['appearance.custom_head_html'] ?? '',
     customBodyHtml: map['appearance.custom_body_html'] ?? '',
+    codeWaitsForConsent: banner.codeWaitsForConsent,
   }
   setCachedAppearance(siteId, entry)
   return entry

@@ -217,6 +217,27 @@ describe('site-settings-resolver', () => {
       expect(consented).toEqual(anonymous)
     })
 
+    it('marks the page for the cookie banner when it holds code back', async () => {
+      const held = blank()
+      await renderSettings(held, { event: ev({ headers: { 'cf-ipcountry': 'GB' } }) })
+      expect(held.htmlAttrs).toContain('data-nuxflow-consent-needed')
+      const free = blank()
+      await renderSettings(free, { event: ev({ headers: { 'cf-ipcountry': 'US' } }) })
+      expect(free.htmlAttrs).not.toContain('data-nuxflow-consent-needed')
+    })
+
+    it('loads the code straight away for everyone when Settings → Cookies turns the wait off', async () => {
+      const db = getCurrentTestDb()
+      await db.delete(siteSettings).where(and(eq(siteSettings.siteId, SITE), eq(siteSettings.key, 'privacy.cookie_banner')))
+      await seedSetting(db, SITE, 'privacy.cookie_banner', { mode: 'auto', codeWaitsForConsent: false })
+      clearAppearanceCache(SITE)
+      const html = blank()
+      await renderSettings(html, { event: ev({ headers: { 'cf-ipcountry': 'DE' } }) })
+      expect(html.head).toContain(TAG)
+      expect(html.head.join('')).not.toContain('data-nuxflow-consent-html')
+      expect(html.htmlAttrs).not.toContain('data-nuxflow-consent-needed')
+    })
+
     it('never injects custom code into the admin', async () => {
       const html = blank()
       await renderSettings(html, { event: ev({ path: '/admin', headers: { 'cf-ipcountry': 'US' } }) })

@@ -1,5 +1,5 @@
 import { useDb } from '../utils/db'
-import { aiGenerationJobs, auditLogs, contentRevisions, rateLimits, notifications, emailLog, emailMessages, crawlerHits, siteUsageDaily, siteInvitations, siteAuthCodes, siteSessions, pluginStorage, orders, chatConversations } from '@nuxflow/db/schema'
+import { aiGenerationJobs, auditLogs, contentRevisions, rateLimits, notifications, emailLog, emailMessages, crawlerHits, siteUsageDaily, siteInvitations, siteAuthCodes, siteSessions, pluginStorage, orders, chatConversations, consentLogs } from '@nuxflow/db/schema'
 import { and, count, eq, inArray, lt, ne, notInArray, sql, isNotNull, isNull, or } from 'drizzle-orm'
 import { chunk } from '../../shared/lib/array'
 import { utcDayAgo } from '../utils/utc-day'
@@ -214,7 +214,14 @@ export const pruneOldData = async () => {
     .where(sql`datetime(${chatConversations.lastMessageAt}) < datetime(${sqliteNow(CHAT_RETENTION_DAYS)})`)
     .returning({ id: chatConversations.id })
 
+  // Cookie consent records: kept 400 days — the consent cookie lasts a year, so a record
+  // can still show what a visitor agreed to for as long as that choice is in effect.
+  const oldConsents = await db.delete(consentLogs)
+    .where(sql`datetime(${consentLogs.createdAt}) < datetime(${sqliteNow(400)})`)
+    .returning({ id: consentLogs.id })
+
   return {
+    prunedConsentLogs: oldConsents.length,
     prunedChats: oldChats.length,
     lapsedOrders: lapsedOrders.length,
     prunedUnpaidOrders: unpaidOrders.length,

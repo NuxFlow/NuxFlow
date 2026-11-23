@@ -204,7 +204,7 @@ async function removeFavicon() {
   <UCard>
     <template #header>
       <p class="text-sm font-semibold text-gray-900 dark:text-white">Custom code</p>
-      <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Inject analytics scripts, chat widgets, or any other HTML into your public pages. Only paste code from trusted sources.</p>
+      <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Inject analytics scripts, chat widgets, or any other HTML into your public pages. Only paste code from trusted sources. Visitors in the UK and EU get it only after accepting optional cookies — see <NuxtLink to="/admin/settings?tab=Cookies" class="text-primary-500 hover:underline">Cookies</NuxtLink>.</p>
     </template>
     <div class="space-y-5">
       <UFormField label="Head code" hint="Injected before </head> — use for scripts that must load early (analytics, fonts).">

@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
     siteId,
     analytics: body.analytics,
     marketing: body.marketing,
-    userAgent: (getRequestHeader(event, 'user-agent') ?? '').slice(0, 256),
+    // No browser string either: the record proves a choice was made, not who made it.
   })
 
   return noContent(event)
