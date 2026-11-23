@@ -41,6 +41,8 @@ const { data: item, error: loadError, refresh } = await useAsyncData(
     canEdit?: boolean
     version?: number
     publicPath?: string
+    locale?: string | null
+    languages?: { id: string; title: string; locale: string | null; status: string; isOriginal: boolean }[]
     sourceItemId?: string | null
     termIds?: string[]
     product?: Omit<ProductForm, 'variants'> & { variants: Omit<ProductFormVariant, 'stockWas'>[] } | null
@@ -724,6 +726,27 @@ onUnmounted(() => {
           @publish="publish()"
         />
 
+        <!-- This item's other language versions -->
+        <UCard v-if="item?.languages?.length">
+          <template #header>
+            <p class="text-sm font-semibold">Languages</p>
+          </template>
+          <p class="text-xs text-gray-500 mb-2">
+            This is the <strong>{{ item.sourceItemId ? 'translation' : 'original' }}</strong>{{ item.locale ? ` (${item.locale})` : '' }}.
+          </p>
+          <ul class="space-y-1">
+            <li v-for="lang in item.languages" :key="lang.id" class="flex items-center justify-between gap-2 text-sm">
+              <NuxtLink :to="`/admin/content/${lang.id}`" class="truncate text-primary-600 dark:text-primary-400 hover:underline">
+                {{ lang.locale ?? '?' }} · {{ lang.title }}
+              </NuxtLink>
+              <span class="flex items-center gap-1 shrink-0">
+                <UBadge v-if="lang.isOriginal" size="xs" variant="soft" color="neutral">Original</UBadge>
+                <UBadge size="xs" variant="soft" :color="lang.status === 'published' ? 'success' : 'neutral'" class="capitalize">{{ lang.status }}</UBadge>
+              </span>
+            </li>
+          </ul>
+        </UCard>
+
         <EditorSeoPanel
           :model-value="{
             seoTitle: form.seoTitle,
@@ -901,6 +924,7 @@ onUnmounted(() => {
         <EditorTranslateModal
           v-if="!isNew"
           :content-item-id="id"
+          :source-locale="item?.locale"
           @translated="(newId: string) => onTranslated(newId)"
           @close="showTranslateModal = false"
         />

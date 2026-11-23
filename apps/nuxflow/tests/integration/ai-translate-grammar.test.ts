@@ -116,7 +116,7 @@ describe('POST /api/v1/ai/translate', () => {
         { type: 'paragraph', content: [{ type: 'text', text: 'ES:Bold', marks: [{ type: 'bold' }] }, { type: 'text', text: 'ES: plain' }] },
       ],
     })
-    const log = await db.query.auditLogs.findFirst({ where: and(eq(auditLogs.resourceId, res.id), eq(auditLogs.action, 'create')) })
+    const log = await db.query.auditLogs.findFirst({ where: and(eq(auditLogs.resourceId, res.id), eq(auditLogs.action, 'ai_assisted_create')) })
     expect(log).toBeDefined()
   })
 

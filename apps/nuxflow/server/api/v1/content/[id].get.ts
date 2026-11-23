@@ -1,8 +1,8 @@
 import { useDb } from '../../../utils/db'
 import { requireAuth, canEditContentItem } from '../../../utils/permissions'
 import { getContentItemOrThrow } from '../../../utils/content-queries'
-import { contentTypes } from '@nuxflow/db/schema'
-import { and, eq } from 'drizzle-orm'
+import { contentItems, contentTypes } from '@nuxflow/db/schema'
+import { and, eq, ne, or } from 'drizzle-orm'
 import { getContentTermIds } from '../../../utils/taxonomy'
 import { settingsForEditor } from '../../../utils/page-password'
 import { requireSiteId } from '../../../utils/site-context'
@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
 
   const item = await getContentItemOrThrow(db, siteId, id, 'Not found')
 
-  const [type, termIds, product, publicPath] = await Promise.all([
+  const [type, termIds, product, publicPath, languages] = await Promise.all([
     db.query.contentTypes.findFirst({
       where: and(eq(contentTypes.id, item.typeId), eq(contentTypes.siteId, siteId)),
       columns: { hasComments: true, slug: true },
@@ -27,6 +27,18 @@ export default defineEventHandler(async (event) => {
     loadProduct(db, siteId, id),
     // Where it's served: `/` for the homepage, /{locale}/{original slug} for a translation.
     itemPublicPath(db, siteId, item),
+    // Its other language versions: an original's translations, or a translation's original
+    // plus its siblings (the editor's Languages card).
+    db.query.contentItems.findMany({
+      where: and(
+        eq(contentItems.siteId, siteId),
+        item.sourceItemId
+          ? or(eq(contentItems.id, item.sourceItemId), and(eq(contentItems.sourceItemId, item.sourceItemId), ne(contentItems.id, item.id)))
+          : eq(contentItems.sourceItemId, item.id),
+      ),
+      columns: { id: true, title: true, locale: true, status: true, sourceItemId: true },
+      limit: 50,
+    }),
   ])
   const shop = product.product || type?.slug === 'product' ? await getShopSettings(event) : null
 
@@ -45,5 +57,6 @@ export default defineEventHandler(async (event) => {
     shopCurrency: shop?.currency ?? null,
     canEdit: canEditContentItem(role, userId, item),
     publicPath,
+    languages: languages.map(l => ({ id: l.id, title: l.title, locale: l.locale, status: l.status, isOriginal: !l.sourceItemId })),
   }
 })

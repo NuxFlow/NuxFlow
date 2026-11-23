@@ -126,7 +126,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
             eq(contentItems.siteId, siteId),
             eq(contentItems.status, 'published'),
           ),
-          columns: { locale: true, slug: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRsvpEnabled: true, eventRecurrence: true, eventPrice: true, eventCurrency: true, fields: true, settings: true },
+          columns: { locale: true, slug: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRsvpEnabled: true, eventRecurrence: true, eventPrice: true, eventCurrency: true, fields: true, settings: true, ogImage: true },
         })
       : Promise.resolve(null),
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { locale: true, timezone: true } }),
@@ -231,7 +231,8 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     excerpt: page.excerpt,
     seoTitle: page.seoTitle,
     seoDescription: page.seoDescription,
-    ogImage: page.ogImage,
+    // A translation without its own picture shows its original's.
+    ogImage: page.ogImage || sourcePageResolved?.ogImage || null,
     canonicalUrl: page.canonicalUrl,
     metaRobots: page.metaRobots,
     // Effective robots directive: the item's own override, else the site's per-content-

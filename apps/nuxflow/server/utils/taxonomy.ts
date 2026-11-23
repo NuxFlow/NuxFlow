@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import { alias } from 'drizzle-orm/sqlite-core'
-import { and, asc, eq, inArray, ne, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import {
   contentItems, contentTaxonomyTerms, contentTypes, sites, taxonomies, taxonomyContentTypes, taxonomyTerms,
@@ -321,6 +321,9 @@ export async function listPublicItems(
     eq(contentItems.siteId, siteId),
     eq(contentItems.status, 'published'),
     eq(contentItems.visibility, 'public'),
+    // Each piece once, in its original language: a translation is reached from its page's
+    // language switcher, not listed again beside its original.
+    isNull(contentItems.sourceItemId),
     extra,
   )
   const [site, [countRow], rows] = await Promise.all([

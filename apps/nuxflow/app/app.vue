@@ -25,6 +25,15 @@ provide(businessContextKey, computed(() => ({
 
 const route = useRoute()
 const isAdminRoute = computed(() => route.path === '/admin' || route.path.startsWith('/admin/'))
+// The language of the page shown: a translation's (/es/…, a code one of its versions uses),
+// else the site's own.
+const activeLocales = useActiveLocales()
+const pageLocale = computed(() => {
+  const first = route.path.split('/')[1] ?? ''
+  if (first && activeLocales.value.some(l => l.locale === first)) return first
+  return siteInfo.value?.locale || 'en'
+})
+const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur'])
 const seo = computed(() => siteInfo.value?.seo)
 
 useHead({
@@ -38,7 +47,9 @@ useHead({
     return `${title} | ${name}`
   },
   htmlAttrs: {
-    lang: computed(() => siteInfo.value?.locale || 'en'),
+    lang: pageLocale,
+    // Arabic, Hebrew, Persian and Urdu read right to left.
+    dir: computed(() => (RTL_LANGUAGES.has(pageLocale.value.split('-')[0]!) && !isAdminRoute.value ? 'rtl' : undefined)),
   },
   link: computed(() => {
     const url = siteInfo.value?.faviconUrl

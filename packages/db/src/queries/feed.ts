@@ -1,5 +1,5 @@
 import { contentItems, contentTaxonomyTerms, contentTypes, sites, users } from '../schema'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm'
 import type { Db } from './types'
 
 /**
@@ -29,6 +29,8 @@ export async function getPublishedPostsForFeed(db: Db, siteId: string, limit = 2
       eq(contentItems.siteId, siteId),
       eq(contentItems.status, 'published'),
       eq(contentItems.visibility, 'public'),
+      // Originals only: a translation isn't a new post (lists skip them too).
+      isNull(contentItems.sourceItemId),
       termIds
         ? inArray(contentItems.id, db.selectDistinct({ id: contentTaxonomyTerms.contentItemId })
             .from(contentTaxonomyTerms)

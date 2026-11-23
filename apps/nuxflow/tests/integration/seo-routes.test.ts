@@ -337,7 +337,7 @@ describe('GET /atom.xml', () => {
 })
 
 describe('feed item links', () => {
-  it('link a translation at /{locale}/{source slug} in both feeds', async () => {
+  it('list each post once, in its original language (no translations) in both feeds', async () => {
     const db = getCurrentTestDb()
     const site = 'site-seo-routes-translations'
     await seedSite(db, { id: site, domain: 'translations.localhost' })
@@ -348,7 +348,8 @@ describe('feed item links', () => {
     const event = () => createMockEvent({ siteId: site }) as unknown as H3Event
     for (const handler of [feedHandler, atomHandler]) {
       const xml = await (handler as HandlerFn)(event()) as string
-      expect(xml).toContain('https://translations.localhost/es/harvest')
+      expect(xml).toContain('https://translations.localhost/harvest')
+      expect(xml).not.toContain('Cosecha')
       expect(xml).not.toContain('harvest-es')
     }
   })
