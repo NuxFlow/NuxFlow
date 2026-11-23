@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { MenuLink, MenuItem } from '#shared/lib/menu-types'
+import { menuLinkHref, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
 
 const { data: menu } = await useFetch<{ items: unknown[] } | null>('/api/public/menus/sidebar', {
   headers: useRequestHeaders(['host']),
@@ -8,7 +8,7 @@ const { data: menu } = await useFetch<{ items: unknown[] } | null>('/api/public/
 const navItems = computed<MenuItem[]>(() => (menu.value?.items ?? []) as MenuItem[])
 
 function href(item: MenuItem | MenuLink) {
-  return item.type === 'url' ? (item.url ?? '/') : `/${item.slug ?? ''}`
+  return menuLinkHref(item)
 }
 </script>
 

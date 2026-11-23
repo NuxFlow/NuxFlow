@@ -244,7 +244,7 @@ async function doDelete() {
       <template #body>
         <div class="space-y-4">
           <p class="text-sm text-gray-500 dark:text-gray-400">
-            Are you sure you want to permanently delete this content? All associated settings, translations, and comments may also be deleted.
+            This permanently deletes the item with its translations, comments and revision history.
           </p>
           <div class="p-3 bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/30 rounded-lg flex items-start gap-2.5">
             <UIcon name="i-lucide-alert-triangle" class="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />

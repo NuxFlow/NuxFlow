@@ -443,6 +443,19 @@ describe('DELETE /api/v1/content/[id]', () => {
     expect(item).toBeUndefined()
   })
 
+  it('refuses to delete the homepage', async () => {
+    const home = await seedContentItem(getCurrentTestDb(), SITE, typeId, { slug: 'home', title: 'Home' })
+    await expect((deleteHandler as HandlerFn)(mkDeleteEvent(home))).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('deletes an original with its translations', async () => {
+    const db = getCurrentTestDb()
+    const original = await seedContentItem(db, SITE, typeId, { slug: 'about-translated', title: 'About' })
+    const es = await seedContentItem(db, SITE, typeId, { slug: 'about-translated-es', title: 'Acerca de', locale: 'es', sourceItemId: original })
+    await (deleteHandler as HandlerFn)(mkDeleteEvent(original))
+    expect(await db.query.contentItems.findFirst({ where: eq(contentItems.id, es) })).toBeUndefined()
+  })
+
   it('returns 404 when the item does not exist', async () => {
     await expect(
       (deleteHandler as HandlerFn)(mkDeleteEvent('nonexistent-delete-id')),

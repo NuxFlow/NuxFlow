@@ -11,7 +11,16 @@ export interface MenuLink {
   /** The linked page's id. Only the menu editor uses it; public menus link by `slug`. */
   contentId?: string
   slug?: string
+  /** Public menus only: the linked page's current address (worked out on the server). */
+  path?: string
   target: '_self' | '_blank'
+}
+
+/** Where a menu link goes: a page's current address, or the typed one. */
+export function menuLinkHref(item: MenuLink): string {
+  if (item.type === 'url') return item.url || '/'
+  if (item.path) return item.path
+  return !item.slug || item.slug === 'home' ? '/' : `/${item.slug}`
 }
 
 /** A top-level menu item: a link with an optional dropdown of links under it. */

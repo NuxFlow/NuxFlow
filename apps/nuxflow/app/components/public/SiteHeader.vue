@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PublicSite } from '#shared/lib/public-site-types'
-import type { MenuLink, MenuItem } from '#shared/lib/menu-types'
+import { menuLinkHref, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
 
 const logoHeightClass = computed(() => {
   const size = site.value?.logoSize ?? 'md'
@@ -21,7 +21,7 @@ const cart = useCart()
 const navItems = computed<MenuItem[]>(() => (menu.value?.items ?? []) as MenuItem[])
 
 function href(item: MenuItem | MenuLink) {
-  return item.type === 'url' ? (item.url ?? '/') : `/${item.slug ?? ''}`
+  return menuLinkHref(item)
 }
 
 const mobileOpen = ref(false)

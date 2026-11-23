@@ -6,7 +6,7 @@ import { batchWithAudit, buildAuditLogInsert, writeAuditLog } from './audit'
 import { scopedById } from './db-helpers'
 import { getActiveProvider } from './media-providers/index'
 import { MAX_MEDIA_UPLOAD_BYTES, bareMimeType, storeMediaFile } from './media-upload'
-import { MENU_LOCATIONS, menuItemsSchema, purgeMenuLocations } from './menus'
+import { freeMenuLocation, MENU_LOCATIONS, menuItemsSchema, purgeMenuLocations } from './menus'
 import { redirectRuleSchema, saveRedirect } from './redirects'
 import { clearRedirectCache } from './redirect-cache'
 import { publicSubmissionData } from './form-files'
@@ -416,7 +416,7 @@ async function createMenu(args: unknown, ctx: McpToolContext): Promise<McpToolRe
 
   const id = ulid()
   const location = p.data.location ?? null
-  await batchWithAudit(ctx.db, [ctx.db.insert(menus).values({ id, siteId: ctx.siteId, name: p.data.name, location, items: converted.items })],
+  await batchWithAudit(ctx.db, [...(location ? [freeMenuLocation(ctx.db, ctx.siteId, location, id)] : []), ctx.db.insert(menus).values({ id, siteId: ctx.siteId, name: p.data.name, location, items: converted.items })],
     buildAuditLogInsert(ctx.event, ctx.apiKeyUserId, { action: 'create', resource: 'menu', resourceId: id, after: { name: p.data.name, location, items: converted.items } }))
   await purgeMenuLocations(ctx.event, ctx.siteId, [location])
   return textResult(`Success: Menu created with ID: ${id}`)
@@ -441,7 +441,8 @@ async function updateMenu(args: unknown, ctx: McpToolContext): Promise<McpToolRe
   if (!Object.keys(changes).length) return textResult('Error: Nothing to change — give name, location or items.')
 
   const update = ctx.db.update(menus).set({ ...changes, updatedAt: sql`(datetime('now'))` }).where(scopedById(menus.id, existing.id, menus.siteId, ctx.siteId))
-  await batchWithAudit(ctx.db, [update], buildAuditLogInsert(ctx.event, ctx.apiKeyUserId, { action: 'update', resource: 'menu', resourceId: existing.id, before: existing, after: changes }))
+  const freeLocation = typeof changes.location === 'string' && changes.location ? [freeMenuLocation(ctx.db, ctx.siteId, changes.location, existing.id)] : []
+  await batchWithAudit(ctx.db, [...freeLocation, update], buildAuditLogInsert(ctx.event, ctx.apiKeyUserId, { action: 'update', resource: 'menu', resourceId: existing.id, before: existing, after: changes }))
   await purgeMenuLocations(ctx.event, ctx.siteId, [existing.location, changes.location === undefined ? existing.location : changes.location])
   return textResult(`Success: Menu ${existing.id} updated.`)
 }
