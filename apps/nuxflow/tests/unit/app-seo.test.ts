@@ -88,6 +88,15 @@ describe('buildPageJsonLd', () => {
     }, site)
     expect(online!.startDate).toBe('2026-10-01')
     expect(online!.location).toEqual({ '@type': 'VirtualLocation', url: 'https://meet.test/x' })
+    expect(online!.offers).toBeUndefined()
+
+    const [paid] = buildPageJsonLd({
+      title: 'Workshop',
+      url: 'https://acme.test/workshop',
+      type: { slug: 'event', name: 'Event' },
+      event: { startAt: '2026-10-01T18:00:00.000Z', location: 'Studio', price: 12.5, currency: 'gbp' },
+    }, site)
+    expect(paid!.offers).toEqual({ '@type': 'Offer', price: '12.50', priceCurrency: 'GBP', url: 'https://acme.test/workshop' })
   })
 
   it('adds FAQPage when the page has accordion Q&As, and never emits undefined keys', () => {

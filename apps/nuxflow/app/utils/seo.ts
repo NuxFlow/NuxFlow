@@ -96,7 +96,7 @@ export interface JsonLdPage {
   updatedAt?: string | null
   author?: { name: string; image: string | null } | null
   type?: { slug: string; name: string } | null
-  event?: { startAt: string; endAt?: string | null; allDay?: boolean | null; location?: string | null; url?: string | null } | null
+  event?: { startAt: string; endAt?: string | null; allDay?: boolean | null; location?: string | null; url?: string | null; price?: number | null; currency?: string | null } | null
   /** A product's variants (the page API's `product`). */
   product?: {
     currency: string
@@ -197,6 +197,10 @@ export function buildPageJsonLd(page: JsonLdPage, site: JsonLdSite): Json[] {
         ? { '@type': 'VirtualLocation', url: e.url }
         : e.location ? { '@type': 'Place', name: e.location, address: e.location } : undefined,
       organizer: publisher,
+      // A paid event's price per place (in the event's currency, whole units like 12.5).
+      offers: e.price && e.price > 0
+        ? { '@type': 'Offer', price: e.price.toFixed(2), priceCurrency: (e.currency || 'USD').toUpperCase(), url: page.url }
+        : undefined,
     })
   } else if (typeSlug === 'product' && page.product?.variants.length) {
     out.push(productJsonLd(page, page.product, publisher))
