@@ -19,6 +19,8 @@ export interface ContentListItem {
   eventStartAt: string | null
   eventEndAt: string | null
   eventAllDay: boolean | null
+  /** The author's name, for the team's list; absent for a delta sync. */
+  authorName?: string | null
 }
 
 export interface ContentListResponse {

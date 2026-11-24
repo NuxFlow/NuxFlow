@@ -26,6 +26,7 @@ import { checkContentDates, contentDateFields } from '../../../utils/content-dat
 import { inlineImageProblem } from '../../../utils/inline-images'
 import { contentPageFields } from '../../../utils/content-seo-fields'
 import { checkFieldValues, fieldDefsForType } from '../../../utils/content-type-fields'
+import { duplicateContentItem } from '../../../utils/content-duplicate'
 
 const bodySchema = z.object({
   // Set when the person kept an AI suggestion before this first save (ai-provenance.ts).
@@ -56,6 +57,11 @@ export default defineEventHandler(async (event) => {
   const { userId, role } = await requireRole(event, 'author')
   const db = useDb(event)
   const siteId = requireSiteId(event)
+  // Admin → Content → Duplicate: { duplicateOf: <id> } makes a draft copy instead.
+  const raw = await readBody<Record<string, unknown> | null>(event)
+  if (raw && typeof raw.duplicateOf === 'string') {
+    return created(event, await duplicateContentItem(event, siteId, raw.duplicateOf, userId))
+  }
   const { pagePassword, product: productInput, aiAssist, ...body } = await parseBody(event, bodySchema)
   assertDemoAllowsContent(event, body.content)
   body.settings = await resolvePageSettings(body.settings, null, pagePassword)

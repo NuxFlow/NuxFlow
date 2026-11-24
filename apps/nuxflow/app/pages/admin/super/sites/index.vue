@@ -51,7 +51,21 @@ const planName = (id: string | null) => (id && planData.value?.plans.find(p => p
 // button was rendered enabled and hydration never corrected it (the API still refuses).
 const currentDomain = useRequestURL().hostname
 const isCurrentSite = (site: SiteListing) => site.domain === currentDomain
-const items = computed(() => data.value?.sites ?? [])
+// Find by name or address, filter by status (all sites are loaded: own and every pool's).
+const siteSearch = ref('')
+const siteStatus = ref('all')
+const siteStatusOptions = [
+  { label: 'Any status', value: 'all' },
+  { label: 'Active', value: 'active' },
+  { label: 'Maintenance', value: 'maintenance' },
+  { label: 'Suspended', value: 'suspended' },
+]
+const items = computed(() => {
+  const q = siteSearch.value.trim().toLowerCase()
+  return (data.value?.sites ?? []).filter(s =>
+    (siteStatus.value === 'all' || s.status === siteStatus.value)
+    && (!q || s.name.toLowerCase().includes(q) || s.domain.toLowerCase().includes(q)))
+})
 
 type Color = 'success' | 'warning' | 'error' | 'primary' | 'neutral'
 const statusColor: Record<string, Color> = { active: 'success', maintenance: 'warning', suspended: 'error' }
@@ -186,6 +200,12 @@ async function deleteSite() {
       :description="m.phase === 'failed' ? MOVE_FAILED_TEXT : MOVE_PAUSED_TEXT"
       :actions="[{ label: 'Open', onClick: () => continueMove(m) }]"
     />
+
+    <div class="flex flex-wrap items-center gap-2">
+      <UInput v-model="siteSearch" icon="i-lucide-search" placeholder="Find by name or address…" size="sm" class="w-64" aria-label="Find sites" />
+      <USelect v-model="siteStatus" :items="siteStatusOptions" size="sm" class="w-36" aria-label="Status" />
+      <span class="text-xs text-gray-500 ml-auto">{{ items.length }} of {{ data?.sites.length ?? 0 }} sites</span>
+    </div>
 
     <UCard>
       <UTable :data="items" :columns="columns">

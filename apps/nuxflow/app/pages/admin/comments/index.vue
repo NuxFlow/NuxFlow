@@ -11,11 +11,23 @@ const tabs = [
   { label: 'Trash', value: 'trash', color: 'neutral' },
 ]
 
-const { data, refresh, pending } = await useFetch<{ comments: AdminComment[] }>('/api/v1/comments', {
-  query: computed(() => ({ status: statusTab.value })),
-  watch: [statusTab],
-  default: () => ({ comments: [] }),
+const search = ref('')
+const searchTerm = ref('')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (v) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => { searchTerm.value = v.trim() }, 300)
 })
+const page = ref(1)
+watch([statusTab, searchTerm], () => { page.value = 1 })
+
+interface CommentsResponse { comments: AdminComment[]; total: number; page: number; limit: number; counts: Partial<Record<AdminComment['status'], number>> }
+const { data, refresh, pending } = await useFetch<CommentsResponse>('/api/v1/comments', {
+  query: computed(() => ({ status: statusTab.value, page: String(page.value), ...(searchTerm.value ? { q: searchTerm.value } : {}) })),
+  watch: [statusTab, searchTerm, page],
+  default: () => ({ comments: [], total: 0, page: 1, limit: 50, counts: {} }),
+})
+const pageCount = computed(() => Math.max(1, Math.ceil((data.value.total || 0) / (data.value.limit || 50))))
 
 const { run, isRunning, loading: anyBusy } = useAdminAction()
 const { confirm } = useConfirm()
@@ -75,8 +87,11 @@ const statusColors: Record<string, UColor> = {
         @click="statusTab = tab.value as AdminComment['status']"
       >
         {{ tab.label }}
+        <span v-if="data.counts[tab.value as AdminComment['status']]" class="ml-1 text-xs opacity-60">{{ data.counts[tab.value as AdminComment['status']] }}</span>
       </button>
     </div>
+
+    <UInput v-model="search" icon="i-lucide-search" placeholder="Find by text or name…" size="sm" class="w-64" aria-label="Find comments" />
 
     <!-- Loading -->
     <div v-if="pending" class="flex justify-center py-12">
@@ -86,7 +101,7 @@ const statusColors: Record<string, UColor> = {
     <!-- Empty state -->
     <div v-else-if="data.comments.length === 0" class="text-center py-16 text-gray-400">
       <UIcon name="i-lucide-message-circle" class="w-12 h-12 mx-auto mb-3 opacity-30" />
-      <p class="text-sm">No {{ statusTab }} comments</p>
+      <p class="text-sm">{{ searchTerm ? 'Nothing matches' : `No ${statusTab} comments` }}</p>
     </div>
 
     <!-- Comment list -->
@@ -146,6 +161,12 @@ const statusColors: Record<string, UColor> = {
           </div>
         </div>
       </UCard>
+    </div>
+
+    <div v-if="pageCount > 1" class="flex items-center justify-center gap-3 text-sm">
+      <UButton size="xs" variant="outline" color="neutral" icon="i-lucide-chevron-left" :disabled="page <= 1" aria-label="Previous page" @click="page--" />
+      <span class="text-gray-500">Page {{ page }} of {{ pageCount }} · {{ data.total }} comments</span>
+      <UButton size="xs" variant="outline" color="neutral" icon="i-lucide-chevron-right" :disabled="page >= pageCount" aria-label="Next page" @click="page++" />
     </div>
   </div>
 </template>

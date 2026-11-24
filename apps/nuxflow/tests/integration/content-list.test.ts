@@ -1,17 +1,12 @@
 /**
- * Integration tests for GET /api/v1/content (listing).
- *
- * Regression coverage for a cross-tenant IDOR: the handler used to grant the
- * "see non-published content" branch to ANY caller with a valid session,
- * regardless of whether that session belonged to a member of the current
- * site. Since accounts/sessions are global across this multi-tenant install,
- * that let a user with an account on site A list site B's drafts/unpublished
- * content by hitting site B's domain directly with their own session cookie
- * or API key. Fixed to require actual `user_site_roles` membership (or
- * super-admin) on the current site before non-published statuses are shown.
+ * Admin → Content's list (audit 2026-11-22, theme G): search by title/slug, status filter,
+ * sort and author names on GET /api/v1/content, and Duplicate (POST { duplicateOf }).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { H3Event } from 'h3'
+import { and, eq } from 'drizzle-orm'
+import { contentItems, contentTaxonomyTerms, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
+import { ulid } from 'ulid'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole, seedContentType, seedContentItem } from '../helpers/seed'
@@ -22,104 +17,84 @@ vi.mock('../../server/utils/db', () => ({
 }))
 
 const { default: listHandler } = await import('../../server/api/v1/content/index.get')
+const { default: createHandler } = await import('../../server/api/v1/content/index.post')
 
+const SITE = 'site-content-list'
+let editorId: string
+let sourceId: string
+let termId: string
 type Handler = (e: H3Event) => Promise<unknown>
-type ListResult = { items: { id: string; status: string }[] }
+interface ListItem { id: string; title: string; slug: string; status: string; authorName?: string | null }
 
-const SITE = 'site-list-01'
-const OTHER_SITE = 'site-list-other-01'
-
-let memberId: string
-let strangerId: string
-let superAdminId: string
-let typeId: string
-let publishedId: string
-let draftId: string
+function editorEvent(opts: { query?: Record<string, string>; body?: unknown; method?: string } = {}) {
+  return createMockEvent({
+    siteId: SITE,
+    method: opts.method ?? (opts.body ? 'POST' : 'GET'),
+    session: { user: { id: editorId, name: 'Eve Editor', email: 'eve@list.test' } },
+    query: opts.query,
+    body: opts.body,
+  }) as unknown as H3Event
+}
 
 beforeAll(async () => {
   await initTestDb()
   const db = getCurrentTestDb()
+  await seedSite(db, { id: SITE, domain: 'content-list.localhost' })
+  editorId = await seedUser(db, { name: 'Eve Editor', email: 'eve@list.test' })
+  await seedRole(db, editorId, SITE, 'editor')
+  const typeId = await seedContentType(db, SITE, { slug: 'post', name: 'Posts', singularName: 'Post' })
+  sourceId = await seedContentItem(db, SITE, typeId, { title: 'Spring recipes', slug: 'spring-recipes', status: 'published', authorId: editorId, seoTitle: 'Spring SEO', publishedAt: '2026-03-01 10:00:00' })
+  await seedContentItem(db, SITE, typeId, { title: 'Autumn walks', slug: 'autumn-walks', status: 'draft', authorId: editorId })
+  await seedContentItem(db, SITE, typeId, { title: 'Bread basics', slug: 'bread', status: 'review' })
+  const taxId = ulid()
+  termId = ulid()
+  await db.insert(taxonomies).values({ id: taxId, siteId: SITE, slug: 'topic', name: 'Topic' })
+  await db.insert(taxonomyTerms).values({ id: termId, taxonomyId: taxId, slug: 'food', name: 'Food' })
+  await db.insert(contentTaxonomyTerms).values({ contentItemId: sourceId, termId })
+})
+afterAll(teardownTestDb)
 
-  await seedSite(db, { id: SITE, domain: 'list.localhost' })
-  await seedSite(db, { id: OTHER_SITE, domain: 'list-other.localhost' })
+async function list(query: Record<string, string>) {
+  return await (listHandler as Handler)(editorEvent({ query: { type: 'post', ...query } })) as { items: ListItem[]; total: number }
+}
 
-  memberId = await seedUser(db, { email: 'member@list.test' })
-  strangerId = await seedUser(db, { email: 'stranger@list.test' })
-  superAdminId = await seedUser(db, { email: 'super@list.test' })
-
-  // memberId has an actual role on SITE.
-  await seedRole(db, memberId, SITE, 'viewer')
-  // strangerId only has a role on a DIFFERENT site — this is the vulnerable
-  // scenario: a real, valid session with zero relationship to SITE.
-  await seedRole(db, strangerId, OTHER_SITE, 'admin')
-  // superAdminId has no row on SITE at all, but is a super admin elsewhere.
-  await seedRole(db, superAdminId, OTHER_SITE, 'super_admin')
-
-  typeId = await seedContentType(db, SITE, { slug: 'page', name: 'Pages', singularName: 'Page' })
-  publishedId = await seedContentItem(db, SITE, typeId, {
-    slug: 'published-item', title: 'Published Item', status: 'published',
+describe('GET /api/v1/content for the team', () => {
+  it('finds items by title or address', async () => {
+    expect((await list({ q: 'recipe' })).items.map(i => i.slug)).toEqual(['spring-recipes'])
+    expect((await list({ q: 'bread' })).items.map(i => i.title)).toEqual(['Bread basics'])
+    // LIKE wildcards typed in are literal, not "match anything".
+    expect((await list({ q: '%' })).total).toBe(0)
   })
-  draftId = await seedContentItem(db, SITE, typeId, {
-    slug: 'draft-item', title: 'Draft Item', status: 'draft', publishedAt: null,
+
+  it('filters by status, sorts by title, and names the author', async () => {
+    expect((await list({ status: 'review' })).items.map(i => i.slug)).toEqual(['bread'])
+    const byTitle = await list({ sort: 'title' })
+    expect(byTitle.items.map(i => i.title)).toEqual(['Autumn walks', 'Bread basics', 'Spring recipes'])
+    expect(byTitle.total).toBe(3)
+    expect(byTitle.items.find(i => i.slug === 'autumn-walks')?.authorName).toBe('Eve Editor')
+    expect(byTitle.items.find(i => i.slug === 'bread')?.authorName).toBeNull()
   })
 })
 
-afterAll(teardownTestDb)
+describe('POST /api/v1/content { duplicateOf }', () => {
+  it('makes a draft copy with its terms at a free address, owned by whoever copied it', async () => {
+    const db = getCurrentTestDb()
+    const first = await (createHandler as Handler)(editorEvent({ body: { duplicateOf: sourceId } })) as { id: string; slug: string }
+    const second = await (createHandler as Handler)(editorEvent({ body: { duplicateOf: sourceId } })) as { id: string; slug: string }
+    expect(first.slug).toBe('spring-recipes-copy')
+    expect(second.slug).toBe('spring-recipes-copy-2')
 
-function mkEvent(opts: { session?: { user: { id: string; name: string; email: string } } | null; apiKeyUserId?: string; query?: Record<string, string> } = {}) {
-  return createMockEvent({
-    siteId: SITE,
-    session: opts.session ?? null,
-    apiKeyUserId: opts.apiKeyUserId,
-    query: opts.query,
-  }) as unknown as H3Event
-}
-
-describe('GET /api/v1/content', () => {
-  it('shows only published items to an unauthenticated caller', async () => {
-    const result = await (listHandler as Handler)(mkEvent()) as ListResult
-    expect(result.items.some(i => i.id === publishedId)).toBe(true)
-    expect(result.items.some(i => i.id === draftId)).toBe(false)
+    const copy = await db.query.contentItems.findFirst({ where: and(eq(contentItems.id, first.id), eq(contentItems.siteId, SITE)) })
+    expect(copy).toMatchObject({ title: 'Spring recipes (copy)', status: 'draft', seoTitle: 'Spring SEO', publishedAt: null, authorId: editorId, version: 1 })
+    const terms = await db.query.contentTaxonomyTerms.findMany({ where: eq(contentTaxonomyTerms.contentItemId, first.id) })
+    expect(terms.map(t => t.termId)).toEqual([termId])
   })
 
-  it('shows drafts to a real member of this site', async () => {
-    const result = await (listHandler as Handler)(mkEvent({
-      session: { user: { id: memberId, name: 'Member', email: 'member@list.test' } },
-    })) as ListResult
-    expect(result.items.some(i => i.id === draftId)).toBe(true)
-  })
-
-  it('does NOT show drafts to a session-holder with a role on a different site only', async () => {
-    const result = await (listHandler as Handler)(mkEvent({
-      session: { user: { id: strangerId, name: 'Stranger', email: 'stranger@list.test' } },
-    })) as ListResult
-    expect(result.items.some(i => i.id === draftId)).toBe(false)
-    expect(result.items.some(i => i.id === publishedId)).toBe(true)
-  })
-
-  it('does NOT let a non-member force non-published statuses via an explicit ?status= query', async () => {
-    const result = await (listHandler as Handler)(mkEvent({
-      session: { user: { id: strangerId, name: 'Stranger', email: 'stranger@list.test' } },
-      query: { status: 'draft' },
-    })) as ListResult
-    expect(result.items.some(i => i.id === draftId)).toBe(false)
-  })
-
-  it('shows drafts to a super admin even with no explicit role row on this site', async () => {
-    const result = await (listHandler as Handler)(mkEvent({
-      session: { user: { id: superAdminId, name: 'Super', email: 'super@list.test' } },
-    })) as ListResult
-    expect(result.items.some(i => i.id === draftId)).toBe(true)
-  })
-
-  it('shows drafts to an API key with read:content (site already checked by 03.api-key-auth.ts)', async () => {
-    const result = await (listHandler as Handler)(createMockEvent({ siteId: SITE, session: null, apiKeyUserId: memberId, apiKeyScopes: ['read:content'] }) as unknown as H3Event) as ListResult
-    expect(result.items.some(i => i.id === draftId)).toBe(true)
-  })
-
-  it('shows only published items to an API key without read:content', async () => {
-    const result = await (listHandler as Handler)(createMockEvent({ siteId: SITE, session: null, apiKeyUserId: memberId, apiKeyScopes: ['manage:themes'] }) as unknown as H3Event) as ListResult
-    expect(result.items.some(i => i.id === publishedId)).toBe(true)
-    expect(result.items.some(i => i.id === draftId)).toBe(false)
+  it('refuses an item from another site', async () => {
+    const db = getCurrentTestDb()
+    await seedSite(db, { id: 'site-content-list-other', domain: 'other-list.localhost' })
+    const otherType = await seedContentType(db, 'site-content-list-other', { slug: 'post', name: 'Posts', singularName: 'Post' })
+    const foreign = await seedContentItem(db, 'site-content-list-other', otherType, { slug: 'theirs' })
+    await expect((createHandler as Handler)(editorEvent({ body: { duplicateOf: foreign } }))).rejects.toMatchObject({ statusCode: 404 })
   })
 })

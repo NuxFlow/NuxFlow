@@ -4,8 +4,10 @@ import { getContentTypeBySlugOrThrow } from '../../../utils/content-queries'
 import { parsePagination } from '../../../utils/pagination'
 import { hasApiKeyScope, isSiteTeamMember } from '../../../utils/permissions'
 import { paginate, countRows } from '@nuxflow/db/queries'
-import { contentItems, contentTaxonomyTerms, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
-import { and, eq, desc, gt, inArray } from 'drizzle-orm'
+import { contentItems, contentTaxonomyTerms, taxonomies, taxonomyTerms, users } from '@nuxflow/db/schema'
+import { and, asc, eq, desc, gt, inArray, or, sql } from 'drizzle-orm'
+import { chunk } from '../../../../shared/lib/array'
+import { IN_LIST_CHUNK } from '../../../utils/db-helpers'
 import { requireSiteId } from '../../../utils/site-context'
 import { parseQuery } from '../../../utils/validate'
 import type { ContentListResponse } from '../../../../shared/lib/content-list-types'
@@ -28,7 +30,18 @@ const querySchema = z.object({
   // Only items tagged with this taxonomy term id (the term itself, not its sub-terms —
   // an editor filtering the admin list wants exactly what's assigned).
   term: z.string().optional(),
+  // Admin → Content: find by title or slug, sort, and filter by author (the team only).
+  q: z.string().trim().max(200).optional(),
+  sort: z.enum(['updated', 'oldest', 'title', 'published']).optional(),
+  author: z.string().max(64).optional(),
 })
+
+const SORTS = {
+  updated: [desc(contentItems.updatedAt)],
+  oldest: [asc(contentItems.createdAt)],
+  title: [asc(contentItems.title)],
+  published: [desc(contentItems.publishedAt), desc(contentItems.updatedAt)],
+} as const
 
 export default defineEventHandler(async (event) => {
   const db = useDb(event)
@@ -79,6 +92,18 @@ export default defineEventHandler(async (event) => {
       .where(and(eq(contentTaxonomyTerms.termId, query.term), eq(taxonomies.siteId, siteId)))))
   }
 
+  // Search, by title or slug — the team's list only (the public has its own search).
+  // %, _ and \ typed in are matched literally (escaped), not as LIKE wildcards.
+  const q = isTeam ? query.q : undefined
+  if (q) {
+    const pattern = `%${q.replace(/[\\%_]/g, ch => `\\${ch}`)}%`
+    conditions.push(or(
+      sql`${contentItems.title} LIKE ${pattern} ESCAPE '\\'`,
+      sql`${contentItems.slug} LIKE ${pattern} ESCAPE '\\'`,
+    )!)
+  }
+  if (isTeam && query.author) conditions.push(eq(contentItems.authorId, query.author))
+
   // Delta sync: return only items modified after a given timestamp.
   // Used by offline clients on reconnect to fetch only what changed.
   // Hits idx_content_items_site_updated (site_id, updated_at) index.
@@ -103,10 +128,19 @@ export default defineEventHandler(async (event) => {
     return { items, type, page, limit } satisfies ContentListResponse
   }
 
+  const orderBy = [...SORTS[query.sort ?? 'updated']]
   const { items, total } = await paginate(
     countRows(db, contentItems, where),
-    () => db.query.contentItems.findMany({ where, orderBy: [desc(contentItems.updatedAt)], columns, limit, offset }),
+    () => db.query.contentItems.findMany({ where, orderBy, columns, limit, offset }),
   )
 
-  return { items, type, page, limit, total } satisfies ContentListResponse
+  // Who wrote each, for the team's list (a name, never an email).
+  const authorIds = isTeam ? [...new Set(items.map(i => i.authorId).filter((x): x is string => Boolean(x)))] : []
+  const names = new Map<string, string>()
+  for (const ids of chunk(authorIds, IN_LIST_CHUNK)) {
+    for (const u of await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids))) names.set(u.id, u.name)
+  }
+  const withAuthors = items.map(i => ({ ...i, authorName: i.authorId ? (names.get(i.authorId) ?? null) : null }))
+
+  return { items: withAuthors, type, page, limit, total } satisfies ContentListResponse
 })

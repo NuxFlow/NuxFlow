@@ -5,13 +5,16 @@ import { requireAuth } from '../../../utils/permissions'
 import { parsePagination } from '../../../utils/pagination'
 import { paginate, countRows } from '@nuxflow/db/queries'
 import { media } from '@nuxflow/db/schema'
-import { and, asc, eq, isNull, desc } from 'drizzle-orm'
+import { and, asc, eq, isNull, desc, like, or, sql, type SQL } from 'drizzle-orm'
 import { requireSiteId } from '../../../utils/site-context'
 
 const querySchema = z.object({
   // 'null' or '' lists the files outside any folder; absent lists everything.
   folderId: z.string().max(100).optional(),
-  sort: z.enum(['name', 'newest']).optional(),
+  sort: z.enum(['name', 'newest', 'oldest', 'largest']).optional(),
+  // Find by file name, alt text or caption; filter by kind of file.
+  q: z.string().trim().max(200).optional(),
+  kind: z.enum(['image', 'video', 'audio', 'document']).optional(),
   page: z.string().optional(),
   limit: z.string().optional(),
 })
@@ -28,9 +31,21 @@ export default defineEventHandler(async (event) => {
       : eq(media.folderId, query.folderId)
     : undefined
 
-  const where = folderFilter
-    ? and(eq(media.siteId, siteId), folderFilter)!
-    : eq(media.siteId, siteId)
+  const conditions: (SQL | undefined)[] = [eq(media.siteId, siteId), folderFilter]
+  if (query.q) {
+    // %, _ and \ typed in are matched literally (escaped), not as LIKE wildcards.
+    const pattern = `%${query.q.replace(/[\\%_]/g, ch => `\\${ch}`)}%`
+    conditions.push(or(
+      sql`${media.originalName} LIKE ${pattern} ESCAPE '\\'`,
+      sql`${media.altText} LIKE ${pattern} ESCAPE '\\'`,
+      sql`${media.caption} LIKE ${pattern} ESCAPE '\\'`,
+    ))
+  }
+  if (query.kind === 'document') {
+    conditions.push(sql`${media.mimeType} NOT LIKE 'image/%' AND ${media.mimeType} NOT LIKE 'video/%' AND ${media.mimeType} NOT LIKE 'audio/%'`)
+  }
+  else if (query.kind) conditions.push(like(media.mimeType, `${query.kind}/%`))
+  const where = and(...conditions)!
 
   const { page, limit, offset } = parsePagination(query, 60)
 
@@ -42,7 +57,11 @@ export default defineEventHandler(async (event) => {
       // gallery; the id tiebreak keeps paging stable when names repeat.
       orderBy: query.sort === 'name'
         ? [asc(media.originalName), asc(media.id)]
-        : [desc(media.createdAt)],
+        : query.sort === 'oldest'
+          ? [asc(media.createdAt), asc(media.id)]
+          : query.sort === 'largest'
+            ? [desc(media.size), asc(media.id)]
+            : [desc(media.createdAt)],
       limit,
       offset,
       // Explicit projection — the admin media grid (app/pages/admin/media/index.vue)
