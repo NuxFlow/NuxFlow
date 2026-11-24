@@ -3,6 +3,7 @@ import { ASSIGNABLE_ROLES, ROLE_LABELS, type AssignableRole, type Role } from '@
 import type { EmailDeliveryOutcome, SiteUsersResponse } from '#shared/lib/team-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'Users' })
 
 const { data, refresh } = await useFetch<SiteUsersResponse>('/api/v1/users')
 const allUsers = computed(() => data.value?.users ?? [])

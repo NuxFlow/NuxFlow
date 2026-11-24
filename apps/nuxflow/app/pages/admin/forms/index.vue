@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AdminForm, AdminFormSummary, AdminFormsResponse } from '#shared/lib/form-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'Forms' })
 
 // The contact form behind the Contact Form block: created automatically, fixed fields, so
 // it opens its inbox rather than the form builder.

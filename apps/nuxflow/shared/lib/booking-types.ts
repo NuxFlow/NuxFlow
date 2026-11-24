@@ -192,6 +192,26 @@ export interface AdminRsvpList {
   dates: { date: string; when: string }[] | null
 }
 
+/** Admin → Bookings (GET /api/v1/rsvps with no event): upcoming events taking bookings. */
+export interface AdminBookingsOverview {
+  events: {
+    id: string
+    title: string
+    status: string
+    /** The next date, in words, in the site's time zone. */
+    nextDate: string
+    repeats: boolean
+    /** Places per date; null = no limit. */
+    capacity: number | null
+    paid: boolean
+    /** Places taken on the dates still to come (for a series, all of them together). */
+    confirmed: number
+    waitlist: number
+    /** Asked for, waiting for the person to confirm by email. */
+    pending: number
+  }[]
+}
+
 /** One row of Admin → Appointments (GET /_nuxflow/appointments?team=, listAppointments()). */
 export interface AdminAppointment {
   id: string

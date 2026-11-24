@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AuditLogEntry } from '#shared/lib/site-admin-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'Audit log' })
 
 const PAGE_SIZE = 200
 const page = ref(1)

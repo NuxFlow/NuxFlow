@@ -497,6 +497,23 @@ describe('RSVPs', () => {
       await expect((listRsvps as Handler)(ev({ query: { event: id } }))).rejects.toMatchObject({ statusCode: 401 })
     })
 
+    it('gives an overview of upcoming bookable events, with counts and no personal details', async () => {
+      const id = await seedEvent({ title: 'Overview night', eventRsvpCapacity: 10 })
+      await bookAndConfirm(id, 'overview@x.test', 3)
+      const past = await seedEvent({ title: 'Long gone', eventStartAt: inDays(-5), eventEndAt: inDays(-5) })
+      const off = await seedEvent({ title: 'No bookings', eventRsvpEnabled: false })
+      await expect((listRsvps as Handler)(ev({ userId: authorId }))).rejects.toMatchObject({ statusCode: 403 })
+
+      const res = await (listRsvps as Handler)(ev({ userId: editorId })) as { events: Array<{ id: string; confirmed: number; capacity: number | null; nextDate: string }> }
+      const row = res.events.find(e => e.id === id)
+      expect(row).toMatchObject({ confirmed: 3, capacity: 10 })
+      expect(row?.nextDate).toBeTruthy()
+      const ids = res.events.map(e => e.id)
+      expect(ids).not.toContain(past)
+      expect(ids).not.toContain(off)
+      expect(JSON.stringify(res)).not.toContain('overview@x.test')
+    })
+
     it('lists, counts and exports, with spreadsheet formulas made safe', async () => {
       const id = await seedEvent()
       await bookAndConfirm(id, 'list@x.test', 2)

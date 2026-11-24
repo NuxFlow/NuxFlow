@@ -15,6 +15,7 @@ import type {
 } from '~/types/admin-settings'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'Settings' })
 
 const { data, error: loadError, refresh } = await useFetch<SiteSettingsResponse>('/api/v1/settings')
 

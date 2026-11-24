@@ -11,6 +11,7 @@ import {
 } from '#shared/lib/theme-customizer'
 
 definePageMeta({ layout: false, middleware: ['auth'] })
+useHead({ title: 'Visual Customizer' })
 
 // ── State ─────────────────────────────────────────────────────────────────────
 

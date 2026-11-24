@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ApiKeySummary } from '#shared/lib/site-admin-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'API keys' })
 
 const { data, refresh } = await useFetch<{ apiKeys: ApiKeySummary[] }>('/api/v1/api-keys')
 const keys = computed(() => data.value?.apiKeys ?? [])

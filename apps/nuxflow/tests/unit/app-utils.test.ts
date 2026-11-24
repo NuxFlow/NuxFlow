@@ -111,7 +111,8 @@ describe('admin-nav', () => {
   })
 
   it('lights the parent link on a page that is not in the menu', () => {
-    expect(activeNavTo('/admin/events/01ABC')).toBe('/admin/content?type=event')
+    // An event's attendee list sits under Bookings, which is in the menu itself.
+    expect(activeNavTo('/admin/events/01ABC')).toBe('/admin/events')
     expect(activeNavTo('/admin/inbox/mailboxes')).toBe('/admin/inbox')
     expect(navGroupOf(activeNavTo('/admin/inbox/mailboxes'))).toBe('audience')
     for (const item of ADMIN_NAV.filter(i => i.highlights)) {

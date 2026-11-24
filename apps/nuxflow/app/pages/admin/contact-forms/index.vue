@@ -4,6 +4,7 @@ import type { AdminFormsResponse } from '#shared/lib/form-types'
 // form like any other, and its messages are in its Submissions inbox. This page only
 // keeps old links and bookmarks working.
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'Contact form' })
 
 // useRequestFetch forwards the admin's cookies when this runs during SSR.
 const forms = await useRequestFetch()<AdminFormsResponse>('/api/v1/forms').catch(() => null)

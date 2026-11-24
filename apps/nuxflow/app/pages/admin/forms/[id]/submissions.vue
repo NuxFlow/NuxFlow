@@ -14,6 +14,7 @@ import { formatFileSize } from '#shared/lib/form-files'
 import type { FormSubmissionsResponse } from '#shared/lib/form-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'Form submissions' })
 
 // The inbox for one form's submissions — every form, including the built-in contact form.
 

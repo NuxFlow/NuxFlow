@@ -5,6 +5,7 @@ import type { AdminForm, AdminFormField, FormFieldType, FormStatus } from '#shar
 import { slugify } from '#shared/lib/slug'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'Edit form' })
 
 const route = useRoute()
 const id = route.params.id as string
