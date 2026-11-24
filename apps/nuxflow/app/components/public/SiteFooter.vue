@@ -3,8 +3,12 @@ import { menuLinkHref, type MenuLink, type MenuItem } from '#shared/lib/menu-typ
 import { COOKIE_SETTINGS_HASH, cookieBannerApplies } from '#shared/lib/cookie-banner'
 import type { PublicSite } from '#shared/lib/public-site-types'
 
+// The page's language's own menu when it has one (or the site's, with links to that
+// language's translations) — see /api/public/menus/[location].
+const menuLocaleQuery = useMenuLocaleQuery()
 const { data: menu } = await useFetch<{ items: unknown[] } | null>('/api/public/menus/footer', {
   headers: useRequestHeaders(['host']),
+  query: menuLocaleQuery,
 })
 
 const navItems = computed<MenuItem[]>(() => (menu.value?.items ?? []) as MenuItem[])

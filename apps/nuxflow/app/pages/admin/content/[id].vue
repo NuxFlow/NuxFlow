@@ -727,15 +727,15 @@ onUnmounted(() => {
         />
 
         <!-- This item's other language versions -->
-        <UCard v-if="item?.languages?.length">
+        <UCard v-if="item?.languages?.length || (!isNew && !item?.sourceItemId && siteRole.can('editor'))">
           <template #header>
             <p class="text-sm font-semibold">Languages</p>
           </template>
           <p class="text-xs text-gray-500 mb-2">
-            This is the <strong>{{ item.sourceItemId ? 'translation' : 'original' }}</strong>{{ item.locale ? ` (${item.locale})` : '' }}.
+            This is the <strong>{{ item?.sourceItemId ? 'translation' : 'original' }}</strong>{{ item?.locale ? ` (${item.locale})` : '' }}.
           </p>
           <ul class="space-y-1">
-            <li v-for="lang in item.languages" :key="lang.id" class="flex items-center justify-between gap-2 text-sm">
+            <li v-for="lang in item?.languages ?? []" :key="lang.id" class="flex items-center justify-between gap-2 text-sm">
               <NuxtLink :to="`/admin/content/${lang.id}`" class="truncate text-primary-600 dark:text-primary-400 hover:underline">
                 {{ lang.locale ?? '?' }} · {{ lang.title }}
               </NuxtLink>
@@ -745,6 +745,13 @@ onUnmounted(() => {
               </span>
             </li>
           </ul>
+          <EditorLinkTranslation
+            v-if="!isNew && !item?.sourceItemId && siteRole.can('editor')"
+            :item-id="id"
+            :type-slug="item?.typeSlug ?? 'page'"
+            :source-locale="item?.locale ?? null"
+            @linked="refresh()"
+          />
         </UCard>
 
         <EditorSeoPanel
@@ -919,7 +926,7 @@ onUnmounted(() => {
     </UModal>
 
     <!-- Translate modal -->
-    <UModal v-model:open="showTranslateModal" title="Translate with AI">
+    <UModal v-model:open="showTranslateModal" title="Translate">
       <template #body>
         <EditorTranslateModal
           v-if="!isNew"

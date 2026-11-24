@@ -7,6 +7,8 @@ import type { PublicSiteInfo } from '~/utils/seo'
 import type { PublicPage, PublicTerm } from '#shared/lib/public-page-types'
 import type { FieldDetail } from '#shared/lib/custom-fields'
 import { postOutline, tocHeadings } from '#shared/lib/post-outline'
+// NuxFlow's own words and dates in the page's language (shared/lib/public-text.ts).
+const { t, lang: textLang } = usePublicText()
 
 /**
  * A published content item rendered at `slugPath` (e.g. `about`, `es/about`, `es`).
@@ -239,7 +241,7 @@ onBeforeUnmount(() => {
   if (listenAudioUrl.value) URL.revokeObjectURL(listenAudioUrl.value)
 })
 
-const formattedDate = computed(() => formatDate(page.value?.publishedAt, '') || null)
+const formattedDate = computed(() => formatDate(page.value?.publishedAt, '', textLang.value) || null)
 
 // Back from a membership checkout (?subscribed=1): the payment provider's webhook may not
 // have arrived yet, so wait a little and check again rather than show the paywall at once.
@@ -328,13 +330,13 @@ onMounted(async () => {
           <time v-if="formattedDate" :datetime="toIsoDate(page.publishedAt)">{{ formattedDate }}</time>
           <template v-if="readingMinutes">
             <span class="text-gray-300 dark:text-gray-600">·</span>
-            <span class="nux-reading-time">{{ readingMinutes }} min read</span>
+            <span class="nux-reading-time">{{ t('minRead', { n: readingMinutes }) }}</span>
           </template>
         </div>
 
         <!-- A podcast episode: plays in the site-wide player, which keeps going between pages. -->
         <div v-if="page.episode" class="nux-episode mb-8 flex flex-wrap items-center gap-3">
-          <UButton icon="i-lucide-play" size="lg" @click="playEpisode">Play episode</UButton>
+          <UButton icon="i-lucide-play" size="lg" @click="playEpisode">{{ t('playEpisode') }}</UButton>
           <span class="text-sm text-gray-500">
             <template v-if="page.episode.season">Season {{ page.episode.season }} · </template>
             <template v-if="page.episode.episode">Episode {{ page.episode.episode }}</template>
@@ -355,14 +357,14 @@ onMounted(async () => {
             :loading="listenLoading"
             @click="listenToArticle"
           >
-            Listen to this article
+            {{ t('listen') }}
           </UButton>
           <p v-if="listenError" class="text-xs text-red-500 mt-1">Couldn't generate audio for this article.</p>
         </div>
 
         <nav v-if="toc.length" class="nux-toc mb-8 rounded-xl border border-gray-200 dark:border-gray-800 p-4 text-sm" aria-label="On this page">
           <details open>
-            <summary class="cursor-pointer font-semibold text-gray-900 dark:text-white">On this page</summary>
+            <summary class="cursor-pointer font-semibold text-gray-900 dark:text-white">{{ t('onThisPage') }}</summary>
             <ol class="mt-3 space-y-1.5">
               <li v-for="h in toc" :key="h.id" :class="h.level === 3 ? 'pl-4' : ''">
                 <a :href="`#${h.id}`" class="text-gray-600 dark:text-gray-400 hover:text-primary-500">{{ h.text }}</a>
@@ -415,9 +417,9 @@ onMounted(async () => {
       <div class="text-center">
         <p class="text-6xl font-bold text-gray-200 dark:text-gray-800">{{ error.statusCode }}</p>
         <p class="mt-2 text-gray-500">
-          {{ error.statusCode === 404 ? 'Page not found' : error.statusCode === 410 ? 'This page has been removed' : 'Something went wrong' }}
+          {{ error.statusCode === 404 ? t('pageNotFound') : error.statusCode === 410 ? t('pageRemoved') : t('somethingWrong') }}
         </p>
-        <UButton to="/" variant="link" class="mt-4">Go home</UButton>
+        <UButton to="/" variant="link" class="mt-4">{{ t('goHome') }}</UButton>
       </div>
     </div>
   </div>

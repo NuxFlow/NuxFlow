@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { SearchResponse, SemanticResponse, SemanticResult } from '#shared/lib/search-types'
+const { t } = usePublicText()
 const route = useRoute()
 const router = useRouter()
 const query = ref((route.query.q as string) ?? '')
@@ -12,7 +13,7 @@ const { data, pending, error, execute } = await useLazyFetch<SearchResponse>('/a
 
 // Internal search results are kept out of indexes (also sent as X-Robots-Tag by
 // server/middleware/05.seo-headers.ts and disallowed in robots.txt).
-useSeoMeta({ title: computed(() => query.value ? `Search: ${query.value}` : 'Search'), robots: 'noindex,follow' })
+useSeoMeta({ title: computed(() => query.value ? `${t('search')}: ${query.value}` : t('search')), robots: 'noindex,follow' })
 
 // Semantic search is a supplement, not a replacement (see CLAUDE.md's Search section) —
 // only tried as a fallback when keyword search comes up empty, rather than always running
@@ -48,34 +49,34 @@ function search() {
 
 <template>
   <div class="max-w-3xl mx-auto px-4 py-12 space-y-8">
-    <h1 class="text-3xl font-bold text-gray-900 dark:text-white">Search</h1>
+    <h1 class="text-3xl font-bold text-gray-900 dark:text-white">{{ t('search') }}</h1>
 
     <form class="flex gap-2" @submit.prevent="search">
       <UInput
         v-model="query"
-        placeholder="Search posts…"
+        :placeholder="t('searchPlaceholder')"
         icon="i-lucide-search"
         size="lg"
         class="flex-1"
         :loading="pending"
         autofocus
       />
-      <UButton type="submit" size="lg" :loading="pending">Search</UButton>
+      <UButton type="submit" size="lg" :loading="pending">{{ t('search') }}</UButton>
     </form>
 
     <p v-if="error && !pending" class="text-red-500 text-sm">
-      Something went wrong running that search. Please try again.
+      {{ t('searchFailed') }}
     </p>
 
     <div v-if="data && !pending">
       <template v-if="data.results.length === 0 && query">
         <p class="text-gray-400 text-sm mb-6">
-          No exact matches for <strong>{{ query }}</strong>.
+          {{ t('noMatches', { q: query }) }}
         </p>
 
-        <div v-if="semanticPending" class="text-sm text-gray-400">Looking for related content…</div>
+        <div v-if="semanticPending" class="text-sm text-gray-400">{{ t('lookingRelated') }}</div>
         <template v-else-if="semanticResults.length">
-          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">You might be looking for</p>
+          <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">{{ t('related') }}</p>
           <ul class="space-y-4">
             <li v-for="result in semanticResults" :key="result.id">
               <NuxtLink v-if="result.path" :to="result.path" class="text-sm font-medium text-gray-900 dark:text-white hover:text-primary-500 transition-colors">

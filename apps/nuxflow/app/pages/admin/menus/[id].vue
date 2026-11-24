@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SITE_LANGUAGES } from '#shared/lib/site-locale'
 import type { AdminMenu, MenuLink, MenuItem } from '#shared/lib/menu-types'
 import type { ContentListResponse } from '#shared/lib/content-list-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -22,6 +23,13 @@ const locationModel = computed({
   set: (v: string | undefined) => { location.value = (v as 'header' | 'footer' | 'sidebar') ?? null },
 })
 const items = ref<MenuItem[]>([])
+// Which language this menu is for. 'site' = the site's own, which every language without a
+// menu of its own also shows (with links swapped to that language's translations).
+const locale = ref('site')
+const localeOptions = computed(() => [
+  { label: 'Site language (all languages)', value: 'site' },
+  ...SITE_LANGUAGES.map(l => ({ label: l.label, value: l.value })),
+])
 
 function normalizeItem(raw: Record<string, unknown>): MenuItem {
   const id = String(raw.id ?? (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)))
@@ -51,6 +59,7 @@ watch(menuData, (val) => {
   if (!val) return
   name.value = val.name
   location.value = val.location as 'header' | 'footer' | 'sidebar' | null
+  locale.value = val.locale ?? 'site'
   items.value = (val.items as Record<string, unknown>[]).map(normalizeItem)
 }, { immediate: true })
 
@@ -141,7 +150,7 @@ async function save() {
   await run(async () => {
     await $fetch<unknown>(`/api/v1/menus/${id}`, {
       method: 'PATCH',
-      body: { name: name.value, location: location.value, items: items.value },
+      body: { name: name.value, location: location.value, locale: locale.value === 'site' ? null : locale.value, items: items.value },
     })
     await refresh()
   }, { successTitle: 'Menu saved', errorTitle: "Couldn't save menu", key: 'save' })
@@ -311,6 +320,9 @@ function itemHref(item: MenuItem | MenuLink) {
                 :items="locationOptions"
                 placeholder="No location"
               />
+            </UFormField>
+            <UFormField label="Language" hint="A menu for one language replaces the site's on pages in that language.">
+              <USelect v-model="locale" :items="localeOptions" />
             </UFormField>
           </div>
         </UCard>

@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
 
   const rows = await db.query.menus.findMany({
     where: eq(menus.siteId, siteId),
-    columns: { id: true, name: true, location: true, items: true, updatedAt: true },
+    columns: { id: true, name: true, location: true, locale: true, items: true, updatedAt: true },
   })
 
   return { menus: rows satisfies AdminMenu[] }

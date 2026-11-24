@@ -431,6 +431,9 @@ export const menus = sqliteTable('menus', {
   siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
   name: text('name').notNull(),
   location: text('location'),
+  // The language this menu is for (a page under /es/… shows the `es` one); null = the site's
+  // own language, also shown for a language with no menu of its own.
+  locale: text('locale'),
   items: text('items', { mode: 'json' }).$type<unknown[]>().notNull().default([]),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
   updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),

@@ -1,4 +1,5 @@
 // ── Menus restore ──────────────────────────────────────────────────────────────
+import { freeMenuLocation } from '../menus'
 import { and, eq, inArray } from 'drizzle-orm'
 import { menus } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
@@ -41,10 +42,14 @@ export async function restoreMenus(
         continue
       }
     }
+    const id = ulid()
+    // One menu per location per language: the restored one takes its place.
+    if (backupMenu.location) await freeMenuLocation(db, siteId, backupMenu.location, id, backupMenu.locale ?? null)
     await db.insert(menus).values({
-      id: ulid(), siteId,
+      id, siteId,
       name: backupMenu.name,
       location: backupMenu.location,
+      locale: backupMenu.locale ?? null,
       items: backupMenu.items,
     })
     result.menus.created++

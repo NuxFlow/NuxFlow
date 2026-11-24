@@ -55,12 +55,19 @@ function toValidDate(value: DateInput): Date | null {
 }
 
 /**
- * "October 22, 2026" — a fixed locale and UTC, so the server and the visitor's browser
- * render the same text (any difference is a hydration mismatch). For public and account pages.
+ * "October 22, 2026" — a given locale (default English, or the page's language) and UTC, so
+ * the server and the visitor's browser render the same text (any difference is a hydration
+ * mismatch). For public and account pages.
  */
-export function formatDate(value: DateInput, fallback = '—'): string {
+export function formatDate(value: DateInput, fallback = '—', locale = 'en'): string {
   const d = toValidDate(value)
-  return d ? d.toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }) : fallback
+  if (!d) return fallback
+  try {
+    return d.toLocaleDateString(locale, { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
+  }
+  catch {
+    return d.toLocaleDateString('en', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })
+  }
 }
 
 /** A date in the viewer's own locale and timezone — for admin screens. */

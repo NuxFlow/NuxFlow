@@ -2,6 +2,8 @@
 import type { PostsResponse } from '#shared/lib/listing-types'
 import type { PublicSite } from '#shared/lib/public-site-types'
 import { NuxImage } from '@nuxflow/canvas'
+// The blog lists originals, so its words and dates are in the site's own language.
+const { t, lang: textLang } = usePublicText()
 
 const route = useRoute()
 const router = useRouter()
@@ -30,7 +32,7 @@ const { data: site } = await useFetch<PublicSite>('/api/public/site', { headers:
 const canonicalBase = computed(() => site.value?.canonicalBase ?? '')
 const siteName = computed(() => site.value?.name ?? '')
 
-const blogTitle = computed(() => (page.value > 1 ? `Blog — page ${page.value}` : 'Blog'))
+const blogTitle = computed(() => (page.value > 1 ? t('blogPage', { n: page.value }) : t('blog')))
 const blogDesc = computed(() => {
   const latest = data.value?.posts.slice(0, 3).map(p => p.title).join(', ')
   const who = siteName.value ? ` from ${siteName.value}` : ''
@@ -141,7 +143,7 @@ function goToPage(p: number) {
                 {{ post.excerpt }}
               </p>
               <time v-if="post.publishedAt" class="block text-xs text-gray-400">
-                {{ formatDate(post.publishedAt) }}
+                {{ formatDate(post.publishedAt, '—', textLang) }}
               </time>
             </div>
           </NuxtLink>
@@ -175,10 +177,10 @@ function goToPage(p: number) {
           </p>
           <div class="flex items-center gap-4 mt-3">
             <time v-if="post.publishedAt" class="text-xs text-gray-400">
-              {{ formatDate(post.publishedAt) }}
+              {{ formatDate(post.publishedAt, '—', textLang) }}
             </time>
             <NuxtLink :to="post.path" class="text-xs text-primary-500 hover:underline font-medium">
-              Read more →
+              {{ t('readMore') }}
             </NuxtLink>
           </div>
           <div class="mt-6 border-b border-gray-100 dark:border-gray-800" />
@@ -187,7 +189,7 @@ function goToPage(p: number) {
     </div>
 
     <p v-else-if="error" class="text-red-500 text-sm">Something went wrong loading posts. Please try again later.</p>
-    <p v-else-if="data" class="text-gray-400 text-sm">No posts published yet.</p>
+    <p v-else-if="data" class="text-gray-400 text-sm">{{ t('noPosts') }}</p>
 
     <!-- Pagination -->
     <div v-if="data && data.totalPages > 1" class="flex items-center justify-center gap-2">
@@ -195,6 +197,7 @@ function goToPage(p: number) {
         variant="outline"
         size="sm"
         icon="i-lucide-chevron-left"
+        :aria-label="t('previous')"
         :disabled="page <= 1"
         @click="goToPage(page - 1)"
       />
@@ -203,6 +206,7 @@ function goToPage(p: number) {
         variant="outline"
         size="sm"
         icon="i-lucide-chevron-right"
+        :aria-label="t('next')"
         :disabled="page >= data.totalPages"
         @click="goToPage(page + 1)"
       />

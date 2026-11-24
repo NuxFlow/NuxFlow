@@ -441,7 +441,7 @@ async function updateMenu(args: unknown, ctx: McpToolContext): Promise<McpToolRe
   if (!Object.keys(changes).length) return textResult('Error: Nothing to change — give name, location or items.')
 
   const update = ctx.db.update(menus).set({ ...changes, updatedAt: sql`(datetime('now'))` }).where(scopedById(menus.id, existing.id, menus.siteId, ctx.siteId))
-  const freeLocation = typeof changes.location === 'string' && changes.location ? [freeMenuLocation(ctx.db, ctx.siteId, changes.location, existing.id)] : []
+  const freeLocation = typeof changes.location === 'string' && changes.location ? [freeMenuLocation(ctx.db, ctx.siteId, changes.location, existing.id, existing.locale)] : []
   await batchWithAudit(ctx.db, [...freeLocation, update], buildAuditLogInsert(ctx.event, ctx.apiKeyUserId, { action: 'update', resource: 'menu', resourceId: existing.id, before: existing, after: changes }))
   await purgeMenuLocations(ctx.event, ctx.siteId, [existing.location, changes.location === undefined ? existing.location : changes.location])
   return textResult(`Success: Menu ${existing.id} updated.`)

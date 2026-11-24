@@ -120,6 +120,13 @@
       "when": 1795461771269,
       "tag": "0016_two_factor",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1795502685541,
+      "tag": "0017_menu_locale",
+      "breakpoints": true
     }
   ]
 }

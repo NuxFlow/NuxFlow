@@ -201,6 +201,8 @@ export interface BackupTaxonomy {
 export interface BackupMenu {
   name: string
   location: string | null
+  /** The language it's for (null = the site's own). Absent in older backups. */
+  locale?: string | null
   items: unknown[]
 }
 
@@ -544,6 +546,7 @@ const backupTaxonomySchema = z.object({
 const backupMenuSchema = z.object({
   name: z.string(),
   location: z.string().nullable(),
+  locale: z.string().max(20).regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/).nullable().optional(),
   items: z.array(z.unknown()),
 })
 
