@@ -1,7 +1,9 @@
 import type { H3Event } from 'h3'
 import { resolveStringSetting, resolveBooleanSetting } from './settings'
 import { eventForSite, getPrimarySite } from './site-info'
-import { getTurnstileSecret } from './turnstile'
+import { getTurnstileSecret, verifyTurnstile } from './turnstile'
+import { getClientIp } from './client-ip'
+import { httpError } from './response'
 
 /**
  * Turnstile on password sign-in and password-reset requests — opt-in, deployment-wide.
@@ -37,6 +39,21 @@ export async function getSignInCaptcha(event: H3Event): Promise<{ siteKey: strin
   ])
   if (!enabled || !siteKey) return null
   return { siteKey, secretKey }
+}
+
+/**
+ * The same check on creating an account (POST /api/public/auth/register on a single site,
+ * /api/accounts/register on the accounts origin). Registration is on the sign-in hostname,
+ * so the widget and switch that cover sign-in cover it too. Without them it does nothing,
+ * and the rate limit is the only brake. The token comes in the `x-captcha-response` header,
+ * like sign-in's.
+ */
+export async function assertRegistrationCaptcha(event: H3Event): Promise<void> {
+  if (!(await getSignInCaptcha(event))) return
+  const token = getHeader(event, 'x-captcha-response') ?? ''
+  if (!token || !(await verifyTurnstile(token, getClientIp(event) ?? undefined))) {
+    throw httpError({ status: 403, message: "The security check didn't go through. Please try again.", data: { code: 'captcha' } })
+  }
 }
 
 /** The Better Auth endpoints the check applies to — the two a bot can call without a session. */

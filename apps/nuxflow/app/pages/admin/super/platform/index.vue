@@ -6,6 +6,7 @@ interface PlatformState {
   build: { commit: string | null; release: string | null; pool: string | null }
   hostingEnabled: boolean
   signupsOpen: boolean
+  signup: { termsUrl: string | null; dailyCap: number | null }
   primarySite: { id: string; name: string; domain: string } | null
   centralAuth: boolean
   sitesDomain: string | null
@@ -51,6 +52,20 @@ async function setHosting(enabled: boolean) {
   confirmOpen.value = false
   // The sidebar reads the shared access state, so Plans/Usage appear or go at once.
   if (ok && access.value) access.value = { ...access.value, hostingPlatform: enabled }
+}
+
+// Terms people agree to at sign-up, and a daily cap on new sign-ups (both optional).
+const signupGuards = reactive({ termsUrl: '', dailyCap: '' })
+watch(() => data.value?.signup, (g) => {
+  signupGuards.termsUrl = g?.termsUrl ?? ''
+  signupGuards.dailyCap = g?.dailyCap == null ? '' : String(g.dailyCap)
+}, { immediate: true })
+const termsInvalid = computed(() => signupGuards.termsUrl.trim() !== '' && !/^https?:\/\/\S+$/.test(signupGuards.termsUrl.trim()))
+const termsError = 'Enter a full address starting with https://'
+const capInvalid = computed(() => signupGuards.dailyCap.trim() !== '' && !/^[1-9]\d*$/.test(signupGuards.dailyCap.trim()))
+async function saveSignupGuards() {
+  const cap = signupGuards.dailyCap.trim()
+  await save({ termsUrl: signupGuards.termsUrl.trim(), dailySignupCap: cap === '' ? null : Number(cap) }, 'Sign-up settings saved')
 }
 
 function setSignupsOpen(open: boolean) {
@@ -252,6 +267,18 @@ async function copy(text: string) {
             aria-label="Accept new hosting sign-ups"
             @update:model-value="setSignupsOpen"
           />
+        </div>
+
+        <div class="mt-5 space-y-3 border-t border-gray-100 dark:border-gray-800 pt-4">
+          <div class="grid gap-3 sm:grid-cols-2">
+            <UFormField label="Terms of service link" help="When set, people must tick a box agreeing to it before paying. Stripe keeps a record on the checkout." :error="termsInvalid ? termsError : undefined">
+              <UInput v-model="signupGuards.termsUrl" placeholder="Full address of your terms page" class="w-full" />
+            </UFormField>
+            <UFormField label="New sign-ups a day (optional)" help="A brake against abuse: once this many sign-ups have started in 24 hours, more are turned away until the next day." :error="capInvalid ? 'A whole number, 1 or more.' : undefined">
+              <UInput v-model="signupGuards.dailyCap" inputmode="numeric" placeholder="No limit" class="w-full" />
+            </UFormField>
+          </div>
+          <UButton :loading="saving" :disabled="termsInvalid || capInvalid" @click="saveSignupGuards">Save</UButton>
         </div>
 
         <div v-if="data.signUpUrl" class="mt-5 text-sm text-gray-500">

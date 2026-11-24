@@ -214,6 +214,20 @@ describe('double opt-in signup', () => {
     const after = await rowFor(MAIL_SITE, 'new@example.com')
     expect(after?.status).toBe('subscribed')
     expect(after?.confirmedAt).toBeTruthy()
+
+    // A welcome email with the unsubscribe link (and one-click headers), sent once.
+    await vi.waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1))
+    const [, msg] = mockSend.mock.calls[0]! as [unknown, { to: string; subject: string; html: string; headers: Record<string, string>; category: string }]
+    expect(msg.to).toBe('new@example.com')
+    expect(msg.subject).toMatch(/^Welcome to /)
+    expect(msg.category).toBe('mailing_list')
+    expect(msg.html).toContain('/mailing-list/unsubscribe?id=')
+    expect(msg.headers['List-Unsubscribe']).toContain('/api/public/mailing-list/unsubscribe?id=')
+    expect(msg.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click')
+    mockSend.mockClear()
+    await (confirm as Handler)(publicEvent(MAIL_SITE, { body: { id: row!.id, token } }))
+    await new Promise(r => setTimeout(r, 20))
+    expect(mockSend).not.toHaveBeenCalled()
   })
 
   it('unsubscribes by one-click link (token in the query) and an old confirm link does not undo it', async () => {

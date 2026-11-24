@@ -3,6 +3,7 @@ import { hostingContext } from '../../../utils/hosting-billing'
 import { createPasswordAccount } from '../../../utils/registration'
 import { rateLimit } from '../../../utils/rate-limit'
 import { assertHostingSignupsOpen } from '../../../utils/hosting-platform'
+import { assertRegistrationCaptcha } from '../../../utils/sign-in-captcha'
 
 const bodySchema = z.object({
   name: z.string().trim().min(1).max(100),
@@ -19,6 +20,8 @@ export default defineEventHandler(async (event) => {
   const { db } = await hostingContext(event)
   await assertHostingSignupsOpen(db)
   await rateLimit(event, { limit: 5, windowMs: 60 * 60_000, keyPrefix: 'hosting-register' })
+  // Turnstile, when it's on for sign-in (this is on the same accounts domain).
+  await assertRegistrationCaptcha(event)
   const body = await parseBody(event, bodySchema)
   await createPasswordAccount(event, body, `/login?${new URLSearchParams({ verified: '1', next: '/account/hosting/new' })}`)
   return { success: true }

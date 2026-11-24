@@ -216,7 +216,7 @@ Add `hook:<event>` to your permissions to be told when something happens. NuxFlo
 | `comment.created` | A comment that isn't spam is posted on a public page | `commentId`, `itemId`, `parentId`, `status`, `body`, `authorName`, `isGuest` |
 | `chat.lead` | A visitor leaves their details in the website chat | `conversationId`, `name`, `email`, `phone`, `message`, `pagePath`, `transcript` (`[{ role, text }]`) |
 
-Members-only and draft content never produce hooks. Visitors can't reach `/__nuxflow/…` paths: NuxFlow answers `404` there, so only NuxFlow can deliver a hook. Hooks are sent in the background after the triggering action completes. A plugin that is slow (15-second limit) or returns an error doesn't affect the save or submission, and a failed delivery is logged but not retried.
+Members-only and draft content never produce hooks. Nor do bulk changes: a WordPress import, restoring a backup, and applying a starter site or a theme's demo content publish many pages at once without sending a `content.*` hook for each one (a plugin that mirrors pages elsewhere would otherwise get hundreds at once). If your plugin keeps its own copy of the site's pages, re-read them with `listContent` after an admin tells you about an import. Visitors can't reach `/__nuxflow/…` paths: NuxFlow answers `404` there, so only NuxFlow can deliver a hook. Hooks are sent in the background after the triggering action completes. A plugin that is slow (15-second limit) or returns an error doesn't affect the save or submission, and a failed delivery is logged but not retried.
 
 ```typescript
 if (request.method === 'POST' && url.pathname === '/__nuxflow/hooks/form.submitted') {

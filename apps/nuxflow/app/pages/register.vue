@@ -31,6 +31,16 @@ const loading = ref(false)
 const error = ref('')
 const success = ref(false)
 
+// Turnstile, when the operator has it on for sign-in (it covers creating accounts too).
+const {
+  siteKey: captchaSiteKey,
+  token: captchaToken,
+  widget: captchaWidget,
+  ready: captchaReady,
+  fetchOptions: captchaFetchOptions,
+  reset: resetCaptcha,
+} = await useSignInCaptcha()
+
 // Registration always belongs to a site (its own "public registration" setting). On the
 // accounts origin that's the `site` it was opened for; on a single-site install, this one.
 const { data: regStatus } = await useFetch<{ enabled: boolean }>('/api/public/auth/registration-status', { immediate: !isAccountsHost })
@@ -63,11 +73,13 @@ async function submit() {
       await $fetch('/api/accounts/register', {
         method: 'POST',
         body: { site: siteId.value, name: form.name, email: form.email, password: form.password },
+        ...captchaFetchOptions(),
       })
     } else {
       await $fetch('/api/public/auth/register', {
         method: 'POST',
         body: { name: form.name, email: form.email, password: form.password },
+        ...captchaFetchOptions(),
       })
     }
     success.value = true
@@ -75,6 +87,8 @@ async function submit() {
     error.value = getErrorMessage(e, 'Registration failed. Please try again.')
   } finally {
     loading.value = false
+    // Each token works once.
+    resetCaptcha()
   }
 }
 
@@ -158,7 +172,9 @@ async function signInSocial(provider: 'google' | 'github') {
         <p class="text-sm font-medium text-white">{{ error }}</p>
       </div>
 
-      <UButton type="submit" block :loading="loading">
+      <NuxtTurnstile v-if="captchaSiteKey" ref="captchaWidget" v-model="captchaToken" :site-key="captchaSiteKey" />
+
+      <UButton type="submit" block :loading="loading" :disabled="!captchaReady">
         Create account
       </UButton>
 

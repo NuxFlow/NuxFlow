@@ -531,9 +531,9 @@ Every password sign-in attempt makes your Worker run a deliberately slow passwor
 It's off by default. To turn it on:
 
 1. In the Cloudflare dashboard, open your Turnstile widget and add the hostname people sign in on. That's your accounts domain (for example `accounts.example.com`) if you host several sites, otherwise your site's own domain.
-2. On your main site, go to **Admin → Settings → Integrations → Cloudflare Turnstile**. Turn on **Also check sign-in and password-reset requests**, then save.
+2. On your main site, go to **Admin → Settings → Integrations → Cloudflare Turnstile**. Turn on **Also check sign-in, password-reset and new-account requests**, then save.
 
-It applies to every site on your installation. Passkey and Google/GitHub sign-in are not affected.
+It applies to every site on your installation, and to creating an account (public registration), which happens on the same domain as signing in. Passkey and Google/GitHub sign-in are not affected.
 
 > **Do step 1 first.** If the sign-in hostname isn't on the widget's list, nobody can sign in with a password. To recover, sign in with a passkey and turn the switch off. Without a passkey, remove the secret with `wrangler secret delete CLOUDFLARE_TURNSTILE_SECRET_KEY`, which turns the check off straight away.
 

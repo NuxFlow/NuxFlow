@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { rateLimit } from '../../utils/rate-limit'
 import { registerAccountForSite } from '../../utils/registration'
 import { requireAccountsHost } from '../../utils/accounts-origin'
+import { assertRegistrationCaptcha } from '../../utils/sign-in-captcha'
 
 const bodySchema = z.object({
   site: z.string().min(1).max(64),
@@ -16,6 +17,7 @@ const bodySchema = z.object({
 export default defineEventHandler(async (event) => {
   requireAccountsHost(event)
   await rateLimit(event, { limit: 5, windowMs: 60 * 60_000, keyPrefix: 'public-register' })
+  await assertRegistrationCaptcha(event)
   const { site, ...body } = await parseBody(event, bodySchema)
   await registerAccountForSite(event, site, body)
   return { success: true }

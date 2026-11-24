@@ -32,7 +32,9 @@ NUXT_PUBLIC_SITE_URL = "https://demo.nuxflow.dev"
 [triggers]
 # Every minute: publish-scheduled, plus demo-reset (seeds an empty database on first boot,
 # then does nothing). 3 AM UTC: demo-nightly-reset (wipe + reseed) and prune-old-data.
-crons = ["* * * * *", "0 3 * * *"]
+# Hourly: booking holds and reminders, availability feeds and the other hourly tasks in
+# nuxt.config.ts — without it the demo's waiting lists and holds never move on.
+crons = ["* * * * *", "0 3 * * *", "0 * * * *"]
 
 # Workers Logs — see wrangler.toml.example for the full rationale; included free on both
 # Free and Paid plans, no separate add-on needed.

@@ -1,5 +1,5 @@
 import { isAccountsHost, isCentralAuth } from '../../../utils/accounts-origin'
-import { hostingSignupsOpen, isHostingPlatform } from '../../../utils/hosting-platform'
+import { hostingSignupOptions, hostingSignupsOpen, isHostingPlatform } from '../../../utils/hosting-platform'
 import { hostingSitesDomain, listPublicPlans } from '../../../utils/hosting-billing'
 import { useDb } from '../../../utils/db'
 import type { HostingSignupInfo } from '../../../../shared/lib/hosting-types'
@@ -12,8 +12,9 @@ import type { HostingSignupInfo } from '../../../../shared/lib/hosting-types'
 export default defineEventHandler(async (event): Promise<HostingSignupInfo> => {
   const db = useDb(event)
   const enabled = isCentralAuth() && isAccountsHost(event) && await isHostingPlatform(db) && !!hostingSitesDomain()
-  if (!enabled) return { enabled: false as const, signupsOpen: false, sitesDomain: null, plans: [] }
+  if (!enabled) return { enabled: false as const, signupsOpen: false, sitesDomain: null, plans: [], termsUrl: null }
   // Paused sign-ups keep `enabled` (existing customers still need My hosting) but list no plans.
   const signupsOpen = await hostingSignupsOpen(db)
-  return { enabled: true as const, signupsOpen, sitesDomain: hostingSitesDomain(), plans: signupsOpen ? await listPublicPlans(db) : [] }
+  const { termsUrl } = await hostingSignupOptions(db)
+  return { enabled: true as const, signupsOpen, sitesDomain: hostingSitesDomain(), plans: signupsOpen ? await listPublicPlans(db) : [], termsUrl }
 })

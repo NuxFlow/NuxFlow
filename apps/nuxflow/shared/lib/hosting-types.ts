@@ -33,6 +33,8 @@ export interface HostingSignupInfo {
   /** Where customer sites get their address, e.g. `nuxflow.site`. */
   sitesDomain: string | null
   plans: PublicHostingPlan[]
+  /** The operator's terms of service; when set, sign-up asks people to agree to them. */
+  termsUrl: string | null
 }
 
 /** GET /api/accounts/hosting/subdomain: is this address free? */

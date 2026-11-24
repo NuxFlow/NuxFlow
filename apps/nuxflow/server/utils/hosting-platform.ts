@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
-import { and, eq } from 'drizzle-orm'
-import { siteSettings, sites } from '@nuxflow/db/schema'
+import { and, count, eq, sql } from 'drizzle-orm'
+import { hostingSubscriptions, siteSettings, sites } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
 import { createIsolateCache } from './isolate-cache'
 import { isMemberPool } from './control-plane'
@@ -61,6 +61,52 @@ export async function hostingSignupsOpen(db: Db): Promise<boolean> {
   const open = !(row?.value === true || row?.value === 'true')
   cache.set('signupsOpen', open)
   return open
+}
+
+/**
+ * Two more sign-up guards, both optional and server-managed on the primary site (Super
+ * Admin → Platform → Customer sign-up):
+ * - a terms link: when set, the sign-up page asks people to agree to it, the checkout
+ *   refuses without that, and Stripe keeps the acceptance on the checkout's metadata;
+ * - a daily cap on new sign-ups started (checkouts begun in the last 24 hours), so a burst
+ *   of abuse can't open hundreds of checkouts and sites while nobody is watching.
+ */
+export const HOSTING_TERMS_URL_KEY = 'platform.hosting_terms_url'
+export const HOSTING_DAILY_SIGNUP_CAP_KEY = 'platform.hosting_daily_signup_cap'
+
+const optionsCache = createIsolateCache<{ termsUrl: string | null; dailyCap: number | null }>(60_000)
+
+export async function hostingSignupOptions(db: Db): Promise<{ termsUrl: string | null; dailyCap: number | null }> {
+  const cached = optionsCache.get('options')
+  if (cached) return cached
+  const rows = await db.select({ key: siteSettings.key, value: siteSettings.value })
+    .from(siteSettings)
+    .innerJoin(sites, eq(sites.id, siteSettings.siteId))
+    .where(and(eq(sites.isPrimary, true), sql`${siteSettings.key} in (${HOSTING_TERMS_URL_KEY}, ${HOSTING_DAILY_SIGNUP_CAP_KEY})`))
+  const map = new Map(rows.map(r => [r.key, r.value]))
+  const terms = map.get(HOSTING_TERMS_URL_KEY)
+  const cap = Number(map.get(HOSTING_DAILY_SIGNUP_CAP_KEY))
+  const options = {
+    termsUrl: typeof terms === 'string' && /^https?:\/\//.test(terms) ? terms : null,
+    dailyCap: Number.isInteger(cap) && cap > 0 ? cap : null,
+  }
+  optionsCache.set('options', options)
+  return options
+}
+
+export function clearHostingSignupOptionsCache(): void {
+  optionsCache.clear()
+}
+
+/** 403 `data.code: 'hosting_signups_busy'` once today's cap of new sign-ups is reached. */
+export async function assertHostingSignupCapacity(db: Db): Promise<void> {
+  const { dailyCap } = await hostingSignupOptions(db)
+  if (!dailyCap) return
+  const [row] = await db.select({ n: count() }).from(hostingSubscriptions)
+    .where(sql`datetime(${hostingSubscriptions.createdAt}) > datetime('now', '-1 day')`)
+  if ((row?.n ?? 0) >= dailyCap) {
+    throw httpError({ status: 403, message: "We've reached today's limit for new sign-ups. Please try again tomorrow.", data: { code: 'hosting_signups_busy' } })
+  }
 }
 
 /** 403 `data.code: 'hosting_signups_closed'` while the operator has paused sign-ups. */

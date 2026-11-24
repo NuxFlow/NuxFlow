@@ -1036,7 +1036,7 @@ Password resets, invitations, receipts and notifications are sent through the em
 
 ### Browser notifications (push)
 
-**Settings → Push** creates the keys browsers need, then visitors and team members can allow notifications (on their account page) for things like new posts. **Regenerate keys** only if they leaked: everyone has to allow notifications again.
+**Settings → Push** creates the keys browsers need, then visitors and team members can allow notifications (on their account page) for things like new posts. Pages published in bulk (a WordPress import, a restored backup, a starter site) don't send "new post" notifications, so subscribers aren't sent one for every imported post. **Regenerate keys** only if they leaked: everyone has to allow notifications again.
 
 ---
 

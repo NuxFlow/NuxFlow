@@ -63,6 +63,8 @@ const BLOCKED_WRITE_PREFIXES = [
   '/api/v1/settings/email-test',
   '/api/v1/push/broadcast',
   '/api/v1/push/test',
+  // New keys drop every browser's subscription, for everyone sharing the demo login.
+  '/api/v1/push/vapid-keys',
   '/api/v1/inbox/',
   '/api/public/class-passes',
   '/api/public/bookings',
@@ -118,6 +120,11 @@ const BLOCKED_SETTING_PREFIXES = [
   'media.',
   'payments.',
   'platform.',
+  // Web push keys and events: regenerating the keys drops every subscription, and the
+  // shared login would let one visitor do that for everyone.
+  'push.',
+  // IndexNow pings search engines about the site's pages; the demo is noindex.
+  'seo.indexnow_',
   'seo.verify_',
   'seo.canonical_url',
   'seo.redirect_to_primary',

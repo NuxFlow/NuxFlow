@@ -4,6 +4,10 @@ import { demoBlockReason, demoBlockedContent, demoBlockedSettings } from '../../
 describe('demoBlockReason', () => {
   const blocked = (method: string, path: string) => demoBlockReason(method, path) !== null
 
+  it('blocks regenerating the push keys', () => {
+    expect(blocked('POST', '/api/v1/push/vapid-keys')).toBe(true)
+  })
+
   it('allows only sign-in and sign-out among Better Auth actions', () => {
     expect(blocked('POST', '/api/auth/sign-in/email')).toBe(false)
     expect(blocked('POST', '/api/auth/sign-out')).toBe(false)
@@ -74,6 +78,11 @@ describe('demoBlockedSettings', () => {
       },
     })).toEqual(['appearance.custom_head_html', 'email.provider', 'seo.verify_google', 'seo.canonical_url'])
     expect(demoBlockedSettings({ ai: { provider: 'openai' }, domain: 'x.com', status: 'maintenance' })).toEqual(['domain', 'status', 'ai'])
+  })
+
+  it('refuses push keys and IndexNow, which act beyond the demo', () => {
+    expect(demoBlockedSettings({ settings: { 'push.vapid_public_key': 'x', 'seo.indexnow_enabled': true } }))
+      .toEqual(['push.vapid_public_key', 'seo.indexnow_enabled'])
   })
 
   it('allows ordinary appearance and SEO changes', () => {

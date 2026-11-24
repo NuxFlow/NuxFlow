@@ -74,8 +74,8 @@ export async function subscriberLink(event: H3Event, purpose: LinkPurpose, siteI
 
 /**
  * RFC 8058 one-click target — mail clients POST here directly, with no page in between.
- * Not called yet: it's for the List-Unsubscribe header of newsletters (docs/roadmap.md,
- * "Mailing list: what's next"). Confirmation emails aren't list mail and don't need it.
+ * Used in the List-Unsubscribe header of the welcome email (and of newsletters, when they
+ * come: docs/roadmap.md). Confirmation emails aren't list mail and don't need it.
  */
 export async function oneClickUnsubscribeUrl(event: H3Event, siteId: string, id: string): Promise<string> {
   const token = await subscriberToken('unsubscribe', siteId, id)
@@ -141,6 +141,7 @@ export async function signUp(event: H3Event, input: SignupInput): Promise<Signup
         .onConflictDoNothing()
     }
     queueListSync(event, settings, siteId, id)
+    queueWelcomeEmail(event, settings, siteId, id, email)
     return { status: 'subscribed', reward: signupReward(settings) }
   }
 
@@ -198,6 +199,51 @@ export async function sendConfirmationEmail(event: H3Event, siteId: string, id: 
     .where(and(eq(mailingListSubscribers.id, id), eq(mailingListSubscribers.siteId, siteId)))
 }
 
+/**
+ * "You're subscribed": sent once, when an address joins the list (confirmed, or at once
+ * without double opt-in). Its job is the unsubscribe link: every email a list sends must
+ * let people leave, and NuxFlow sends no newsletters itself yet. Carries RFC 8058
+ * one-click headers too. List mail only goes through a third-party provider, so with none
+ * set up nothing is sent (the site then mails its list elsewhere, with that tool's link).
+ */
+export async function sendWelcomeEmail(event: H3Event, settings: SignupSettings, siteId: string, id: string, email: string): Promise<void> {
+  const config = await loadEmailConfig(event)
+  if (!canSendListEmail(config)) return
+  const accentColor = await resolveStringSetting(event, 'theme.primary_color')
+  const siteName = config.siteName || config.domain
+  const reward = signupReward(settings)
+  const unsubscribeUrl = await subscriberLink(event, 'unsubscribe', siteId, id)
+  const { html, text } = renderEmailTemplate({
+    siteName,
+    accentColor: typeof accentColor === 'string' ? accentColor : undefined,
+    preheader: `You're on the ${siteName} mailing list.`,
+    heading: "You're subscribed",
+    paragraphs: [
+      `Thanks for joining the ${siteName} mailing list.`,
+      ...(reward?.text ? [reward.text] : []),
+    ],
+    ...(reward?.url ? { action: { label: reward.label, url: reward.url } } : {}),
+    footnote: `Changed your mind? Unsubscribe here: ${unsubscribeUrl}`,
+  })
+  await sendEmailWithConfig(config, {
+    to: email,
+    subject: `Welcome to ${siteName}`,
+    html,
+    text,
+    headers: {
+      'List-Unsubscribe': `<${await oneClickUnsubscribeUrl(event, siteId, id)}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    },
+    category: 'mailing_list',
+  }, event)
+}
+
+function queueWelcomeEmail(event: H3Event, settings: SignupSettings, siteId: string, id: string, email: string): void {
+  waitUntil(event, sendWelcomeEmail(event, settings, siteId, id, email).catch((err) => {
+    console.error('[mailing-list] Welcome email failed:', err)
+  }))
+}
+
 /** Finishes a double opt-in. Returns null for an unknown row or a bad token. */
 export async function confirmSubscriber(event: H3Event, id: string, token: string): Promise<{ reward: SignupReward | null; settings: SignupSettings } | null> {
   const siteId = requireSiteId(event)
@@ -215,6 +261,7 @@ export async function confirmSubscriber(event: H3Event, id: string, token: strin
       .set({ status: 'subscribed', confirmedAt: now, updatedAt: now })
       .where(and(eq(mailingListSubscribers.id, id), eq(mailingListSubscribers.siteId, siteId)))
     queueListSync(event, settings, siteId, id)
+    queueWelcomeEmail(event, settings, siteId, id, row.email)
   }
   else if (row.status === 'unsubscribed') {
     return { reward: null, settings }

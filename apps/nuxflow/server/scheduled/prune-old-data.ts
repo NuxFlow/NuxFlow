@@ -1,5 +1,5 @@
 import { useDb } from '../utils/db'
-import { aiGenerationJobs, auditLogs, contentRevisions, rateLimits, notifications, emailLog, emailMessages, crawlerHits, siteUsageDaily, siteInvitations, siteAuthCodes, siteSessions, pluginStorage, orders, chatConversations, consentLogs } from '@nuxflow/db/schema'
+import { aiGenerationJobs, appointments, auditLogs, contentRevisions, rateLimits, notifications, emailLog, emailMessages, crawlerHits, siteUsageDaily, siteInvitations, siteAuthCodes, siteSessions, pluginStorage, orders, chatConversations, consentLogs, eventRsvps, mailingListSubscribers, sessions, siteMoves, starterInstalls, verifications } from '@nuxflow/db/schema'
 import { and, count, eq, inArray, lt, ne, notInArray, sql, isNotNull, isNull, or } from 'drizzle-orm'
 import { chunk } from '../../shared/lib/array'
 import { utcDayAgo } from '../utils/utc-day'
@@ -220,7 +220,52 @@ export const pruneOldData = async () => {
     .where(sql`datetime(${consentLogs.createdAt}) < datetime(${sqliteNow(400)})`)
     .returning({ id: consentLogs.id })
 
+  // --- Expired accounts state --- sign-in sessions (a site session cascades from its parent)
+  // and email-verification / password-reset tokens past their expiry. Better Auth already
+  // ignores them; this stops them piling up.
+  const expiredSessions = await db.delete(sessions)
+    .where(sql`datetime(${sessions.expiresAt}) < datetime('now')`)
+    .returning({ id: sessions.id })
+  const expiredVerifications = await db.delete(verifications)
+    .where(sql`datetime(${verifications.expiresAt}) < datetime('now')`)
+    .returning({ id: verifications.id })
+
+  // --- Requests nobody confirmed --- people's names and addresses, kept only while they
+  // might still press the emailed link: an RSVP left pending a week, an appointment never
+  // confirmed (or a card checkout never finished, its hold long gone) after a week, and a
+  // mailing-list signup left unconfirmed for 30 days. Confirmed and cancelled ones stay:
+  // they're the organiser's records.
+  const staleRsvps = await db.delete(eventRsvps)
+    .where(and(eq(eventRsvps.status, 'pending'), sql`datetime(${eventRsvps.createdAt}) < datetime(${sqliteNow(7)})`))
+    .returning({ id: eventRsvps.id })
+  const staleAppointments = await db.delete(appointments)
+    .where(and(
+      inArray(appointments.status, ['draft', 'pending', 'held']),
+      sql`datetime(${appointments.createdAt}) < datetime(${sqliteNow(7)})`,
+      or(isNull(appointments.holdExpiresAt), sql`datetime(${appointments.holdExpiresAt}) < datetime(${sqliteNow(1)})`),
+    ))
+    .returning({ id: appointments.id })
+  const staleSignups = await db.delete(mailingListSubscribers)
+    .where(and(eq(mailingListSubscribers.status, 'pending'), sql`datetime(${mailingListSubscribers.createdAt}) < datetime(${sqliteNow(30)})`))
+    .returning({ id: mailingListSubscribers.id })
+
+  // --- Finished jobs --- starter installs and site moves are only history once done.
+  // A failed site move waits for someone to press Cancel, so it's left alone.
+  const oldStarterInstalls = await db.delete(starterInstalls)
+    .where(and(inArray(starterInstalls.status, ['done', 'failed', 'cancelled']), sql`datetime(${starterInstalls.updatedAt}) < datetime(${sqliteNow(30)})`))
+    .returning({ id: starterInstalls.id })
+  const oldSiteMoves = await db.delete(siteMoves)
+    .where(and(inArray(siteMoves.phase, ['done', 'cancelled']), sql`datetime(${siteMoves.updatedAt}) < datetime(${sqliteNow(90)})`))
+    .returning({ id: siteMoves.id })
+
   return {
+    prunedSessions: expiredSessions.length,
+    prunedVerifications: expiredVerifications.length,
+    prunedPendingRsvps: staleRsvps.length,
+    prunedPendingAppointments: staleAppointments.length,
+    prunedPendingSignups: staleSignups.length,
+    prunedStarterInstalls: oldStarterInstalls.length,
+    prunedSiteMoves: oldSiteMoves.length,
     prunedConsentLogs: oldConsents.length,
     prunedChats: oldChats.length,
     lapsedOrders: lapsedOrders.length,

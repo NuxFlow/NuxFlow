@@ -227,6 +227,8 @@ export interface HostingCheckoutRequest {
   subdomain: string
   siteName: string
   template: SiteTemplate
+  /** The terms the customer agreed to, kept on the Stripe checkout as a record. */
+  terms?: { url: string; acceptedAt: string }
 }
 
 /** Records the sign-up and returns the Stripe Checkout URL to send the customer to. */
@@ -265,7 +267,13 @@ export async function startHostingCheckout(ctx: HostingContext, req: HostingChec
     cancelUrl: `${accountsUrl('/account/hosting/new')}?${new URLSearchParams({ plan: plan.id, interval: req.interval })}`,
     // `nuxflowHosting` keeps the membership webhook's hands off these (and vice versa);
     // `siteId` is the primary site, the account these payments belong to.
-    metadata: { nuxflowHosting: '1', hostingSubscriptionId: id, siteId: primary.id, ownerUserId: req.user.id },
+    metadata: {
+      nuxflowHosting: '1',
+      hostingSubscriptionId: id,
+      siteId: primary.id,
+      ownerUserId: req.user.id,
+      ...(req.terms ? { termsUrl: req.terms.url.slice(0, 500), termsAcceptedAt: req.terms.acceptedAt } : {}),
+    },
     trialDays: plan.trialDays > 0 ? plan.trialDays : undefined,
     // Flexible billing is what lets Stripe pause (rather than cancel) a subscription
     // whose payments failed, and resume it once the customer pays.
