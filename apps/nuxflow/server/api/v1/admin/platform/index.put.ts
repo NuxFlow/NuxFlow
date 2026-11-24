@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { requireSuperAdmin } from '../../../../utils/permissions'
 import { requireControlPlane } from '../../../../utils/control-plane'
-import { clearHostingPlatformCache, HOSTING_PLATFORM_SETTING_KEY, HOSTING_SIGNUPS_CLOSED_KEY } from '../../../../utils/hosting-platform'
+import { clearHostingPlatformCache, clearHostingSignupOptionsCache, HOSTING_DAILY_SIGNUP_CAP_KEY, HOSTING_PLATFORM_SETTING_KEY, HOSTING_SIGNUPS_CLOSED_KEY, HOSTING_TERMS_URL_KEY } from '../../../../utils/hosting-platform'
 import { clearHostingPlanCache } from '../../../../utils/hosting-plans'
 import { HOSTING_WEBHOOK_SECRET_KEY } from '../../../../utils/hosting-billing'
 import { SAAS_TARGET_KEY, SAAS_TOKEN_KEY, SAAS_ZONE_KEY } from '../../../../utils/hosting-domains'
@@ -18,6 +18,10 @@ const bodySchema = z.object({
   hostingEnabled: z.boolean().optional(),
   /** false pauses new hosting sign-ups (accounts + checkout); existing customers are unaffected. */
   signupsOpen: z.boolean().optional(),
+  /** The terms of service sign-up asks people to agree to; '' removes it. */
+  termsUrl: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(500)]).optional(),
+  /** Most hosting sign-ups that may start in 24 hours; null removes the cap. */
+  dailySignupCap: z.number().int().min(1).max(100_000).nullable().optional(),
   /** Stripe's signing secret for the hosting webhook (whsec_…); '' removes it. */
   stripeWebhookSecret: z.string().trim().max(200).optional(),
   /** Cloudflare for SaaS on the sites domain's zone: its zone id, an API token, the CNAME target. '' removes. */
@@ -55,6 +59,11 @@ export default defineEventHandler(async (event) => {
     await saveSetting(primaryEvent, HOSTING_SIGNUPS_CLOSED_KEY, body.signupsOpen ? null : true)
     clearHostingPlatformCache()
   }
+  if (body.termsUrl !== undefined || body.dailySignupCap !== undefined) {
+    if (body.termsUrl !== undefined) await saveSetting(primaryEvent, HOSTING_TERMS_URL_KEY, body.termsUrl || null)
+    if (body.dailySignupCap !== undefined) await saveSetting(primaryEvent, HOSTING_DAILY_SIGNUP_CAP_KEY, body.dailySignupCap)
+    clearHostingSignupOptionsCache()
+  }
   if (body.stripeWebhookSecret !== undefined) {
     if (body.stripeWebhookSecret && !body.stripeWebhookSecret.startsWith('whsec_')) {
       throw validationError('That doesn\'t look like a Stripe signing secret. It starts with whsec_.')
@@ -87,6 +96,8 @@ export default defineEventHandler(async (event) => {
     after: {
       hostingEnabled: body.hostingEnabled,
       signupsOpen: body.signupsOpen,
+      termsUrl: body.termsUrl,
+      dailySignupCap: body.dailySignupCap,
       stripeWebhookSecret: body.stripeWebhookSecret === undefined ? undefined : (body.stripeWebhookSecret ? 'set' : 'removed'),
       cfZoneId: body.cfZoneId,
       cfApiToken: body.cfApiToken === undefined ? undefined : (body.cfApiToken ? 'set' : 'removed'),

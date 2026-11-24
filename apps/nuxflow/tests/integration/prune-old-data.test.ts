@@ -13,7 +13,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { ulid } from 'ulid'
-import { aiGenerationJobs, contentRevisions } from '@nuxflow/db/schema'
+import { aiGenerationJobs, contentRevisions, eventRsvps, mailingListSubscribers, sessions, verifications } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { seedSite, seedUser, seedContentType, seedContentItem } from '../helpers/seed'
 import { pruneOldData } from '../../server/scheduled/prune-old-data'
@@ -133,5 +133,37 @@ describe('pruneOldData() AI generation jobs', () => {
     expect(byId.get('job-abandoned')?.error).toMatch(/Abandoned/)
     expect(byId.has('job-old-done')).toBe(false)
     expect(byId.get('job-recent')?.status).toBe('generating')
+  })
+})
+
+describe('pruneOldData() people’s unconfirmed requests and expired sign-in state', () => {
+  it('deletes what nobody confirmed and what has expired, and keeps the rest', async () => {
+    const db = getCurrentTestDb()
+    const old = '2020-01-01 00:00:00'
+    const typeId = await seedContentType(db, SITE, { slug: 'event', name: 'Events', singularName: 'Event' })
+    const eventId = await seedContentItem(db, SITE, typeId, { slug: `prune-event-${ulid()}`, title: 'Event' })
+    await db.insert(eventRsvps).values([
+      { id: 'rsvp-stale', siteId: SITE, contentItemId: eventId, email: 'stale@x.test', name: 'S', status: 'pending', createdAt: old },
+      { id: 'rsvp-fresh', siteId: SITE, contentItemId: eventId, email: 'fresh@x.test', name: 'F', status: 'pending' },
+      { id: 'rsvp-confirmed', siteId: SITE, contentItemId: eventId, email: 'kept@x.test', name: 'K', status: 'confirmed', createdAt: old },
+    ])
+    await db.insert(mailingListSubscribers).values([
+      { id: 'ml-stale', siteId: SITE, email: 'ml-stale@x.test', status: 'pending', createdAt: old },
+      { id: 'ml-subscribed', siteId: SITE, email: 'ml-kept@x.test', status: 'subscribed', createdAt: old },
+    ])
+    await db.insert(sessions).values([
+      { id: 'sess-old', userId, token: `t-${ulid()}`, expiresAt: '2020-01-01T00:00:00.000Z' },
+      { id: 'sess-live', userId, token: `t-${ulid()}`, expiresAt: new Date(Date.now() + 86_400_000).toISOString() },
+    ])
+    await db.insert(verifications).values({ id: 'ver-old', identifier: 'x', value: 'y', expiresAt: '2020-01-01T00:00:00.000Z' })
+
+    const result = await pruneOldData()
+    expect(result.prunedPendingRsvps).toBe(1)
+    expect(result.prunedPendingSignups).toBe(1)
+    expect(result.prunedSessions).toBe(1)
+    expect(result.prunedVerifications).toBe(1)
+    expect((await db.query.eventRsvps.findMany()).map(r => r.id).sort()).toEqual(['rsvp-confirmed', 'rsvp-fresh'])
+    expect((await db.query.mailingListSubscribers.findMany()).map(r => r.id)).toEqual(['ml-subscribed'])
+    expect((await db.query.sessions.findMany()).map(r => r.id)).toEqual(['sess-live'])
   })
 })

@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import type { H3Event } from 'h3'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { accounts, contentItems, hostingPlans, hostingSubscriptions, notifications, sites, siteSettings, userSiteRoles, users } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
@@ -78,7 +78,7 @@ const realRuntimeConfig = globalThis.useRuntimeConfig
 globalThis.useRuntimeConfig = (() => ({ ...realRuntimeConfig(), hostingSitesDomain: 'sites.test' })) as typeof globalThis.useRuntimeConfig
 
 const { syncPlanToStripe, checkSubdomain, subdomainProblem } = await import('../../server/utils/hosting-billing')
-const { clearHostingPlatformCache } = await import('../../server/utils/hosting-platform')
+const { clearHostingPlatformCache, clearHostingSignupOptionsCache } = await import('../../server/utils/hosting-platform')
 const { clearHostingPlanCache } = await import('../../server/utils/hosting-plans')
 const { default: createPlan } = await import('../../server/api/v1/admin/plans/index.post')
 const { default: patchPlan } = await import('../../server/api/v1/admin/plans/[id].patch')
@@ -248,6 +248,29 @@ describe('sign-up', () => {
     await (patchPlan as Handler)(onPrimary({ session: operator(), params: { id: plan.id }, body: { isPublic: true } }))
     await expect((checkout as Handler)(onAccounts({ method: 'POST', session: customer(), body: { planId: plan.id, interval: 'month', subdomain: 'admin', siteName: 'X' } })))
       .rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it('asks for the terms when the operator has set a link, and stops at the daily cap', async () => {
+    const plan = await makePlan()
+    const db = getCurrentTestDb()
+    await seedSetting(db, PRIMARY, 'platform.hosting_terms_url', 'https://example.test/terms')
+    await seedSetting(db, PRIMARY, 'platform.hosting_daily_signup_cap', 1)
+    clearHostingSignupOptionsCache()
+    try {
+      expect(await (hostingInfo as Handler)(onAccounts())).toMatchObject({ termsUrl: 'https://example.test/terms' })
+      const body = { planId: plan.id, interval: 'month', subdomain: 'termscafe', siteName: 'Terms Café' }
+      await expect((checkout as Handler)(onAccounts({ method: 'POST', session: customer(), body })))
+        .rejects.toMatchObject({ statusCode: 422 })
+      await (checkout as Handler)(onAccounts({ method: 'POST', session: customer(), body: { ...body, acceptTerms: true } }))
+      expect(stripe.lastCheckout).toMatchObject({ metadata: { termsUrl: 'https://example.test/terms' } })
+      expect((stripe.lastCheckout as { metadata: Record<string, string> }).metadata.termsAcceptedAt).toBeTruthy()
+      // One sign-up started in the last day: the cap of 1 is reached.
+      await expect((checkout as Handler)(onAccounts({ method: 'POST', session: customer(), body: { ...body, subdomain: 'secondcafe', acceptTerms: true } })))
+        .rejects.toMatchObject({ statusCode: 403, data: { code: 'hosting_signups_busy' } })
+    } finally {
+      await db.delete(siteSettings).where(and(eq(siteSettings.siteId, PRIMARY), inArray(siteSettings.key, ['platform.hosting_terms_url', 'platform.hosting_daily_signup_cap'])))
+      clearHostingSignupOptionsCache()
+    }
   })
 
   it('takes no new accounts or checkouts while the operator has paused sign-ups', async () => {

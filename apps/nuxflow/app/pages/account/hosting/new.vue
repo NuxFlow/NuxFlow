@@ -15,7 +15,7 @@ if (!isAccountsHost) await navigateTo(accountsLink('/account/hosting/new'), { ex
 const route = useRoute()
 const { loggedIn, user } = useUserSession()
 const { data } = await useFetch<HostingSignupInfo>('/api/accounts/hosting', {
-  default: () => ({ enabled: false, signupsOpen: false, sitesDomain: null, plans: [] }),
+  default: () => ({ enabled: false, signupsOpen: false, sitesDomain: null, plans: [], termsUrl: null }),
 })
 const plans = computed(() => data.value.plans)
 
@@ -111,6 +111,15 @@ onMounted(() => {
 const account = reactive({ name: '', email: '', password: '' })
 const registering = ref(false)
 const registerError = ref('')
+// Turnstile, when the operator has it on for sign-in (this is the same accounts domain).
+const {
+  siteKey: captchaSiteKey,
+  token: captchaToken,
+  widget: captchaWidget,
+  ready: captchaReady,
+  fetchOptions: captchaFetchOptions,
+  reset: resetCaptcha,
+} = await useSignInCaptcha()
 const signInLink = computed(() => {
   const back = new URLSearchParams({ interval: interval.value, template: template.value })
   if (planId.value) back.set('plan', planId.value)
@@ -123,20 +132,25 @@ async function createAccount() {
   registering.value = true
   registerError.value = ''
   try {
-    await $fetch<{ success: boolean }>('/api/accounts/hosting/register', { method: 'POST', body: account })
+    await $fetch<{ success: boolean }>('/api/accounts/hosting/register', { method: 'POST', body: account, ...captchaFetchOptions() })
     // Sign in (with the password just chosen), then back to this form.
     await navigateTo(signInLink.value)
   } catch (e: unknown) {
     registerError.value = getErrorMessage(e, 'Could not create your account')
   } finally {
     registering.value = false
+    // Each token works once.
+    resetCaptcha()
   }
 }
 
 // ── Checkout ──────────────────────────────────────────────────────────────────
 const paying = ref(false)
 const payError = ref('')
-const canPay = computed(() => loggedIn.value && !!selected.value && priceFor(selected.value) != null && siteName.value.trim().length > 0 && availability.value?.available === true)
+// The operator's terms, when they've set a link (Super Admin → Platform → Customer sign-up).
+const termsUrl = computed(() => data.value?.termsUrl ?? null)
+const acceptTerms = ref(false)
+const canPay = computed(() => loggedIn.value && !!selected.value && priceFor(selected.value) != null && siteName.value.trim().length > 0 && availability.value?.available === true && (!termsUrl.value || acceptTerms.value))
 
 async function continueToPayment() {
   if (!selected.value) return
@@ -145,7 +159,7 @@ async function continueToPayment() {
   try {
     const { url } = await $fetch<{ url: string }>('/api/accounts/hosting/checkout', {
       method: 'POST',
-      body: { planId: selected.value.id, interval: interval.value, subdomain: subdomain.value, siteName: siteName.value, template: template.value },
+      body: { planId: selected.value.id, interval: interval.value, subdomain: subdomain.value, siteName: siteName.value, template: template.value, acceptTerms: acceptTerms.value },
     })
     window.location.href = url
   } catch (e: unknown) {
@@ -260,8 +274,9 @@ async function continueToPayment() {
                 <UFormField label="Email"><UInput v-model="account.email" type="email" autocomplete="email" class="w-full" /></UFormField>
                 <UFormField label="Password" help="At least 8 characters"><UInput v-model="account.password" type="password" autocomplete="new-password" class="w-full" /></UFormField>
               </div>
+              <NuxtTurnstile v-if="captchaSiteKey" ref="captchaWidget" v-model="captchaToken" :site-key="captchaSiteKey" />
               <UAlert v-if="registerError" color="error" variant="soft" :description="registerError" />
-              <UButton block size="lg" :loading="registering" :disabled="!account.name || !account.email || account.password.length < 8" @click="createAccount">
+              <UButton block size="lg" :loading="registering" :disabled="!account.name || !account.email || account.password.length < 8 || !captchaReady" @click="createAccount">
                 Create account and continue
               </UButton>
               <p class="text-xs text-gray-400 text-center">You'll sign in once, then come straight back here. Your choices above are kept.</p>
@@ -273,11 +288,16 @@ async function continueToPayment() {
                 <template v-if="selected?.trialDays">Your card is needed now, but you won't be charged for {{ selected.trialDays }} days.</template>
                 Payment is handled securely by Stripe.
               </p>
+              <UCheckbox v-if="termsUrl" v-model="acceptTerms">
+                <template #label>
+                  I agree to the <a :href="termsUrl" target="_blank" rel="noopener" class="text-primary-500 hover:underline">terms of service</a>
+                </template>
+              </UCheckbox>
               <UAlert v-if="payError" color="error" variant="soft" :description="payError" />
               <UButton block size="lg" :loading="paying" :disabled="!canPay" trailing-icon="i-lucide-arrow-right" @click="continueToPayment">
                 Continue to payment
               </UButton>
-              <p v-if="!canPay" class="text-xs text-gray-400 text-center">Choose a plan, a site name and an available address first.</p>
+              <p v-if="!canPay" class="text-xs text-gray-400 text-center">Choose a plan, a site name and an available address first{{ termsUrl ? ', and agree to the terms' : '' }}.</p>
             </template>
           </div>
         </UCard>

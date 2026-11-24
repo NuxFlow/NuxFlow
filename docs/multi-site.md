@@ -203,6 +203,12 @@ Plans without a price still work as before: give them to sites by hand in Super 
 
 To stop taking new customers for a while, turn off **Accept new sign-ups** under **Super Admin → Platform → Customer sign-up**. The sign-up page then says sign-ups are paused and takes no new accounts or payments. Existing customers keep their sites, billing and My hosting, and the rest of your site stays open (no maintenance mode needed).
 
+Two more guards on the same card, both optional:
+- **Terms of service link**: when set, people must tick "I agree to the terms of service" before they're sent to payment. The link and the time they agreed are kept on the Stripe checkout (its metadata).
+- **New sign-ups a day**: once this many sign-ups have started in 24 hours, more are turned away with "We've reached today's limit" until the next day. A brake in case something goes wrong while you're not watching.
+
+Turnstile, when it's on for sign-in (**Settings → Integrations** on your main site), also checks the sign-up page's account form.
+
 ### Customers' own domains
 
 Every customer starts on a subdomain of your sites domain (`cafe.example-sites.com`), which works the moment they've paid. They can then connect a domain they own (`www.cafe.co.uk`) from **My hosting → Addresses**:

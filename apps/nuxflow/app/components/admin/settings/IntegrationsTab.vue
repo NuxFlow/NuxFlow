@@ -31,7 +31,7 @@ const signInHost = computed(() => new URL(callbackOrigin.value).hostname)
       <div v-if="isPrimary" class="space-y-2 border-t border-gray-100 dark:border-gray-800 pt-4">
         <USwitch
           v-model="social.turnstileSignIn"
-          label="Also check sign-in and password-reset requests"
+          label="Also check sign-in, password-reset and new-account requests"
           description="Stops bots before they reach the password check, for every site on this installation. Passkey and Google/GitHub sign-in are not affected."
         />
         <UAlert

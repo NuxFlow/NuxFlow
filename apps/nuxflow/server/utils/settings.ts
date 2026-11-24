@@ -159,6 +159,9 @@ export const SERVER_MANAGED_SETTING_KEYS: ReadonlySet<string> = new Set([
   'platform.hosting_enabled',
   // "Pause new hosting sign-ups" (hosting-platform.ts) — super admin only.
   'platform.hosting_signups_closed',
+  // Sign-up terms link and daily sign-up cap (hosting-platform.ts) — super admin only.
+  'platform.hosting_terms_url',
+  'platform.hosting_daily_signup_cap',
   // Platform-wide daily AI credit cap (ai-allowance.ts) — super admin only.
   'platform.ai_daily_credit_cap',
   'hosting.stripe_webhook_secret',

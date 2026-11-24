@@ -1,6 +1,6 @@
 import { useDb } from '../../../../utils/db'
 import { requireSuperAdmin } from '../../../../utils/permissions'
-import { hostingSignupsOpen, isHostingPlatform } from '../../../../utils/hosting-platform'
+import { hostingSignupOptions, hostingSignupsOpen, isHostingPlatform } from '../../../../utils/hosting-platform'
 import { eventForSite, getPrimarySite } from '../../../../utils/site-info'
 import { accountsUrl, isCentralAuth } from '../../../../utils/accounts-origin'
 import { HOSTING_WEBHOOK_SECRET_KEY, hostingSitesDomain } from '../../../../utils/hosting-billing'
@@ -43,6 +43,8 @@ export default defineEventHandler(async (event) => {
     hostingEnabled,
     // Off = "Pause new hosting sign-ups": existing customers are unaffected.
     signupsOpen,
+    // The sign-up's terms link and daily cap of new sign-ups (hosting-platform.ts).
+    signup: await hostingSignupOptions(db),
     primarySite: primary ? { id: primary.id, name: primary.name, domain: primary.domain } : null,
     centralAuth: central,
     sitesDomain: hostingSitesDomain() || null,
