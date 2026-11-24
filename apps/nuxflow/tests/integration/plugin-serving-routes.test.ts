@@ -371,7 +371,8 @@ describe('/_nuxflow/plugin-frame/:pluginId/*', () => {
     expect(csp).toMatch(/script-src 'self' 'sha256-[A-Za-z0-9+/=]+';/)
     expect(headers['cache-control']).toBe('no-store')
     expect(html).toContain('const blockId = "com.ok/card"')
-    expect(html).toContain('"/_nuxflow/plugin-bundle/com.ok"')
+    // Versioned by the client checksum, so an update is never served from a browser's cached copy.
+    expect(html).toMatch(/"\/_nuxflow\/plugin-bundle\/com\.ok(?:\?v=[\w%-]{1,48})?"/)
     expect(html).toContain('event.source !== window.parent')
   })
 

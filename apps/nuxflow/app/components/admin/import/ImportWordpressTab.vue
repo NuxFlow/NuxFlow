@@ -2,7 +2,7 @@
 import { parseWxr, replaceKnownUrls } from '#shared/lib/wxr-parser'
 import { batchItems, buildTermSlugMap, categoryParentLinks, collectImageUrls } from '#shared/lib/wordpress-import'
 import { chunk } from '#shared/lib/array'
-import { slugify } from '#shared/lib/slug'
+import { normalizeContentSlug, slugify } from '#shared/lib/slug'
 
 // The export is parsed here in the browser and sent to the server in small batches — terms,
 // then media, then posts (server/api/v1/import/wordpress/*). One request per batch keeps
@@ -119,7 +119,8 @@ async function runWpImport() {
     }
     const items = parsed.items.map((item, i) => ({
       // A draft that was never given a URL has an empty wp:post_name.
-      slug: (item.slug || slugify(item.title) || `wp-item-${i + 1}`).slice(0, 500),
+      // WordPress slugs are percent-encoded and can have capitals: made into valid addresses.
+      slug: normalizeContentSlug(item.slug) || slugify(item.title) || `wp-item-${i + 1}`,
       title: item.title.slice(0, 500),
       status: item.status === 'published' ? 'published' as const : 'draft' as const,
       postType: item.postType === 'page' ? 'page' as const : 'post' as const,

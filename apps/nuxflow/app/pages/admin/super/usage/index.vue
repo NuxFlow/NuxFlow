@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { USAGE_EVENT_METRICS } from '#shared/lib/usage-metrics'
 import type { SiteMonthlyUsage, SiteUsageSeries, UsageReport } from '#shared/lib/super-admin-types'
 import type { UsageMetric } from '#shared/lib/usage-metrics'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -23,7 +24,9 @@ const METRICS: { key: UsageMetric; label: string; hint: string; bytes?: boolean 
   { key: 'plugins', label: 'Plugins', hint: 'Installed plugins (nightly)' },
   { key: 'database_bytes', label: 'Database', hint: 'Approximate share of the shared D1 database (nightly)', bytes: true },
 ]
-const EVENT_METRICS = METRICS.slice(0, 10)
+// Counted ones (summed over the month), from the shared list — not a position in METRICS,
+// which left the 11th, video minutes watched, treated as a nightly snapshot.
+const EVENT_METRICS = METRICS.filter(m => (USAGE_EVENT_METRICS as readonly string[]).includes(m.key))
 
 const month = ref(new Date().toISOString().slice(0, 7))
 const { data, pending, error, refresh } = await useFetch<UsageReport>('/api/v1/admin/usage', { query: { month } })

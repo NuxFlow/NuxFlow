@@ -126,7 +126,7 @@ export function buildSetupChecklist(i: ChecklistInputs): ChecklistItem[] {
       detail: LOCAL_DOMAIN.test(domain)
         ? 'This site is running on your computer (local development). Once it\'s deployed, add a custom domain in Cloudflare and sign in to the admin there.'
         : 'Your site is still on its workers.dev address. Add your own domain in Cloudflare, then sign in to the admin on the new domain. After that, turn the workers.dev address off in wrangler.toml.',
-      docsAnchor: 'step-6-add-a-custom-domain',
+      docsAnchor: 'step-8-add-a-custom-domain',
     })
   } else {
     items.push({ id: 'domain', tier: 'essential', status: 'done', title: 'Custom domain in use', detail: `Your site's address is ${domain}.` })
@@ -150,7 +150,7 @@ export function buildSetupChecklist(i: ChecklistInputs): ChecklistItem[] {
       detail: i.authSecret.length < 32
         ? 'NUXT_BETTER_AUTH_SECRET is missing or shorter than 32 characters.'
         : 'NUXT_BETTER_AUTH_SECRET looks like an example value. Anyone who knows it could forge logins. Set a long random secret with `wrangler secret put NUXT_BETTER_AUTH_SECRET`. Doing this signs everyone out and means re-entering the API keys saved in Settings.',
-      docsAnchor: 'step-5-add-production-secrets',
+      docsAnchor: 'step-6-add-the-auth-secret',
     })
   } else {
     items.push({ id: 'secret', tier: 'essential', status: 'done', title: 'Auth secret set', detail: 'Keep a copy somewhere safe, and never change it: changing it makes the keys saved in Settings unreadable.' })

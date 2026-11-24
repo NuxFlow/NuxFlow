@@ -10,6 +10,8 @@ const selectedFolderId = ref<string | null | undefined>(undefined) // undefined 
 const { data: folderData, refresh: refreshFolders } = await useFetch<MediaFoldersResponse>('/api/v1/media/folders')
 const folders = computed<MediaFolder[]>(() => folderData.value?.folders ?? [])
 const unfolderedCount = computed(() => folderData.value?.unfolderedCount ?? 0)
+// Every file on the site: outside folders plus each folder's (not just the ones loaded so far).
+const allFilesCount = computed(() => unfolderedCount.value + folders.value.reduce((n, f) => n + (f.fileCount ?? 0), 0))
 
 const MEDIA_PAGE_SIZE = 60
 const mediaPage = ref(1)
@@ -150,21 +152,36 @@ async function runBulkAltText() {
   }
 }
 
+// One file failing (too big, storage full) no longer stops the rest: each is tried, and the
+// ones that didn't go are named. Files over the 20 MB limit are refused before uploading.
+const MAX_UPLOAD_MB = 20
 async function uploadFiles(fileList: File[]) {
   await run(async () => {
+    const failed: string[] = []
+    let done = 0
     for (const file of fileList) {
-      const fd = new FormData()
-      fd.append('file', file)
-      const result = await $fetch<{ id: string }>('/api/v1/media/upload', { method: 'POST', body: fd })
-      if (selectedFolderId.value !== undefined && selectedFolderId.value !== null) {
-        await $fetch<unknown>(`/api/v1/media/${result.id}`, {
-          method: 'PATCH',
-          body: { folderId: selectedFolderId.value },
-        })
+      if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+        failed.push(`${file.name} (over ${MAX_UPLOAD_MB} MB)`)
+        continue
+      }
+      try {
+        const fd = new FormData()
+        fd.append('file', file)
+        const result = await $fetch<{ id: string }>('/api/v1/media/upload', { method: 'POST', body: fd })
+        if (selectedFolderId.value !== undefined && selectedFolderId.value !== null) {
+          const url: string = `/api/v1/media/${result.id}`
+          await $fetch<unknown>(url, { method: 'PATCH', body: { folderId: selectedFolderId.value } })
+        }
+        done++
+      }
+      catch (err) {
+        failed.push(`${file.name} (${getErrorMessage(err, 'failed')})`)
       }
     }
     await refresh()
-  }, { errorTitle: "Couldn't upload file", key: 'upload' })
+    if (failed.length) throw new Error(`${done} uploaded; these didn't: ${failed.slice(0, 5).join(', ')}${failed.length > 5 ? '…' : ''}`)
+    return done
+  }, { errorTitle: "Some files weren't uploaded", successTitle: n => `Uploaded ${n} file${n === 1 ? '' : 's'}`, key: 'upload' })
 }
 
 async function handleUpload(e: Event) {
@@ -426,7 +443,7 @@ function copyUrl(url: string) {
         ref="folderSidebar"
         :folders="folders"
         :unfoldered-count="unfolderedCount"
-        :total-files-count="files.length"
+        :total-files-count="allFilesCount"
         :selected-folder-id="selectedFolderId"
         :creating-folder="creatingFolder"
         :new-folder-name="newFolderName"

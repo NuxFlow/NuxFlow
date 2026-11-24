@@ -26,14 +26,14 @@ export default defineEventHandler(async (event) => {
 
   const plugin = await db.query.dynamicPlugins.findFirst({
     where: and(eq(dynamicPlugins.id, pluginId), eq(dynamicPlugins.siteId, siteId)),
-    columns: { isActive: true, hasClient: true, blockDefinitions: true },
+    columns: { isActive: true, hasClient: true, blockDefinitions: true, clientChecksum: true },
   })
   if (!plugin || !plugin.isActive || !plugin.hasClient) throw notFound('Plugin block not found')
 
   const knownBlockIds = new Set((plugin.blockDefinitions as Array<{ id?: string }> | null ?? []).map(b => b.id))
   if (!knownBlockIds.has(blockId)) throw notFound('Block id not declared by this plugin')
 
-  const script = renderPluginFrameScript(pluginId, blockId)
+  const script = renderPluginFrameScript(pluginId, blockId, plugin.clientChecksum)
   const html = renderPluginFrameHtml(script)
   // The bootstrap below is an inline <script>, which `script-src 'self'` alone blocks —
   // allow exactly this script by hash instead of loosening the policy with 'unsafe-inline'.
@@ -85,9 +85,11 @@ function renderPluginFrameHtml(script: string): string {
 `
 }
 
-function renderPluginFrameScript(pluginId: string, blockId: string): string {
+function renderPluginFrameScript(pluginId: string, blockId: string, clientChecksum: string | null): string {
   const blockIdJson = inlineJson(blockId)
-  const bundleUrl = `/_nuxflow/plugin-bundle/${encodeURIComponent(pluginId)}`
+  // Versioned by the bundle's checksum, so an update or reinstall is never answered from a
+  // browser's hour-long cached copy of the old code.
+  const bundleUrl = `/_nuxflow/plugin-bundle/${encodeURIComponent(pluginId)}${clientChecksum ? `?v=${encodeURIComponent(clientChecksum.slice(0, 16))}` : ''}`
   const bundleUrlJson = inlineJson(bundleUrl)
 
   return `

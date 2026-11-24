@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
   const existing = await db.query.hostingPlans.findFirst({ where: eq(hostingPlans.id, id) })
   if (!existing) throw notFound('Plan not found')
   const [paying] = await db.select({ id: hostingSubscriptions.id }).from(hostingSubscriptions)
-    .where(and(eq(hostingSubscriptions.planId, id), inArray(hostingSubscriptions.status, ['active', 'trialing', 'past_due'])))
+    .where(and(eq(hostingSubscriptions.planId, id), inArray(hostingSubscriptions.status, ['active', 'trialing', 'past_due', 'paused', 'unpaid'])))
     .limit(1)
   if (paying) throw conflict('Customers are paying for this plan. Move them to another plan in Stripe first, or stop offering it instead (untick "Offer on the sign-up page").')
 

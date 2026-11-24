@@ -5,7 +5,7 @@ import { getContentItemOrThrow } from '../../../../utils/content-queries'
 import { checkContentAccess } from '../../../../utils/content-access'
 import { comments, users } from '@nuxflow/db/schema'
 import type { PublicComment } from '../../../../../shared/lib/comment-types'
-import { and, eq, desc } from 'drizzle-orm'
+import { and, eq, desc, inArray } from 'drizzle-orm'
 
 export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
@@ -50,7 +50,9 @@ export default defineEventHandler(async (event) => {
     .where(and(
       eq(comments.itemId, itemId),
       eq(comments.siteId, siteId),
-      canModerate ? undefined : eq(comments.status, 'approved'),
+      // The team also sees comments waiting for approval (marked as such on the page) —
+      // never spam or trash, which used to show on the live page as if published.
+      canModerate ? inArray(comments.status, ['approved', 'pending']) : eq(comments.status, 'approved'),
     ))
     .orderBy(desc(comments.createdAt))
 

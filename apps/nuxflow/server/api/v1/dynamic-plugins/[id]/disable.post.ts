@@ -4,8 +4,9 @@ import { buildAuditLogInsert, batchWithAudit } from '../../../../utils/audit'
 import { getDynamicPluginByIdOrThrow } from '../../../../utils/resource-queries'
 import { dynamicPlugins } from '@nuxflow/db/schema'
 import { scopedById } from '../../../../utils/db-helpers'
-import { purgeEdgeCache } from '../../../../utils/edge-cache'
+import { purgeEdgeCache, purgeAllPublicPages } from '../../../../utils/edge-cache'
 import { requireSiteId } from '../../../../utils/site-context'
+import { releasePluginLayoutRegions } from '../../../../utils/plugin-settings'
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'admin')
@@ -28,6 +29,8 @@ export default defineEventHandler(async (event) => {
   // plugins, so disabling the site's last one must not leave a stale `true` behind (that
   // would only cost a redundant, harmless client fetch — but a stale `false` after
   // *enabling* is the direction that actually breaks something, see enable.post.ts).
+  // Its blocks can't stay in the header/footer regions; every cached page shows them.
+  if (await releasePluginLayoutRegions(event, id)) await purgeAllPublicPages(event, siteId)
   await purgeEdgeCache(event, [`/_nuxflow/plugin-bundle/${id}`, '/api/public/site'])
 
   return { success: true }

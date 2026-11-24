@@ -14,6 +14,7 @@ import { publicPathForItem } from './seo'
 import { purgeContentCache, purgeEdgeCache } from './edge-cache'
 import { badRequest, conflict, notFound, validationError } from './response'
 import type { PublicPostCard, TermCount } from '../../shared/lib/listing-types'
+import { contentSlugShapeProblem } from '../../shared/lib/slug'
 
 // ── Slugs ────────────────────────────────────────────────────────────────────
 
@@ -77,6 +78,11 @@ export async function assertContentSlugNotTaxonomy(db: Db, siteId: string, slug:
  * For callers that report errors as values (MCP); routes use assertContentSlugAvailable().
  */
 export async function contentSlugProblem(db: Db, siteId: string, slug: string, exceptId?: string): Promise<string | null> {
+  const shape = contentSlugShapeProblem(slug)
+  if (shape) return shape
+  if (SUPPORTED_LOCALES.has(slug) || (await getActiveLocales(db, siteId)).has(slug)) {
+    return `"${slug}" is a language code, which starts translated pages' addresses (/${slug}/…) — choose a different slug`
+  }
   const taken = await db.query.contentItems.findFirst({
     where: and(eq(contentItems.siteId, siteId), eq(contentItems.slug, slug), exceptId ? ne(contentItems.id, exceptId) : undefined),
     columns: { id: true },
@@ -90,8 +96,12 @@ export async function contentSlugProblem(db: Db, siteId: string, slug: string, e
   return null
 }
 
+export { contentSlugShapeProblem }
+
 /** 409 unless `slug` is free for a content item on this site — see contentSlugProblem(). */
 export async function assertContentSlugAvailable(db: Db, siteId: string, slug: string, exceptId?: string): Promise<void> {
+  const shape = contentSlugShapeProblem(slug)
+  if (shape) validationError(shape)
   const problem = await contentSlugProblem(db, siteId, slug, exceptId)
   if (problem) conflict(problem)
 }

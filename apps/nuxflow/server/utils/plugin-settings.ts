@@ -3,7 +3,8 @@
 // sensitive site settings (encryption.ts) and only ever decrypted for the plugin itself
 // (plugin-api.ts getSettings) — the admin API returns whether a secret is set, never its value.
 import { decryptText, encryptText } from './encryption'
-import { SECRET_MASK } from './settings'
+import type { H3Event } from 'h3'
+import { SECRET_MASK, resolveStringSetting, saveSetting } from './settings'
 import { validateSettingValue, type PluginSettingField } from '../../shared/lib/plugin-permissions'
 
 export type StoredPluginSettings = Record<string, unknown>
@@ -98,4 +99,25 @@ export function carryOverPluginSettings(fields: PluginSettingField[], previousFi
     out[field.key] = stored[field.key]
   }
   return Object.keys(out).length > 0 ? out : null
+}
+
+const LAYOUT_REGION_KEYS = ['layout.header_block', 'layout.footer_block'] as const
+
+/**
+ * Lets go of the header/footer regions a plugin's block fills, when the plugin is switched
+ * off or removed. The layout falls back to the built-in header and footer either way, but a
+ * setting left pointing at a gone block would come back to life on a reinstall the admin
+ * didn't mean as a layout choice, and Themes → Layout regions would show a block that isn't there.
+ * Returns whether anything changed (the caller purges `/api/public/site`).
+ */
+export async function releasePluginLayoutRegions(event: H3Event, pluginId: string): Promise<boolean> {
+  let changed = false
+  for (const key of LAYOUT_REGION_KEYS) {
+    const value = await resolveStringSetting(event, key)
+    if (value.startsWith(`${pluginId}/`)) {
+      await saveSetting(event, key, '')
+      changed = true
+    }
+  }
+  return changed
 }

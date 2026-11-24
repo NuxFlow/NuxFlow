@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { storeMediaFile } from '../../../utils/media-upload'
 import { requireRole } from '../../../utils/permissions'
 import { getImageProvider } from '../../../utils/image-providers/index'
 import { callAiOrThrow } from '../../../utils/ai-sdk'
@@ -6,8 +7,6 @@ import { AI_CREDITS, assertAiAllowance, recordAiCall } from '../../../utils/ai-a
 import { assertWithinPlan } from '../../../utils/hosting-plans'
 import { getActiveProvider } from '../../../utils/media-providers/index'
 import { rateLimit } from '../../../utils/rate-limit'
-import { useDb } from '../../../utils/db'
-import { media } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import { base64ToBytes } from '../../../../shared/lib/base64'
 import { requireSiteId } from '../../../utils/site-context'
@@ -48,30 +47,11 @@ export default defineEventHandler(async (event) => {
   const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg'
   const filename = `ai-${ulid()}.${ext}`
   const file = new File([bytes], filename, { type: mime })
-  const storageKey = `${siteId}/${ulid()}.${ext}`
 
-  let storedUrl: string
-  try {
-    ;({ url: storedUrl } = await storageProvider.upload(file, storageKey, siteId))
-  } catch (err) {
-    console.error('[generate-image] Failed to save generated image to media library:', err)
-    throw httpError({ status: 502, message: "The image was generated but couldn't be saved to the media library. Please try again." })
-  }
+  // The same path as an upload (media-upload.ts): its real size against the storage limit,
+  // its width and height, the media row and the audit entry. Hand-copied before, it skipped
+  // the audit entry and the dimensions and checked the limit as if the image were 1 byte.
+  const stored = await storeMediaFile(event, storageProvider, { file, userId, siteId, altText: prompt.slice(0, 200) })
 
-  const mediaId = ulid()
-  await useDb(event).insert(media).values({
-    id: mediaId,
-    siteId,
-    uploadedBy: userId,
-    filename: storageKey,
-    originalName: filename,
-    mimeType: mime,
-    size: file.size,
-    url: storedUrl,
-    altText: prompt.slice(0, 200),
-    storageProvider: storageProvider.name as 'cloudflare' | 'r2',
-    storageKey,
-  })
-
-  return { url: storedUrl, mediaId, saved: true }
+  return { url: stored.url, mediaId: stored.id, saved: true }
 })

@@ -30,10 +30,19 @@ watch(settingsData, (d) => {
 const { dynamicBlocks } = useBlockRegistry()
 // Only plugin-registered blocks are offered — built-in Canvas blocks (Hero,
 // Text, etc.) aren't meant for site-wide chrome.
-const layoutBlockOptions = computed(() => [
-  { label: 'Default (built-in)', value: DEFAULT_LAYOUT_BLOCK },
-  ...dynamicBlocks().map(b => ({ label: b.name, value: b.id })),
-])
+// Plugin blocks load in the browser after the page, so a saved block can be missing from the
+// list for a moment (or for good, if its plugin is off) — it's still listed, by its id, so the
+// select never shows blank and a save doesn't quietly clear it.
+const layoutBlockOptions = computed(() => {
+  const options = [
+    { label: 'Default (built-in)', value: DEFAULT_LAYOUT_BLOCK },
+    ...dynamicBlocks().map(b => ({ label: b.name, value: b.id })),
+  ]
+  for (const saved of [layout.headerBlockId, layout.footerBlockId]) {
+    if (!options.some(o => o.value === saved)) options.push({ label: `${saved} (not loaded)`, value: saved })
+  }
+  return options
+})
 
 const savingLayout = computed(() => isRunning('save'))
 
@@ -71,7 +80,7 @@ async function saveLayout() {
         <USelect v-model="layout.footerBlockId" :items="layoutBlockOptions" class="w-full max-w-xs" />
       </UFormField>
 
-      <p v-if="layoutBlockOptions.length === 1" class="text-xs text-gray-400">
+      <p v-if="dynamicBlocks().length === 0" class="text-xs text-gray-400">
         No plugins have registered a layout-capable block yet — install one to see it here.
       </p>
     </div>

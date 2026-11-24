@@ -6,8 +6,9 @@ import { getDynamicPluginByIdOrThrow } from '../../../../utils/resource-queries'
 import { dynamicPlugins, pluginStorage } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { scopedById } from '../../../../utils/db-helpers'
-import { purgeEdgeCache } from '../../../../utils/edge-cache'
+import { purgeEdgeCache, purgeAllPublicPages } from '../../../../utils/edge-cache'
 import { requireSiteId } from '../../../../utils/site-context'
+import { releasePluginLayoutRegions } from '../../../../utils/plugin-settings'
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRoleOrApiKey(event, 'admin', 'manage:plugins')
@@ -31,6 +32,8 @@ export default defineEventHandler(async (event) => {
   // A deleted plugin's bundle route must 404 on the very next request, not serve an
   // edge-cached copy; its blocks must leave the public plugin list; and GET
   // /api/public/site's `hasPlugins` flag must not stay a stale `true` (see enable.post.ts).
+  // Its blocks can't stay in the header/footer regions; every cached page shows them.
+  if (await releasePluginLayoutRegions(event, id)) await purgeAllPublicPages(event, siteId)
   await purgeEdgeCache(event, [`/_nuxflow/plugin-bundle/${id}`, '/api/public/dynamic-plugins', '/api/public/site'])
 
   return noContent(event)

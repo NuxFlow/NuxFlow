@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { contentSlugShapeProblem } from '../../../../../shared/lib/slug'
 import { and, eq, inArray } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { contentItems, contentTaxonomyTerms, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
@@ -57,8 +58,12 @@ export default defineEventHandler(async (event) => {
 
   let imported = 0
   let skipped = 0
+  // Addresses a taxonomy overview already uses (/{taxonomy}) can't be pages too.
+  const taxonomySlugs = new Set((await db.select({ slug: taxonomies.slug }).from(taxonomies).where(eq(taxonomies.siteId, siteId))).map(t => t.slug))
   for (const item of body.items) {
-    if (existingSlugs.has(item.slug)) {
+    // A slug that isn't a valid address (the browser normalises them first; this is the
+    // check that holds) or is taken is skipped, like a duplicate.
+    if (existingSlugs.has(item.slug) || taxonomySlugs.has(item.slug) || contentSlugShapeProblem(item.slug)) {
       skipped++
       continue
     }
