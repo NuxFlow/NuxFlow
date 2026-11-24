@@ -16,6 +16,7 @@ import { upsertUserCopy } from './pool-session'
 import type { PoolSignInUser } from './pool-sign-in'
 import { httpError } from './response'
 import type { AccountSiteListing, SiteBranding } from '../../shared/lib/accounts-types'
+import { recordMemberJoined } from './member-joined'
 
 /** A site as the accounts origin sees it, with the signed-in person's role there. */
 export interface PoolAccountsSite {
@@ -115,6 +116,7 @@ async function addMemberRole(event: H3Event, site: SiteBranding, userId: string,
   await assertWithinPlan(event, 'members', 1, site.id)
   await db.insert(userSiteRoles).values({ id: ulid(), userId, siteId: site.id, role: 'member' }).onConflictDoNothing()
   clearCachedRole(userId, site.id)
+  recordMemberJoined(event, site.id, userId, 'join')
   return true
 }
 

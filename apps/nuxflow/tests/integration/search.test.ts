@@ -61,6 +61,19 @@ describe('search_index triggers', () => {
     expect((result.results[0] as { title: string }).title).toBe('Growing Tomatoes on the Edge')
   })
 
+  it('falls back to the SEO description when the excerpt is blank, not only when it is missing', async () => {
+    const db = getCurrentTestDb()
+    await seedContentItem(db, SITE, typeId, {
+      title: 'Kitchen notes',
+      excerpt: '',
+      seoDescription: 'Sourdough starter feeding schedule',
+      status: 'published',
+      visibility: 'public',
+    })
+    const result = await (handler as HandlerFn)(mkEvent('sourdough'))
+    expect((result.results as { title: string }[]).map(r => r.title)).toContain('Kitchen notes')
+  })
+
   it('does not index draft or private items', async () => {
     const db = getCurrentTestDb()
     await seedContentItem(db, SITE, typeId, {

@@ -19,6 +19,7 @@ import { eventIcsPath } from '../../../utils/event-feed'
 import { loadProduct, toPublicProduct } from '../../../utils/products'
 import { getShopSettingsFromDb } from '../../../utils/shop'
 import type { PublicPage } from '../../../../shared/lib/public-page-types'
+import { resolveBooleanSetting, resolveStringSetting } from '../../../utils/settings'
 
 type ContentItemRow = typeof contentItems.$inferSelect
 
@@ -71,10 +72,14 @@ export default defineEventHandler(async (event) => {
     throw unauthorized('This page is password protected', { passwordRequired: true, title: page.title })
   }
   if (gate?.blocked) {
+    // While the site has paused new memberships, say so on the paywall rather than
+    // offering a Subscribe button that the checkout would then refuse.
+    const paused = await resolveBooleanSetting(event, 'payments.signups_disabled')
+    const signupsPaused = paused ? (await resolveStringSetting(event, 'payments.signups_disabled_message') || 'New memberships are paused at the moment.') : null
     throw httpError({
       status: 402,
       // `reason: 'tier'` = signed in with a membership that doesn't include this page.
-      data: { gated: true, reason: gate.reason, requiredTier: gate.requiredTier, tiers: gate.tiers },
+      data: { gated: true, reason: gate.reason, requiredTier: gate.requiredTier, tiers: gate.tiers, signupsPaused },
     })
   }
 

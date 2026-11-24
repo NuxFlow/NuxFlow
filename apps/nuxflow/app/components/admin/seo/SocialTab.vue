@@ -30,6 +30,11 @@ const verifiers = [
         />
       </UFormField>
     </div>
+    <template #footer>
+      <div class="flex justify-end">
+        <UButton :loading="saving" @click="save">Save changes</UButton>
+      </div>
+    </template>
   </UCard>
 
   <UCard>

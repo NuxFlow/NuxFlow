@@ -9,6 +9,8 @@ const props = defineProps<{
   /** Headline and line under it, for using the tier list outside a locked page (/account). */
   heading?: string
   subheading?: string
+  /** The site's "new memberships are paused" message, when it has paused them. */
+  signupsPaused?: string | null
 }>()
 
 const { loggedIn } = useUserSession()
@@ -75,6 +77,8 @@ async function changePlan() {
         </p>
       </div>
 
+      <UAlert v-if="signupsPaused" color="neutral" variant="soft" icon="i-lucide-pause-circle" :description="signupsPaused" class="text-left" />
+
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
         <div
           v-for="tier in offered"
@@ -94,7 +98,7 @@ async function changePlan() {
               {{ feat }}
             </li>
           </ul>
-          <UButton block :loading="isRunning(`sub:${tier.id}`)" @click="subscribe(tier.id)">Subscribe</UButton>
+          <UButton v-if="!signupsPaused" block :loading="isRunning(`sub:${tier.id}`)" @click="subscribe(tier.id)">Subscribe</UButton>
         </div>
       </div>
     </template>

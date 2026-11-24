@@ -86,6 +86,8 @@ export default defineEventHandler(async (event) => {
       stripePriceId: stripePriceId || null,
       lsProductId: lsProductId || null,
       lsVariantId: lsVariantId || null,
+      // An emptied box clears it, like the others (not stored as an empty string).
+      ...(body.paddleProductId !== undefined ? { paddleProductId: body.paddleProductId || null } : {}),
       updatedAt: new Date().toISOString(),
     })
     .where(scopedById(membershipTiers.id, id, membershipTiers.siteId, siteId))

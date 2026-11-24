@@ -8,6 +8,7 @@ import { resolveBooleanSetting } from './settings'
 import { eventForSite } from './site-info'
 import { getOrCreateBetterAuth } from './better-auth'
 import { assertWithinPlan } from './hosting-plans'
+import { recordMemberJoined } from './member-joined'
 
 /** A site's own "Allow public registration" setting (Settings → General). */
 export async function isPublicRegistrationOpen(event: H3Event, siteId: string): Promise<boolean> {
@@ -40,6 +41,7 @@ export async function registerAccountForSite(
   await useDb(event).insert(userSiteRoles)
     .values({ id: ulid(), userId, siteId, role: 'member' })
     .onConflictDoNothing()
+  recordMemberJoined(event, siteId, userId, 'registration')
 }
 
 /**

@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
   // *enabling* is the direction that actually breaks something, see enable.post.ts).
   // Its blocks can't stay in the header/footer regions; every cached page shows them.
   if (await releasePluginLayoutRegions(event, id)) await purgeAllPublicPages(event, siteId)
-  await purgeEdgeCache(event, [`/_nuxflow/plugin-bundle/${id}`, '/api/public/site'])
+  await purgeEdgeCache(event, [`/_nuxflow/plugin-bundle/${id}`, '/api/public/dynamic-plugins', '/api/public/site'])
 
   return { success: true }
 })
