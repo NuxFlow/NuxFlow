@@ -206,6 +206,31 @@ describe('replying', () => {
     expect(reply?.toAddress).toBe('help@lists.example.org')
   })
 
+  it('replies to all and copies in typed addresses, never the site itself, at most ten people', async () => {
+    const id = await seedInbound({ ccAddresses: ['bob@example.org', 'carol@example.net'] })
+    await (replyToMessage as Handler)(ev(editorId, { params: { id }, body: { body: 'Hi all', quote: false, replyAll: true, cc: ['Dan@Example.com', 'jane@example.org', 'team@acme.test'] } }))
+    const [, msg] = mockSend.mock.calls[0] as [unknown, { to: string; cc?: string[] }]
+    expect(msg.to).toBe('jane@example.org')
+    expect(msg.cc).toEqual(['bob@example.org', 'carol@example.net', 'dan@example.com'])
+    const reply = await getCurrentTestDb().query.emailMessages.findFirst({ where: and(eq(emailMessages.threadId, id), eq(emailMessages.direction, 'outbound')) })
+    expect(reply?.ccAddresses).toEqual(['bob@example.org', 'carol@example.net', 'dan@example.com'])
+
+    // Without Reply all, nobody else is copied in.
+    mockSend.mockClear()
+    await (replyToMessage as Handler)(ev(editorId, { params: { id }, body: { body: 'Just you', quote: false } }))
+    expect((mockSend.mock.calls[0] as [unknown, { cc?: string[] }])[1].cc).toBeUndefined()
+
+    // More than three typed, or more than ten people in all, is refused before sending.
+    mockSend.mockClear()
+    const many = Array.from({ length: 9 }, (_, i) => `p${i}@example.org`)
+    const crowded = await seedInbound({ ccAddresses: many })
+    await expect((replyToMessage as Handler)(ev(editorId, { params: { id: crowded }, body: { body: 'Hi', replyAll: true, cc: ['extra@example.org'] } })))
+      .rejects.toMatchObject({ statusCode: 422 })
+    await expect((replyToMessage as Handler)(ev(editorId, { params: { id }, body: { body: 'Hi', cc: ['a@x.org', 'b@x.org', 'c@x.org', 'd@x.org'] } })))
+      .rejects.toMatchObject({ statusCode: 422 })
+    expect(mockSend).not.toHaveBeenCalled()
+  })
+
   it('reports a delivery failure as 502 and stores nothing', async () => {
     const id = await seedInbound()
     mockSend.mockRejectedValueOnce(new Error('E_SENDER_NOT_VERIFIED'))

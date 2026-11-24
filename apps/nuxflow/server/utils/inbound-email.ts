@@ -194,6 +194,39 @@ export function makeSnippet(text: string): string {
   return text.replace(/\s+/g, ' ').trim().slice(0, 200)
 }
 
+/** How many other people Reply all can copy in: with the sender, at most MAX_REPLY_RECIPIENTS. */
+/**
+ * The most people one Inbox reply goes to (To and CC together). Well under Cloudflare's 50
+ * per email: a reply answers a conversation, it must never become a way to mail a list.
+ */
+export const MAX_REPLY_RECIPIENTS = 10
+export const MAX_THREAD_CC = MAX_REPLY_RECIPIENTS - 1
+/** Extra people the person replying may type in themselves. */
+export const MAX_TYPED_CC = 3
+
+/**
+ * Everyone else a message was addressed to (To and Cc), for Reply all: lower-cased,
+ * de-duplicated, without the sender, and without this site's own addresses or the shared
+ * inbound domain's (copying the site's own mailboxes in would only loop mail back).
+ */
+export function otherRecipients(parsed: Pick<Email, 'to' | 'cc'>, exclude: { sender: string; ownDomains: string[] }): string[] {
+  const own = new Set(exclude.ownDomains.map(d => d.toLowerCase().replace(/^www\./, '')).filter(Boolean))
+  const seen = new Set<string>([exclude.sender.toLowerCase()])
+  const out: string[] = []
+  for (const addr of [...(parsed.to ?? []), ...(parsed.cc ?? [])]) {
+    const list = addr.address ? [addr.address] : (addr.group ?? []).map(g => g.address)
+    for (const raw of list) {
+      const a = raw?.trim().toLowerCase()
+      if (!a || !a.includes('@') || a.length > 254 || seen.has(a)) continue
+      seen.add(a)
+      if (own.has(a.split('@').pop()!)) continue
+      out.push(a)
+      if (out.length >= MAX_THREAD_CC) return out
+    }
+  }
+  return out
+}
+
 /** Message-IDs named by In-Reply-To/References, angle brackets kept (stored form). */
 function referencedIds(parsed: Email): string[] {
   const ids = new Set<string>()
@@ -543,6 +576,7 @@ async function storeInboxMessage(input: InboundInput): Promise<void> {
   const from = firstMailbox(parsed.from) ?? { address: envelopeFrom, name: '' }
   // Kept only when it names someone else: an Inbox reply goes there, as any mail program's would.
   const replyTo = (parsed.replyTo ?? []).map(firstMailbox).find(a => a && a.address.includes('@'))?.address
+  const others = otherRecipients(parsed, { sender: from.address, ownDomains: [resolved.siteDomain, String(useRuntimeConfig().inboundEmailDomain ?? '')] })
   const threadId = await resolveThreadId(db, resolved.siteId, parsed, from.address, id)
   const { rawKey, meta, storedBytes } = await storeRawAndAttachments(event, resolved.siteId, id, raw, parsed.attachments)
   const text = parsed.text ?? (parsed.html ? stripHtmlToPlainText(parsed.html) : '')
@@ -562,6 +596,7 @@ async function storeInboxMessage(input: InboundInput): Promise<void> {
     fromAddress: from.address,
     fromName: from.name || null,
     replyToAddress: replyTo && replyTo !== from.address ? replyTo.slice(0, 320) : null,
+    ccAddresses: others.length ? others : null,
     toAddress: envelopeTo,
     subject,
     snippet: makeSnippet(text),

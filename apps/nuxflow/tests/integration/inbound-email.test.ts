@@ -82,6 +82,7 @@ function mime(opts: {
   messageId?: string
   inReplyTo?: string
   replyTo?: string
+  cc?: string
   text?: string
   html?: string
   attachments?: { filename: string; type: string; base64: string; contentId?: string }[]
@@ -93,6 +94,7 @@ function mime(opts: {
     `Message-ID: ${opts.messageId ?? `<${ulid()}@example.org>`}`,
     ...(opts.inReplyTo ? [`In-Reply-To: ${opts.inReplyTo}`] : []),
     ...(opts.replyTo ? [`Reply-To: ${opts.replyTo}`] : []),
+    ...(opts.cc ? [`Cc: ${opts.cc}`] : []),
     'Date: Thu, 25 Sep 2026 10:00:00 +0000',
     'MIME-Version: 1.0',
   ]
@@ -228,6 +230,18 @@ describe('inbox delivery', () => {
     const rows = await inboxRows()
     expect(rows.find(r => r.subject === 'Via a list')?.replyToAddress).toBe('help@lists.example.org')
     expect(rows.find(r => r.subject === 'Same address')?.replyToAddress).toBeNull()
+  })
+
+  it("keeps who else the mail was addressed to, without the sender or the site's own addresses", async () => {
+    await receive(message(mime({
+      subject: 'Group question',
+      to: 'contact@acme.test, Bob <BOB@example.org>',
+      cc: 'jane@example.org, sales@acme.test, Carol <carol@example.net>, bob@example.org',
+    })))
+    const row = (await inboxRows()).find(r => r.subject === 'Group question')
+    expect(row?.ccAddresses).toEqual(['bob@example.org', 'carol@example.net'])
+    await receive(message(mime({ subject: 'Just us' })))
+    expect((await inboxRows()).find(r => r.subject === 'Just us')?.ccAddresses).toBeNull()
   })
 
   it('threads a reply by In-Reply-To, and by subject when the reference is unknown', async () => {

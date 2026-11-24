@@ -34,6 +34,7 @@ export default defineEventHandler(async (event) => {
     fromAddress: emailMessages.fromAddress,
     fromName: emailMessages.fromName,
     replyToAddress: emailMessages.replyToAddress,
+    ccAddresses: emailMessages.ccAddresses,
     toAddress: emailMessages.toAddress,
     subject: emailMessages.subject,
     textBody: emailMessages.textBody,
