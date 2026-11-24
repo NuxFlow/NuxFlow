@@ -23,6 +23,21 @@ function siteLink(site: AccountSiteListing): string {
   // Through the site's own sign-in handoff, so it lands signed in.
   return `${site.origin}/_nuxflow/auth/start?${new URLSearchParams({ return_to: staff ? '/admin' : '/account' })}`
 }
+
+// Ends every session on the account — every browser, and with them every site session —
+// then this one. (Signing out alone only ended this browser's, despite the button's name.)
+// Not useAdminAction(): the page leaves straight away either way.
+const signingOutEverywhere = ref(false)
+async function signOutEverywhere() {
+  signingOutEverywhere.value = true
+  try {
+    await useAuthClient().revokeSessions()
+  }
+  catch (err) {
+    console.error('[account] Revoking sessions failed:', err)
+  }
+  await signOutAndLeave()
+}
 </script>
 
 <template>
@@ -65,8 +80,8 @@ function siteLink(site: AccountSiteListing): string {
     <AccountSecurityPanel />
     <AccountDataAndDeletion />
 
-    <UButton block variant="ghost" color="neutral" icon="i-lucide-log-out" @click="signOutAndLeave()">
-      Sign out of every site
+    <UButton block variant="ghost" color="neutral" icon="i-lucide-log-out" :loading="signingOutEverywhere" @click="signOutEverywhere">
+      Sign out of every site and device
     </UButton>
   </div>
 </template>

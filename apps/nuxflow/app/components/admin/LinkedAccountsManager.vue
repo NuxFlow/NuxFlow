@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { user: sessionUser } = useUserSession()
 const { isAccountsHost } = useAccounts()
 const client = useAuthClient()
 const { run, isRunning, toast } = useAdminAction()
@@ -140,9 +141,9 @@ onMounted(async () => {
               </p>
             </div>
           </div>
-          <UBadge :color="hasPasswordAccount ? 'success' : 'neutral'" variant="soft" size="sm">
-            {{ hasPasswordAccount ? 'Connected' : 'Not set' }}
-          </UBadge>
+          <UBadge v-if="hasPasswordAccount" color="success" variant="soft" size="sm">Connected</UBadge>
+          <!-- Google/GitHub-only accounts set one through the reset link, emailed to them. -->
+          <UButton v-else size="sm" variant="soft" :to="`/forgot-password?email=${encodeURIComponent(sessionUser?.email ?? '')}`">Set a password</UButton>
         </div>
 
         <!-- OAuth provider rows -->

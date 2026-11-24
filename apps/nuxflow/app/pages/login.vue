@@ -103,6 +103,11 @@ async function submit() {
       error.value = signInEmail.error.value.message ?? 'Invalid email or password'
       return
     }
+    // Right password, and the account has two-step sign-in: ask for the code next.
+    if (signInEmail.needsTwoFactor.value) {
+      twoFactorStep.value = true
+      return
+    }
     window.location.href = destination.value
   } catch {
     error.value = 'Invalid email or password'
@@ -110,6 +115,37 @@ async function submit() {
     loading.value = false
     // The token is single-use, whether or not the attempt succeeded.
     if (captchaSiteKey.value) resetCaptcha()
+  }
+}
+
+// ── Two-step sign-in ─────────────────────────────────────────────────────────
+// The code from the authenticator app, or one of the backup codes. Better Auth holds the
+// half-finished sign-in in a short-lived cookie until one of them is checked.
+const twoFactorStep = ref(false)
+const useBackupCode = ref(false)
+const twoFactorCode = ref('')
+const trustDevice = ref(false)
+
+async function verifyTwoFactor() {
+  loading.value = true
+  error.value = ''
+  try {
+    const code = twoFactorCode.value.replace(/\s+/g, '')
+    const client = useAuthClient()
+    const res = useBackupCode.value
+      ? await client.twoFactor.verifyBackupCode({ code, trustDevice: trustDevice.value })
+      : await client.twoFactor.verifyTotp({ code, trustDevice: trustDevice.value })
+    if (res.error) {
+      error.value = res.error.message ?? 'That code didn\'t work'
+      return
+    }
+    window.location.href = destination.value
+  }
+  catch {
+    error.value = 'That code didn\'t work'
+  }
+  finally {
+    loading.value = false
   }
 }
 
@@ -150,7 +186,29 @@ async function signInSocial(provider: 'google' | 'github') {
       :subheading="isAccountsHost ? 'One account for every NuxFlow site — you only ever enter your password here.' : 'Welcome back — enter your details below'"
     />
 
-    <UForm :schema="schema" :state="form" class="glass rounded-2xl p-6 space-y-4" @submit="submit">
+    <form v-if="twoFactorStep" class="glass rounded-2xl p-6 space-y-4" @submit.prevent="verifyTwoFactor">
+      <p class="text-sm text-gray-600 dark:text-gray-300">
+        {{ useBackupCode ? 'Enter one of the backup codes you saved when you turned on two-step sign-in. Each works once.' : 'Enter the 6-digit code from your authenticator app.' }}
+      </p>
+      <UFormField :label="useBackupCode ? 'Backup code' : 'Code'">
+        <UInput
+          v-model="twoFactorCode"
+          :inputmode="useBackupCode ? 'text' : 'numeric'"
+          autocomplete="one-time-code"
+          :maxlength="useBackupCode ? 40 : 8"
+          class="w-full"
+          autofocus
+        />
+      </UFormField>
+      <UCheckbox v-model="trustDevice" label="Don't ask again on this device for 30 days" />
+      <UAlert v-if="error" color="error" variant="soft" :description="error" />
+      <UButton type="submit" block :loading="loading" :disabled="!twoFactorCode.trim()">Continue</UButton>
+      <button type="button" class="w-full text-center text-xs text-primary-500 hover:underline" @click="useBackupCode = !useBackupCode; twoFactorCode = ''; error = ''">
+        {{ useBackupCode ? 'Use the authenticator app instead' : 'Lost your phone? Use a backup code' }}
+      </button>
+    </form>
+
+    <UForm v-else :schema="schema" :state="form" class="glass rounded-2xl p-6 space-y-4" @submit="submit">
       <UFormField name="email" label="Email address">
         <UInput v-model="form.email" type="email" placeholder="you@example.com" autocomplete="email" class="w-full" />
       </UFormField>

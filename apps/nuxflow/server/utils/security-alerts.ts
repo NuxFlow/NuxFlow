@@ -162,6 +162,23 @@ export const AUTH_PATH_ALERTS: Record<string, { type: string; title: string; bod
     title: 'Your password was reset',
     body: 'The password for your account was reset using an emailed reset link, and all other sessions were signed out.',
   },
+  // Sent to the current address while it's still the account's: the change only happens
+  // when the new address is confirmed, so the real owner hears before anything moves.
+  '/api/auth/change-email': {
+    type: 'security.email_change',
+    title: 'Your email address is being changed',
+    body: 'Someone signed in to your account asked to change its email address. It changes only when the new address is confirmed. If this wasn\'t you, change your password now and sign out your other devices.',
+  },
+  '/api/auth/two-factor/disable': {
+    type: 'security.two_factor',
+    title: 'Two-step sign-in was turned off',
+    body: 'Signing in to your account no longer asks for a code from your authenticator app.',
+  },
+  '/api/auth/two-factor/generate-backup-codes': {
+    type: 'security.two_factor',
+    title: 'New backup codes were made',
+    body: 'New backup codes for two-step sign-in were made for your account; the old ones no longer work.',
+  },
   '/api/auth/change-password': {
     type: 'security.password_changed',
     title: 'Your password was changed',

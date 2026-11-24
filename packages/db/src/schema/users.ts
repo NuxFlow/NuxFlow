@@ -35,6 +35,9 @@ export const users = sqliteTable('users', {
   phone: text('phone'),
   // Public profile, shown with the posts a person writes (author box). Edited on /account.
   bio: text('bio'),
+  // Two-step sign-in (Better Auth's twoFactor plugin): on once a code from the authenticator
+  // app has been confirmed. Plain ADD COLUMN — never a rebuild of this table (see above).
+  twoFactorEnabled: integer('two_factor_enabled', { mode: 'boolean' }).default(false),
   website: text('website'),
   createdAt: dateText('created_at').notNull().default(sql`(datetime('now'))`),
   updatedAt: dateText('updated_at').notNull().default(sql`(datetime('now'))`),
@@ -204,6 +207,20 @@ export const passkeys = sqliteTable('passkey', {
   createdAt: dateText('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_passkeys_user').on(t.userId),
+])
+
+// Two-step sign-in secrets (Better Auth's twoFactor plugin model): the TOTP secret and the
+// hashed/encrypted backup codes, one row per user. Deleted with the account.
+export const twoFactors = sqliteTable('two_factor', {
+  id: text('id').primaryKey(),
+  secret: text('secret').notNull(),
+  backupCodes: text('backup_codes').notNull(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  verified: integer('verified', { mode: 'boolean' }).default(true),
+  failedVerificationCount: integer('failed_verification_count').default(0),
+  lockedUntil: dateText('locked_until'),
+}, (t) => [
+  index('idx_two_factor_user').on(t.userId),
 ])
 
 export const usersRelations = relations(users, ({ many }) => ({

@@ -2,7 +2,7 @@ import type { H3Event } from 'h3'
 import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { passkey } from '@better-auth/passkey'
-import { captcha } from 'better-auth/plugins'
+import { captcha, twoFactor } from 'better-auth/plugins'
 import { eq } from 'drizzle-orm'
 import * as schema from '@nuxflow/db/schema'
 import { nuxflowPasswordHasher } from './pw'
@@ -225,6 +225,7 @@ async function buildBetterAuthInstance(event: H3Event) {
         account: schema.accounts,
         verification: schema.verifications,
         passkey: schema.passkeys,
+        twoFactor: schema.twoFactors,
       },
       usePlural: false,
       // @ts-expect-error — DrizzleAdapterConfig doesn't type `experimental.joins` yet; valid at runtime
@@ -313,17 +314,25 @@ async function buildBetterAuthInstance(event: H3Event) {
     // already gets its own "set your password" email, and a second "verify your email"
     // email pointing at a login they can't use yet would recreate the exact dead-end that
     // invite flow's own comments call out.
+    // Email change (Account → Email address): a confirmation link goes to the new address and
+    // the change happens only when it's clicked; the current address is warned when the change
+    // is asked for (AUTH_PATH_ALERTS in security-alerts.ts). updateEmailWithoutVerification
+    // stays off, so an unverified account can't switch addresses without proving the new one.
+    user: {
+      changeEmail: { enabled: true },
+    },
     emailVerification: {
       sendVerificationEmail: async ({ user, url: verifyUrl }) => {
         await sendAuthEmail(verifyUrl, {
           name: 'sendVerificationEmail',
           to: user.email,
-          subject: 'Verify your email address',
+          subject: 'Confirm your email address',
           template: {
-            heading: 'Verify your email address',
-            paragraphs: [`Hi ${user.name},`, 'Confirm this is your email address by using the button below.'],
-            action: { label: 'Verify email', url: verifyUrl },
-            footnote: 'If you did not create this account, you can safely ignore this email.',
+            heading: 'Confirm your email address',
+            // Also sent when someone moves their account to this address (Account → Email address).
+            paragraphs: [`Hi ${user.name},`, 'Confirm this is your email address by using the button below. If you asked to change your account\'s email to this one, the change happens when you do.'],
+            action: { label: 'Confirm email', url: verifyUrl },
+            footnote: 'If you did not ask for this, you can safely ignore this email.',
           },
         })
       },
@@ -418,6 +427,14 @@ async function buildBetterAuthInstance(event: H3Event) {
         rpName: 'NuxFlow',
         ...(passkeyRpID && { rpID: passkeyRpID }),
         ...(passkeyOrigin && { origin: passkeyOrigin }),
+      }),
+      // Two-step sign-in with an authenticator app (Account → Two-step sign-in), with backup
+      // codes. Asked for after a correct password; passkeys and Google/GitHub sign-in already
+      // prove a second factor themselves. A device can be trusted for 30 days.
+      twoFactor({
+        issuer: passkeyRpID || 'NuxFlow',
+        skipVerificationOnEnable: false,
+        trustDeviceMaxAge: 30 * 24 * 60 * 60,
       }),
       // Opt-in Turnstile on password sign-in and reset requests — checked before the
       // handler, so a bot never gets as far as the Argon2 hash (see sign-in-captcha.ts).

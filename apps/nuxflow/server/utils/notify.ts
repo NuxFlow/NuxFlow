@@ -45,6 +45,8 @@ export interface NotificationTypeDef {
 export const NOTIFICATION_TYPES: Record<string, NotificationTypeDef> = {
   'security.new_sign_in': { label: 'New sign-in', description: 'Someone signed in to your account from a new device or location.', email: true, push: true, mandatoryEmail: true },
   'security.password_changed': { label: 'Password changed', description: 'Your password was changed or reset.', email: true, push: true, mandatoryEmail: true },
+  'security.email_change': { label: 'Email address change', description: 'Someone asked to change your account\'s email address.', email: true, push: true, mandatoryEmail: true },
+  'security.two_factor': { label: 'Two-step sign-in', description: 'Two-step sign-in was turned off, or new backup codes were made.', email: true, push: true, mandatoryEmail: true },
   'security.passkey_added': { label: 'Passkey added', description: 'A passkey was registered on your account.', email: true, push: true, mandatoryEmail: true },
   'security.passkey_removed': { label: 'Passkey removed', description: 'A passkey was removed from your account.', email: true, push: true, mandatoryEmail: true },
   'security.api_key_created': { label: 'API key created', description: 'A new API key was created for your account.', email: true, push: true, mandatoryEmail: true },

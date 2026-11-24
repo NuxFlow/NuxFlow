@@ -60,9 +60,12 @@ export function useUserSession() {
 export function useSignIn(type: 'email' | 'social' | 'passkey') {
   const client = useAuthClient()
   const error = ref<{ message?: string } | undefined>()
+  // Set when the password was right but the account also needs its authenticator code.
+  const needsTwoFactor = ref(false)
 
   async function execute(args?: Record<string, unknown>) {
     error.value = undefined
+    needsTwoFactor.value = false
     // Each sign-in method's response shape differs (social redirects with no
     // `user`; email/passkey return one on success) — narrow at the point of
     // use rather than forcing all three into one manufactured result type.
@@ -76,11 +79,15 @@ export function useSignIn(type: 'email' | 'social' | 'passkey') {
       error.value = res.error
       return
     }
-    const data = res.data as { user?: SessionUser } | null | undefined
+    const data = res.data as { user?: SessionUser; twoFactorRedirect?: boolean } | null | undefined
+    if (data?.twoFactorRedirect) {
+      needsTwoFactor.value = true
+      return
+    }
     if (data?.user) {
       useSessionUserState().value = data.user
     }
   }
 
-  return { execute, error }
+  return { execute, error, needsTwoFactor }
 }

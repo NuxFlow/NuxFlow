@@ -13,7 +13,9 @@ const schema = z.object({
   email: z.string().email('Enter a valid email address'),
 })
 
-const state = reactive({ email: '' })
+// Prefilled from ?email= (Account → Set a password, for accounts with only Google/GitHub).
+const route = useRoute()
+const state = reactive({ email: typeof route.query.email === 'string' ? route.query.email.slice(0, 254) : '' })
 const loading = ref(false)
 const sent = ref(false)
 const captchaError = ref('')

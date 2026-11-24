@@ -539,6 +539,18 @@ Once a passkey is registered:
 
 ---
 
+### Two-step sign-in
+
+On your account page, **Two-step sign-in → Turn on** asks for your password, shows a QR code to scan with an authenticator app (Google Authenticator, 1Password, Authy and the like), and asks for one code to check it works. Then **save your backup codes**: if you lose your phone, each one lets you sign in once. From then on, signing in with your password also asks for the 6-digit code; tick **Don't ask again on this device for 30 days** on a computer you trust. Signing in with a passkey or with Google/GitHub doesn't ask, because those already prove it's you. You can make new backup codes or turn it off from the same card; both need your password and send you an email.
+
+### Signed-in devices and your email address
+
+**Signed-in devices** lists every browser signed in to your account, with when it was last used. **Sign out** ends one; **Sign out everywhere else** ends all but this one, on every site. If you see something you don't recognise, sign it out and change your password.
+
+**Email address** changes the address you sign in with (the same on every site). We send a link to the new address and change it only when you click it, and we tell your current address straight away, so nobody can quietly move your account.
+
+If you only ever signed in with Google or GitHub, **Set a password** (under Connected accounts) emails you a link to set one, so you can still get in if you disconnect them.
+
 ## People, roles and your account
 
 ### Admin → Users
