@@ -10,6 +10,7 @@ import type { Db } from './db'
 import { computeSha256, verifyPluginSignature } from './plugin-signing'
 import { parsePluginCapabilities, type PluginCapabilities } from '../../shared/lib/plugin-permissions'
 import { base64ToBytes } from '../../shared/lib/base64'
+import { isOwnPluginBlockId } from '../../shared/lib/plugin-types'
 
 // Letters, digits, dot, underscore, hyphen — never ':' or '/', which would break the KV key
 // (`plugin:{site}:{id}:…`) and the /_nuxflow/ext/{id}/ path.
@@ -179,8 +180,8 @@ function parseBlockDefinitions(text: string | null): Record<string, unknown>[] |
 // A plugin's block ids must start with its own id (`my-plugin/gallery`): the block frame
 // route finds a block's plugin by that prefix, and without the check one plugin could claim
 // another's block ids (or a built-in one).
-function ownBlockDefinitions(pluginId: string, defs: Record<string, unknown>[] | null): Record<string, unknown>[] | null {
-  const wrong = defs?.find(d => !String(d.id).startsWith(`${pluginId}/`))
+export function ownBlockDefinitions(pluginId: string, defs: Record<string, unknown>[] | null): Record<string, unknown>[] | null {
+  const wrong = defs?.find(d => !isOwnPluginBlockId(pluginId, d.id))
   if (wrong) throw badRequest(`Block id "${String(wrong.id)}" must start with "${pluginId}/" (the plugin's own id)`)
   return defs
 }

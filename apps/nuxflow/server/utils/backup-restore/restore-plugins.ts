@@ -19,7 +19,7 @@ import type { Db } from '../db'
 import { checkPlanLimit } from '../hosting-plans'
 import { noteLimit } from './plan-limits'
 import { putPluginServerCode, putPluginClientBundle } from '../cf-plugin-kv'
-import { parseCapabilitiesText, verifyArtifacts } from '../plugin-package'
+import { ownBlockDefinitions, parseCapabilitiesText, verifyArtifacts } from '../plugin-package'
 import { buildStoredPluginSettings } from '../plugin-settings'
 import { STORAGE_LIMITS } from '../plugin-api'
 import type { PluginCapabilities } from '../../../shared/lib/plugin-permissions'
@@ -77,6 +77,7 @@ export async function restoreOnePlugin(
       signature: backupPlugin.signature,
     })
     capabilities = parseCapabilitiesText(backupPlugin.capabilities ?? null)
+    ownBlockDefinitions(backupPlugin.pluginId, backupPlugin.blockDefinitions)
   } catch {
     result.plugins.rejected++
     return

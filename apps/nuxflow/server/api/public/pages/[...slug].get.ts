@@ -1,5 +1,5 @@
 import { useDb, useReplicaDb, type Db } from '../../../utils/db'
-import { contentItems, contentTypes, sites, users } from '@nuxflow/db/schema'
+import { contentItems, contentTypes, media, sites, users } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { describeRecurrence, upcomingOccurrences } from '@nuxflow/canvas/events'
 import { withEdgeCache } from '../../../utils/edge-cache'
@@ -220,6 +220,14 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     ? upcomingOccurrences({ eventStartAt: eventSource.eventStartAt, eventEndAt: eventSource.eventEndAt, eventAllDay: eventSource.eventAllDay }, recurrence, site?.timezone || 'UTC', 1)[0]
     : null
 
+  // The featured image's alt text comes from the media library, read live, so describing
+  // a picture in Media updates every page that uses it.
+  const ogImage = page.ogImage || sourcePageResolved?.ogImage || null
+  const ogImageAlt = ogImage
+    ? (await db.select({ altText: media.altText }).from(media)
+        .where(and(eq(media.siteId, siteId), eq(media.url, ogImage))).limit(1))[0]?.altText || null
+    : null
+
   return {
     id: page.id,
     title: page.title,
@@ -232,7 +240,8 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     seoTitle: page.seoTitle,
     seoDescription: page.seoDescription,
     // A translation without its own picture shows its original's.
-    ogImage: page.ogImage || sourcePageResolved?.ogImage || null,
+    ogImage,
+    ogImageAlt,
     canonicalUrl: page.canonicalUrl,
     metaRobots: page.metaRobots,
     // Effective robots directive: the item's own override, else the site's per-content-

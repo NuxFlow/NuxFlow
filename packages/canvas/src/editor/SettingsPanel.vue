@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
-import type { CanvasBlockData, CanvasBlockDefinition } from '../types'
+import type { CanvasBlockData, CanvasBlockDefinition, FieldSchema } from '../types'
+import type { PickedMedia } from '../utils/gallery'
 import { BLOCK_ANCHOR_PROP, normalizeBlockAnchor } from '../utils/block-props'
 import FieldRenderer from './FieldRenderer.vue'
 import { normalizeImageValue } from '../utils/json'
@@ -25,6 +26,17 @@ const emit = defineEmits<{
 const visibleFields = computed(() =>
   props.definition.fields.filter(f => !f.condition || f.condition(props.block.props)),
 )
+
+// A library image brings its alt text (and caption, if the block has none yet) with it,
+// so describing a photo once in Media is enough.
+function fillFromLibrary(field: FieldSchema, file: PickedMedia) {
+  const alt = file.altText?.trim()
+  if (field.altKey && alt) emit('update:prop', field.altKey, alt)
+  const caption = file.caption?.trim()
+  if (field.captionKey && caption && !String(props.block.props[field.captionKey] ?? '').trim()) {
+    emit('update:prop', field.captionKey, caption)
+  }
+}
 
 // ── AI focal point ───────────────────────────────────────────────────────────
 // Blocks with focalX/focalY sliders (the Image block) get a "Suggest" button that asks a
@@ -144,6 +156,7 @@ async function suggestFocalPoint() {
           :field="field"
           :model-value="block.props[field.key]"
           @update:model-value="emit('update:prop', field.key, $event)"
+          @picked="fillFromLibrary(field, $event)"
         />
         <div v-if="field.key === 'focalY' && focalImageUrl" class="mt-2">
           <button

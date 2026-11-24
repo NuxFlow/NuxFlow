@@ -1,17 +1,34 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { and, eq } from 'drizzle-orm'
-import { accounts, sites, siteSettings, userSiteRoles, users } from '@nuxflow/db/schema'
+import { accounts, contentTypes, sites, siteSettings, userSiteRoles, users } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite } from '../helpers/seed'
 import handler from '../../server/api/v1/setup/complete.post'
 import { nuxflowPasswordHasher } from '../../server/utils/pw'
+import type * as SiteSeeding from '../../server/utils/site-seeding'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
   getD1: () => null,
 }))
+
+// Lets a test make seeding fail once, to check that a half-done setup can be retried.
+const seeding = vi.hoisted(() => ({ failNext: false }))
+vi.mock('../../server/utils/site-seeding', async (importOriginal) => {
+  const real = await importOriginal<typeof SiteSeeding>()
+  return {
+    ...real,
+    seedNewSite: async (...args: Parameters<typeof real.seedNewSite>) => {
+      if (seeding.failNext) {
+        seeding.failNext = false
+        throw new Error('seeding blew up')
+      }
+      return real.seedNewSite(...args)
+    },
+  }
+})
 
 vi.mock('../../server/utils/rate-limit', () => ({
   rateLimit: vi.fn().mockResolvedValue(undefined),
@@ -105,6 +122,38 @@ describe('POST /api/v1/setup/complete — pre-created secondary sites', () => {
     await expect(
       (handler as HandlerFn)(mkEvent('good-token.localhost', payload({ setupToken: rawToken }))),
     ).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('undoes a setup that fails part way, so the same link works again', async () => {
+    const db = getCurrentTestDb()
+    const rawToken = 'retry-after-a-failure'
+    const hash = await hashToken(rawToken)
+    const siteId = 'site-setup-retry'
+    const email = 'retry@secondary.test'
+    await seedSite(db, { id: siteId, domain: 'retry.localhost', setupCompleted: false, setupTokenHash: hash })
+
+    seeding.failNext = true
+    await expect(
+      (handler as HandlerFn)(mkEvent('retry.localhost', payload({ setupToken: rawToken, admin: { name: 'Retry', email, password: 'securePass9!' } }))),
+    ).rejects.toMatchObject({ statusCode: 500 })
+
+    // The link is back, the site isn't marked set up, and the half-made account is gone.
+    const reopened = await db.query.sites.findFirst({ where: eq(sites.id, siteId) })
+    expect(reopened?.setupCompleted).toBe(false)
+    expect(reopened?.setupTokenHash).toBe(hash)
+    expect(await db.query.users.findFirst({ where: eq(users.email, email) })).toBeUndefined()
+
+    const result = await (handler as HandlerFn)(
+      mkEvent('retry.localhost', payload({ setupToken: rawToken, admin: { name: 'Retry', email, password: 'securePass9!' } })),
+    )
+    expect(result).toMatchObject({ success: true, siteId })
+    const user = await db.query.users.findFirst({ where: eq(users.email, email) })
+    const role = await db.query.userSiteRoles.findFirst({ where: and(eq(userSiteRoles.siteId, siteId), eq(userSiteRoles.userId, user!.id)) })
+    expect(role?.role).toBe('admin')
+    const types = await db.select().from(contentTypes).where(eq(contentTypes.siteId, siteId))
+    expect(types.map(t => t.slug).sort()).toEqual(['event', 'page', 'post'])
+    const providers = await db.select().from(siteSettings).where(and(eq(siteSettings.siteId, siteId), eq(siteSettings.key, 'email.provider')))
+    expect(providers.length).toBeLessThanOrEqual(1)
   })
 
   // The wizard no longer asks for an email provider: Cloudflare Email when the deployment

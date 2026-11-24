@@ -16,6 +16,7 @@ import {
   createSetupAdminAccount,
   grantSetupRole,
   isInitialInstall,
+  undoFailedSetup,
   prepareInitialSite,
   saveSetupSettings,
 } from '../../../utils/setup-wizard'
@@ -99,44 +100,57 @@ async function _handleSetup(event: H3Event) {
   clearSiteCache(host)
   clearSetupStatusCache(host)
 
-  // Cloudflare Email when the deployment has the EMAIL binding (the default wrangler.toml
-  // does); otherwise nothing is stored, so an env-configured provider still applies and
-  // the dashboard checklist asks for one. Changeable any time in Settings → Email.
-  await saveSetupSettings(db, siteId, body.email?.provider ?? (getEmailBinding(event) ? 'cloudflare' : null))
+  // Anything failing from here on is undone (undoFailedSetup) so the same link can be
+  // tried again — the secondary-site link above has already been used up.
+  let createdUserId: string | null = null
+  try {
+    // Cloudflare Email when the deployment has the EMAIL binding (the default wrangler.toml
+    // does); otherwise nothing is stored, so an env-configured provider still applies and
+    // the dashboard checklist asks for one. Changeable any time in Settings → Email.
+    await saveSetupSettings(db, siteId, body.email?.provider ?? (getEmailBinding(event) ? 'cloudflare' : null))
 
-  // An existing account was already authenticated against its own password above.
-  const adminUserId = existingUserId ?? await createSetupAdminAccount(db, admin)
+    // An existing account was already authenticated against its own password above.
+    const adminUserId = existingUserId ?? (createdUserId = await createSetupAdminAccount(db, admin))
 
-  if (!isInitialSetup) {
-    // The secondary-site path has a real actor to attribute this to (the person completing
-    // setup, just resolved above) — unlike the fresh-install path, which has no admin
-    // account yet and is deliberately left unlogged. writeAuditLog() scopes to
-    // event.context.siteId, which is unset here — /api/v1/setup bypasses 02.multi-site.ts
-    // entirely (see that middleware's early-return for setup/auth paths) — so this
-    // inserts directly, scoped to the site just completed, mirroring the explicit-siteId
-    // pattern admin/sites/index.post.ts uses for the same reason.
-    await db.insert(auditLogs).values({
-      id: ulid(),
-      siteId,
-      userId: adminUserId,
-      action: 'setup_complete',
-      resource: 'site',
-      resourceId: siteId,
-      after: { domain: host, name: body.site.name },
-      ipAddress: getClientIp(event) ?? null,
-      userAgent: getHeader(event, 'user-agent') ?? null,
-    })
+    // The very first install's owner is the platform operator and gets super_admin.
+    // A secondary site is a tenant: its owner gets 'admin' — full control of THIS site
+    // only. super_admin is platform-wide (every site, the whole-database export, site
+    // suspension), so handing it to whoever completes a tenant's setup link would give
+    // every tenant owner control over every other tenant. An existing super admin can
+    // still grant it deliberately via POST /api/v1/users/:id/super-admin.
+    await grantSetupRole(db, adminUserId, siteId, isInitialSetup ? 'super_admin' : 'admin')
+
+    // Last, and all or nothing: if it fails, the account (and its role) is removed again,
+    // so no seeded page is left pointing at an author who no longer exists.
+    await seedNewSite(db, { siteId, siteName: body.site.name, authorId: adminUserId, template: body.template })
+
+    if (!isInitialSetup) {
+      // The secondary-site path has a real actor to attribute this to (the person completing
+      // setup, just resolved above) — unlike the fresh-install path, which has no admin
+      // account yet and is deliberately left unlogged. writeAuditLog() scopes to
+      // event.context.siteId, which is unset here — /api/v1/setup bypasses 02.multi-site.ts
+      // entirely (see that middleware's early-return for setup/auth paths) — so this
+      // inserts directly, scoped to the site just completed, mirroring the explicit-siteId
+      // pattern admin/sites/index.post.ts uses for the same reason.
+      await db.insert(auditLogs).values({
+        id: ulid(),
+        siteId,
+        userId: adminUserId,
+        action: 'setup_complete',
+        resource: 'site',
+        resourceId: siteId,
+        after: { domain: host, name: body.site.name },
+        ipAddress: getClientIp(event) ?? null,
+        userAgent: getHeader(event, 'user-agent') ?? null,
+      })
+    }
+  } catch (e) {
+    await undoFailedSetup(db, { siteId, isInitialSetup, setupToken: body.setupToken, createdUserId })
+      .catch(undoErr => console.error('[setup/complete] Could not undo a failed setup:', undoErr))
+    clearSiteCache(host)
+    clearSetupStatusCache(host)
+    throw e
   }
-
-  await seedNewSite(db, { siteId, siteName: body.site.name, authorId: adminUserId, template: body.template })
-
-  // The very first install's owner is the platform operator and gets super_admin.
-  // A secondary site is a tenant: its owner gets 'admin' — full control of THIS site
-  // only. super_admin is platform-wide (every site, the whole-database export, site
-  // suspension), so handing it to whoever completes a tenant's setup link would give
-  // every tenant owner control over every other tenant. An existing super admin can
-  // still grant it deliberately via POST /api/v1/users/:id/super-admin.
-  await grantSetupRole(db, adminUserId, siteId, isInitialSetup ? 'super_admin' : 'admin')
 
   return created(event, { success: true, siteId })
 }

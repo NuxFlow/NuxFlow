@@ -65,6 +65,8 @@ export interface PublicPage {
   content: unknown
   excerpt?: string | null
   ogImage?: string | null
+  /** The featured image's alt text from the media library (null = none written). */
+  ogImageAlt?: string | null
   canonicalUrl?: string | null
   metaRobots?: string | null
   /** The effective robots directive; null = index,follow. */

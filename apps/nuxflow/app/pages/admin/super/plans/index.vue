@@ -6,7 +6,7 @@ import type { AdminHostingPlan } from '#shared/lib/super-admin-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Plans' })
 
-const { data, pending, error, refresh } = await useFetch<{ plans: AdminHostingPlan[] }>('/api/v1/admin/plans')
+const { data, pending, error, refresh } = await useFetch<{ plans: AdminHostingPlan[], unreachablePools?: string[] }>('/api/v1/admin/plans')
 // Member pools a plan's sign-ups can get their site in (Super Admin → Pools).
 const { data: siteData } = await useFetch<AdminSitesResponse>('/api/v1/admin/sites')
 const HERE = '__control_panel__'
@@ -203,7 +203,16 @@ async function deletePlan() {
       </div>
     </UCard>
 
-    <div v-else class="grid gap-4 md:grid-cols-2">
+    <UAlert
+      v-if="plans.length && data?.unreachablePools?.length"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-triangle-alert"
+      title="Site counts may be short"
+      :description="`Couldn't reach ${data.unreachablePools.join(', ')}, so its sites aren't counted.`"
+    />
+
+    <div v-if="!error && plans.length" class="grid gap-4 md:grid-cols-2">
       <UCard v-for="plan in plans" :key="plan.id">
         <div class="space-y-3">
           <div class="flex items-start justify-between gap-3">

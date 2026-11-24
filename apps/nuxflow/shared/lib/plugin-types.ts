@@ -25,3 +25,13 @@ export interface AdminDynamicPlugin {
 export interface AdminDynamicPluginsResponse {
   plugins: AdminDynamicPlugin[]
 }
+
+/**
+ * A plugin's Canvas block ids must start with "<plugin id>/", so one plugin can't
+ * register a block under a built-in id or another plugin's. Checked on install, update
+ * and restore (a backup's block list is editable and not covered by the checksum) and
+ * again in the browser before registering.
+ */
+export function isOwnPluginBlockId(pluginId: string, blockId: unknown): boolean {
+  return typeof blockId === 'string' && blockId.length > pluginId.length + 1 && blockId.startsWith(`${pluginId}/`)
+}

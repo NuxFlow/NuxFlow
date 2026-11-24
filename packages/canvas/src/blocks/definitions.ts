@@ -92,7 +92,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
     ai: { requires: ['media'], hint: 'Only with an image from the MEDIA LIBRARY list.' },
     thumbnailColor: '#f3f4f6',
     fields: [
-      { key: 'src', label: 'Image URL', type: 'image' },
+      { key: 'src', label: 'Image URL', type: 'image', altKey: 'alt', captionKey: 'caption' },
       { key: 'alt', label: 'Alt text', type: 'text', placeholder: 'Describe the image' },
       { key: 'caption', label: 'Caption', type: 'text', placeholder: 'Optional caption' },
       {
@@ -473,10 +473,10 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
     ai: { hint: 'Compares two photos of the same thing (a room before and after work, an edit). Only when the library has a matching pair.', requires: ['media'] },
     thumbnailColor: '#f0fdf4',
     fields: [
-      { key: 'before', label: 'Before photo', type: 'image' },
+      { key: 'before', label: 'Before photo', type: 'image', altKey: 'beforeAlt' },
       { key: 'beforeAlt', label: 'Before photo description (alt text)', type: 'text', placeholder: 'The kitchen before' },
       { key: 'beforeLabel', label: 'Before label', type: 'text', placeholder: 'Before' },
-      { key: 'after', label: 'After photo', type: 'image' },
+      { key: 'after', label: 'After photo', type: 'image', altKey: 'afterAlt' },
       { key: 'afterAlt', label: 'After photo description (alt text)', type: 'text', placeholder: 'The kitchen after' },
       { key: 'afterLabel', label: 'After label', type: 'text', placeholder: 'After' },
       { key: 'start', label: 'Slider starts at (%)', type: 'number', min: 0, max: 100, step: 5, ai: false },

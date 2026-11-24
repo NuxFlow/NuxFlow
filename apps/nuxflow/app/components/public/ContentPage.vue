@@ -303,7 +303,7 @@ onMounted(async () => {
         <NuxImage
           v-if="page.ogImage && !page.product"
           :src="page.ogImage"
-          :alt="page.title"
+          :alt="page.ogImageAlt || page.title"
           :width="1200"
           :height="512"
           fit="cover"
