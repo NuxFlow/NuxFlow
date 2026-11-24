@@ -96,7 +96,7 @@ To let visitors narrow the list, tick **Use as a filter on listings** on the fie
 
 ### The Block Editor
 NuxFlow features a powerful, visual block editor. You can build complex layouts by stacking blocks:
-- **Text Blocks**: Paragraphs, Headings (H1-H6), and Blockquotes.
+- **Text Blocks**: Paragraphs, Headings 1–3, Blockquotes, lists and code.
 - **Media Blocks**: Images, Videos, and Galleries.
 - **Layout Blocks**: Dividers and Tables.
 - **Interactive Blocks**: Buttons and embedded Forms.
@@ -109,7 +109,7 @@ Click a block to edit it. To add one, use **Add block** in the editor's toolbar 
 
 ### Workflow States
 Content follows a simple workflow:
-1.  **Draft**: Only visible to editors in the dashboard.
+1.  **Draft**: Not on the public site. Everyone on the site's team can open it in the admin; only its author and editors can change it.
 2.  **Pending Review**: (Optional) Ready for an Admin to approve.
 3.  **Scheduled**: Will go live automatically at a future date.
 4.  **Published**: Live on your website.
@@ -472,13 +472,13 @@ Generate an image from a text prompt (square, landscape, or portrait) from **Adm
 See **Multilingual Support** above — the **Translate** button uses the same AI providers as everything on this page.
 
 ### Semantic Search
-If your deployment has Vectorize configured (see [Installation](./installation.md#ai-providers)), the public **Search** page automatically falls back to AI-powered semantic matching whenever a keyword search comes up empty — so a search for "how do I reset my password" can still surface a page titled "Account recovery" even though the two share no exact words. The editor also gets a **Related content** suggestion for finding internal-linking opportunities.
+If your deployment has Vectorize configured (see [Installation](./installation.md#ai-providers)), the public **Search** page automatically falls back to AI-powered semantic matching whenever a keyword search comes up empty — so a search for "how do I reset my password" can still surface a page titled "Account recovery" even though the two share no exact words.
 
 ### Listen to This Article
 Public prose pages and posts show a **Listen to this article** button that generates spoken audio on demand — a quick accessibility and convenience win, nothing to configure.
 
 ### Automatic Spam Filtering
-Comments and form submissions already pass through Cloudflare Turnstile's bot check; NuxFlow also runs a background AI content check on anything that gets through, auto-flagging genuine spam or abuse as **Spam** so it doesn't clutter your moderation queue. This happens automatically in the background — nothing to configure, and it never delays or blocks a legitimate submission from being saved.
+Form and contact submissions pass Cloudflare Turnstile's bot check when it's set up, and comments a rate limit; NuxFlow also runs a background AI content check on anything that gets through, auto-flagging genuine spam or abuse as **Spam** so it doesn't clutter your moderation queue. This happens automatically in the background — nothing to configure, and it never delays or blocks a legitimate submission from being saved.
 
 ### Chatbot
 **Audience → Chatbot** (admins) puts a chat bubble in the corner of your site that answers visitors' questions. It answers from:
@@ -634,7 +634,7 @@ The built-in Default theme is always available as a fallback. Additional themes 
 
 The **Visual Customizer** is a no-code, full-screen style editor with a live preview of your site running alongside the controls. It is the recommended way for non-technical users to style their site without editing CSS.
 
-**To open it:** go to **Admin → Themes** and click **Open customizer** in the Appearance section, or click the palette icon on any theme card.
+**To open it:** go to **Admin → Themes** and click **Open customizer** in the Appearance section.
 
 The customizer is divided into a controls panel on the left and a live iframe preview on the right. Changes appear in the preview within a fraction of a second — no page reload required.
 
@@ -708,7 +708,7 @@ Upload a logo image to replace the site name text in the public navigation bar. 
 
 - Accepted formats: PNG, SVG, JPG, WebP
 - A transparent background (PNG or SVG) looks best on most themes
-- Recommended height: 40–80 px; the image is displayed at a maximum height of 32 px in the header and scales down automatically on smaller screens
+- Recommended height: 40–80 px; choose how tall it shows in the header (small, medium or large) under **Settings → Appearance**, and it scales down automatically on smaller screens
 - Upload a new image with **Upload logo**, or remove the current logo with **Remove logo** — removing it reverts the header to displaying the site name as text
 
 ---
@@ -930,7 +930,7 @@ Visitors can switch between two display layouts using the toggle in the top-righ
 
 The chosen layout is saved to the visitor's browser and persists across page loads.
 
-> Set an **OG / Featured Image** on each post in the SEO panel of the content editor. Posts without a featured image show a placeholder in grid view.
+> Set a **Featured image** on each post in the editor's sidebar. Posts without one show a placeholder in grid view.
 
 ---
 
@@ -982,6 +982,61 @@ Open a form's inbox from the **Submissions** count in the Forms list (the badge 
 To receive email notifications when a message arrives, set a **Notification email** in **Admin → Settings** (the contact form), or in the form's own settings (forms you build). The email lists each answer under its question, and replying to it answers the sender when the form asked for their email.
 
 The old **Admin → Contact Forms** page has been merged into Forms; links to it open the contact form's inbox.
+
+---
+
+## Navigation menus
+
+Build your site's menus at **Admin → Navigation**. A menu goes in one of three places: the **header**, the **footer** or a **sidebar**. Giving a menu a place takes it from whichever menu had it before, so each place shows one menu.
+
+- **Add an item**: a link to one of your pages (it follows the page if you rename it, and disappears if you unpublish it), or a link to any web address, such as `/blog` or another site. Items can open in a new tab.
+- **Nesting**: when adding an item, choose a parent to put it in that item's drop-down, one level deep.
+- **Order**: use the arrows next to each item.
+- **Languages**: on a page in another language, links go to that language's translation automatically. To translate the labels too, make a menu for that language (see [Multilingual Support](#multilingual-support-i18n)).
+- **Cookie settings**: a link to `#cookie-settings` reopens the cookie banner, if you'd like it in your footer.
+
+The footer only appears when it has a menu.
+
+---
+
+## Comments
+
+Visitors can comment on posts; switch comments off for one item in its editor's settings.
+
+- **Who can comment**: signed-in people, or guests who give a name and email address. A page that's for members only keeps its comments for members too.
+- **Approval**: comments from your team are published at once; everyone else's wait in **Admin → Comments → Pending**, and editors get a notification. **Approve**, **Spam** or **Trash** each one; **Delete** removes it for good.
+- **Finding comments**: search by text or name, and each tab shows how many it holds.
+- **Spam**: an AI check (when AI is set up) moves obvious spam to the Spam tab by itself, and comments are rate-limited.
+
+---
+
+## Inbox and email addresses
+
+NuxFlow can receive email for your site: messages arrive in **Admin → Inbox** (editors and up).
+
+- **Addresses**: add them at **Admin → Inbox → Addresses**, such as `hello@` or `support@`. `*` catches everything sent to an address you haven't added. Each address can also forward a copy to another mailbox (that mailbox must be verified with Cloudflare first).
+- **Sorting**: each message is labelled lead, support, other or spam (by AI, when it's set up). Change the label from the message if it got it wrong; **Not spam** moves it back.
+- **Replying**: reply from the message; the answer goes from the address the mail arrived at.
+- **Deleting an address** stops new mail arriving there; what it already received stays, marked "Deleted address". The **Website chat** address holds your chatbot's enquiries and can't be deleted.
+- **Post by email**: on your account page, **Post by email** gives you a private address; email it from your own account address and the message becomes a draft post (photos included).
+
+### Sending email
+
+Password resets, invitations, receipts and notifications are sent through the email provider set at **Settings → Email**: Cloudflare (recommended, built in), Resend, Brevo or ZeptoMail. **Send test email** checks the setup (it goes to you or someone on your team). Mailing-list emails need Resend, Brevo or ZeptoMail.
+
+### Browser notifications (push)
+
+**Settings → Push** creates the keys browsers need, then visitors and team members can allow notifications (on their account page) for things like new posts. **Regenerate keys** only if they leaked: everyone has to allow notifications again.
+
+---
+
+## Backup, restore and WordPress import
+
+All three are at **Admin → Import** (admins).
+
+- **Download backup**: one .zip of your site: pages and posts with their authors and comments, categories, menus, forms, redirects, settings, media files and folders, themes, plugins, team roles, memberships and products. People's own records (orders, bookings, form entries, subscribers, inbox messages) and page history stay out. Tick **Include passwords and API keys** only when moving the site to another install, and keep that file safe.
+- **Restore**: upload a backup .zip (or the .json inside it). Choose what to restore and what to do when something already exists (keep it, replace it, or keep both with the old one renamed). Restored pages keep their authors when those people are on this site's team.
+- **WordPress import**: export from WordPress (**Tools → Export → All content**) and upload the .xml. Posts, pages, categories, tags and images come across in batches, safe to run again; media needs file storage set up first.
 
 ---
 
@@ -1058,7 +1113,7 @@ For a complete guide to building and deploying your own dynamic plugin, see the 
 
 To install a dynamic plugin, build it with the NuxFlow CLI and run `nuxflow plugin deploy` — or go to **Admin → Plugins** and use the **Upload plugin** button to paste a pre-built bundle directly.
 
-Community packages follow the naming convention `nuxflow-plugin-*` on npm.
+Plugins are installed by their authors with the `nuxflow` command-line tool (or uploaded by an admin); nothing is installed from npm by the site itself.
 
 ### Themes (no redeploy required)
 
