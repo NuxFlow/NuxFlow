@@ -78,6 +78,9 @@ export const emailMessages = sqliteTable('email_messages', {
   references: text('references'),
   fromAddress: text('from_address').notNull(),
   fromName: text('from_name'),
+  // The sender's Reply-To header (inbound only), where an Inbox reply goes instead of
+  // From — mailing lists, contact forms and help desks set it. Null = reply to From.
+  replyToAddress: text('reply_to_address'),
   toAddress: text('to_address').notNull(),
   subject: text('subject').notNull().default(''),
   snippet: text('snippet').notNull().default(''),

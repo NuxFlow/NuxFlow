@@ -49,6 +49,8 @@ const showPassword = ref(false)
 const { run, isRunning } = useAdminAction()
 const aiLoading = computed(() => isRunning('suggest'))
 
+const noteEditorAiChange = useNoteEditorAiChange()
+
 async function suggestSeo() {
   const res = await run(() => $fetch<{ seoTitle: string; seoDescription: string }>('/api/v1/ai/seo-suggest', {
     method: 'POST',
@@ -59,6 +61,7 @@ async function suggestSeo() {
   if (!res) return
   local.seoTitle = res.seoTitle
   local.seoDescription = res.seoDescription
+  noteEditorAiChange({ kind: 'seo', summary: 'SEO title and description suggested by AI' })
 }
 
 const titleLength = computed(() => local.seoTitle.length)

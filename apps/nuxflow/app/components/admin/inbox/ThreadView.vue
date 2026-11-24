@@ -158,7 +158,10 @@ async function sendReply() {
     <UCard v-if="latestInbound">
       <div class="space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <p class="text-sm font-medium text-gray-900 dark:text-white">Reply to {{ latestInbound.fromName || latestInbound.fromAddress }}</p>
+          <p class="text-sm font-medium text-gray-900 dark:text-white">
+            Reply to {{ latestInbound.replyToAddress || latestInbound.fromName || latestInbound.fromAddress }}
+            <span v-if="latestInbound.replyToAddress" class="block text-xs font-normal text-gray-500">The sender asked for replies to go to this address.</span>
+          </p>
           <UButton size="xs" variant="ghost" icon="i-lucide-sparkles" :loading="suggesting" @click="suggestReply">Draft with AI</UButton>
         </div>
         <UTextarea v-model="reply" :rows="8" autoresize placeholder="Write your reply…" class="w-full" />

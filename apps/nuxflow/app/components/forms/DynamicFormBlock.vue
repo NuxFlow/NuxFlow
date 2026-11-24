@@ -2,7 +2,7 @@
 import type { PublicSite } from '#shared/lib/public-site-types'
 import { computed, ref, watch, watchEffect } from 'vue'
 import { spacingToCss, type SpacingValue } from '@nuxflow/canvas'
-import { formFilePartName } from '#shared/lib/form-files'
+import { formFilePartName, signatureFile } from '#shared/lib/form-files'
 import { formSteps, hiddenFieldNames, isFilled } from '#shared/lib/form-logic'
 import FormFieldList from './FormFieldList.vue'
 import type { PublicFormField } from '#shared/lib/form-types'
@@ -161,6 +161,9 @@ async function submit() {
       if (f.type === 'step' || hidden.value.has(f.name)) continue
       if (f.type === 'file') {
         for (const file of (values.value[f.name] as File[] | null) ?? []) attached.push({ field: f.name, file })
+      } else if (f.type === 'signature' && signatureFile(values.value[f.name])) {
+        // A drawn signature goes as a PNG file, kept with the submission's other files.
+        attached.push({ field: f.name, file: signatureFile(values.value[f.name])! })
       } else {
         data[f.name] = values.value[f.name]
       }

@@ -197,6 +197,15 @@ describe('replying', () => {
     expect(msg.text).toBe('Hi')
   })
 
+  it("replies to the sender's Reply-To address when they set one", async () => {
+    const id = await seedInbound({ replyToAddress: 'help@lists.example.org' })
+    await (replyToMessage as Handler)(ev(editorId, { params: { id }, body: { body: 'Hi', quote: false } }))
+    const [, msg] = mockSend.mock.calls[0] as [unknown, { to: string }]
+    expect(msg.to).toBe('help@lists.example.org')
+    const reply = await getCurrentTestDb().query.emailMessages.findFirst({ where: and(eq(emailMessages.threadId, id), eq(emailMessages.direction, 'outbound')) })
+    expect(reply?.toAddress).toBe('help@lists.example.org')
+  })
+
   it('reports a delivery failure as 502 and stores nothing', async () => {
     const id = await seedInbound()
     mockSend.mockRejectedValueOnce(new Error('E_SENDER_NOT_VERIFIED'))

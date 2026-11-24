@@ -79,7 +79,7 @@ function cancelLink() {
 
 // ── AI text improvement ───────────────────────────────────────────────────────
 
-const { aiLoading, aiAlternatives, aiError, showAiMenu, triggerAi: runAiImprove, dismissAlternatives } = useAiImprove()
+const { aiLoading, aiAlternatives, aiError, showAiMenu, triggerAi: runAiImprove, noteApplied, dismissAlternatives } = useAiImprove()
 const aiActions = AI_IMPROVE_ACTIONS
 
 // With a selection only that part is reworded and replaced, so the rest of the
@@ -119,6 +119,7 @@ function applyAiAlternative(alt: string) {
   }
   aiRange.value = null
   emit('update:modelValue', e.getHTML())
+  noteApplied()
   dismissAlternatives()
 }
 </script>

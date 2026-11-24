@@ -342,6 +342,20 @@ if (aiInstruction && import.meta.client) {
   })
 }
 const pendingAiAssist = ref<{ kind: 'generate' | 'edit'; instruction: string; summary: string } | null>(null)
+// Smaller AI help applied in the editor (a reworded field, grammar fixes, SEO text) — sent
+// as aiAssist with the next save when there's no whole-page AI change waiting.
+const editorAiChanges = useEditorAiChanges()
+editorAiChanges.value = []
+function aiAssistForSave() {
+  if (pendingAiAssist.value) return pendingAiAssist.value
+  const changes = editorAiChanges.value
+  if (!changes.length) return null
+  return {
+    kind: [...new Set(changes.map(c => c.kind))].join(',').slice(0, 40),
+    instruction: '',
+    summary: changes.map(c => c.summary).join('; ').slice(0, 2000),
+  }
+}
 function onAiReview(active: boolean) {
   aiReviewing.value = active
   if (!active) saveError.value = ''
@@ -423,6 +437,8 @@ async function save(overrideStatus?: string) {
   saving.value = true
   saveError.value = ''
   try {
+    const aiAssistToSend = aiAssistForSave()
+    const sentAiChanges = editorAiChanges.value.length
     const body = {
       title: form.title,
       slug: form.slug,
@@ -458,7 +474,7 @@ async function save(overrideStatus?: string) {
       termIds: form.termIds,
       pagePassword: newPassword,
       ...(form.product ? { product: form.product } : {}),
-      ...(pendingAiAssist.value ? { aiAssist: pendingAiAssist.value } : {}),
+      ...(aiAssistToSend ? { aiAssist: aiAssistToSend } : {}),
       ...(!isNew.value && itemVersion.value ? { expectedVersion: itemVersion.value } : {}),
     }
     const sentAiAssist = pendingAiAssist.value
@@ -468,6 +484,7 @@ async function save(overrideStatus?: string) {
         body: { ...body, typeSlug: (route.query.type as string) || 'page' },
       })
       dirty.value = false
+      if (!sentAiAssist) editorAiChanges.value.splice(0, sentAiChanges)
       await navigateTo(`/admin/content/${result.id}`, { replace: true })
     } else {
       // Explicit `string` widening works around a Nitro $fetch type-inference
@@ -484,7 +501,11 @@ async function save(overrideStatus?: string) {
       itemVersion.value = result.version
       dirty.value = false
       lastSaved.value = new Date()
-      if (pendingAiAssist.value === sentAiAssist) pendingAiAssist.value = null
+      if (sentAiAssist) {
+        if (pendingAiAssist.value === sentAiAssist) pendingAiAssist.value = null
+      } else {
+        editorAiChanges.value.splice(0, sentAiChanges)
+      }
       // Stock just saved is the new starting point for the next change (sent as a difference).
       if (form.product) for (const v of form.product.variants) v.stockWas = v.stock
       // Or the next autosave would send the old status and quietly unpublish the item.

@@ -1,10 +1,17 @@
 // Helpers for Admin → Forms → Submissions (the inbox every form shares, including the
 // built-in contact form).
 
-import { storedFormFiles, type StoredFormFile } from '#shared/lib/form-files'
+import { SIGNATURE_FILE_NAME, storedFormFiles, type StoredFormFile } from '#shared/lib/form-files'
 import type { FormSubmissionStatus } from '#shared/lib/form-types'
 
 export type SubmissionStatus = FormSubmissionStatus
+
+/** The picture to show for a drawn signature, or null when the value isn't one. */
+export function signatureImageUrl(submissionId: string, key: string, value: unknown): string | null {
+  if (typeof value === 'string' && value.startsWith('data:image/png;base64,')) return value
+  const [file] = submissionFiles(submissionId, key, value)
+  return file && file.type === 'image/png' && file.name === SIGNATURE_FILE_NAME ? file.url : null
+}
 
 /** Files sent in one field, each with its staff-only download link. */
 export function submissionFiles(submissionId: string, key: string, value: unknown): Array<StoredFormFile & { url: string }> {
@@ -55,7 +62,9 @@ export function submissionColumns(fields: InboxField[] | null | undefined, submi
 
 export function displayValue(value: unknown): string {
   if (value === null || value === undefined) return ''
-  if (typeof value === 'string') return value
+  // A drawn signature kept as a data URL (a site with no storage) is shown as a picture
+  // in the submission view; in lists and CSV it's just marked as signed.
+  if (typeof value === 'string') return value.startsWith('data:image/') ? '(signed)' : value
   const files = storedFormFiles(value)
   if (files.length) return files.map(f => f.name).join(', ')
   if (Array.isArray(value)) return value.map(displayValue).join(', ')

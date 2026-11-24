@@ -189,7 +189,7 @@ describe('single-page jobs', () => {
 
     const [audit] = await db.select().from(auditLogs)
       .where(and(eq(auditLogs.resource, 'content_item'), eq(auditLogs.resourceId, item.id)))
-    expect(audit?.action).toBe('create')
+    expect(audit?.action).toBe('ai_assisted_create')
   })
 
   it('records a page failure on its plan entry rather than losing it, and finishes the job', async () => {

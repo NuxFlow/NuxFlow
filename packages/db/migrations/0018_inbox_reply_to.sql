@@ -1,0 +1,1 @@
+ALTER TABLE `email_messages` ADD `reply_to_address` text;

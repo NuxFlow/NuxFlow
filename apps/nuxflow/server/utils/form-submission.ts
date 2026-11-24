@@ -82,6 +82,11 @@ function firstProblem(data: Record<string, unknown>, fields: FormField[], files:
       if (field.required && !files.get(field.name)?.length) return `Missing required field: ${field.name}`
       continue
     }
+    // A drawn signature on a Form Builder form arrives as a PNG file part instead.
+    if (field.type === 'signature' && files.get(field.name)?.length) {
+      if (!isEmptyAnswer(value)) return `Please sign "${field.label || field.name}" again.`
+      continue
+    }
     if (field.required && isEmptyAnswer(value)) {
       return `Missing required field: ${field.label || field.name}`
     }

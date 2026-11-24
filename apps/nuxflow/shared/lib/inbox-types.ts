@@ -51,6 +51,8 @@ export interface InboxThreadMessage {
   direction: 'inbound' | 'outbound'
   fromAddress: string
   fromName: string | null
+  /** The sender's Reply-To, when it differs from From: replies go there. */
+  replyToAddress: string | null
   toAddress: string
   subject: string
   textBody: string | null

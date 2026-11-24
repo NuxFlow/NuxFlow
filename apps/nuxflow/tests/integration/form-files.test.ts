@@ -183,6 +183,32 @@ describe('submitting files', () => {
     expect(sub.storedBytes).toBe(0)
   })
 
+  it('keeps a drawn signature as a PNG file, and as a data URL when there is no storage', async () => {
+    const fields: FormField[] = [{ id: 's1', type: 'signature', label: 'Sign here', name: 'sig', required: true }]
+    const sig = (size = 300): MockMultipartEntry => ({ name: 'file:sig', filename: 'signature.png', type: 'image/png', data: bytes(size) })
+
+    const stored = await seedForm(fields)
+    await (submitHandler as Handler)(multipartEvent(stored.slug, {}, [sig()]))
+    const [sub] = await submissionsOf(stored.id)
+    const [file] = sub.data.sig as StoredFormFile[]
+    expect(file).toMatchObject({ name: 'signature.png', type: 'image/png', size: 300 })
+    expect(r2Objects.has(file.key)).toBe(true)
+    expect(sub.storedBytes).toBe(300)
+
+    // Only one small PNG, and never both a file and a value.
+    await expect((submitHandler as Handler)(multipartEvent(stored.slug, {}, [sig(), sig()]))).rejects.toMatchObject({ statusCode: 422 })
+    await expect((submitHandler as Handler)(multipartEvent(stored.slug, {}, [{ ...sig(), filename: 'sig.jpg' }]))).rejects.toMatchObject({ statusCode: 422 })
+    await expect((submitHandler as Handler)(multipartEvent(stored.slug, {}, [sig(600 * 1024)]))).rejects.toMatchObject({ statusCode: 422 })
+    await expect((submitHandler as Handler)(multipartEvent(stored.slug, { sig: 'Sam Smith' }, [sig()]))).rejects.toMatchObject({ statusCode: 422 })
+
+    r2Available = false
+    const noStorage = await seedForm(fields)
+    await (submitHandler as Handler)(multipartEvent(noStorage.slug, {}, [sig(3)]))
+    const [kept] = await submissionsOf(noStorage.id)
+    expect(kept.data.sig).toBe('data:image/png;base64,BwcH')
+    expect(kept.storedBytes).toBe(0)
+  })
+
   it('says so plainly when the site has no file storage', async () => {
     r2Available = false
     const { id, slug } = await seedForm()

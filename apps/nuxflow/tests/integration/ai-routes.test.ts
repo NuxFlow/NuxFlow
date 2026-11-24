@@ -332,7 +332,7 @@ describe('POST /api/v1/ai/bulk-alt-text', () => {
     const [logEntry] = await db.select().from(auditLogs)
       .where(and(eq(auditLogs.resource, 'media'), eq(auditLogs.resourceId, 'bulk-alt-text')))
     expect(logEntry).toBeDefined()
-    expect(logEntry.action).toBe('update')
+    expect(logEntry.action).toBe('ai_assisted_update')
     expect(logEntry.after).toMatchObject({ siteId: SITE, processed: 1, skipped: 0, total: 1 })
   })
 

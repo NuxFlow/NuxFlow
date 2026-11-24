@@ -13,6 +13,10 @@ import { getContentTypeBySlugOrThrow, uniqueContentSlug } from './content-querie
 import { assertContentSlugNotTaxonomy } from './taxonomy'
 import { buildAuditLogInsert, batchWithAudit } from './audit'
 import { httpError } from './response'
+import { aiAuditDetails, auditAction } from './ai-provenance'
+
+/** Generated pages are saved as drafts the person reviews and publishes themselves. */
+const GENERATION_ASSIST = { kind: 'generate-site', instruction: '', summary: 'AI-generated page (draft)' }
 
 // The Generate with AI page's jobs (POST /api/v1/ai/generate and its sub-routes).
 //
@@ -151,10 +155,11 @@ async function generatePlanPage(event: H3Event, db: Db, job: AiGenerationJob, in
       content: generated.content,
     })
     await batchWithAudit(db, [insert], buildAuditLogInsert(event, job.userId, {
-      action: 'create',
+      // A draft the person reviews (and publishes) themselves.
+      action: auditAction('create', GENERATION_ASSIST),
       resource: 'content_item',
       resourceId: id,
-      after: { source: 'ai-generation', jobId: job.id },
+      after: { source: 'ai-generation', jobId: job.id, ...aiAuditDetails(GENERATION_ASSIST) },
     }))
     // A site job keeps the planned slug on its plan entry: the other pages link to it (and
     // to "home" as /), and the item row has the real one. They only differ for "home" —
@@ -233,10 +238,10 @@ export async function regeneratePlanPage(event: H3Event, db: Db, job: AiGenerati
       })
       .where(and(eq(contentItems.id, existing.id), eq(contentItems.siteId, job.siteId)))
     await batchWithAudit(db, [update], buildAuditLogInsert(event, job.userId, {
-      action: 'update',
+      action: auditAction('update', GENERATION_ASSIST),
       resource: 'content_item',
       resourceId: existing.id,
-      after: { source: 'ai-generation', jobId: job.id, regenerated: true },
+      after: { source: 'ai-generation', jobId: job.id, regenerated: true, ...aiAuditDetails(GENERATION_ASSIST) },
     }))
     updated = { ...page, error: undefined }
   }

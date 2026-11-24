@@ -11,6 +11,7 @@ import {
   formFileContentType,
   formFilePartName,
   formFileProblem,
+  SIGNATURE_MAX_BYTES,
   storedFormFiles,
   type StoredFormFile,
 } from '../../shared/lib/form-files'
@@ -46,7 +47,7 @@ export const FORM_SUBMIT_MAX_BODY_BYTES = FORM_FILES_MAX_TOTAL_BYTES + 1024 * 10
  * total. Returns the files by field name, or a message for the visitor.
  */
 export function collectFormFiles(parts: MultipartPart[], fields: FormField[]): { files: Map<string, IncomingFormFile[]>; error: string | null } {
-  const fileFields = new Map(fields.filter(f => f.type === 'file').map(f => [formFilePartName(f.name), f]))
+  const fileFields = new Map(fields.filter(f => f.type === 'file' || f.type === 'signature').map(f => [formFilePartName(f.name), f]))
   const files = new Map<string, IncomingFormFile[]>()
   let total = 0
 
@@ -58,6 +59,12 @@ export function collectFormFiles(parts: MultipartPart[], fields: FormField[]): {
     if (!part.filename && !part.data.byteLength) continue
 
     const name = (part.filename || 'file').replace(/[\\/]/g, '_').slice(-200)
+    if (field.type === 'signature') {
+      // One drawn signature, a small PNG: nothing else travels under a signature field.
+      if (files.has(field.name) || !name.toLowerCase().endsWith('.png') || part.data.byteLength > SIGNATURE_MAX_BYTES) {
+        return { files, error: `Please sign "${field.label || field.name}" again.` }
+      }
+    }
     const problem = formFileProblem({ name, size: part.data.byteLength })
     if (problem) return { files, error: problem }
 

@@ -54,7 +54,7 @@ function updateSpacing(key: keyof SpacingValue, raw: unknown) {
 
 // ── AI text improvement ───────────────────────────────────────────────────────
 
-const { aiLoading, aiAlternatives, aiError, showAiMenu, triggerAi: runAiImprove, dismissAlternatives } = useAiImprove()
+const { aiLoading, aiAlternatives, aiError, showAiMenu, triggerAi: runAiImprove, noteApplied, dismissAlternatives } = useAiImprove()
 const aiActions = AI_IMPROVE_ACTIONS
 
 function triggerAi(instruction: AiInstruction) {
@@ -63,6 +63,7 @@ function triggerAi(instruction: AiInstruction) {
 
 function applyAlternative(alt: string) {
   update(alt)
+  noteApplied()
   dismissAlternatives()
 }
 </script>
