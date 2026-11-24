@@ -140,3 +140,33 @@ describe('sendEmailWithConfig — sender name, headers, message id', () => {
     warn.mockRestore()
   })
 })
+
+describe('sendEmailWithConfig — copied-in addresses', () => {
+  const withCc = { ...msg, cc: ['bob@example.org', 'carol@example.net'] }
+
+  it('passes cc to the Cloudflare binding', async () => {
+    const send = vi.fn().mockResolvedValue({ messageId: 'm' })
+    await sendEmailWithConfig({ emailProvider: 'cloudflare', fromAddress: 'hello@example.com', domain: 'example.com' }, withCc, mkEvent({ send }))
+    expect((send.mock.calls[0] as [{ cc: string[] }])[0].cc).toEqual(['bob@example.org', 'carol@example.net'])
+  })
+
+  it('sends cc in each third-party provider’s own shape', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true })
+    vi.stubGlobal('fetch', fetchMock)
+    const body = (n: number) => JSON.parse((fetchMock.mock.calls[n] as [string, { body: string }])[1].body)
+
+    await sendEmailWithConfig({ emailProvider: 'resend', resendApiKey: 're', domain: 'example.com' }, withCc, mkEvent())
+    await sendEmailWithConfig({ emailProvider: 'brevo', brevoApiKey: 'br', domain: 'example.com' }, withCc, mkEvent())
+    await sendEmailWithConfig({ emailProvider: 'zepto', zeptoApiKey: 'ze', domain: 'example.com' }, withCc, mkEvent())
+
+    expect(body(0).cc).toEqual(['bob@example.org', 'carol@example.net'])
+    expect(body(1).cc).toEqual([{ email: 'bob@example.org' }, { email: 'carol@example.net' }])
+    expect(body(2).cc).toEqual([{ email_address: { address: 'bob@example.org' } }, { email_address: { address: 'carol@example.net' } }])
+  })
+
+  it('sends no cc field when there is none', async () => {
+    const send = vi.fn().mockResolvedValue({ messageId: 'm' })
+    await sendEmailWithConfig({ emailProvider: 'cloudflare', fromAddress: 'hello@example.com', domain: 'example.com' }, msg, mkEvent({ send }))
+    expect((send.mock.calls[0] as [Record<string, unknown>])[0]).not.toHaveProperty('cc')
+  })
+})

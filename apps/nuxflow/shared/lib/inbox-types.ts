@@ -53,6 +53,8 @@ export interface InboxThreadMessage {
   fromName: string | null
   /** The sender's Reply-To, when it differs from From: replies go there. */
   replyToAddress: string | null
+  /** Received: everyone else it was addressed to. Sent: who the reply was copied to. */
+  ccAddresses: string[] | null
   toAddress: string
   subject: string
   textBody: string | null

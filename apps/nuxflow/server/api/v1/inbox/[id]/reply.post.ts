@@ -7,7 +7,7 @@ import { requireRole } from '../../../../utils/permissions'
 import { parseBody } from '../../../../utils/validate'
 import { getEmailMessageOrThrow } from '../../../../utils/inbox'
 import { loadEmailConfig, sendEmailWithConfig, escapeHtml } from '../../../../utils/email'
-import { parseRecipient, makeSnippet, CATCH_ALL_LOCAL_PART } from '../../../../utils/inbound-email'
+import { parseRecipient, makeSnippet, CATCH_ALL_LOCAL_PART, MAX_REPLY_RECIPIENTS, MAX_TYPED_CC } from '../../../../utils/inbound-email'
 import { writeAuditLog } from '../../../../utils/audit'
 import { rateLimit } from '../../../../utils/rate-limit'
 import { errorMessage } from '../../../../utils/errors'
@@ -19,6 +19,10 @@ const bodySchema = z.object({
   body: z.string().trim().min(1).max(50_000),
   /** Include the original message, quoted, under the reply. */
   quote: z.boolean().default(true),
+  /** Copy in everyone else the message was addressed to (stored when it arrived). */
+  replyAll: z.boolean().default(false),
+  /** A few more people to copy in, typed by the person replying. */
+  cc: z.array(z.email().max(254)).max(MAX_TYPED_CC).default([]),
 })
 
 function replySubject(subject: string): string {
@@ -91,11 +95,21 @@ export default defineEventHandler(async (event) => {
 
   // The sender's Reply-To when they set one (mailing lists, contact forms), else From.
   const replyAddress = original.replyToAddress || original.fromAddress
+
+  // Who's copied in: the thread's other people (Reply all) and any typed in, never this
+  // site's own addresses (that would loop mail back here) and never more than a handful.
+  const ownDomains = new Set([siteDomain, String(useRuntimeConfig().inboundEmailDomain ?? '').toLowerCase()].filter(Boolean))
+  const cc = [...new Set([...(body.replyAll ? original.ccAddresses ?? [] : []), ...body.cc].map(a => a.trim().toLowerCase()))]
+    .filter(a => a !== replyAddress.toLowerCase() && !ownDomains.has(a.split('@').pop() ?? ''))
+  if (1 + cc.length > MAX_REPLY_RECIPIENTS) {
+    validationError(`A reply can go to at most ${MAX_REPLY_RECIPIENTS} people. Copy fewer in.`)
+  }
   const subject = replySubject(original.subject)
   let messageId: string | undefined
   try {
     ;({ messageId } = await sendEmailWithConfig(config, {
       to: replyAddress,
+      ...(cc.length ? { cc } : {}),
       subject,
       html,
       text,
@@ -122,6 +136,7 @@ export default defineEventHandler(async (event) => {
     fromAddress: from ?? config.fromAddress ?? `noreply@${config.domain}`,
     fromName: config.fromName ?? null,
     toAddress: replyAddress,
+    ccAddresses: cc.length ? cc : null,
     subject,
     snippet: makeSnippet(body.body),
     textBody: text,
@@ -137,7 +152,7 @@ export default defineEventHandler(async (event) => {
     action: 'create',
     resource: 'email_message',
     resourceId: replyId,
-    after: { to: original.fromAddress, subject, inReplyTo: id },
+    after: { to: replyAddress, ...(cc.length ? { cc } : {}), subject, inReplyTo: id },
   })
 
   return created(event, { id: replyId })

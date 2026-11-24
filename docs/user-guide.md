@@ -1026,7 +1026,7 @@ NuxFlow can receive email for your site: messages arrive in **Admin → Inbox** 
 
 - **Addresses**: add them at **Admin → Inbox → Addresses**, such as `hello@` or `support@`. `*` catches everything sent to an address you haven't added. Each address can also forward a copy to another mailbox (that mailbox must be verified with Cloudflare first).
 - **Sorting**: each message is labelled lead, support, other or spam (by AI, when it's set up). Change the label from the message if it got it wrong; **Not spam** moves it back.
-- **Replying**: reply from the message; the answer goes from the address the mail arrived at.
+- **Replying**: reply from the message; the answer goes from the address the mail arrived at, to the sender (or to their Reply-To address, if they set one). When the message was also sent to other people, tick **Reply all** to copy them in, and you can type up to 3 more addresses under **Copy in**. A reply goes to at most 10 people: it's for answering a conversation, not for sending to a list (use **Mailing list** for that).
 - **Deleting an address** stops new mail arriving there; what it already received stays, marked "Deleted address". The **Website chat** address holds your chatbot's enquiries and can't be deleted.
 - **Post by email**: on your account page, **Post by email** gives you a private address; email it from your own account address and the message becomes a draft post (photos included).
 

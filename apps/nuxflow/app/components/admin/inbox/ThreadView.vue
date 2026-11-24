@@ -18,7 +18,23 @@ const sending = computed(() => isRunning('send'))
 const suggesting = computed(() => isRunning('suggest'))
 const busy = computed(() => isRunning('message'))
 
-watch(() => props.messageId, () => { reply.value = '' })
+// Copying others in (server/api/v1/inbox/[id]/reply.post.ts caps it: Reply all plus at
+// most three typed addresses, ten people in all — a reply must never become a mail-out).
+const MAX_TYPED_CC = 3
+const replyAll = ref(false)
+const ccText = ref('')
+const typedCc = computed(() => ccText.value.split(/[\s,;]+/).map(a => a.trim()).filter(Boolean))
+const ccProblem = computed(() => {
+  if (typedCc.value.length > MAX_TYPED_CC) return `Copy in at most ${MAX_TYPED_CC} more people here.`
+  const bad = typedCc.value.find(a => !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(a))
+  return bad ? `"${bad}" isn't an email address.` : ''
+})
+
+watch(() => props.messageId, () => {
+  reply.value = ''
+  replyAll.value = false
+  ccText.value = ''
+})
 
 const latestInbound = computed(() => [...(data.value?.thread ?? [])].reverse().find(m => m.direction === 'inbound'))
 
@@ -84,8 +100,10 @@ async function sendReply() {
   if (!reply.value.trim() || !latestInbound.value) return
   const url: string = `/api/v1/inbox/${latestInbound.value.id}/reply`
   await run(async () => {
-    await $fetch<{ id: string }>(url, { method: 'POST', body: { body: reply.value, quote: includeQuote.value } })
+    await $fetch<{ id: string }>(url, { method: 'POST', body: { body: reply.value, quote: includeQuote.value, replyAll: replyAll.value, cc: typedCc.value } })
     reply.value = ''
+    replyAll.value = false
+    ccText.value = ''
     await refresh()
     emit('changed')
   }, { successTitle: 'Reply sent', errorTitle: "Couldn't send reply", key: 'send' })
@@ -126,7 +144,7 @@ async function sendReply() {
           <p class="font-medium text-gray-900 dark:text-white break-all">
             <UIcon v-if="m.direction === 'outbound'" name="i-lucide-reply" class="w-3.5 h-3.5 mr-1 align-[-2px]" />{{ sender(m) }}
           </p>
-          <p class="text-xs text-gray-400 break-all">to {{ m.toAddress }}</p>
+          <p class="text-xs text-gray-400 break-all">to {{ m.toAddress }}<template v-if="m.ccAddresses?.length">, {{ m.direction === 'outbound' ? 'copied to' : 'also' }} {{ m.ccAddresses.join(', ') }}</template></p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
           <UBadge v-if="m.category" :label="m.category" variant="soft" size="xs" :color="m.category === 'lead' ? 'success' : m.category === 'support' ? 'info' : 'neutral'" />
@@ -165,9 +183,18 @@ async function sendReply() {
           <UButton size="xs" variant="ghost" icon="i-lucide-sparkles" :loading="suggesting" @click="suggestReply">Draft with AI</UButton>
         </div>
         <UTextarea v-model="reply" :rows="8" autoresize placeholder="Write your reply…" class="w-full" />
+        <UCheckbox
+          v-if="latestInbound.ccAddresses?.length"
+          v-model="replyAll"
+          label="Reply all"
+          :description="`Also send it to ${latestInbound.ccAddresses.join(', ')}`"
+        />
+        <UFormField label="Copy in (optional)" :hint="`Up to ${MAX_TYPED_CC} addresses`" :error="ccProblem || undefined">
+          <UInput v-model="ccText" placeholder="name@example.com" class="w-full" autocomplete="off" />
+        </UFormField>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <UCheckbox v-model="includeQuote" label="Quote the original message" />
-          <UButton icon="i-lucide-send" :loading="sending" :disabled="!reply.trim()" @click="sendReply">Send reply</UButton>
+          <UButton icon="i-lucide-send" :loading="sending" :disabled="!reply.trim() || !!ccProblem" @click="sendReply">Send reply</UButton>
         </div>
       </div>
     </UCard>

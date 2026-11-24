@@ -24,6 +24,11 @@ export interface EmailMessage {
   fromName?: string
   replyTo?: string
   /**
+   * Copied-in addresses (an Inbox reply-all). Every one counts as a recipient for the
+   * plan's email allowance and the log. Cloudflare allows 50 recipients per email in all.
+   */
+  cc?: string[]
+  /**
    * Extra headers — threading (`In-Reply-To`, `References`) and `List-Unsubscribe`.
    * Cloudflare's binding only accepts its whitelisted headers
    * (https://developers.cloudflare.com/email-service/reference/headers/) and throws
@@ -71,6 +76,11 @@ function toList(to: string | string[]): string[] {
   return Array.isArray(to) ? to : [to]
 }
 
+/** Everyone a message goes to: To plus CC. */
+function allRecipients(msg: EmailMessage): string[] {
+  return [...toList(msg.to), ...(msg.cc ?? [])]
+}
+
 async function readJson(res: Response): Promise<Record<string, unknown> | null> {
   try {
     return await res.json() as Record<string, unknown>
@@ -90,6 +100,7 @@ async function sendViaResend(msg: EmailMessage, config: EmailConfig): Promise<Se
     body: JSON.stringify({
       from: formatAddress(resolveSender(msg, config)),
       to: toList(msg.to),
+      ...(msg.cc?.length ? { cc: msg.cc } : {}),
       subject: msg.subject,
       html: msg.html,
       text: msg.text,
@@ -113,6 +124,7 @@ async function sendViaBrevo(msg: EmailMessage, config: EmailConfig): Promise<Sen
     body: JSON.stringify({
       sender: { email: sender.address, ...(sender.name ? { name: sender.name } : {}) },
       to: toList(msg.to).map(e => ({ email: e })),
+      ...(msg.cc?.length ? { cc: msg.cc.map(e => ({ email: e })) } : {}),
       ...(msg.replyTo ? { replyTo: { email: msg.replyTo } } : {}),
       ...(msg.headers ? { headers: msg.headers } : {}),
       subject: msg.subject,
@@ -136,6 +148,7 @@ async function sendViaZepto(msg: EmailMessage, config: EmailConfig): Promise<Sen
     body: JSON.stringify({
       from: { address: sender.address, ...(sender.name ? { name: sender.name } : {}) },
       to: toList(msg.to).map(e => ({ email_address: { address: e } })),
+      ...(msg.cc?.length ? { cc: msg.cc.map(e => ({ email_address: { address: e } })) } : {}),
       ...(msg.replyTo ? { reply_to: [{ address: msg.replyTo }] } : {}),
       ...(msg.headers ? { mime_headers: msg.headers } : {}),
       subject: msg.subject,
@@ -166,6 +179,7 @@ async function sendViaCloudflareEmail(msg: EmailMessage, config: EmailConfig, ev
   await assertSharedSenderAllowed(event, config.siteId, sender.address)
   const result = await email.send({
     to: msg.to,
+    ...(msg.cc?.length ? { cc: msg.cc } : {}),
     // The binding's runtime validator rejects an EmailAddress object that has `email` but
     // no `name` (the published type marks `name` optional), so only build the object form
     // when there is a display name to put in it.
@@ -252,7 +266,7 @@ async function dispatch(config: EmailConfig, msg: EmailMessage, event: H3Event):
       return sendViaZepto(msg, config)
     case 'console':
     default:
-      console.warn('[email] To:', msg.to, '| Subject:', msg.subject)
+      console.warn('[email] To:', msg.to, ...(msg.cc?.length ? ['| Cc:', msg.cc] : []), '| Subject:', msg.subject)
       console.warn('[email] Body:', msg.text ?? msg.html)
       return {}
   }
@@ -301,13 +315,13 @@ async function logEmail(event: H3Event, config: EmailConfig, msg: EmailMessage, 
   if (!config.siteId) return
   // Usage counts what a provider actually accepted — not failures, and not console "sends".
   if (!outcome.error && (config.emailProvider || 'console') !== 'console') {
-    countUsage(event, 'emails', toList(msg.to).length, config.siteId)
+    countUsage(event, 'emails', allRecipients(msg).length, config.siteId)
   }
   try {
     await useDb(event).insert(emailLog).values({
       id: ulid(),
       siteId: config.siteId,
-      toAddress: toList(msg.to).join(', ').slice(0, 500),
+      toAddress: allRecipients(msg).join(', ').slice(0, 500),
       subject: msg.subject.slice(0, 500),
       category: msg.category ?? 'general',
       provider: config.emailProvider || 'console',
@@ -327,7 +341,7 @@ export const ALWAYS_SENT_EMAIL_CATEGORIES: ReadonlySet<string> = new Set(['auth'
 
 export async function sendEmailWithConfig(config: EmailConfig, msg: EmailMessage, event: H3Event): Promise<SendResult> {
   if (config.siteId && !ALWAYS_SENT_EMAIL_CATEGORIES.has(msg.category ?? 'general')) {
-    const check = await checkPlanLimit(useDb(event), config.siteId, 'emails', toList(msg.to).length)
+    const check = await checkPlanLimit(useDb(event), config.siteId, 'emails', allRecipients(msg).length)
     if (!check.allowed) {
       const error = new PlanLimitError(check)
       await logEmail(event, config, msg, { error: error.message })
