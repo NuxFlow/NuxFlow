@@ -396,8 +396,16 @@ const folderOptions = computed(() => [
   ...folders.value.map(f => ({ label: f.name, value: f.id })),
 ])
 
-function copyUrl(url: string) {
-  window.navigator.clipboard.writeText(url)
+// Copied as a full address (a site-relative /_nuxflow/media/… link is no use pasted into an
+// email or another site). Not useAdminAction(): no request, just the clipboard.
+async function copyUrl(url: string) {
+  const full = /^https?:\/\//.test(url) ? url : new URL(url, window.location.origin).href
+  try {
+    await window.navigator.clipboard.writeText(full)
+    toast.add({ title: 'Link copied', description: full, color: 'success' })
+  } catch {
+    toast.add({ title: "Couldn't copy the link", description: full, color: 'error' })
+  }
 }
 </script>
 
@@ -519,6 +527,8 @@ function copyUrl(url: string) {
                   variant="solid"
                   color="neutral"
                   icon="i-lucide-copy"
+                  :aria-label="`Copy the link to ${file.originalName}`"
+                  title="Copy link"
                   @click.stop="copyUrl(file.url)"
                 />
               </div>

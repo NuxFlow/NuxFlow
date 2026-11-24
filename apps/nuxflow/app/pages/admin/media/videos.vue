@@ -42,10 +42,12 @@ const videoPoller = usePollingUntil({
   onTick: async () => {
     const processing = videos.value?.filter(v => v.status === 'processing' || v.status === 'uploading')
     if (processing && processing.length > 0) {
-      await Promise.all(
-        processing.map(v => $fetch(`/api/v1/media/video/${v.id}`))
+      // Not useAdminAction(): a background check every few seconds. One failed check
+      // (offline for a moment, a deleted video) is retried on the next tick, not toasted.
+      await Promise.allSettled(
+        processing.map(v => $fetch(`/api/v1/media/video/${v.id}`)),
       )
-      await refresh()
+      await refresh().catch(() => {})
     }
   },
 })
@@ -180,7 +182,7 @@ function playVideo(video: VideoAsset) {
     >
       <template #description>
         Video uploads are disabled until you add your Account ID and Stream API token.
-        <NuxtLink to="/admin/settings" class="underline font-medium ml-1">Go to Settings → Media</NuxtLink> to set them up.
+        <NuxtLink to="/admin/settings?tab=Media" class="underline font-medium ml-1">Go to Settings → Media</NuxtLink> to set them up.
       </template>
     </UAlert>
     <p v-else-if="streamStatus?.account === 'platform' && streamStatus.minutesLeft != null" class="text-sm text-gray-500 dark:text-gray-400">
@@ -262,7 +264,7 @@ function playVideo(video: VideoAsset) {
         </template>
         <template v-else>
           Add your Account ID and Stream API token in
-          <NuxtLink to="/admin/settings" class="underline">Settings → Media</NuxtLink>
+          <NuxtLink to="/admin/settings?tab=Media" class="underline">Settings → Media</NuxtLink>
           to enable video uploads.
         </template>
       </p>
@@ -278,7 +280,7 @@ function playVideo(video: VideoAsset) {
           v-else-if="!streamConfigured && !planMessage"
           icon="i-lucide-settings"
           variant="soft"
-          to="/admin/settings"
+          to="/admin/settings?tab=Media"
         >
           Go to Settings
         </UButton>

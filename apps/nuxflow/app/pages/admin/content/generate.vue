@@ -158,6 +158,16 @@ const draftItems = computed(() => reviewPages.value.flatMap(p => (p.item?.status
 
 async function regenerate(index: number) {
   if (!job.value) return
+  // A page that's already made is replaced, including any edits made to the draft since.
+  const made = job.value.plan?.[index]
+  if (made?.contentItemId) {
+    const ok = await confirm({
+      title: `Regenerate "${made.title}"?`,
+      description: 'The AI writes this page again and replaces the draft, including any changes you made to it since.',
+      confirmLabel: 'Regenerate',
+    })
+    if (!ok) return
+  }
   const url: string = `/api/v1/ai/generate/${job.value.id}/regenerate`
   const next = await run(() => $fetch<GenerationJob>(url, { method: 'POST', body: { index } }), { errorTitle: "Couldn't regenerate page", key: `page:${index}` })
   if (next) job.value = next

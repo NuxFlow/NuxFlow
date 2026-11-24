@@ -33,6 +33,7 @@ const showAssistant = computed(() => roleAtLeast(adminAccess.value?.role, 'autho
 
 <template>
   <div class="mesh-bg relative flex h-screen overflow-hidden">
+    <a href="#admin-main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-white focus:text-gray-900 focus:shadow-lg focus:ring-2 focus:ring-primary-500">Skip to content</a>
     <!-- Mobile backdrop -->
     <Transition
       enter-active-class="transition-opacity duration-200"
@@ -93,8 +94,9 @@ const showAssistant = computed(() => roleAtLeast(adminAccess.value?.role, 'autho
             aria-label="Open navigation"
             @click="sidebarOpen = true"
           />
+          <!-- Each page has its own heading; an empty one here was read out on every page. -->
           <slot name="header">
-            <h1 class="text-base font-semibold text-gray-900 dark:text-white">
+            <h1 v-if="$slots.title" class="text-base font-semibold text-gray-900 dark:text-white">
               <slot name="title" />
             </h1>
           </slot>
@@ -121,7 +123,7 @@ const showAssistant = computed(() => roleAtLeast(adminAccess.value?.role, 'autho
         </div>
       </header>
 
-      <main class="flex-1 p-4 md:p-6 overflow-auto bg-white dark:bg-transparent">
+      <main id="admin-main" tabindex="-1" class="flex-1 p-4 md:p-6 overflow-auto bg-white dark:bg-transparent focus:outline-none">
         <UAlert
           v-if="adminAccess?.demo"
           class="mb-4"
