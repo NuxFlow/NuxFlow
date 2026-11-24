@@ -89,11 +89,13 @@ export default defineEventHandler(async (event) => {
     html += `<p style="color:#6b7280">On ${escapeHtml(original.createdAt)} UTC, ${escapeHtml(who)} wrote:</p><blockquote style="margin:0 0 0 8px;padding-left:12px;border-left:3px solid #d1d5db;color:#6b7280">${textToHtml(quoted.join('\n'))}</blockquote>`
   }
 
+  // The sender's Reply-To when they set one (mailing lists, contact forms), else From.
+  const replyAddress = original.replyToAddress || original.fromAddress
   const subject = replySubject(original.subject)
   let messageId: string | undefined
   try {
     ;({ messageId } = await sendEmailWithConfig(config, {
-      to: original.fromAddress,
+      to: replyAddress,
       subject,
       html,
       text,
@@ -119,7 +121,7 @@ export default defineEventHandler(async (event) => {
     inReplyTo: original.messageId,
     fromAddress: from ?? config.fromAddress ?? `noreply@${config.domain}`,
     fromName: config.fromName ?? null,
-    toAddress: original.fromAddress,
+    toAddress: replyAddress,
     subject,
     snippet: makeSnippet(body.body),
     textBody: text,

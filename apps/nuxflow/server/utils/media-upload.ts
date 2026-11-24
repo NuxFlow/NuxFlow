@@ -11,6 +11,7 @@ import { mediaErrorMessage, isHttpError } from './errors'
 import { buildAuditLogInsert, batchWithAudit } from './audit'
 import { httpError } from './response'
 import { isDemoMode } from './demo-mode'
+import { aiAuditDetails, auditAction, type AiAssist } from './ai-provenance'
 
 // One way a file gets into the media library, shared by the admin upload route
 // (media/upload.post.ts) and the MCP `upload_media` tool, so both apply the same type
@@ -44,7 +45,7 @@ export interface StoredMedia { id: string; url: string; width: number | null; he
 export async function storeMediaFile(
   event: H3Event,
   chosenProvider: MediaProvider,
-  opts: { file: File; userId: string; siteId: string; altText?: string | null },
+  opts: { file: File; userId: string; siteId: string; altText?: string | null; aiAssist?: AiAssist },
 ): Promise<StoredMedia> {
   const { file, userId, siteId } = opts
   let provider = chosenProvider
@@ -131,10 +132,10 @@ export async function storeMediaFile(
   })
 
   const auditInsert = buildAuditLogInsert(event, userId, {
-    action: 'create',
+    action: auditAction('create', opts.aiAssist),
     resource: 'media',
     resourceId: fileId,
-    after: { originalName: file.name, storageKey, mimeType },
+    after: { originalName: file.name, storageKey, mimeType, ...aiAuditDetails(opts.aiAssist) },
   })
   try {
     await batchWithAudit(db, [mediaInsert], auditInsert)

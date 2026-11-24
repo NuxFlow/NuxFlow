@@ -21,6 +21,7 @@ import {
 } from '../../../../utils/form-files'
 import { checkFormAnswers, saveFormSubmission } from '../../../../utils/form-submission'
 import { storedFormFiles } from '../../../../../shared/lib/form-files'
+import { bytesToBase64 } from '../../../../../shared/lib/base64'
 
 const bodySchema = z.object({
   turnstileToken: z.string().optional(),
@@ -79,6 +80,16 @@ export default defineEventHandler(async (event) => {
   if (!valid) throw validationError('Spam check failed')
 
   const id = ulid()
+  // Without a bucket (or in the public demo, which takes no files) a drawn signature is
+  // kept as a small data URL in the submission, so a signature field still works there.
+  if (!getCfBindings(event).r2 || isDemoMode(event)) {
+    for (const field of form.fields) {
+      const signed = field.type === 'signature' ? files.get(field.name)?.[0] : undefined
+      if (!signed) continue
+      data[field.name] = `data:image/png;base64,${bytesToBase64(new Uint8Array(signed.data))}`
+      files.delete(field.name)
+    }
+  }
   const bytes = totalBytes(files)
   let storedBytes = 0
   if (bytes > 0) {

@@ -89,6 +89,22 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
+/**
+ * A drawn signature travels as one PNG file part, `signature.png`, and is kept with the
+ * submission's other files (never as a data URL in the database). Typed signatures stay text.
+ */
+export const SIGNATURE_FILE_NAME = 'signature.png'
+export const SIGNATURE_MAX_BYTES = 512 * 1024
+
+/** Turns a signature pad's PNG data URL into the file it's sent as, or null if it isn't one. */
+export function signatureFile(dataUrl: unknown): File | null {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) return null
+  const bin = atob(dataUrl.slice('data:image/png;base64,'.length))
+  const bytes = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i)
+  return new File([bytes], SIGNATURE_FILE_NAME, { type: 'image/png' })
+}
+
 /** The multipart part name a file field's files travel under. */
 export function formFilePartName(fieldName: string): string {
   return `file:${fieldName}`

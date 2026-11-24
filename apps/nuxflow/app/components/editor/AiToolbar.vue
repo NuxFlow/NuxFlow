@@ -4,7 +4,7 @@ import { useAiImprove, AI_IMPROVE_ACTIONS, type AiInstruction } from '@nuxflow/c
 const emit = defineEmits<{ replace: [text: string] }>()
 const props = defineProps<{ selectedText: string }>()
 
-const { aiLoading, aiAlternatives, aiError, triggerAi } = useAiImprove()
+const { aiLoading, aiAlternatives, aiError, triggerAi, noteApplied } = useAiImprove()
 const instruction = ref<AiInstruction>('improve')
 
 // Labels/values come from the shared canvas package so this list can't drift from
@@ -51,7 +51,7 @@ async function generate(inst: AiInstruction) {
         v-for="(alt, i) in aiAlternatives"
         :key="i"
         class="w-full text-left p-2 text-sm rounded-lg border border-gray-200 dark:border-gray-700 hover:border-primary-400 hover:bg-primary-50 dark:hover:bg-primary-950 transition-colors"
-        @click="emit('replace', alt)"
+        @click="noteApplied(); emit('replace', alt)"
       >
         {{ alt }}
       </button>

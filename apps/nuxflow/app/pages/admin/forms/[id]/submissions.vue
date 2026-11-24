@@ -2,6 +2,7 @@
 import {
   displayValue,
   replyAddress,
+  signatureImageUrl,
   submissionColumns,
   submissionFiles,
   submissionPreview,
@@ -229,7 +230,14 @@ async function downloadCsv() {
           <dl class="space-y-3">
             <div v-for="col in columns" :key="col.key">
               <dt class="text-xs font-medium text-gray-500">{{ col.label }}</dt>
-              <dd v-if="submissionFiles(selected.id, col.key, selected.data[col.key]).length" class="text-sm space-y-1">
+              <dd v-if="signatureImageUrl(selected.id, col.key, selected.data[col.key])">
+                <img
+                  :src="signatureImageUrl(selected.id, col.key, selected.data[col.key])!"
+                  alt="Signature"
+                  class="max-h-24 rounded border border-gray-200 dark:border-gray-700 bg-white"
+                >
+              </dd>
+              <dd v-else-if="submissionFiles(selected.id, col.key, selected.data[col.key]).length" class="text-sm space-y-1">
                 <a
                   v-for="file in submissionFiles(selected.id, col.key, selected.data[col.key])"
                   :key="file.url"

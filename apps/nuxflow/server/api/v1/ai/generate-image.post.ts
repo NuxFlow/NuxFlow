@@ -51,7 +51,7 @@ export default defineEventHandler(async (event) => {
   // The same path as an upload (media-upload.ts): its real size against the storage limit,
   // its width and height, the media row and the audit entry. Hand-copied before, it skipped
   // the audit entry and the dimensions and checked the limit as if the image were 1 byte.
-  const stored = await storeMediaFile(event, storageProvider, { file, userId, siteId, altText: prompt.slice(0, 200) })
+  const stored = await storeMediaFile(event, storageProvider, { file, userId, siteId, altText: prompt.slice(0, 200), aiAssist: { kind: 'image', instruction: prompt.slice(0, 2000), summary: 'AI-generated image' } })
 
   return { url: stored.url, mediaId: stored.id, saved: true }
 })

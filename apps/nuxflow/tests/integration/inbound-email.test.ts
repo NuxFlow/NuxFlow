@@ -81,6 +81,7 @@ function mime(opts: {
   subject?: string
   messageId?: string
   inReplyTo?: string
+  replyTo?: string
   text?: string
   html?: string
   attachments?: { filename: string; type: string; base64: string; contentId?: string }[]
@@ -91,6 +92,7 @@ function mime(opts: {
     `Subject: ${opts.subject ?? 'Pricing question'}`,
     `Message-ID: ${opts.messageId ?? `<${ulid()}@example.org>`}`,
     ...(opts.inReplyTo ? [`In-Reply-To: ${opts.inReplyTo}`] : []),
+    ...(opts.replyTo ? [`Reply-To: ${opts.replyTo}`] : []),
     'Date: Thu, 25 Sep 2026 10:00:00 +0000',
     'MIME-Version: 1.0',
   ]
@@ -218,6 +220,14 @@ describe('inbox delivery', () => {
     await receive(message(raw))
     await receive(message(raw))
     expect(await inboxRows()).toHaveLength(1)
+  })
+
+  it("keeps the sender's Reply-To only when it differs from From", async () => {
+    await receive(message(mime({ subject: 'Via a list', replyTo: 'List <Help@Lists.Example.org>' })))
+    await receive(message(mime({ subject: 'Same address', replyTo: 'jane@example.org' })))
+    const rows = await inboxRows()
+    expect(rows.find(r => r.subject === 'Via a list')?.replyToAddress).toBe('help@lists.example.org')
+    expect(rows.find(r => r.subject === 'Same address')?.replyToAddress).toBeNull()
   })
 
   it('threads a reply by In-Reply-To, and by subject when the reference is unknown', async () => {

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   displayValue,
   replyAddress,
+  signatureImageUrl,
   sanitizeCsvCell,
   submissionColumns,
   submissionFiles,
@@ -108,5 +109,17 @@ describe('form file rules', () => {
     expect(formatFileSize(500)).toBe('500 B')
     expect(formatFileSize(2048)).toBe('2 KB')
     expect(formatFileSize(3.5 * 1024 * 1024)).toBe('3.5 MB')
+  })
+})
+
+describe('signatures in the submission view', () => {
+  it('shows a stored signature file or a data URL as a picture, and lists it as signed', () => {
+    const dataUrl = 'data:image/png;base64,AAAA'
+    expect(signatureImageUrl('s1', 'sig', dataUrl)).toBe(dataUrl)
+    expect(displayValue(dataUrl)).toBe('(signed)')
+    const file = { kind: 'file', name: 'signature.png', size: 10, type: 'image/png', key: 'k' }
+    expect(signatureImageUrl('s1', 'sig', [file])).toBe('/_nuxflow/form-file/s1?field=sig&n=0')
+    expect(signatureImageUrl('s1', 'photos', [{ ...file, name: 'cat.png' }])).toBeNull()
+    expect(signatureImageUrl('s1', 'name', 'Sam Smith')).toBeNull()
   })
 })

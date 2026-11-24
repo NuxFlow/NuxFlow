@@ -33,6 +33,8 @@ function appendDictation(text: string) {
   generateDescription.value = (generateDescription.value ? `${generateDescription.value.trimEnd()} ${text}` : text).slice(0, 500)
 }
 
+const noteEditorAiChange = useNoteEditorAiChange()
+
 async function generateContent() {
   if (generateDescription.value.length < 5) return
   generating.value = true
@@ -47,6 +49,7 @@ async function generateContent() {
     if (!props.editor || props.editor.isEmpty) props.editor?.commands.setContent(html)
     else props.editor.commands.insertContent(html)
     emit('update:modelValue', props.editor?.getJSON())
+    noteEditorAiChange({ kind: 'generate', summary: `Text drafted with AI: ${generateDescription.value}`.slice(0, 300) })
     generateDescription.value = ''
     emit('close')
   } catch (e: unknown) {

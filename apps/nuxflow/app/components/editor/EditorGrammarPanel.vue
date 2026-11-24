@@ -84,6 +84,8 @@ function findOccurrenceRange(doc: ProseMirrorNode, original: string, occurrenceI
   return target
 }
 
+const noteEditorAiChange = useNoteEditorAiChange()
+
 function applyCorrection(c: IndexedCorrection) {
   if (!props.editor) return
   const { state, dispatch } = props.editor.view
@@ -91,6 +93,7 @@ function applyCorrection(c: IndexedCorrection) {
 
   if (target) {
     dispatch(state.tr.replaceWith(target.from, target.to, state.schema.text(c.corrected)))
+    noteEditorAiChange({ kind: 'grammar', summary: 'Grammar fixes suggested by AI' })
   }
   corrections.value = corrections.value.filter(x => x !== c)
 }

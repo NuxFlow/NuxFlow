@@ -222,6 +222,11 @@ export interface CanvasHost {
   listFieldOptions?(source: FieldOptionSource): Promise<SelectOption[]>
   /** Alternative wordings of `text` for the inline AI menu. */
   improveText(text: string, instruction: AiInstruction): Promise<string[]>
+  /**
+   * An AI suggestion the person has just applied in the editor (a reworded field), so the
+   * app can record that AI helped when the page is next saved. Nothing is saved here.
+   */
+  aiApplied?(change: { kind: string; summary: string }): void
   /** A whole Canvas page from a description (the editor's "Generate with AI"). */
   generatePage(request: CanvasPageRequest): Promise<CanvasContent>
   /** Edits to the page in the editor from an instruction ("Change this page with AI"). Nothing is saved. */

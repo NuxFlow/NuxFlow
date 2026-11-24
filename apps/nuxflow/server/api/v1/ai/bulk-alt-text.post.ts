@@ -6,10 +6,15 @@ import { allowanceForbidden } from '../../../utils/ai-allowance'
 import { rateLimit } from '../../../utils/rate-limit'
 import { useDb } from '../../../utils/db'
 import { writeAuditLog } from '../../../utils/audit'
+import { aiAuditDetails, auditAction } from '../../../utils/ai-provenance'
 import { media } from '@nuxflow/db/schema'
 import { and, asc, eq, inArray, isNull, notInArray, or } from 'drizzle-orm'
 import { requireSiteId } from '../../../utils/site-context'
 import type { BulkAltTextResult } from '../../../../shared/lib/media-types'
+
+// The person asked for alt text on the images that had none (Media → Write missing alt
+// text); each description stays editable in the library afterwards.
+const BULK_ALT_TEXT_ASSIST = { kind: 'alt-text', instruction: 'Write missing alt text', summary: 'AI-written image descriptions' }
 
 const bodySchema = z.object({
   // Specific images to (re)generate alt text for; omitted = images that have none yet.
@@ -106,10 +111,10 @@ export default defineEventHandler(async (event) => {
   if (batch.length) {
     // One audit row per batch rather than per image.
     await writeAuditLog(event, userId, {
-      action: 'update',
+      action: auditAction('update', BULK_ALT_TEXT_ASSIST),
       resource: 'media',
       resourceId: 'bulk-alt-text',
-      after: { siteId, processed: updated.length, skipped: failed.length, total: batch.length },
+      after: { siteId, processed: updated.length, skipped: failed.length, total: batch.length, ...aiAuditDetails(BULK_ALT_TEXT_ASSIST) },
     })
   }
 

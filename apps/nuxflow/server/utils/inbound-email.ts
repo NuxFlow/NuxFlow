@@ -541,6 +541,8 @@ async function storeInboxMessage(input: InboundInput): Promise<void> {
   const id = ulid()
 
   const from = firstMailbox(parsed.from) ?? { address: envelopeFrom, name: '' }
+  // Kept only when it names someone else: an Inbox reply goes there, as any mail program's would.
+  const replyTo = (parsed.replyTo ?? []).map(firstMailbox).find(a => a && a.address.includes('@'))?.address
   const threadId = await resolveThreadId(db, resolved.siteId, parsed, from.address, id)
   const { rawKey, meta, storedBytes } = await storeRawAndAttachments(event, resolved.siteId, id, raw, parsed.attachments)
   const text = parsed.text ?? (parsed.html ? stripHtmlToPlainText(parsed.html) : '')
@@ -559,6 +561,7 @@ async function storeInboxMessage(input: InboundInput): Promise<void> {
     // at), not the envelope sender, which is often a bounce address.
     fromAddress: from.address,
     fromName: from.name || null,
+    replyToAddress: replyTo && replyTo !== from.address ? replyTo.slice(0, 320) : null,
     toAddress: envelopeTo,
     subject,
     snippet: makeSnippet(text),

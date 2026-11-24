@@ -78,3 +78,31 @@ export interface AssistantTurn {
 export function useAssistantState() {
   return useState('admin:assistant', () => ({ open: false, turns: [] as AssistantTurn[] }))
 }
+
+/** AI help applied in the content editor (a reworded field, a grammar fix, SEO text…). */
+export interface EditorAiChange {
+  kind: string
+  summary: string
+}
+
+/**
+ * AI suggestions the person has applied in the content editor since its last save. The
+ * editor page sends them as `aiAssist` with the next save (so the audit log shows AI
+ * helped) and clears them once saved. Filled through useNoteEditorAiChange().
+ */
+export function useEditorAiChanges() {
+  return useState<EditorAiChange[]>('admin:editor-ai-changes', () => [])
+}
+
+/**
+ * A function that records an applied AI suggestion for the content editor's next save.
+ * Call this in setup (or a plugin) and keep the function: it's used from click handlers,
+ * where useState() itself can't be reached.
+ */
+export function useNoteEditorAiChange(): (change: EditorAiChange) => void {
+  const changes = useEditorAiChanges()
+  return (change) => {
+    // A handful is plenty for the log; the same change is listed once.
+    if (changes.value.length < 20 && !changes.value.some(c => c.summary === change.summary)) changes.value.push(change)
+  }
+}

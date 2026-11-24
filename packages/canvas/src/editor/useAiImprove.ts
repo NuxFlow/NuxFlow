@@ -29,11 +29,13 @@ export function useAiImprove() {
   const aiAlternatives = ref<string[]>([])
   const aiError = ref<string | null>(null)
   const showAiMenu = ref(false)
+  let lastInstruction: AiInstruction = 'improve'
 
   async function triggerAi(instruction: AiInstruction, sourceText: string) {
     showAiMenu.value = false
     const text = sourceText.trim()
     if (!text || aiLoading.value) return
+    lastInstruction = instruction
     aiLoading.value = true
     aiAlternatives.value = []
     aiError.value = null
@@ -49,6 +51,11 @@ export function useAiImprove() {
     }
   }
 
+  /** Call when the person picks one of the alternatives, so the next save records it. */
+  function noteApplied() {
+    host.aiApplied?.({ kind: 'improve', summary: `Text reworded with AI (${lastInstruction})` })
+  }
+
   function dismissAlternatives() {
     aiAlternatives.value = []
     aiError.value = null
@@ -60,6 +67,7 @@ export function useAiImprove() {
     aiError,
     showAiMenu,
     triggerAi,
+    noteApplied,
     dismissAlternatives,
   }
 }

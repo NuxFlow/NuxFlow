@@ -33,6 +33,7 @@ export default defineEventHandler(async (event) => {
     direction: emailMessages.direction,
     fromAddress: emailMessages.fromAddress,
     fromName: emailMessages.fromName,
+    replyToAddress: emailMessages.replyToAddress,
     toAddress: emailMessages.toAddress,
     subject: emailMessages.subject,
     textBody: emailMessages.textBody,

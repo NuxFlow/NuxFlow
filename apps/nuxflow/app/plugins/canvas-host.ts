@@ -23,6 +23,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   // visitor's Host header (the site is resolved from it), which a plain $fetch doesn't.
   const publicFetch = import.meta.server ? useRequestFetch() : $fetch
 
+  const noteEditorAiChange = useNoteEditorAiChange()
   const host: CanvasHost = {
     // Data blocks load through useAsyncData, so their content is in the server-rendered
     // (and cached) page and reused while it hydrates; a changed key loads again.
@@ -94,6 +95,9 @@ export default defineNuxtPlugin((nuxtApp) => {
           .map(f => ({ value: f.slug, label: f.status === 'active' ? f.name : `${f.name} (${f.status === 'draft' ? 'draft' : 'closed'})` }))
       }
       return []
+    },
+    aiApplied(change) {
+      noteEditorAiChange(change)
     },
     async improveText(text, instruction) {
       const data = await call(() => $fetch<{ alternatives?: string[] }>('/api/v1/ai/improve', { method: 'POST', body: { text, instruction } }), 'AI request failed')
