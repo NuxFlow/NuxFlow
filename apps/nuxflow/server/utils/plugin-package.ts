@@ -176,6 +176,15 @@ function parseBlockDefinitions(text: string | null): Record<string, unknown>[] |
   return parsed as Record<string, unknown>[]
 }
 
+// A plugin's block ids must start with its own id (`my-plugin/gallery`): the block frame
+// route finds a block's plugin by that prefix, and without the check one plugin could claim
+// another's block ids (or a built-in one).
+function ownBlockDefinitions(pluginId: string, defs: Record<string, unknown>[] | null): Record<string, unknown>[] | null {
+  const wrong = defs?.find(d => !String(d.id).startsWith(`${pluginId}/`))
+  if (wrong) throw badRequest(`Block id "${String(wrong.id)}" must start with "${pluginId}/" (the plugin's own id)`)
+  return defs
+}
+
 export async function verifyPluginPackage(body: PluginPackage): Promise<VerifiedPluginPackage> {
   const serverCode = body.serverModule ? decodeBase64(body.serverModule) : null
   const clientCode = body.clientBundle ? decodeBase64(body.clientBundle) : null
@@ -213,7 +222,7 @@ export async function verifyPluginPackage(body: PluginPackage): Promise<Verified
     clientCode,
     serverChecksum: body.serverChecksum ?? null,
     clientChecksum: body.clientChecksum ?? null,
-    blockDefinitions: parseBlockDefinitions(definitionsText),
+    blockDefinitions: ownBlockDefinitions(body.id, parseBlockDefinitions(definitionsText)),
     definitionsChecksum: body.definitionsChecksum ?? null,
     capabilitiesText,
     capabilitiesChecksum: body.capabilitiesChecksum ?? null,

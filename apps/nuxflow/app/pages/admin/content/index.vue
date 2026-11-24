@@ -18,6 +18,7 @@ const typeTitle = computed(() => currentType.value?.name ?? `${typeSlug.value.ch
 const typeSingular = computed(() => (currentType.value?.singularName ?? typeSlug.value).toLowerCase())
 
 useHead({ title: typeTitle })
+const typeOptions = computed(() => (typesData.value?.types ?? []).map(t => ({ label: t.name, value: t.slug })))
 
 const siteTimeZone = await useSiteTimeZone()
 function eventWhen(row: ContentListItem): string {
@@ -229,6 +230,16 @@ async function doDelete() {
     <div class="flex items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <h1 class="text-xl font-bold text-gray-900 dark:text-white">{{ typeTitle }}</h1>
+        <!-- Every content type, custom ones included (they have no menu entry of their own). -->
+        <USelect
+          v-if="typeOptions.length > 1"
+          :model-value="typeSlug"
+          :items="typeOptions"
+          size="sm"
+          class="w-40"
+          aria-label="Content type"
+          @update:model-value="(v: string) => router.push({ query: { type: v } })"
+        />
         <USelect
           v-model="selectedLocale"
           :items="localeOptions"

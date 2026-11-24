@@ -11,6 +11,8 @@ const { data, refresh } = await useFetch<{ comments: PublicComment[] }>(
 const comments = computed(() => data.value?.comments ?? [])
 
 const roots = computed(() => comments.value.filter(c => !c.parentId))
+// Only published comments count; the team also sees ones waiting for approval, marked.
+const approvedCount = computed(() => comments.value.filter(c => c.status === 'approved').length)
 const repliesFor = (id: string) => comments.value.filter(c => c.parentId === id)
 
 function displayName(c: PublicComment) {
@@ -90,7 +92,7 @@ async function submitComment(form: FormState, parentId: string | null = null) {
 <template>
   <section class="mt-12 pt-10 border-t border-gray-200 dark:border-gray-800">
     <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-6">
-      {{ comments.length ? `${comments.length} comment${comments.length === 1 ? '' : 's'}` : 'Comments' }}
+      {{ approvedCount ? `${approvedCount} comment${approvedCount === 1 ? '' : 's'}` : 'Comments' }}
     </h2>
 
     <!-- Comment list -->
@@ -105,6 +107,7 @@ async function submitComment(form: FormState, parentId: string | null = null) {
             <div class="flex items-baseline gap-2 mb-1">
               <span class="text-sm font-medium text-gray-900 dark:text-white">{{ displayName(root) }}</span>
               <span class="text-xs text-gray-400">{{ formatDate(root.createdAt) }}</span>
+              <UBadge v-if="root.status === 'pending'" label="Awaiting approval" size="xs" color="warning" variant="soft" />
             </div>
             <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-line">{{ root.body }}</p>
             <button
@@ -124,6 +127,7 @@ async function submitComment(form: FormState, parentId: string | null = null) {
                   <div class="flex items-baseline gap-2 mb-1">
                     <span class="text-sm font-medium text-gray-900 dark:text-white">{{ displayName(reply) }}</span>
                     <span class="text-xs text-gray-400">{{ formatDate(reply.createdAt) }}</span>
+                    <UBadge v-if="reply.status === 'pending'" label="Awaiting approval" size="xs" color="warning" variant="soft" />
                   </div>
                   <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-line">{{ reply.body }}</p>
                 </div>

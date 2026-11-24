@@ -101,6 +101,8 @@ useHead({
       <component :is="resolve(headerBlockId)" v-if="resolve(headerBlockId)" />
       <ClientOnly v-else>
         <component :is="resolve(headerBlockId)" v-if="resolve(headerBlockId)" />
+        <!-- The plugin is gone or off: the built-in one, not nothing. -->
+        <PublicSiteHeader v-else />
         <template #fallback><PublicSiteHeader /></template>
       </ClientOnly>
     </template>
@@ -117,6 +119,8 @@ useHead({
       <component :is="resolve(footerBlockId)" v-if="resolve(footerBlockId)" />
       <ClientOnly v-else>
         <component :is="resolve(footerBlockId)" v-if="resolve(footerBlockId)" />
+        <!-- The plugin is gone or off: the built-in one, not nothing. -->
+        <PublicSiteFooter v-else />
         <template #fallback><PublicSiteFooter /></template>
       </ClientOnly>
     </template>

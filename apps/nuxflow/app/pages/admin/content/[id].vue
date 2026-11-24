@@ -6,7 +6,7 @@ import { parseEpisode } from '#shared/lib/podcast'
 import type { CustomFieldValues } from '#shared/lib/custom-fields'
 import { eventDay, floatingDate, todayIn, utcToZoned, zonedToUtc, type EventRecurrence } from '@nuxflow/canvas/events'
 import { renderTipTap } from '#shared/lib/render-tiptap'
-import { slugify } from '#shared/lib/slug'
+import { contentSlugShapeProblem, normalizeContentSlug, slugify } from '#shared/lib/slug'
 import { ulid } from 'ulid'
 import type { ProductForm, ProductFormVariant } from '~/components/editor/EditorProductSettingsPanel.vue'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -290,6 +290,9 @@ useHead({ title: computed(() => form.title || (isNew.value ? 'New page' : 'Edit 
 function slugFromTitle(title: string): string {
   return slugify(title)
 }
+
+// Shown under the slug field while it isn't a valid address (the server refuses it too).
+const slugProblem = computed(() => (form.slug ? contentSlugShapeProblem(form.slug) : null))
 watch(() => form.title, (title) => {
   if (isNew.value) form.slug = slugFromTitle(title)
 })
@@ -692,8 +695,9 @@ onUnmounted(() => {
           class="text-2xl font-bold"
         />
 
-        <UFormField label="Slug">
-          <UInput v-model="form.slug" size="sm" class="font-mono" />
+        <UFormField label="Slug" :error="slugProblem ?? undefined">
+          <!-- Tidied when you leave the field (spaces → dashes, lowercase), the rule the server applies. -->
+          <UInput v-model="form.slug" size="sm" class="font-mono" @blur="form.slug = normalizeContentSlug(form.slug) || form.slug" />
         </UFormField>
 
         <!-- overflow-clip, not hidden: hidden would stop the Canvas toolbar and settings panel sticking. -->

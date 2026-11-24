@@ -41,12 +41,15 @@ onBeforeUnmount(() => clearInterval(timer))
 
 type BadgeColor = 'success' | 'warning' | 'error' | 'neutral' | 'info'
 function statusOf(s: CustomerHostedSite): { label: string; color: BadgeColor; note: string } {
-  if (s.paused || s.site?.status === 'maintenance') {
+  // Paused for an unpaid bill (billing set it). Maintenance the customer or operator chose
+  // isn't a payment problem and doesn't get the "pay the invoice" note.
+  if (s.paused) {
     return { label: 'Paused', color: 'error', note: s.status === 'canceled'
       ? 'Your plan has ended, so visitors see a "back soon" page. Nothing has been deleted. Contact us to restart it.'
       : 'Visitors see a "back soon" page. Pay the outstanding invoice under Billing and it reopens by itself. Nothing has been deleted.' }
   }
   if (s.site?.status === 'suspended') return { label: 'Suspended', color: 'error', note: 'Please contact us about this site.' }
+  if (s.site?.status === 'maintenance') return { label: 'Maintenance', color: 'warning', note: 'Visitors see a "back soon" page while the site is in maintenance mode.' }
   if (s.status === 'past_due') return { label: 'Payment failing', color: 'warning', note: 'Your last payment didn\'t go through. Please check your card under Billing.' }
   if (s.status === 'trialing') return { label: 'Free trial', color: 'info', note: s.currentPeriodEnd ? `First payment on ${formatDate(s.currentPeriodEnd)}.` : '' }
   if (s.status === 'canceled' || s.status === 'unpaid') return { label: 'Ended', color: 'neutral', note: '' }

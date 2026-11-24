@@ -87,6 +87,15 @@ const isLocalOllamaUrl = computed(() => {
           <USelect v-model="ai.provider" :items="aiProviderOptions" class="w-full" />
         </UFormField>
 
+        <!-- These two can't read images, so the image features have no model to use. -->
+        <UAlert
+          v-if="ai.provider === 'deepseek' || ai.provider === 'ollama'"
+          color="warning"
+          variant="soft"
+          icon="i-lucide-image-off"
+          :description="`${ai.provider === 'deepseek' ? 'DeepSeek' : 'Ollama'} can't look at pictures, so writing alt text, suggesting focal points and other image features won't work with it. Choose Workers AI, OpenAI, Anthropic or Gemini for those.`"
+        />
+
         <UAlert
           v-if="ai.provider === 'workers-ai'"
           icon="i-simple-icons-cloudflare"
