@@ -18,7 +18,8 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
       { key: 'ctaUrl', label: 'Primary button URL', type: 'url', placeholder: '/contact' },
       { key: 'ctaBgColor', label: 'Primary button colour', type: 'color' },
       { key: 'cta2Label', label: 'Secondary button label', type: 'text', placeholder: 'Learn more' },
-      { key: 'cta2Url', label: 'Secondary button URL', type: 'url', placeholder: 'https://github.com/...' },
+      { key: 'cta2Url', label: 'Secondary button URL', type: 'url', placeholder: '/about' },
+      { key: 'ctaNewTab', label: 'Open the buttons in a new tab', type: 'toggle', ai: false },
       {
         key: 'align',
         label: 'Alignment',
@@ -118,6 +119,8 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
       },
       { key: 'rounded', label: 'Rounded corners', type: 'toggle' },
       { key: 'lightbox', label: 'Open lightbox on click', type: 'toggle' },
+      { key: 'linkUrl', label: 'Link (when clicked)', type: 'url', placeholder: '/about', condition: p => !p.lightbox, ai: false },
+      { key: 'linkNewTab', label: 'Open the link in a new tab', type: 'toggle', condition: p => !p.lightbox && Boolean(String(p.linkUrl ?? '').trim()), ai: false },
       {
         key: 'aspect',
         label: 'Shape',
@@ -840,6 +843,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
       { key: 'subtext', label: 'Subtext', type: 'text', placeholder: 'Join thousands of happy customers.' },
       { key: 'btnLabel', label: 'Button label', type: 'text', placeholder: 'Sign up free' },
       { key: 'btnUrl', label: 'Button URL', type: 'url', placeholder: '/signup' },
+      { key: 'btnNewTab', label: 'Open in a new tab', type: 'toggle', ai: false },
       { key: 'bgColor', label: 'Background colour', type: 'color' },
       { key: 'textColor', label: 'Text colour', type: 'color' },
       { key: 'btnColor', label: 'Button colour', type: 'color' },
@@ -988,6 +992,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
     fields: [
       { key: 'label', label: 'Button Label', type: 'text', placeholder: 'Click here' },
       { key: 'url', label: 'Button URL', type: 'url', placeholder: '/' },
+      { key: 'newTab', label: 'Open in a new tab', type: 'toggle', ai: false },
       {
         key: 'align',
         label: 'Alignment',
@@ -1115,6 +1120,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
       { key: 'plan3BtnLabel', label: 'Plan 3 — Button Label', type: 'text', placeholder: 'Contact sales', condition: p => p.numPlans === '3' },
       { key: 'plan3BtnUrl', translatable: false, label: 'Plan 3 — Button URL', type: 'text', placeholder: '#', condition: p => p.numPlans === '3' },
       { key: 'plan3Popular', label: 'Plan 3 — Popular (highlighted)', type: 'toggle', condition: p => p.numPlans === '3' },
+      { key: 'btnNewTab', label: 'Open the plan buttons in a new tab', type: 'toggle', ai: false },
       // Styles
       { key: 'bgColor', label: 'Background colour', type: 'color' },
       { key: 'textColor', label: 'Text colour', type: 'color' },

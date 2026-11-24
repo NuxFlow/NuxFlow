@@ -3,9 +3,12 @@ import { computed } from 'vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import type { SpacingValue } from '../types'
 import { safeHref } from '../utils/sanitize-html'
+import { newTabAttrs } from '../utils/links'
 import { spacingToCss } from '../utils/spacing'
 
 const props = withDefaults(defineProps<{
+  /** Open the button's link in a new tab. */
+  btnNewTab?: boolean
   title?: string
   description?: string
   numPlans?: '2' | '3'
@@ -188,6 +191,7 @@ const containerStyle = computed(() => {
             <a
               v-if="plan.btnLabel"
               :href="safeHref(plan.btnUrl)"
+              v-bind="newTabAttrs(btnNewTab)"
               class="block w-full text-center font-bold px-6 py-3 rounded-xl transition-all duration-200 text-sm active:scale-[0.98]"
               :class="[
                 plan.popular

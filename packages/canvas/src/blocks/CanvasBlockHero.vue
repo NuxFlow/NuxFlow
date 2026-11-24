@@ -3,10 +3,13 @@ import { computed } from 'vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import type { SpacingValue } from '../types'
 import { safeHref } from '../utils/sanitize-html'
+import { newTabAttrs } from '../utils/links'
 import { spacingToCss } from '../utils/spacing'
 import { parseVideoUrl, videoBackgroundUrl } from '../utils/video-url'
 
 const props = withDefaults(defineProps<{
+  /** Open the button's link in a new tab. */
+  ctaNewTab?: boolean
   headline?: string
   subtext?: string
   ctaLabel?: string
@@ -134,6 +137,7 @@ const logoStyle = computed(() => {
         <a
           v-if="ctaLabel"
           :href="safeHref(ctaUrl)"
+          v-bind="newTabAttrs(ctaNewTab)"
           class="inline-flex items-center justify-center w-full sm:w-auto px-7 py-3.5 rounded-xl font-semibold text-sm shadow-lg transition-opacity hover:opacity-90"
           :style="{ backgroundColor: primaryCtaBg, color: primaryCtaColor }"
         >
@@ -142,6 +146,7 @@ const logoStyle = computed(() => {
         <a
           v-if="cta2Label"
           :href="safeHref(cta2Url)"
+          v-bind="newTabAttrs(ctaNewTab)"
           class="inline-flex items-center justify-center w-full sm:w-auto px-7 py-3.5 rounded-xl font-semibold text-sm border transition-colors hover:bg-white/10"
           style="border-color: rgba(255,255,255,0.2);"
         >
