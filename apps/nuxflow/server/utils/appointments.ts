@@ -684,6 +684,9 @@ export async function listAppointmentsFor(event: H3Event, email: string) {
     when: whenText(r, site?.timezone || 'UTC', site?.locale || 'en'),
     status: r.status,
     cancelUrl: await appointmentLink(event, 'cancel', siteId, r.id),
+    // Free bookings wait for the emailed link; this list was opened from a signed link to
+    // the same address, so it can offer the same confirm button.
+    confirmUrl: r.status === 'pending' ? await appointmentLink(event, 'confirm', siteId, r.id) : null,
   })))
 }
 

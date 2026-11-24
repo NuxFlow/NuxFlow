@@ -141,6 +141,8 @@ export interface MyBookings {
     when: string
     status: AppointmentStatus
     cancelUrl: string
+    /** Set while it waits for the person to confirm (free bookings). */
+    confirmUrl: string | null
   }[]
   passes: {
     id: string

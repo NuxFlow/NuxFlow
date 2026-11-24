@@ -126,7 +126,14 @@ const intervalText = computed({
   },
 })
 
-const skippedText = computed(() => (eventRecurrence.value?.skip ?? []).join(', '))
+const skippedDates = computed(() => eventRecurrence.value?.skip ?? [])
+
+// Puts a called-off date back in the series (saved with the event). Bookings cancelled
+// when it was called off stay cancelled; people book that date again.
+function restoreDate(date: string) {
+  const skip = skippedDates.value.filter(d => d !== date)
+  setRule({ skip: skip.length ? skip : undefined })
+}
 const summary = computed(() => (eventRecurrence.value ? describeRecurrence(eventRecurrence.value) : ''))
 
 // ── Paid places ───────────────────────────────────────────────────────────
@@ -210,7 +217,23 @@ const capacityText = computed({
             <UInput v-model="untilText" type="date" class="text-sm" />
           </UFormField>
           <p class="text-xs text-gray-400">{{ summary }}, starting from the date above. Each date has its own places and its own list.</p>
-          <p v-if="skippedText" class="text-xs text-gray-400">Cancelled dates: {{ skippedText }}</p>
+          <div v-if="skippedDates.length" class="space-y-1">
+            <p class="text-xs text-gray-400">Cancelled dates (bookings for them were cancelled; put one back and people can book it again):</p>
+            <div class="flex flex-wrap gap-1">
+              <UButton
+                v-for="date in skippedDates"
+                :key="date"
+                size="xs"
+                variant="outline"
+                color="neutral"
+                icon="i-lucide-undo-2"
+                :aria-label="`Put ${date} back`"
+                @click="restoreDate(date)"
+              >
+                {{ date }}
+              </UButton>
+            </div>
+          </div>
         </template>
       </div>
       <UFormField label="Location / Venue" class="text-xs">

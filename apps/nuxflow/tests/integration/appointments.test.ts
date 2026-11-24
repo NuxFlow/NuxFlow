@@ -52,7 +52,7 @@ vi.mock('../../server/utils/settings', async (importOriginal) => {
 const { default: getRoute } = await import('../../server/routes/_nuxflow/appointments.get')
 const { default: postRoute } = await import('../../server/routes/_nuxflow/appointments.post')
 const { default: icsRoute } = await import('../../server/routes/_nuxflow/appointment-ics/[id]')
-const { appointmentToken } = await import('../../server/utils/appointments')
+const { appointmentToken, listAppointmentsFor } = await import('../../server/utils/appointments')
 const { handleOneOffCheckoutCompleted } = await import('../../server/utils/booking-webhooks')
 const { sendAppointmentReminders } = await import('../../server/scheduled/appointment-reminders')
 
@@ -143,6 +143,17 @@ describe('appointments', () => {
     expect(confirmed.status).toBe('confirmed')
     expect((await rowOf(answer.id)).status).toBe('confirmed')
     expect(subjects()).toContain('Booked: Chat')
+  })
+
+  it('offers a pending appointment a confirm link on the person’s own list', async () => {
+    const address = 'mylist@visitors.test'
+    const answer = await book('free', at(4, '09:00'), address)
+    const [listed] = await listAppointmentsFor(ev(), address)
+    expect(listed).toMatchObject({ id: answer.id, status: 'pending' })
+    expect(listed!.confirmUrl).toContain(`do=confirm&id=${answer.id}`)
+    await linkPost('confirm', answer.id)
+    const [after] = await listAppointmentsFor(ev(), address)
+    expect(after).toMatchObject({ status: 'confirmed', confirmUrl: null })
   })
 
   it('never lets two people have overlapping times', async () => {
