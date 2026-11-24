@@ -17,15 +17,41 @@ const files = ref<MediaItem[]>([])
 const hasMoreMedia = ref(false)
 const loadingMoreMedia = ref(false)
 
+// Find (file name, alt text, caption), kind of file and order (GET /api/v1/media).
+const search = ref('')
+const searchTerm = ref('')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (v) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => { searchTerm.value = v.trim() }, 300)
+})
+const kind = ref<'all' | 'image' | 'video' | 'audio' | 'document'>('all')
+const kindOptions = [
+  { label: 'All files', value: 'all' },
+  { label: 'Images', value: 'image' },
+  { label: 'Videos', value: 'video' },
+  { label: 'Audio', value: 'audio' },
+  { label: 'Documents', value: 'document' },
+]
+const sort = ref<'newest' | 'oldest' | 'name' | 'largest'>('newest')
+const sortOptions = [
+  { label: 'Newest first', value: 'newest' },
+  { label: 'Oldest first', value: 'oldest' },
+  { label: 'Name A–Z', value: 'name' },
+  { label: 'Largest first', value: 'largest' },
+]
+
 function folderQuery(): Record<string, string> {
-  const q: Record<string, string> = { limit: String(MEDIA_PAGE_SIZE) }
+  const q: Record<string, string> = { limit: String(MEDIA_PAGE_SIZE), sort: sort.value }
   if (selectedFolderId.value !== undefined) q.folderId = selectedFolderId.value === null ? 'null' : selectedFolderId.value
+  if (searchTerm.value) q.q = searchTerm.value
+  if (kind.value !== 'all') q.kind = kind.value
   return q
 }
 
 const { data, error: mediaError, refresh: refreshMedia } = await useFetch<{ files: MediaItem[] }>('/api/v1/media', {
   query: computed(() => folderQuery()),
-  watch: [selectedFolderId],
+  watch: [selectedFolderId, searchTerm, kind, sort],
 })
 
 watch(data, (val) => {
@@ -289,6 +315,62 @@ async function deleteFile() {
   }, { errorTitle: "Couldn't delete file", key: 'deleteFile' })
 }
 
+// ── Selection and bulk actions (editor+, like moving and deleting one file) ────────
+const selectedIds = ref(new Set<string>())
+watch(data, () => { selectedIds.value = new Set() })
+function toggleFile(id: string) {
+  const next = new Set(selectedIds.value)
+  if (next.has(id)) next.delete(id)
+  else next.add(id)
+  selectedIds.value = next
+}
+const bulkFolder = ref<string | null>(null)
+
+async function bulkMove() {
+  const ids = [...selectedIds.value]
+  await run(async () => {
+    for (const id of ids) {
+      const url: string = `/api/v1/media/${id}`
+      await $fetch<unknown>(url, { method: 'PATCH', body: { folderId: bulkFolder.value } })
+    }
+    await refresh()
+    return ids.length
+  }, { key: 'bulk', successTitle: n => `Moved ${n} file${n === 1 ? '' : 's'}`, errorTitle: "Couldn't move every file" })
+}
+
+// Never forced: a file still used on a page or in the settings is kept, and said so —
+// delete those one at a time, where the panel shows where each is used.
+async function bulkDelete() {
+  const ids = [...selectedIds.value]
+  const ok = await useConfirm().confirm({
+    title: `Delete ${ids.length} file${ids.length === 1 ? '' : 's'}?`,
+    description: 'Files still used on a page or in your settings are kept. This can\'t be undone.',
+    confirmLabel: 'Delete',
+  })
+  if (!ok) return
+  await run(async () => {
+    let deleted = 0
+    let inUse = 0
+    for (const id of ids) {
+      const url: string = `/api/v1/media/${id}`
+      try {
+        await $fetch<unknown>(url, { method: 'DELETE' })
+        deleted++
+      }
+      catch (err) {
+        if (getErrorStatus(err) === 409) inUse++
+        else throw err
+      }
+    }
+    await refresh()
+    return { deleted, inUse }
+  }, {
+    key: 'bulk',
+    successTitle: r => `Deleted ${r.deleted} file${r.deleted === 1 ? '' : 's'}${r.inUse ? ` — ${r.inUse} still in use, kept` : ''}`,
+    errorTitle: "Couldn't delete every file",
+  })
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function isImage(mime: string) { return mime.startsWith('image/') }
 
@@ -371,14 +453,37 @@ function copyUrl(url: string) {
           <p class="text-xs text-gray-300 mt-0.5">Max 20 MB per file</p>
         </div>
 
+        <div class="flex flex-wrap items-center gap-2">
+          <UInput v-model="search" icon="i-lucide-search" placeholder="Find by name, alt text or caption…" size="sm" class="w-64" aria-label="Find files" />
+          <USelect v-model="kind" :items="kindOptions" size="sm" class="w-36" aria-label="Kind of file" />
+          <USelect v-model="sort" :items="sortOptions" size="sm" class="w-40" aria-label="Sort" />
+        </div>
+
+        <div v-if="selectedIds.size" class="flex flex-wrap items-center gap-2 rounded-lg border border-primary-200 dark:border-primary-900 bg-primary-50/60 dark:bg-primary-950/30 px-3 py-2">
+          <span class="text-sm font-medium text-gray-900 dark:text-white">{{ selectedIds.size }} selected</span>
+          <USelect v-model="bulkFolder" :items="folderOptions" size="xs" class="w-40" aria-label="Move to folder" />
+          <UButton size="xs" variant="soft" icon="i-lucide-folder-input" :loading="isRunning('bulk')" @click="bulkMove">Move</UButton>
+          <UButton size="xs" variant="soft" color="error" icon="i-lucide-trash-2" :loading="isRunning('bulk')" @click="bulkDelete">Delete</UButton>
+          <UButton size="xs" variant="ghost" color="neutral" class="ml-auto" @click="selectedIds = new Set()">Clear</UButton>
+        </div>
+
         <!-- Grid -->
         <div v-if="files.length" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
           <div
             v-for="file in files"
             :key="file.id"
-            class="group relative aspect-square rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 cursor-pointer"
+            class="group relative aspect-square rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 border cursor-pointer"
+            :class="selectedIds.has(file.id) ? 'border-primary-500 ring-2 ring-primary-500' : 'border-gray-200 dark:border-gray-700'"
             @click="openDetail(file)"
           >
+            <label
+              v-if="can('editor')"
+              class="absolute top-1.5 left-1.5 z-10 rounded bg-white/90 dark:bg-gray-900/90 p-1 leading-none"
+              :class="selectedIds.size ? '' : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'"
+              @click.stop
+            >
+              <input type="checkbox" class="rounded" :checked="selectedIds.has(file.id)" :aria-label="`Select ${file.originalName}`" @change="toggleFile(file.id)">
+            </label>
             <img
               v-if="isImage(file.mimeType)"
               :src="file.url"
@@ -412,7 +517,7 @@ function copyUrl(url: string) {
 
         <div v-else-if="!files.length && !mediaError" class="text-center py-12 text-gray-400">
           <UIcon name="i-lucide-image" class="w-10 h-10 mx-auto mb-2 opacity-50" />
-          <p class="text-sm">{{ selectedFolderId !== undefined ? 'No files in this folder' : 'No media uploaded yet' }}</p>
+          <p class="text-sm">{{ searchTerm || kind !== 'all' ? 'Nothing matches' : selectedFolderId !== undefined ? 'No files in this folder' : 'No media uploaded yet' }}</p>
         </div>
       </div>
     </div>

@@ -8,8 +8,30 @@ const accumulated = ref<AuditLogEntry[]>([])
 const hasMore = ref(false)
 const loadingMore = ref(false)
 
+// Filter by what changed.
+const resource = ref('all')
+const resourceOptions = [
+  { label: 'Everything', value: 'all' },
+  { label: 'Content', value: 'content_item' },
+  { label: 'Settings', value: 'settings' },
+  { label: 'People', value: 'user' },
+  { label: 'Media', value: 'media' },
+  { label: 'Menus', value: 'menu' },
+  { label: 'Forms', value: 'form' },
+  { label: 'Comments', value: 'comment' },
+  { label: 'Redirects', value: 'redirect' },
+  { label: 'Themes', value: 'theme' },
+  { label: 'Plugins', value: 'dynamic_plugin' },
+  { label: 'API keys', value: 'api_key' },
+  { label: 'Site', value: 'site' },
+]
+function listQuery(n: number): Record<string, string> {
+  return { page: String(n), limit: String(PAGE_SIZE), ...(resource.value !== 'all' ? { resource: resource.value } : {}) }
+}
+
 const { data } = await useFetch<{ logs: AuditLogEntry[] }>('/api/v1/audit-log', {
-  query: { page: '1', limit: String(PAGE_SIZE) },
+  query: computed(() => listQuery(1)),
+  watch: [resource],
 })
 
 watch(data, (val) => {
@@ -24,9 +46,7 @@ async function loadMore() {
   loadingMore.value = true
   try {
     const next = page.value + 1
-    const res = await $fetch<{ logs: AuditLogEntry[] }>('/api/v1/audit-log', {
-      query: { page: String(next), limit: String(PAGE_SIZE) },
-    })
+    const res = await $fetch<{ logs: AuditLogEntry[] }>('/api/v1/audit-log', { query: listQuery(next) })
     accumulated.value = [...accumulated.value, ...res.logs]
     page.value = next
     hasMore.value = res.logs.length === PAGE_SIZE
@@ -52,7 +72,7 @@ const columns = [
   { accessorKey: 'action', header: 'Action' },
   { accessorKey: 'resource', header: 'Resource' },
   { accessorKey: 'resourceId', header: 'ID' },
-  { accessorKey: 'userId', header: 'User' },
+  { accessorKey: 'userName', header: 'Who' },
   { accessorKey: 'createdAt', header: 'When' },
 ]
 </script>
@@ -60,7 +80,10 @@ const columns = [
 <template>
   <div class="space-y-4">
     <UButton to="/admin/settings" icon="i-lucide-arrow-left" variant="link" color="neutral" size="sm" class="px-0">Settings</UButton>
-    <h1 class="text-xl font-bold text-gray-900 dark:text-white">Audit log</h1>
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h1 class="text-xl font-bold text-gray-900 dark:text-white">Audit log</h1>
+      <USelect v-model="resource" :items="resourceOptions" size="sm" class="w-44" aria-label="What changed" />
+    </div>
 
     <UCard>
       <UTable :data="logs" :columns="columns">
@@ -75,7 +98,11 @@ const columns = [
           </div>
         </template>
         <template #resourceId-cell="{ row }">
-          <code v-if="row.original.resourceId" class="text-xs text-gray-400">{{ row.original.resourceId.slice(0, 12) }}…</code>
+          <NuxtLink v-if="row.original.resource === 'content_item' && row.original.resourceId && row.original.action !== 'delete'" :to="`/admin/content/${row.original.resourceId}`" class="text-xs text-primary-500 hover:underline">Open</NuxtLink>
+          <code v-else-if="row.original.resourceId" class="text-xs text-gray-400" :title="row.original.resourceId">{{ row.original.resourceId.slice(0, 12) }}…</code>
+        </template>
+        <template #userName-cell="{ row }">
+          <span class="text-sm text-gray-600 dark:text-gray-300">{{ row.original.userName ?? (row.original.userId ? 'Deleted account' : 'System') }}</span>
         </template>
         <template #createdAt-cell="{ row }">
           <span class="text-xs text-gray-400">{{ formatLocalDateTime(row.original.createdAt) }}</span>

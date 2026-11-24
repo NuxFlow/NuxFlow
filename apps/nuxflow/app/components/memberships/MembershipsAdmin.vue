@@ -22,8 +22,30 @@ const activeTab = ref<'tiers' | 'subscribers'>('tiers')
 const { data: tiersData, refresh: refreshTiers } = await useFetch<{ tiers: AdminTier[] }>('/api/v1/memberships')
 const tiers = computed(() => tiersData.value?.tiers ?? [])
 
-const { data: subsData } = await useFetch<{ subscribers: Subscriber[] }>('/api/v1/memberships/subscribers')
+// Subscribers: find by name or email, filter by status, a page at a time.
+const subSearch = ref('')
+const subSearchTerm = ref('')
+let subSearchTimer: ReturnType<typeof setTimeout> | undefined
+watch(subSearch, (v) => {
+  clearTimeout(subSearchTimer)
+  subSearchTimer = setTimeout(() => { subSearchTerm.value = v.trim() }, 300)
+})
+const subStatus = ref('all')
+const subStatusOptions = [
+  { label: 'Any status', value: 'all' },
+  { label: 'Active', value: 'active' },
+  { label: 'Trialing', value: 'trialing' },
+  { label: 'Past due', value: 'past_due' },
+  { label: 'Cancelled', value: 'cancelled' },
+]
+const subPage = ref(1)
+watch([subSearchTerm, subStatus], () => { subPage.value = 1 })
+const { data: subsData } = await useFetch<{ subscribers: Subscriber[]; total: number; perPage: number }>('/api/v1/memberships/subscribers', {
+  query: computed(() => ({ page: String(subPage.value), ...(subSearchTerm.value ? { q: subSearchTerm.value } : {}), ...(subStatus.value !== 'all' ? { status: subStatus.value } : {}) })),
+  watch: [subPage, subSearchTerm, subStatus],
+})
 const subscribers = computed(() => subsData.value?.subscribers ?? [])
+const subPageCount = computed(() => Math.max(1, Math.ceil((subsData.value?.total ?? 0) / (subsData.value?.perPage || 20))))
 
 // ── Tier form ─────────────────────────────────────────────────────────────────
 
@@ -246,10 +268,15 @@ const tabs = [
     </div>
 
     <!-- Subscribers tab -->
-    <div v-if="activeTab === 'subscribers'">
+    <div v-if="activeTab === 'subscribers'" class="space-y-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <UInput v-model="subSearch" icon="i-lucide-search" placeholder="Find by name or email…" size="sm" class="w-64" aria-label="Find subscribers" />
+        <USelect v-model="subStatus" :items="subStatusOptions" size="sm" class="w-36" aria-label="Status" />
+        <span class="text-xs text-gray-500 ml-auto">{{ subsData?.total ?? 0 }} subscribers</span>
+      </div>
       <div v-if="subscribers.length === 0" class="text-center py-16 text-gray-400">
         <UIcon name="i-lucide-users" class="w-10 h-10 mx-auto mb-3 opacity-40" />
-        <p class="text-sm">No subscribers yet.</p>
+        <p class="text-sm">{{ subSearchTerm || subStatus !== 'all' ? 'Nothing matches.' : 'No subscribers yet.' }}</p>
       </div>
 
       <div v-else class="overflow-x-auto">
@@ -286,6 +313,11 @@ const tabs = [
             </tr>
           </tbody>
         </table>
+      </div>
+      <div v-if="subPageCount > 1" class="flex items-center justify-center gap-3 text-sm">
+        <UButton size="xs" variant="outline" color="neutral" icon="i-lucide-chevron-left" :disabled="subPage <= 1" aria-label="Previous page" @click="subPage--" />
+        <span class="text-gray-500">Page {{ subPage }} of {{ subPageCount }}</span>
+        <UButton size="xs" variant="outline" color="neutral" icon="i-lucide-chevron-right" :disabled="subPage >= subPageCount" aria-label="Next page" @click="subPage++" />
       </div>
     </div>
 

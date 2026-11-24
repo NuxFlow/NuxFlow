@@ -39,26 +39,55 @@ function clearTermFilter() {
 
 const localeOptions = [{ label: 'All Languages', value: 'all' }, ...SITE_LANGUAGES]
 
+// Find, filter and sort (GET /api/v1/content: q, status, sort).
+const search = ref(typeof route.query.q === 'string' ? route.query.q : '')
+const searchTerm = ref(search.value)
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (v) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => { searchTerm.value = v.trim() }, 300)
+})
+const statusFilter = ref<string>('all')
+const statusOptions = [
+  { label: 'Any status', value: 'all' },
+  { label: 'Draft', value: 'draft' },
+  { label: 'In review', value: 'review' },
+  { label: 'Scheduled', value: 'scheduled' },
+  { label: 'Published', value: 'published' },
+  { label: 'Archived', value: 'archived' },
+]
+const sort = ref<'updated' | 'oldest' | 'title' | 'published'>('updated')
+const sortOptions = [
+  { label: 'Recently updated', value: 'updated' },
+  { label: 'Recently published', value: 'published' },
+  { label: 'Title A–Z', value: 'title' },
+  { label: 'Oldest first', value: 'oldest' },
+]
+
 const PAGE_SIZE = 50
 const page = ref(1)
 const accumulated = ref<ContentListItem[]>([])
 const hasMore = ref(false)
 const loadingMore = ref(false)
 
+function listQuery(n: number): Record<string, string> {
+  const q: Record<string, string> = { type: typeSlug.value, page: String(n), limit: String(PAGE_SIZE), sort: sort.value }
+  if (selectedLocale.value && selectedLocale.value !== 'all') q.locale = selectedLocale.value
+  if (termFilter.value) q.term = termFilter.value
+  if (searchTerm.value) q.q = searchTerm.value
+  if (statusFilter.value !== 'all') q.status = statusFilter.value
+  return q
+}
+
 const { data: items, refresh: refreshFirstPage } = await useFetch<ContentListResponse>(
   () => '/api/v1/content',
   {
-    query: computed(() => {
-      const q: Record<string, string> = { type: typeSlug.value, page: '1', limit: String(PAGE_SIZE) }
-      if (selectedLocale.value && selectedLocale.value !== 'all') {
-        q.locale = selectedLocale.value
-      }
-      if (termFilter.value) q.term = termFilter.value
-      return q
-    }),
-    watch: [selectedLocale, typeSlug, termFilter],
+    query: computed(() => listQuery(1)),
+    watch: [selectedLocale, typeSlug, termFilter, searchTerm, statusFilter, sort],
   }
 )
+const total = computed(() => items.value?.total ?? accumulated.value.length)
+const filtered = computed(() => Boolean(searchTerm.value) || statusFilter.value !== 'all' || Boolean(termFilter.value) || selectedLocale.value !== 'all')
 
 watch(items, (val) => {
   accumulated.value = val?.items ?? []
@@ -74,12 +103,7 @@ async function loadMore() {
   loadingMore.value = true
   try {
     const next = page.value + 1
-    const q: Record<string, string> = { type: typeSlug.value, page: String(next), limit: String(PAGE_SIZE) }
-    if (selectedLocale.value && selectedLocale.value !== 'all') {
-      q.locale = selectedLocale.value
-    }
-    if (termFilter.value) q.term = termFilter.value
-    const res = await $fetch<ContentListResponse>('/api/v1/content', { query: q })
+    const res = await $fetch<ContentListResponse>('/api/v1/content', { query: listQuery(next) })
     accumulated.value = [...accumulated.value, ...res.items]
     page.value = next
     hasMore.value = res.items.length === PAGE_SIZE
@@ -98,14 +122,75 @@ const statusColor: Record<string, Color> = {
 }
 
 const columns = computed(() => [
+  ...(canBulk.value ? [{ id: 'select', header: 'Select' }] : []),
   { accessorKey: 'title', header: 'Title' },
   ...(typeSlug.value === 'event' ? [{ accessorKey: 'eventStartAt', header: 'When' }] : []),
+  { accessorKey: 'authorName', header: 'Author' },
   { accessorKey: 'status', header: 'Status' },
   { accessorKey: 'updatedAt', header: 'Updated' },
   { id: 'actions', header: actionsHeader },
 ])
 
 const { run, isRunning } = useAdminAction()
+const { confirm } = useConfirm()
+
+// ── Selection and bulk actions (editor+: publishing and deleting are editor actions) ──
+// Each item goes through its own PATCH/DELETE, so every rule (dates, homepage, purges,
+// hooks) applies exactly as it does one at a time.
+const canBulk = computed(() => siteRole.can('editor'))
+const selected = ref(new Set<string>())
+// A new list (another filter or page of results) starts with nothing selected.
+watch(items, () => { selected.value = new Set() })
+const allSelected = computed(() => accumulated.value.length > 0 && accumulated.value.every(r => selected.value.has(r.id)))
+function toggle(id: string, on: boolean) {
+  const next = new Set(selected.value)
+  if (on) next.add(id)
+  else next.delete(id)
+  selected.value = next
+}
+function toggleAll(on: boolean) {
+  selected.value = on ? new Set(accumulated.value.map(r => r.id)) : new Set()
+}
+
+async function bulk(action: 'published' | 'draft' | 'delete') {
+  const ids = [...selected.value]
+  if (!ids.length) return
+  if (action === 'delete') {
+    const ok = await confirm({
+      title: `Delete ${ids.length} item${ids.length === 1 ? '' : 's'}?`,
+      description: 'Each is deleted with its translations, comments and history. This can\'t be undone.',
+      confirmLabel: 'Delete',
+    })
+    if (!ok) return
+  }
+  await run(async () => {
+    const failed: string[] = []
+    for (const id of ids) {
+      const url: string = `/api/v1/content/${id}`
+      try {
+        if (action === 'delete') await $fetch<unknown>(url, { method: 'DELETE' })
+        else await $fetch<unknown>(url, { method: 'PATCH', body: { status: action } })
+      }
+      catch (err) {
+        failed.push(`${accumulated.value.find(r => r.id === id)?.title ?? id}: ${getErrorMessage(err, 'failed')}`)
+      }
+    }
+    await refresh()
+    if (failed.length) throw new Error(`${failed.length} of ${ids.length} didn't work — ${failed.slice(0, 3).join('; ')}`)
+    return ids.length
+  }, {
+    key: 'bulk',
+    successTitle: n => `${n} item${n === 1 ? '' : 's'} ${action === 'delete' ? 'deleted' : action === 'published' ? 'published' : 'moved to drafts'}`,
+    errorTitle: 'Some items weren\'t changed',
+  })
+}
+
+async function duplicate(row: ContentListItem) {
+  await run(async () => {
+    const res = await $fetch<{ id: string }>('/api/v1/content', { method: 'POST', body: { duplicateOf: row.id } })
+    await navigateTo(`/admin/content/${res.id}`)
+  }, { key: `dup:${row.id}`, successTitle: 'Copy made — it\'s a draft', errorTitle: "Couldn't duplicate it" })
+}
 const deleteId = ref<string | null>(null)
 const deleting = computed(() => isRunning('delete'))
 const deleteConfirmInput = ref('')
@@ -162,8 +247,33 @@ async function doDelete() {
       </UButton>
     </div>
 
+    <div class="flex flex-wrap items-center gap-2">
+      <UInput v-model="search" icon="i-lucide-search" placeholder="Find by title or address…" size="sm" class="w-64" aria-label="Find by title or address" />
+      <USelect v-model="statusFilter" :items="statusOptions" size="sm" class="w-36" aria-label="Status" />
+      <USelect v-model="sort" :items="sortOptions" size="sm" class="w-44" aria-label="Sort" />
+      <span class="text-xs text-gray-500 ml-auto">{{ total }} {{ total === 1 ? typeSingular : typeTitle.toLowerCase() }}{{ filtered ? ' found' : '' }}</span>
+    </div>
+
+    <div v-if="selected.size" class="flex flex-wrap items-center gap-2 rounded-lg border border-primary-200 dark:border-primary-900 bg-primary-50/60 dark:bg-primary-950/30 px-3 py-2">
+      <span class="text-sm font-medium text-gray-900 dark:text-white">{{ selected.size }} selected</span>
+      <UButton size="xs" variant="soft" icon="i-lucide-globe" :loading="isRunning('bulk')" @click="bulk('published')">Publish</UButton>
+      <UButton size="xs" variant="soft" color="neutral" icon="i-lucide-file-pen" :loading="isRunning('bulk')" @click="bulk('draft')">Move to drafts</UButton>
+      <UButton size="xs" variant="soft" color="error" icon="i-lucide-trash-2" :loading="isRunning('bulk')" @click="bulk('delete')">Delete</UButton>
+      <UButton size="xs" variant="ghost" color="neutral" class="ml-auto" @click="toggleAll(false)">Clear</UButton>
+    </div>
+
     <UCard>
-      <UTable :data="accumulated" :columns="columns">
+      <p v-if="!accumulated.length && filtered" class="text-sm text-gray-500 text-center py-8">Nothing matches. <button type="button" class="text-primary-500 hover:underline" @click="search = ''; statusFilter = 'all'">Clear the search</button></p>
+      <UTable v-else :data="accumulated" :columns="columns">
+        <template #select-header>
+          <UCheckbox :model-value="allSelected" aria-label="Select all" @update:model-value="(v: boolean | 'indeterminate') => toggleAll(v === true)" />
+        </template>
+        <template #select-cell="{ row }">
+          <UCheckbox :model-value="selected.has(row.original.id)" :aria-label="`Select ${row.original.title}`" @update:model-value="(v: boolean | 'indeterminate') => toggle(row.original.id, v === true)" />
+        </template>
+        <template #authorName-cell="{ row }">
+          <span class="text-sm text-gray-500 dark:text-gray-400">{{ row.original.authorName ?? '—' }}</span>
+        </template>
         <template #title-cell="{ row }">
           <div class="flex items-center gap-2">
             <NuxtLink
@@ -212,6 +322,7 @@ async function doDelete() {
         <template #actions-cell="{ row }">
           <div class="flex items-center gap-1 justify-end">
             <UButton :to="`/admin/content/${row.original.id}`" variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${row.original.title}`" />
+            <UButton variant="ghost" size="xs" icon="i-lucide-copy" :loading="isRunning(`dup:${row.original.id}`)" :aria-label="`Duplicate ${row.original.title}`" @click="duplicate(row.original)" />
             <UButton v-if="siteRole.can('editor')" variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" :aria-label="`Delete ${row.original.title}`" @click="confirmDelete(row.original.id)" />
           </div>
         </template>

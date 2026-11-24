@@ -13,8 +13,23 @@ const { data: streamStatus } = await useFetch<{ configured: boolean; account: 's
 const streamConfigured = computed(() => streamStatus.value?.configured ?? false)
 const planMessage = computed(() => streamStatus.value?.message ?? null)
 
-// Fetch videos
-const { data: videos, refresh } = await useFetch<VideoAsset[]>('/api/v1/media/video')
+// Fetch videos: a page of 100 at a time, found by title.
+const VIDEO_PAGE = 100
+const videoSearch = ref('')
+const videoSearchTerm = ref('')
+let videoSearchTimer: ReturnType<typeof setTimeout> | undefined
+watch(videoSearch, (v) => {
+  clearTimeout(videoSearchTimer)
+  videoSearchTimer = setTimeout(() => { videoSearchTerm.value = v.trim() }, 300)
+})
+const videoPage = ref(1)
+watch(videoSearchTerm, () => { videoPage.value = 1 })
+const { data: videos, refresh } = await useFetch<VideoAsset[]>('/api/v1/media/video', {
+  query: computed(() => ({ limit: String(VIDEO_PAGE), page: String(videoPage.value), ...(videoSearchTerm.value ? { q: videoSearchTerm.value } : {}) })),
+  watch: [videoSearchTerm, videoPage],
+})
+// A full page means there may be another.
+const hasNextVideoPage = computed(() => (videos.value?.length ?? 0) === VIDEO_PAGE)
 
 // Poller for processing videos — no completion predicate (there's always another
 // video that could start processing later) and no timeout, so it just does
@@ -213,6 +228,8 @@ function playVideo(video: VideoAsset) {
       </div>
     </div>
 
+    <UInput v-if="(videos && videos.length) || videoSearchTerm || videoPage > 1" v-model="videoSearch" icon="i-lucide-search" placeholder="Find by title…" size="sm" class="w-64" aria-label="Find videos" />
+
     <!-- Main Grid -->
     <div v-if="videos && videos.length" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
       <AdminMediaVideoCard
@@ -266,6 +283,12 @@ function playVideo(video: VideoAsset) {
           Go to Settings
         </UButton>
       </div>
+    </div>
+
+    <div v-if="videoPage > 1 || hasNextVideoPage" class="flex items-center justify-center gap-3 text-sm">
+      <UButton size="xs" variant="outline" color="neutral" icon="i-lucide-chevron-left" :disabled="videoPage <= 1" aria-label="Previous page" @click="videoPage--" />
+      <span class="text-gray-500">Page {{ videoPage }}</span>
+      <UButton size="xs" variant="outline" color="neutral" icon="i-lucide-chevron-right" :disabled="!hasNextVideoPage" aria-label="Next page" @click="videoPage++" />
     </div>
 
     <AdminMediaVideoDetailModal

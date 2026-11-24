@@ -1,8 +1,10 @@
 import { useDb } from '../../utils/db'
 import { requireRole } from '../../utils/permissions'
 import { parsePagination } from '../../utils/pagination'
-import { auditLogs } from '@nuxflow/db/schema'
-import { eq, desc } from 'drizzle-orm'
+import { auditLogs, users } from '@nuxflow/db/schema'
+import { and, eq, desc, inArray } from 'drizzle-orm'
+import { chunk } from '../../../shared/lib/array'
+import { IN_LIST_CHUNK } from '../../utils/db-helpers'
 import { requireSiteId } from '../../utils/site-context'
 import type { AuditLogEntry } from '../../../shared/lib/site-admin-types'
 
@@ -10,7 +12,11 @@ export default defineEventHandler(async (event) => {
   await requireRole(event, 'admin')
   const db = useDb(event)
   const siteId = requireSiteId(event)
-  const { page, limit, offset } = parsePagination(getQuery(event), 200)
+  const query = getQuery(event)
+  const { page, limit, offset } = parsePagination(query, 200)
+  // Filter by what changed (content, settings, user…) — the resource names written by
+  // writeAuditLog(), checked as plain words.
+  const resource = typeof query.resource === 'string' && /^[a-z_]{1,40}$/.test(query.resource) ? query.resource : null
 
   // No COUNT(*) here (unlike content/index.get.ts) — the audit log has no natural
   // upper bound and grows forever, so counting the whole table on every page load
@@ -18,11 +24,18 @@ export default defineEventHandler(async (event) => {
   // client instead infers "more pages exist" from getting a full page back, same as
   // admin/content/index.vue's own load-more pattern.
   const logs = await db.query.auditLogs.findMany({
-    where: eq(auditLogs.siteId, siteId),
+    where: and(eq(auditLogs.siteId, siteId), resource ? eq(auditLogs.resource, resource) : undefined),
     orderBy: [desc(auditLogs.createdAt)],
     limit,
     offset,
   })
+
+  // Names, not ids, for who did what.
+  const userIds = [...new Set(logs.map(l => l.userId).filter((x): x is string => Boolean(x)))]
+  const names = new Map<string, string>()
+  for (const ids of chunk(userIds, IN_LIST_CHUNK)) {
+    for (const u of await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids))) names.set(u.id, u.name)
+  }
 
   // Only what the page shows — before/after snapshots can be whole pages of content.
   const entries: AuditLogEntry[] = logs.map(l => ({
@@ -31,6 +44,7 @@ export default defineEventHandler(async (event) => {
     resource: l.resource,
     resourceId: l.resourceId,
     userId: l.userId,
+    userName: l.userId ? (names.get(l.userId) ?? null) : null,
     createdAt: l.createdAt,
     aiAssist: readAiAssist(l.after),
   }))

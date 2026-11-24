@@ -4,7 +4,9 @@ import type { MediaFoldersResponse, MediaItem } from '#shared/lib/media-types'
 // Image block); `multiple` is used by Gallery/Carousel image lists, where a
 // photographer adds a whole shoot at once — so it can filter by folder, sort by file
 // name (camera order), select everything shown, and keep loading past one page.
-const props = withDefaults(defineProps<{ multiple?: boolean }>(), { multiple: false })
+// `kind` keeps image fields from picking a PDF or an MP3 (it went in as a broken <img>);
+// 'any' shows everything.
+const props = withDefaults(defineProps<{ multiple?: boolean; kind?: 'image' | 'video' | 'audio' | 'document' | 'any' }>(), { multiple: false, kind: 'image' })
 
 interface PickedFile { url: string; altText?: string; caption?: string; width?: number | null; height?: number | null; focalX?: number | null; focalY?: number | null }
 
@@ -45,6 +47,9 @@ async function loadPage(reset: boolean) {
     const query: Record<string, string | number> = { limit: PAGE_SIZE, page: nextPage, sort: sort.value }
     if (folderId.value === 'none') query.folderId = 'null'
     else if (folderId.value !== 'all') query.folderId = folderId.value
+    if (props.kind !== 'any') query.kind = props.kind
+    // Searched on the server, so it finds files beyond the ones loaded so far.
+    if (searchTerm.value) query.q = searchTerm.value
     const res = await $fetch<{ files: MediaItem[]; total: number }>('/api/v1/media', { query })
     files.value = reset ? res.files : [...files.value, ...res.files]
     total.value = res.total
@@ -58,17 +63,18 @@ async function loadPage(reset: boolean) {
   }
 }
 
-onMounted(() => loadPage(true))
-watch([folderId, sort], () => loadPage(true))
-
 const search = ref('')
-const filtered = computed(() => {
-  const q = search.value.toLowerCase()
-  return files.value.filter(f =>
-    (!props.multiple || f.mimeType.startsWith('image/'))
-    && f.originalName.toLowerCase().includes(q),
-  )
+const searchTerm = ref('')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (v) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => { searchTerm.value = v.trim() }, 300)
 })
+
+onMounted(() => loadPage(true))
+watch([folderId, sort, searchTerm], () => loadPage(true))
+
+const filtered = computed(() => files.value)
 
 function toPicked(file: MediaItem): PickedFile {
   // The library's focal point travels with the image, so blocks crop around it.
@@ -116,7 +122,7 @@ function onTileClick(file: MediaItem) {
 <template>
   <div class="space-y-3">
     <div class="flex flex-wrap gap-2">
-      <UInput v-model="search" placeholder="Search loaded media…" icon="i-lucide-search" class="flex-1 min-w-40" />
+      <UInput v-model="search" placeholder="Search by name, alt text or caption…" icon="i-lucide-search" class="flex-1 min-w-40" />
       <USelect v-model="folderId" :items="folderItems" class="w-52" aria-label="Folder" />
       <USelect v-model="sort" :items="sortItems" class="w-40" aria-label="Sort order" />
     </div>

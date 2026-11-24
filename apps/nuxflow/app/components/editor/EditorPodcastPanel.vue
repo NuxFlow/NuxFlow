@@ -52,7 +52,7 @@ function setNumber(key: 'episode' | 'season', value: string | number) {
 
     <UModal v-model:open="showPicker" title="Choose the episode's audio">
       <template #body>
-        <EditorMediaPicker @select="(f: { url: string }) => { model = { ...model, audioUrl: f.url }; showPicker = false }" />
+        <EditorMediaPicker kind="audio" @select="(f: { url: string }) => { model = { ...model, audioUrl: f.url }; showPicker = false }" />
       </template>
     </UModal>
   </div>

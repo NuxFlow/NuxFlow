@@ -26,6 +26,8 @@ export interface AuditLogEntry {
   resourceId: string | null
   /** Null once the user has been deleted. */
   userId: string | null
+  /** Who did it, by name (null for a system change or a deleted account). */
+  userName: string | null
   createdAt: string
   /** Set when the change was suggested by AI and approved by the user (server/utils/ai-provenance.ts). */
   aiAssist?: { kind: string; instruction: string; summary: string } | null
