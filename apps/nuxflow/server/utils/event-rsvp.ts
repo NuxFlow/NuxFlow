@@ -150,7 +150,12 @@ export interface RsvpSlot extends RsvpEvent {
 export async function getRsvpEvent(db: Db, siteId: string, id: string): Promise<RsvpEvent | null> {
   const [item, site] = await Promise.all([
     db.query.contentItems.findFirst({
-      where: and(eq(contentItems.id, id), eq(contentItems.siteId, siteId)),
+      where: and(
+        eq(contentItems.id, id),
+        eq(contentItems.siteId, siteId),
+        // Only the site's Events type takes bookings, whatever event columns another item has.
+        inArray(contentItems.typeId, db.select({ id: contentTypes.id }).from(contentTypes).where(and(eq(contentTypes.siteId, siteId), eq(contentTypes.slug, 'event')))),
+      ),
       columns: EVENT_COLUMNS,
     }),
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { timezone: true, locale: true } }),

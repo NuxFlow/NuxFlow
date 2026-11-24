@@ -24,6 +24,7 @@ export default defineEventHandler(async (event) => {
       name: t.name,
       singularName: t.singularName,
       isBuiltIn: t.isBuiltIn,
+      hasComments: t.hasComments,
       fields: parseFieldDefs(t.schema),
       itemCount: itemCount.get(t.id) ?? 0,
     })),

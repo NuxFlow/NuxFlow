@@ -9,6 +9,8 @@ export interface ContentTypeInfo {
   name: string
   singularName: string
   isBuiltIn: boolean
+  /** Items of this type can take comments (each item can still switch them off). */
+  hasComments: boolean
   /** Custom fields (Admin → Content types). */
   fields: CustomFieldDef[]
   itemCount: number

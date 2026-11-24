@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { mailboxes } from '@nuxflow/db/schema'
 import { useDb } from '../../../../utils/db'
 import { requireSiteUser } from '../../../../utils/permissions'
@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
 
   const existing = await getPostMailbox(db, siteId, userId)
   if (existing) {
-    await db.delete(mailboxes).where(eq(mailboxes.id, existing.id))
+    await db.delete(mailboxes).where(and(eq(mailboxes.id, existing.id), eq(mailboxes.siteId, siteId)))
     await writeAuditLog(event, userId, { action: 'delete', resource: 'post_address', resourceId: userId })
   }
   return noContent(event)

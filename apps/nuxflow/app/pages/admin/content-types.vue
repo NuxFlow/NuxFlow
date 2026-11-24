@@ -44,10 +44,13 @@ async function createType() {
 // ── Fields ──────────────────────────────────────────────────────────────────
 const editingId = ref<string | null>(null)
 const drafts = ref<FieldDraft[]>([])
+// The type's own name and comments switch, edited along with its fields.
+const typeDraft = reactive({ name: '', singularName: '', hasComments: false })
 const typeItems = CUSTOM_FIELD_TYPES.map(t => ({ label: t.label, value: t.value }))
 
 function startEditing(type: ContentTypeInfo) {
   editingId.value = type.id
+  Object.assign(typeDraft, { name: type.name, singularName: type.singularName, hasComments: type.hasComments })
   drafts.value = type.fields.map(f => ({ ...f, optionsText: (f.options ?? []).join('\n'), keyEdited: true, isNew: false }))
 }
 
@@ -86,8 +89,15 @@ async function saveFields(type: ContentTypeInfo) {
   }))
   const ok = await run(() => $fetch<{ success: boolean }>('/api/v1/content-types', {
     method: 'POST',
-    body: { action: 'update', id: type.id, fields },
-  }), { successTitle: `${type.name}: fields saved`, errorTitle: 'Couldn\'t save the fields', key: `save:${type.id}` })
+    body: {
+      action: 'update',
+      id: type.id,
+      fields,
+      hasComments: typeDraft.hasComments,
+      ...(typeDraft.name.trim() ? { name: typeDraft.name.trim() } : {}),
+      ...(typeDraft.singularName.trim() ? { singularName: typeDraft.singularName.trim() } : {}),
+    },
+  }), { successTitle: `${typeDraft.name.trim() || type.name} saved`, errorTitle: 'Couldn\'t save the content type', key: `save:${type.id}` })
   if (!ok) return
   editingId.value = null
   await refresh()
@@ -150,7 +160,7 @@ async function deleteType(type: ContentTypeInfo) {
         </div>
         <div class="flex gap-2">
           <UButton size="sm" variant="ghost" :to="`/admin/content?type=${type.slug}`">Open</UButton>
-          <UButton v-if="editingId !== type.id" size="sm" variant="outline" icon="i-lucide-list-plus" @click="startEditing(type)">Fields</UButton>
+          <UButton v-if="editingId !== type.id" size="sm" variant="outline" icon="i-lucide-pencil" @click="startEditing(type)">Edit</UButton>
           <UButton
             v-if="!type.isBuiltIn"
             size="sm"
@@ -167,6 +177,20 @@ async function deleteType(type: ContentTypeInfo) {
       </div>
 
       <div v-if="editingId === type.id" class="mt-4 space-y-3 border-t border-gray-100 dark:border-gray-800 pt-4">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <UFormField label="Name (plural)">
+            <UInput v-model="typeDraft.name" class="w-full" />
+          </UFormField>
+          <UFormField label="One of them">
+            <UInput v-model="typeDraft.singularName" class="w-full" />
+          </UFormField>
+        </div>
+        <UCheckbox
+          v-model="typeDraft.hasComments"
+          label="Allow comments"
+          description="Visitors can comment on these items. Each item can still turn its own comments off in the editor."
+        />
+        <p class="text-sm font-medium text-gray-900 dark:text-white pt-2">Fields</p>
         <p v-if="!drafts.length" class="text-sm text-gray-500">No fields yet. Add one below.</p>
         <div v-for="(field, i) in drafts" :key="i" class="rounded-lg border border-gray-200 dark:border-gray-800 p-3 space-y-3">
           <div class="grid gap-3 sm:grid-cols-[1fr_10rem_10rem_auto]">
@@ -215,7 +239,7 @@ async function deleteType(type: ContentTypeInfo) {
           <UButton size="sm" variant="outline" icon="i-lucide-plus" @click="addField">Add field</UButton>
           <div class="flex gap-2">
             <UButton size="sm" variant="ghost" color="neutral" @click="editingId = null">Cancel</UButton>
-            <UButton size="sm" :loading="isRunning(`save:${type.id}`)" @click="saveFields(type)">Save fields</UButton>
+            <UButton size="sm" :loading="isRunning(`save:${type.id}`)" @click="saveFields(type)">Save</UButton>
           </div>
         </div>
         <p class="text-xs text-gray-400">Removing a field hides it, but values already saved are kept and come back if you add a field with the same key.</p>

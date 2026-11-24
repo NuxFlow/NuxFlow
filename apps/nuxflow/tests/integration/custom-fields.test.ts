@@ -80,6 +80,18 @@ describe('Admin → Content types', () => {
     expect(types.find(t => t.id === id)!.fields.map(f => f.key)).toEqual(['price', 'bedrooms', 'amenities', 'internal_ref'])
   })
 
+  it('renames a type and switches its comments on and off', async () => {
+    const id = await createPropertyType()
+    await (typesPost as Handler)(as(adminId, { action: 'update', id, name: 'Homes', singularName: 'Home', hasComments: true }))
+    const { types } = await (typesGet as Handler)(as(editorId)) as { types: Array<{ id: string; name: string; singularName: string; hasComments: boolean; fields: unknown[] }> }
+    expect(types.find(t => t.id === id)).toMatchObject({ name: 'Homes', singularName: 'Home', hasComments: true })
+    // Fields are untouched by an update that doesn't send them.
+    expect(types.find(t => t.id === id)!.fields).toHaveLength(FIELDS.length)
+    await (typesPost as Handler)(as(adminId, { action: 'update', id, hasComments: false }))
+    const row = await getCurrentTestDb().query.contentTypes.findFirst({ where: eq(contentTypes.id, id) })
+    expect(row?.hasComments).toBe(false)
+  })
+
   it('refuses a duplicate key and bad fields', async () => {
     const id = await createPropertyType()
     const type = await getCurrentTestDb().query.contentTypes.findFirst({ where: eq(contentTypes.id, id) })
