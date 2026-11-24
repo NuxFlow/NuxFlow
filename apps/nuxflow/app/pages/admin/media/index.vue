@@ -3,6 +3,7 @@ import type { BulkAltTextResult, MediaFolder, MediaFoldersResponse, MediaItem } 
 import type { MediaDetailForm } from '~/components/admin/media/MediaDetailPanel.vue'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'Media' })
 
 // ── Data ──────────────────────────────────────────────────────────────────────
 const selectedFolderId = ref<string | null | undefined>(undefined) // undefined = all

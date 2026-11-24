@@ -64,8 +64,8 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { label: 'All content', to: '/admin/content', icon: 'i-lucide-files', group: 'content' },
   { label: 'Posts', to: POSTS_TO, icon: 'i-lucide-newspaper', group: 'content' },
   { label: 'Events', to: EVENTS_TO, icon: 'i-lucide-calendar-check', group: 'content' },
-  // Attendee lists are personal data, reached from an event's editor. Same floor as their API.
-  { label: 'Attendees', to: '/admin/events', icon: 'i-lucide-users', minRole: 'editor', hidden: true, group: 'content', highlights: EVENTS_TO },
+  // Upcoming events' bookings, and each event's attendee list (personal data). Same floor as their API.
+  { label: 'Bookings', to: '/admin/events', icon: 'i-lucide-users', minRole: 'editor', group: 'content' },
   { label: 'Calendar', to: '/admin/calendar', icon: 'i-lucide-calendar-days', group: 'content' },
   { label: 'Categories & tags', to: '/admin/taxonomies', icon: 'i-lucide-tag', minRole: 'editor', group: 'content' },
   { label: 'Content types', to: '/admin/content-types', icon: 'i-lucide-shapes', minRole: 'admin', group: 'content' },

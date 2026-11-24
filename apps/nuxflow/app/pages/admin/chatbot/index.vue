@@ -2,6 +2,7 @@
 import type { ChatbotStatusResponse } from '#shared/lib/chatbot'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'Chatbot' })
 
 const tabs = [
   { key: 'settings', label: 'Settings', icon: 'i-lucide-sliders-horizontal' },

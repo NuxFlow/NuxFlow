@@ -1,5 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'Mailing list' })
 
 const tabs = [
   { key: 'subscribers', label: 'Subscribers', icon: 'i-lucide-users' },

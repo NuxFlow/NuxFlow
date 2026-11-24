@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { VideoAsset } from '#shared/lib/media-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'Videos' })
 
 
 const { run, isRunning } = useAdminAction()

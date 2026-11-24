@@ -8,10 +8,12 @@ import { requireSiteId } from '../../../utils/site-context'
 import { writeAuditLog } from '../../../utils/audit'
 import { csvField } from '../../../utils/mailing-list'
 import { getRsvpEvent, rsvpCounts, slotOf } from '../../../utils/event-rsvp'
+import { bookingsOverview } from '../../../utils/event-bookings-overview'
 import type { AdminRsvpList } from '../../../../shared/lib/booking-types'
 
 const querySchema = z.object({
-  event: z.string().min(1).max(64),
+  // Without an event: the overview of every upcoming event taking bookings (counts only).
+  event: z.string().min(1).max(64).optional(),
   // One date of a repeating event. Without it, a one-off's list, or the whole series'.
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   format: z.enum(['json', 'csv']).default('json'),
@@ -26,6 +28,7 @@ export default defineEventHandler(async (event) => {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const { event: id, date, format } = parseQuery(event, querySchema)
+  if (!id) return bookingsOverview(db, siteId)
 
   const item = await getRsvpEvent(db, siteId, id)
   if (!item) notFound('This event was not found.')

@@ -3,6 +3,7 @@ import { describePermission } from '#shared/lib/plugin-permissions'
 import type { AdminDynamicPlugin, AdminDynamicPluginsResponse } from '#shared/lib/plugin-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'Plugins' })
 
 const { run, isRunning, toast } = useAdminAction()
 

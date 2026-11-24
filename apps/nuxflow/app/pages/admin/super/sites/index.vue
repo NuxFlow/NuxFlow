@@ -3,6 +3,7 @@ import type { AdminSitesResponse, SiteListing } from '#shared/lib/admin-site-typ
 import type { SiteMoveSummary } from '#shared/lib/super-admin-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'Sites' })
 
 // poolId: the member pool the site lives in (null = this control panel's own).
 // moving: locked while being moved to another pool (Move, below).

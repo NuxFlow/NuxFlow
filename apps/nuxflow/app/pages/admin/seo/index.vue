@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { SiteSettingsResponse } from '#shared/lib/site-settings-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'SEO' })
 
 const { run, isRunning } = useAdminAction()
 

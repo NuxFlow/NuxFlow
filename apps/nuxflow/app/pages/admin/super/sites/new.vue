@@ -4,6 +4,7 @@ import { normalizeDomain } from '#shared/lib/domain'
 import { browserTimeZone } from '#shared/lib/site-locale'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'New site' })
 
 const router = useRouter()
 

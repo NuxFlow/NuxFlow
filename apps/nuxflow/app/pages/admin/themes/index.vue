@@ -1,5 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
+useHead({ title: 'Themes' })
 </script>
 
 <template>
