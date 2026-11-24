@@ -29,6 +29,7 @@ const bodySchema = z.discriminatedUnion('action', [
     id: z.string().min(1),
     name: z.string().trim().min(1).max(60).optional(),
     singularName: z.string().trim().min(1).max(60).optional(),
+    hasComments: z.boolean().optional(),
     fields: z.array(z.unknown()).optional(),
   }),
   // Deletes a type the site made, once nothing uses it (items cascade from their type).
@@ -77,6 +78,7 @@ export default defineEventHandler(async (event) => {
   const update: Partial<typeof contentTypes.$inferInsert> = {}
   if (body.name) update.name = body.name
   if (body.singularName) update.singularName = body.singularName
+  if (body.hasComments !== undefined && body.hasComments !== type.hasComments) update.hasComments = body.hasComments
   if (body.fields) {
     const problem = fieldDefsProblem(body.fields)
     if (problem) throw validationError(problem)

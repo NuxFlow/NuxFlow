@@ -1,6 +1,6 @@
 import { requireSiteId } from '../../../utils/site-context'
 import { useDb } from '../../../utils/db'
-import { userSiteRoles, siteInvitations } from '@nuxflow/db/schema'
+import { apiKeys, userSiteRoles, siteInvitations } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { requireRole, getUserSiteRole, assertNotSelfTarget, assertTargetNotSuperAdmin } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
@@ -48,7 +48,12 @@ export default defineEventHandler(async (event) => {
     resourceId: targetId,
     before: { role: existing.role },
   })
-  await batchWithAudit(db, [roleDelete], auditInsert)
+  // Their API keys for this site go too: a key is ignored while its owner has no role here,
+  // but would start working again if they were ever added back.
+  const keysDelete = db
+    .delete(apiKeys)
+    .where(and(eq(apiKeys.userId, targetId), eq(apiKeys.siteId, siteId)))
+  await batchWithAudit(db, [roleDelete, keysDelete], auditInsert)
   clearCachedRole(targetId, siteId)
 
   return noContent(event)

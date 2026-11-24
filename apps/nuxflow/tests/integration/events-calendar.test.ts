@@ -355,6 +355,13 @@ describe('RSVPs', () => {
     expect((await state(id)).spotsLeft).toBe(1)
   })
 
+  it('takes no RSVPs for an item that is not an event, whatever its event columns say', async () => {
+    const id = await seedEvent({ title: 'A post with event columns' }, SITE, postType)
+    await expect((rsvpPost as Handler)(ev({ params: { id }, body: { name: 'Ann', email: 'post@x.test' } })))
+      .rejects.toMatchObject({ statusCode: 404 })
+    expect(await rsvpRow(id, 'post@x.test')).toBeUndefined()
+  })
+
   it('answers the same for an address already on the list', async () => {
     const id = await seedEvent()
     await bookAndConfirm(id, 'dup@x.test')

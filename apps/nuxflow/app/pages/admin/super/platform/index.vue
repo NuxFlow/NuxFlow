@@ -38,6 +38,14 @@ async function save(body: Record<string, unknown>, message: string): Promise<boo
   return done === true
 }
 
+// A saved secret can only be replaced from its box, so each one also gets a Remove button.
+const { confirm } = useConfirm()
+type SecretField = 'stripeWebhookSecret' | 'cfApiToken' | 'analyticsApiToken'
+async function removeSecret(field: SecretField, what: string, consequence: string) {
+  const ok = await confirm({ title: `Remove the saved ${what}?`, description: consequence, confirmLabel: 'Remove', color: 'error' })
+  if (ok) await save({ [field]: '' }, `${what[0]!.toUpperCase()}${what.slice(1)} removed`)
+}
+
 async function setHosting(enabled: boolean) {
   const ok = await save({ hostingEnabled: enabled }, enabled ? 'Hosting platform turned on' : 'Hosting platform turned off')
   confirmOpen.value = false
@@ -196,7 +204,18 @@ async function copy(text: string) {
             </UFormField>
           </div>
           <p class="text-xs text-gray-400">The account ID is the same one Settings → Media and AI use on {{ data.primarySite?.name ?? 'your main site' }}.</p>
-          <UButton :loading="saving" :disabled="accountIdInvalid || !data.primarySite" @click="saveAnalytics">Save</UButton>
+          <div class="flex flex-wrap gap-2">
+            <UButton :loading="saving" :disabled="accountIdInvalid || !data.primarySite" @click="saveAnalytics">Save</UButton>
+            <UButton
+              v-if="data.analytics.tokenSet"
+              variant="ghost"
+              color="error"
+              :loading="saving"
+              @click="removeSecret('analyticsApiToken', 'analytics token', 'Admin → Analytics stops showing visitor numbers on every site, and video watching time is no longer counted, until you add a token again.')"
+            >
+              Remove token
+            </UButton>
+          </div>
         </div>
       </UCard>
 
@@ -268,6 +287,15 @@ async function copy(text: string) {
           <div class="flex gap-2">
             <UInput v-model="webhookSecret" type="password" :placeholder="data.webhookSecretSet ? 'Saved — paste a new one to replace it' : 'whsec_…'" class="flex-1" autocomplete="off" />
             <UButton :loading="saving" :disabled="!webhookSecret.trim()" @click="saveWebhookSecret">Save</UButton>
+            <UButton
+              v-if="data.webhookSecretSet"
+              variant="ghost"
+              color="error"
+              :loading="saving"
+              @click="removeSecret('stripeWebhookSecret', 'signing secret', 'Stripe’s messages about hosting payments will be refused until you paste a signing secret again, so new sign-ups won’t get their site.')"
+            >
+              Remove
+            </UButton>
           </div>
           <p class="text-xs text-gray-400">
             Also in Stripe: <strong>Settings → Billing → Customer portal</strong> — allow customers to update payment methods, cancel, and switch between your plans' products.
@@ -306,7 +334,18 @@ async function copy(text: string) {
               <UInput v-model="cf.target" :placeholder="`customers.${data.sitesDomain}`" class="w-full" />
             </UFormField>
           </div>
-          <UButton :loading="saving" @click="saveCustomDomains">Save</UButton>
+          <div class="flex flex-wrap gap-2">
+            <UButton :loading="saving" @click="saveCustomDomains">Save</UButton>
+            <UButton
+              v-if="data.customDomains.tokenSet"
+              variant="ghost"
+              color="error"
+              :loading="saving"
+              @click="removeSecret('cfApiToken', 'Cloudflare token', 'Customers can’t add or check their own domains until you add a token again. Domains already live keep working.')"
+            >
+              Remove token
+            </UButton>
+          </div>
         </div>
       </UCard>
       <UCard v-if="data.hostingEnabled">

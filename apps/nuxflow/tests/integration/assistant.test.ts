@@ -67,6 +67,14 @@ function ask(userId: string, text: string, extra: Record<string, unknown> = {}) 
 const proposal = (p: Record<string, string>) => ({ type: 'setting', key: '', value: '', page: '', instruction: '', to: '', note: '', ...p })
 
 describe('POST /_nuxflow/assistant', () => {
+  it("is for authors and up: a viewer would spend the team's AI allowance", async () => {
+    const viewerId = await seedUser(getCurrentTestDb(), { email: 'viewer@assist.test' })
+    await seedRole(getCurrentTestDb(), viewerId, SITE, 'viewer')
+    const before = mockGenerateObject.mock.calls.length
+    await expect(ask(viewerId, 'How do I add a page?')).rejects.toMatchObject({ statusCode: 403 })
+    expect(mockGenerateObject.mock.calls.length).toBe(before)
+  })
+
   it('gives the model the site, its pages, current settings, the checklist and the screens', async () => {
     mockGenerateObject.mockResolvedValueOnce({ object: { reply: 'Hi', proposals: [] } })
     await ask(adminId, 'Switch to dark mode')

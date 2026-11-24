@@ -7,7 +7,7 @@ import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole } from '../helpers/seed'
-import { userSiteRoles, users, auditLogs } from '@nuxflow/db/schema'
+import { apiKeys, userSiteRoles, users, auditLogs } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 
 vi.mock('../../server/utils/db', () => ({
@@ -103,6 +103,20 @@ describe('DELETE /api/v1/users/:id', () => {
       where: and(eq(auditLogs.resource, 'user'), eq(auditLogs.resourceId, target), eq(auditLogs.action, 'delete')),
     })
     expect(log?.before).toMatchObject({ role: 'author' })
+  })
+
+  it("deletes the removed person's API keys for this site, and only those", async () => {
+    const db = getCurrentTestDb()
+    const target = await seedUser(db, { email: 'keys@rm.test' })
+    await seedRole(db, target, SITE, 'editor')
+    await seedRole(db, target, OTHER, 'editor')
+    await db.insert(apiKeys).values([
+      { id: 'key-rm-here', siteId: SITE, userId: target, name: 'MCP', keyHash: 'hash-rm-here' },
+      { id: 'key-rm-other', siteId: OTHER, userId: target, name: 'MCP', keyHash: 'hash-rm-other' },
+    ])
+    await (removeHandler as Handler)(ev(adminId, { params: { id: target } }))
+    const left = await db.select({ id: apiKeys.id }).from(apiKeys).where(eq(apiKeys.userId, target))
+    expect(left.map(k => k.id)).toEqual(['key-rm-other'])
   })
 
   it('takes effect immediately for the removed user (role cache cleared)', async () => {

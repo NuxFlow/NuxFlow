@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { useDb } from '../../utils/db'
 import { requireSiteId } from '../../utils/site-context'
-import { requireAuth } from '../../utils/permissions'
+import { requireRole } from '../../utils/permissions'
 import { rateLimit } from '../../utils/rate-limit'
 import { requireAiSdkModel } from '../../utils/ai-sdk'
 import { isDemoMode } from '../../utils/demo-mode'
@@ -35,7 +35,8 @@ export default defineEventHandler(async (event): Promise<AssistantResponse> => {
   if (isCrossOriginUnsafeRequest(event)) forbidden('The helper can only be used on this site')
   if (isDemoMode(event)) forbidden('The AI helper is turned off in the demo')
   const siteId = requireSiteId(event)
-  const { userId, role } = await requireAuth(event)
+  // Authors and up: each answer spends the team's AI allowance (viewers are read-only).
+  const { userId, role } = await requireRole(event, 'author')
   await rateLimit(event, { limit: 20, windowMs: 60_000, keyPrefix: 'ai-assistant' })
   const model = await requireAiSdkModel(event, 'smart', { userId })
 

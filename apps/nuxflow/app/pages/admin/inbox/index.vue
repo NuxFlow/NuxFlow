@@ -29,13 +29,24 @@ const selectedId = computed<string | null>(() => (typeof route.query.message ===
 const access = await fetchAdminAccess()
 const isAdmin = computed(() => roleAtLeast(access?.role, 'admin') || !!access?.isSuperAdmin)
 
+// Which address the mail came to (admins, who can list the addresses). A sentinel for "all":
+// a select item can't have '' as its value.
+const ALL_MAILBOXES = '__all__'
+const mailboxFilter = ref(ALL_MAILBOXES)
+
 const { data, pending, error, refresh } = await useFetch<InboxListResponse>('/api/v1/inbox', {
-  query: computed(() => ({ folder: folder.value, category: category.value, q: debouncedSearch.value || undefined, page: page.value })),
-  watch: [folder, category, debouncedSearch, page],
+  query: computed(() => ({
+    folder: folder.value,
+    category: category.value,
+    q: debouncedSearch.value || undefined,
+    page: page.value,
+    mailboxId: mailboxFilter.value === ALL_MAILBOXES ? undefined : mailboxFilter.value,
+  })),
+  watch: [folder, category, debouncedSearch, page, mailboxFilter],
   default: () => ({ messages: [], total: 0, unread: 0, page: 1, limit: 50 }),
 })
 
-watch([folder, category, debouncedSearch], () => { page.value = 1 })
+watch([folder, category, debouncedSearch, mailboxFilter], () => { page.value = 1 })
 
 const { data: mailboxData } = await useFetch<Pick<MailboxesResponse, 'mailboxes'>>('/api/v1/mailboxes', {
   default: () => ({ mailboxes: [] }),
@@ -43,6 +54,10 @@ const { data: mailboxData } = await useFetch<Pick<MailboxesResponse, 'mailboxes'
   immediate: isAdmin.value,
 })
 const noMailboxes = computed(() => isAdmin.value && mailboxData.value.mailboxes.length === 0)
+const mailboxOptions = computed(() => [
+  { label: 'All addresses', value: ALL_MAILBOXES },
+  ...mailboxData.value.mailboxes.map(m => ({ label: m.name, value: m.id })),
+])
 
 const categoryOptions = [
   { label: 'All categories', value: undefined },
@@ -131,6 +146,13 @@ const totalPages = computed(() => Math.max(1, Math.ceil(data.value.total / data.
           <UInput v-model="search" icon="i-lucide-search" placeholder="Search subject or sender" class="flex-1 min-w-0" />
           <USelect v-model="category" :items="categoryOptions" class="w-40" />
         </div>
+        <USelect
+          v-if="mailboxData.mailboxes.length > 1"
+          v-model="mailboxFilter"
+          :items="mailboxOptions"
+          aria-label="Address"
+          class="w-full sm:w-64"
+        />
 
         <div v-if="pending && !data.messages.length" class="flex justify-center py-12">
           <UIcon name="i-lucide-loader-2" class="w-6 h-6 animate-spin text-gray-400" />

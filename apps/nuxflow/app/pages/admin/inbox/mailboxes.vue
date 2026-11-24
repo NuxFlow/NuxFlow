@@ -56,6 +56,21 @@ async function saveForward(m: Mailbox) {
   editingForwardId.value = null
 }
 
+// The address's own name (shown in the Inbox); the address itself can't change.
+const renamingId = ref<string | null>(null)
+const nameDraft = ref('')
+
+function startRename(m: Mailbox) {
+  renamingId.value = m.id
+  nameDraft.value = m.name
+}
+
+async function saveName(m: Mailbox) {
+  const name = nameDraft.value.trim()
+  if (name && name !== m.name) await update(m, { name })
+  renamingId.value = null
+}
+
 async function remove(m: Mailbox) {
   const ok = await confirm({
     title: `Delete ${m.siteAddress}?`,
@@ -90,7 +105,15 @@ async function copy(text: string) {
       <ul v-else class="divide-y divide-gray-100 dark:divide-gray-800">
         <li v-for="m in data.mailboxes" :key="m.id" class="py-3 flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0 space-y-0.5">
-            <p class="text-sm font-medium text-gray-900 dark:text-white">{{ m.name }}</p>
+            <div v-if="renamingId === m.id" class="flex flex-wrap items-center gap-2">
+              <UInput v-model="nameDraft" size="xs" class="w-56" aria-label="Name" maxlength="100" @keydown.enter="saveName(m)" />
+              <UButton size="xs" :loading="isRunning(m.id)" :disabled="!nameDraft.trim()" @click="saveName(m)">Save</UButton>
+              <UButton size="xs" variant="ghost" @click="renamingId = null">Cancel</UButton>
+            </div>
+            <p v-else class="text-sm font-medium text-gray-900 dark:text-white">
+              {{ m.name }}
+              <UButton size="xs" variant="link" color="neutral" icon="i-lucide-pencil" :aria-label="`Rename ${m.name}`" class="align-middle" @click="startRename(m)" />
+            </p>
             <button class="text-sm text-primary-600 dark:text-primary-400 break-all text-left" @click="copy(m.siteAddress)">{{ m.siteAddress }}</button>
             <p v-if="m.platformAddress" class="text-xs text-gray-400 break-all">
               or <button class="underline decoration-dotted" @click="copy(m.platformAddress)">{{ m.platformAddress }}</button>

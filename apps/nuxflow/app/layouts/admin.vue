@@ -25,9 +25,10 @@ const adminAccess = useAdminAccessState()
 // Close mobile drawer on navigation
 watch(() => route.path, () => { sidebarOpen.value = false })
 
-// "Ask AI" (AdminAssistantPanel). Off in the public demo, where every AI feature is.
+// "Ask AI" (AdminAssistantPanel), for authors and up: each answer uses the team's AI
+// allowance, which viewers (read-only) can't otherwise spend. Off in the public demo.
 const assistant = useAssistantState()
-const showAssistant = computed(() => !!adminAccess.value?.role && !adminAccess.value.demo)
+const showAssistant = computed(() => roleAtLeast(adminAccess.value?.role, 'author') && !adminAccess.value?.demo)
 </script>
 
 <template>
