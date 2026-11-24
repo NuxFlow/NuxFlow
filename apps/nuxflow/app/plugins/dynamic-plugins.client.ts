@@ -6,6 +6,7 @@
 // never executed) from the public plugin listing and registers a generic sandboxed
 // renderer for each declared block id.
 import PluginBlockFrame from '../components/PluginBlockFrame.vue'
+import { isOwnPluginBlockId } from '#shared/lib/plugin-types'
 
 interface PublicDynamicPlugin {
   id: string
@@ -49,7 +50,8 @@ export default defineNuxtPlugin(async () => {
 
   for (const plugin of plugins) {
     for (const def of plugin.blockDefinitions) {
-      if (!def.id) continue
+      // Never let a plugin take a built-in block's id or another plugin's.
+      if (!isOwnPluginBlockId(plugin.id, def.id)) continue
 
       // One small wrapper per block id, closing over its fixed pluginId/blockType so
       // PluginBlockFrame knows which iframe to point at — every other prop (the

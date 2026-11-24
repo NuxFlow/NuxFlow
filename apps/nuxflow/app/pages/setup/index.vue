@@ -68,10 +68,16 @@ async function complete() {
       })
       clearNuxtData('/api/v1/setup/status')
     } catch (e: unknown) {
-      // 409 means setup already ran successfully on a previous attempt — treat as success
+      // 409: this site was already set up (perhaps by an earlier attempt whose answer got
+      // lost). That isn't proof it was this person, so say so rather than "All done". A
+      // setup that fails part way is undone on the server, so other errors can be retried.
       const fe = e as { status?: number; statusCode?: number; data?: { statusCode?: number } }
       const status = fe.status ?? fe.statusCode ?? fe.data?.statusCode
-      if (status !== 409) throw e
+      if (status === 409) {
+        error.value = 'This site has already been set up. Go to the admin and sign in to carry on.'
+        return
+      }
+      throw e
     }
     // Clear stale setup-guard state so navigating to / doesn't loop back to /setup
     needsSetup.value = false

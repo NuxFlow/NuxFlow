@@ -56,6 +56,13 @@ export interface FieldSchema {
    * field type already uses.
    */
   fields?: FieldSchema[]
+  /**
+   * For 'image': sibling fields filled from the media library when an image is picked —
+   * `altKey` takes the library's alt text (when it has one), `captionKey` its caption
+   * (only while the block's caption is still blank).
+   */
+  altKey?: string
+  captionKey?: string
   /** Hide this field unless the function returns true for the current block props */
   condition?: (props: Record<string, unknown>) => boolean
   /**

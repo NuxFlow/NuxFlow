@@ -10,6 +10,7 @@ import AiAlternativesPicker from './AiAlternativesPicker.vue'
 import MediaLibraryPickerButton from './MediaLibraryPickerButton.vue'
 import { useAiImprove, AI_IMPROVE_ACTIONS, type AiInstruction } from './useAiImprove'
 import { normalizeImageValue } from '../utils/json'
+import type { PickedMedia } from '../utils/gallery'
 
 // Explicit name so this component can reference itself recursively in its own template
 // (the 'list' field type renders each item's sub-fields via nested <FieldRenderer>s,
@@ -23,7 +24,11 @@ const props = defineProps<{
   modelValue: unknown
 }>()
 
-const emit = defineEmits<{ 'update:modelValue': [value: unknown] }>()
+const emit = defineEmits<{
+  'update:modelValue': [value: unknown]
+  /** An image field's library pick, so the panel can fill the block's alt/caption fields. */
+  'picked': [file: PickedMedia]
+}>()
 
 function update(val: unknown) {
   emit('update:modelValue', val)
@@ -241,7 +246,7 @@ function applyAlternative(alt: string) {
         class="flex-1 min-w-0 px-3 py-1.5 text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
         @input="update({ url: ($event.target as HTMLInputElement).value })"
       >
-      <MediaLibraryPickerButton @select="f => update({ url: f.url, width: f.width, height: f.height, focalX: f.focalX, focalY: f.focalY })" />
+      <MediaLibraryPickerButton @select="f => { update({ url: f.url, width: f.width, height: f.height, focalX: f.focalX, focalY: f.focalY }); emit('picked', f) }" />
     </div>
     <img
       v-if="normalizeImageValue(modelValue).url"

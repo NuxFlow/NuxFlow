@@ -1,5 +1,5 @@
 import { ulid } from 'ulid'
-import { and, count, eq, ne } from 'drizzle-orm'
+import { and, count, eq, isNull, ne } from 'drizzle-orm'
 import { accounts, contentItems, contentTypes, sites, siteSettings, taxonomies, users, userSiteRoles } from '@nuxflow/db/schema'
 import type { Db } from './db'
 import { sha256Hex } from './buffer'
@@ -155,13 +155,33 @@ export async function claimSecondarySite(db: Db, host: string, site: SetupSiteFi
 }
 
 /**
+ * Puts things back after a setup that failed part way, so the same link (or, for the very
+ * first install, the same /setup page) can simply be tried again: an account this request
+ * created is deleted (its role and sessions cascade), which also returns a first install to
+ * "no users yet"; a secondary site gets its one-time link back and is marked not set up.
+ * Seeding is all-or-nothing and skipped once done (seedNewSite), so a retry never doubles it.
+ */
+export async function undoFailedSetup(db: Db, opts: { siteId: string; isInitialSetup: boolean; setupToken?: string; createdUserId: string | null }): Promise<void> {
+  if (opts.createdUserId) await db.delete(users).where(eq(users.id, opts.createdUserId))
+  if (!opts.isInitialSetup && opts.setupToken) {
+    await db.update(sites)
+      .set({ setupCompleted: false, setupTokenHash: await sha256Hex(opts.setupToken) })
+      .where(and(eq(sites.id, opts.siteId), isNull(sites.setupTokenHash)))
+  }
+}
+
+/**
  * Initial site settings from the wizard's choices. `emailProvider` null = store none (the
  * env default, or the server log, applies). The site header is left unset, which means
  * shown — it used to be stored as off, so new sites started without a header.
  */
 export async function saveSetupSettings(db: Db, siteId: string, emailProvider: string | null): Promise<void> {
   if (!emailProvider) return
-  await db.insert(siteSettings).values({ id: ulid(), siteId, key: 'email.provider', value: emailProvider })
+  // Replaced, not added: a retried setup (undoFailedSetup) may have stored it already.
+  await db.batch([
+    db.delete(siteSettings).where(and(eq(siteSettings.siteId, siteId), eq(siteSettings.key, 'email.provider'))),
+    db.insert(siteSettings).values({ id: ulid(), siteId, key: 'email.provider', value: emailProvider }),
+  ])
 }
 
 /** Creates the admin's account directly (email verified, password credential). */

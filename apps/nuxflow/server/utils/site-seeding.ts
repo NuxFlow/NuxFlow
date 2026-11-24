@@ -1,4 +1,5 @@
 import { ulid } from 'ulid'
+import { eq } from 'drizzle-orm'
 import { contentTypes, contentItems, taxonomies, taxonomyContentTypes } from '@nuxflow/db/schema'
 import type { Db } from './db'
 import { getPrivacyPageContent } from './setup-templates'
@@ -16,44 +17,16 @@ export type SiteTemplate = string
  */
 export async function seedNewSite(db: Db, opts: { siteId: string; siteName: string; authorId: string; template: SiteTemplate }): Promise<void> {
   const { siteId, siteName, authorId, template } = opts
+  // Everything below is written in one batch (all or nothing), so a site that has any
+  // content type has been seeded completely, and running this again is a no-op. That makes
+  // a setup that failed after seeding safe to retry.
+  const seeded = await db.query.contentTypes.findFirst({ where: eq(contentTypes.siteId, siteId), columns: { id: true } })
+  if (seeded) return
+
   // Seed built-in content types so the editor works out of the box
   const pageTypeId = ulid()
   const postTypeId = ulid()
-  await db.insert(contentTypes).values([
-    {
-      id: pageTypeId,
-      siteId,
-      slug: 'page',
-      name: 'Pages',
-      singularName: 'Page',
-      icon: 'i-lucide-file-text',
-      isBuiltIn: true,
-      hasRevisions: true,
-      hasComments: false,
-    },
-    {
-      id: postTypeId,
-      siteId,
-      slug: 'post',
-      name: 'Posts',
-      singularName: 'Post',
-      icon: 'i-lucide-pencil',
-      isBuiltIn: true,
-      hasRevisions: true,
-      hasComments: true,
-    },
-    {
-      id: ulid(),
-      siteId,
-      slug: 'event',
-      name: 'Events',
-      singularName: 'Event',
-      icon: 'i-lucide-calendar',
-      isBuiltIn: true,
-      hasRevisions: true,
-      hasComments: true,
-    },
-  ])
+  const publishedAt = new Date().toISOString()
 
   // The homepage (and, for the blog starter, a welcome post) comes from the chosen built-in
   // starter. A catalog starter can't be installed here — its images are copied a few per
@@ -62,57 +35,65 @@ export async function seedNewSite(db: Db, opts: { siteId: string; siteName: stri
   const builtin = getBuiltinStarter(template)
   const starter = builtin ?? getBuiltinStarter('blank')!
   const typeIdBySlug: Record<string, string> = { page: pageTypeId, post: postTypeId }
-  for (const item of starter.build(siteName).content) {
+  const items = starter.build(siteName).content.flatMap((item) => {
     const typeId = typeIdBySlug[item.typeSlug]
-    if (!typeId) continue
-    await db.insert(contentItems).values({
+    if (!typeId) return []
+    return [{
       id: ulid(),
       siteId,
       typeId,
       authorId,
       slug: item.slug,
       title: item.title,
-      status: 'published',
-      visibility: 'public',
+      status: 'published' as const,
+      visibility: 'public' as const,
       content: item.content,
       seoTitle: item.seoTitle,
       seoDescription: item.seoDescription,
-      publishedAt: new Date().toISOString(),
-    })
-  }
-  if (!builtin) {
-    await createPendingInstall(db, { siteId, userId: authorId, starterId: template, mode: 'fresh' })
-  }
-
-  // Seeded unconditionally regardless of starter — see getPrivacyPageContent()'s doc
-  // comment in setup-templates.ts for why this page needs to exist on every fresh site.
-  await db.insert(contentItems).values({
-    id: ulid(),
-    siteId,
-    typeId: pageTypeId,
-    authorId: authorId,
-    slug: 'privacy',
-    title: 'Privacy Policy',
-    status: 'published',
-    visibility: 'public',
-    content: getPrivacyPageContent(),
-    seoTitle: `Privacy Policy - ${siteName}`,
-    seoDescription: `How ${siteName} collects, uses, and protects your personal data.`,
-    publishedAt: new Date().toISOString(),
+      publishedAt,
+    }]
   })
 
-  // Seed default taxonomies
   // Categories and Tags apply to posts only (taxonomy_content_types); pages opt in
   // from Admin → Taxonomies if a site wants them there too.
   const categoryTaxId = ulid()
   const tagTaxId = ulid()
-  await db.insert(taxonomies).values([
-    { id: categoryTaxId, siteId, slug: 'category', name: 'Categories', isHierarchical: true },
-    { id: tagTaxId, siteId, slug: 'tag', name: 'Tags', isHierarchical: false },
-  ])
-  await db.insert(taxonomyContentTypes).values([
-    { taxonomyId: categoryTaxId, contentTypeId: postTypeId },
-    { taxonomyId: tagTaxId, contentTypeId: postTypeId },
+
+  await db.batch([
+    db.insert(contentTypes).values([
+      { id: pageTypeId, siteId, slug: 'page', name: 'Pages', singularName: 'Page', icon: 'i-lucide-file-text', isBuiltIn: true, hasRevisions: true, hasComments: false },
+      { id: postTypeId, siteId, slug: 'post', name: 'Posts', singularName: 'Post', icon: 'i-lucide-pencil', isBuiltIn: true, hasRevisions: true, hasComments: true },
+      { id: ulid(), siteId, slug: 'event', name: 'Events', singularName: 'Event', icon: 'i-lucide-calendar', isBuiltIn: true, hasRevisions: true, hasComments: true },
+    ]),
+    // One statement per item: a starter page's content can be large.
+    ...items.map(item => db.insert(contentItems).values(item)),
+    // Seeded unconditionally regardless of starter — see getPrivacyPageContent()'s doc
+    // comment in setup-templates.ts for why this page needs to exist on every fresh site.
+    db.insert(contentItems).values({
+      id: ulid(),
+      siteId,
+      typeId: pageTypeId,
+      authorId,
+      slug: 'privacy',
+      title: 'Privacy Policy',
+      status: 'published',
+      visibility: 'public',
+      content: getPrivacyPageContent(),
+      seoTitle: `Privacy Policy - ${siteName}`,
+      seoDescription: `How ${siteName} collects, uses, and protects your personal data.`,
+      publishedAt,
+    }),
+    db.insert(taxonomies).values([
+      { id: categoryTaxId, siteId, slug: 'category', name: 'Categories', isHierarchical: true },
+      { id: tagTaxId, siteId, slug: 'tag', name: 'Tags', isHierarchical: false },
+    ]),
+    db.insert(taxonomyContentTypes).values([
+      { taxonomyId: categoryTaxId, contentTypeId: postTypeId },
+      { taxonomyId: tagTaxId, contentTypeId: postTypeId },
+    ]),
   ])
 
+  if (!builtin) {
+    await createPendingInstall(db, { siteId, userId: authorId, starterId: template, mode: 'fresh' })
+  }
 }

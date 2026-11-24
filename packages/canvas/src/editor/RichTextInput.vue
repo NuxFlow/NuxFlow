@@ -82,13 +82,43 @@ function cancelLink() {
 const { aiLoading, aiAlternatives, aiError, showAiMenu, triggerAi: runAiImprove, dismissAlternatives } = useAiImprove()
 const aiActions = AI_IMPROVE_ACTIONS
 
+// With a selection only that part is reworded and replaced, so the rest of the
+// text keeps its bold, links and lists. Without one the whole text is reworded and
+// comes back as plain paragraphs. The model's words always go in as text nodes,
+// never parsed as HTML.
+const aiRange = ref<{ from: number, to: number } | null>(null)
+
 function triggerAi(instruction: typeof aiActions[number]['value']) {
-  runAiImprove(instruction, editor.value?.getText() ?? '')
+  const e = editor.value
+  if (!e) return
+  const { from, to, empty } = e.state.selection
+  if (!empty) {
+    aiRange.value = { from, to }
+    runAiImprove(instruction, e.state.doc.textBetween(from, to, '\n\n'))
+  } else {
+    aiRange.value = null
+    runAiImprove(instruction, e.getText({ blockSeparator: '\n\n' }))
+  }
+}
+
+function textParagraphs(text: string) {
+  return text.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean)
+    .map(p => ({ type: 'paragraph', content: [{ type: 'text', text: p }] }))
 }
 
 function applyAiAlternative(alt: string) {
-  editor.value?.commands.setContent(`<p>${alt}</p>`)
-  emit('update:modelValue', editor.value?.getHTML() ?? '')
+  const e = editor.value
+  if (!e) return
+  const range = aiRange.value
+  if (range && range.to <= e.state.doc.content.size) {
+    const text = alt.replace(/\s*\n\s*/g, ' ').trim()
+    if (text) e.chain().focus().insertContentAt(range, { type: 'text', text }).run()
+  } else {
+    const paragraphs = textParagraphs(alt)
+    if (paragraphs.length) e.commands.setContent({ type: 'doc', content: paragraphs })
+  }
+  aiRange.value = null
+  emit('update:modelValue', e.getHTML())
   dismissAlternatives()
 }
 </script>
