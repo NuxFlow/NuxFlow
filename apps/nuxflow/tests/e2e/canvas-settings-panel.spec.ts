@@ -109,7 +109,8 @@ test.describe('Canvas settings panel', () => {
       const b = await panelOf(page).boundingBox()
       return b!.y + b!.height
     }).toBeLessThanOrEqual(DESKTOP.height)
-    await expect(panelOf(page).locator('select').last()).toBeInViewport()
+    // Its last field (every block's Anchor, under its own settings) can be reached.
+    await expect(panelOf(page).locator('#canvas-block-anchor + p')).toBeInViewport()
   })
 
   test('the hero settings end at the Anchor field, with no blank space, on a phone', async ({ page }) => {
