@@ -12,8 +12,12 @@ const logoHeightClass = computed(() => {
 const { data: site } = await useFetch<PublicSite>('/api/public/site', {
   headers: useRequestHeaders(['host']),
 })
+// The page's language's own menu when it has one (or the site's, with links to that
+// language's translations) — see /api/public/menus/[location].
+const menuLocaleQuery = useMenuLocaleQuery()
 const { data: menu } = await useFetch<{ items: unknown[] } | null>('/api/public/menus/header', {
   headers: useRequestHeaders(['host']),
+  query: menuLocaleQuery,
 })
 
 const cart = useCart()

@@ -260,7 +260,7 @@ Rules match regardless of letter case, trailing slashes, and query strings, and 
 NuxFlow features native multilingual support that allows you to translate and serve content in multiple languages.
 
 ### 1. Translating Content in the Editor
-When editing an existing post or page, editors (and admins) click the **Translate** button in the top toolbar. Translating uses AI, so it needs an AI provider (Settings → AI).
+When editing an existing post or page, editors (and admins) click the **Translate** button in the top toolbar, then **Translate with AI** (needs an AI provider, Settings → AI) or **Translate by hand** (no AI: a linked draft copy of the original for you to translate yourself).
 - Choose a language from the list (English included, when your site's main language is another one), or **Another language…** to type a code such as `pt-BR`.
 - The AI copies your layout and translates the text, headings and SEO details. The translation keeps the original's featured image and comments setting.
 - The translation is saved as a **Draft** linked to the original, so you can check and correct it before publishing. Translating into the same language again updates that draft; the text it had before is kept in its revision history.
@@ -268,7 +268,7 @@ When editing an existing post or page, editors (and admins) click the **Translat
 ### 2. Managing Translations
 - **Badges:** In **Admin → Content**, translations are marked with visual badges (e.g., `ES`, `FR`) and a `Translation` label next to their titles.
 - **Language Filtering:** Use the language dropdown selector in the Content header to filter items by language.
-- **Languages card:** in the editor, the **Languages** card lists the item's other versions and their status, and links between the original and its translations.
+- **Languages card:** in the editor, the **Languages** card lists the item's other versions and their status, and links between the original and its translations. On an original, **Link an existing page as a translation…** makes a page you already wrote in another language its translation (same kind of item, a different language, and not one that has translations of its own).
 - **Deleting:** deleting an original deletes its translations too.
 - **Lists and feeds:** the blog, category pages and RSS feeds list each item once, in its original language. Visitors switch language on the page itself.
 
@@ -276,6 +276,8 @@ When editing an existing post or page, editors (and admins) click the **Translat
 - **URL Strategy:** Translated pages are served at path-prefixed URLs (e.g., `/es/my-page`). If a visitor lands on a translated URL that has not been published yet, the CMS automatically falls back to showing the original language version.
 - **Language Switcher:** A globe dropdown picker appears in the header on pages with available translations, allowing visitors to change languages instantly.
 - **Right-to-left languages:** pages in Arabic, Hebrew, Persian or Urdu are shown right to left.
+- **Menus:** on a page in another language, your menu's links go to that language's published translation of each page, when there is one. For menu labels in that language too, make a menu for it: in **Admin → Navigation**, give a menu a **Language** and the same location; pages in that language show it instead.
+- **NuxFlow's own words** on public pages (reading time, "On this page", share buttons, search, the blog list, the password form, "Page not found") appear in the page's language for the site languages in the list, and dates are written that way too.
 
 ---
 

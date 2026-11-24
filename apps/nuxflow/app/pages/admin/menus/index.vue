@@ -111,6 +111,7 @@ onMounted(() => { if (!data.value) refresh() })
               <UBadge v-if="menu.location" variant="soft" size="xs" color="primary">
                 {{ LOCATION_LABELS[menu.location] ?? menu.location }}
               </UBadge>
+              <UBadge v-if="menu.locale" variant="soft" size="xs" color="neutral" class="uppercase">{{ menu.locale }}</UBadge>
               <span class="text-xs text-gray-400">
                 {{ (menu.items as unknown[]).length }} item{{ (menu.items as unknown[]).length === 1 ? '' : 's' }}
               </span>

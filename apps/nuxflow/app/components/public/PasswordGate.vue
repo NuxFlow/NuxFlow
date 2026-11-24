@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = usePublicText()
 // Shown instead of a password-protected page (e.g. a client gallery) until the visitor
 // enters its password. A right password sets an unlock cookie (POST
 // /api/public/page-unlock); the parent then reloads the page.
@@ -39,14 +40,14 @@ async function submit() {
       <UIcon name="i-lucide-lock" class="w-10 h-10 mx-auto opacity-60" />
       <div class="space-y-1">
         <h1 v-if="title" class="text-2xl font-semibold">{{ title }}</h1>
-        <p class="text-sm opacity-75">This page is password protected. Enter the password to view it.</p>
+        <p class="text-sm opacity-75">{{ t('passwordProtected') }}</p>
       </div>
       <UInput
         v-model="password"
         :type="show ? 'text' : 'password'"
-        placeholder="Password"
+        :placeholder="t('password')"
         autocomplete="current-password"
-        aria-label="Password"
+        :aria-label="t('password')"
         size="lg"
         class="w-full"
         autofocus
@@ -57,13 +58,13 @@ async function submit() {
             color="neutral"
             size="sm"
             :icon="show ? 'i-lucide-eye-off' : 'i-lucide-eye'"
-            :aria-label="show ? 'Hide password' : 'Show password'"
+            :aria-label="show ? t('hidePassword') : t('showPassword')"
             @click="show = !show"
           />
         </template>
       </UInput>
       <p v-if="errorMessage" class="text-sm text-red-600" role="alert">{{ errorMessage }}</p>
-      <UButton type="submit" block size="lg" :loading="submitting" :disabled="!password">View page</UButton>
+      <UButton type="submit" block size="lg" :loading="submitting" :disabled="!password">{{ t('viewPage') }}</UButton>
     </form>
   </div>
 </template>

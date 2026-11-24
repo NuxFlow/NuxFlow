@@ -52,13 +52,18 @@ test.describe.serial('Two-step sign-in', () => {
     // Never leave the shared admin account with 2FA on.
     const page = ownerPage ?? await signInWithPassword(browser)
     const card = await twoFactorCard(page)
+    const on = card.getByRole('button', { name: 'Turn on' })
     const off = card.getByRole('button', { name: 'Turn off' })
-    if (await off.count()) {
+    // The card shows its buttons only once it has read the account's state: wait for one,
+    // or a check made too early finds neither and silently leaves 2FA on.
+    await expect(on.or(off)).toBeVisible({ timeout: 15_000 })
+    if (await off.isVisible()) {
       await off.click()
       await card.getByLabel('Your password').fill(ADMIN_PASSWORD)
       await card.getByRole('button', { name: 'Continue' }).click()
       await expect(page.getByText('Two-step sign-in turned off').first()).toBeVisible({ timeout: 10_000 })
     }
+    await expect(on).toBeVisible({ timeout: 10_000 })
     await page.context().close()
   })
 

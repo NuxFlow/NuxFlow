@@ -84,7 +84,7 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
     db.query.taxonomies.findMany({ where: eq(taxonomies.siteId, siteId) }),
     db.query.menus.findMany({
       where: eq(menus.siteId, siteId),
-      columns: { name: true, location: true, items: true },
+      columns: { name: true, location: true, locale: true, items: true },
     }),
     db.query.forms.findMany({
       where: eq(forms.siteId, siteId),
@@ -417,7 +417,7 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
     })),
     content: backupContent,
     taxonomies: backupTaxonomies,
-    menus: menuRows.map(m => ({ name: m.name, location: m.location, items: m.items as unknown[] })),
+    menus: menuRows.map(m => ({ name: m.name, location: m.location, locale: m.locale, items: m.items as unknown[] })),
     forms: formRows.map(f => ({
       slug: f.slug, name: f.name,
       fields: f.fields as unknown[],

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const { t } = usePublicText()
 const props = defineProps<{ title: string }>()
 
 const route = useRoute()
@@ -30,7 +31,7 @@ async function copyLink() {
 <template>
   <ClientOnly>
     <div class="flex items-center gap-2 flex-wrap">
-      <span class="text-sm text-gray-500 mr-1">Share:</span>
+      <span class="text-sm text-gray-500 mr-1">{{ t('share') }}</span>
       <UButton
         :to="twitterUrl"
         target="_blank"
@@ -55,7 +56,7 @@ async function copyLink() {
         variant="outline"
         size="sm"
         :icon="copied ? 'i-lucide-check' : 'i-lucide-link'"
-        :label="copied ? 'Copied!' : 'Copy link'"
+        :label="copied ? t('copied') : t('copyLink')"
         @click="copyLink"
       />
     </div>

@@ -80,7 +80,19 @@ export default defineEventHandler(async (event) => {
   // same site (public page translation lookups trust this link).
   if (body.sourceItemId && body.sourceItemId !== existing.sourceItemId) {
     if (body.sourceItemId === id) throw validationError('An item cannot be a translation of itself')
-    await getContentItemOrThrow(db, siteId, body.sourceItemId, 'Source item not found', { id: true })
+    const original = await getContentItemOrThrow(db, siteId, body.sourceItemId, 'Source item not found', { id: true, sourceItemId: true, typeId: true, locale: true })
+    // Linking an existing page as a translation (the editor's Languages card): one level
+    // only, the same kind of item, and another language — the public language switcher and
+    // /{locale}/{slug} URLs rely on all three.
+    if (original.sourceItemId) throw validationError('Link it to the original page, not to another translation')
+    if (original.typeId !== existing.typeId) throw validationError('A translation must be the same kind of item as its original')
+    const nextLocale = body.locale ?? existing.locale
+    if (nextLocale && original.locale && nextLocale === original.locale) throw validationError('Pick a different language from the original')
+    const ownTranslations = await db.query.contentItems.findFirst({
+      where: and(eq(contentItems.siteId, siteId), eq(contentItems.sourceItemId, id)),
+      columns: { id: true },
+    })
+    if (ownTranslations) throw validationError('This page has translations of its own, so it can’t become a translation')
   }
 
   const { expectedVersion, termIds: requestedTermIds, pagePassword, product: productInput, aiAssist, ...updateFields } = body

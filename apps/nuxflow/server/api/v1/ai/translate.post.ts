@@ -19,7 +19,11 @@ const bodySchema = z.object({
   contentItemId: z.string(),
   // Becomes the translation's URL prefix (/es/about), so only a real language-tag shape.
   targetLocale: z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/, 'Use a language code such as "es" or "pt-BR"'),
-  targetSlugSuffix: z.string().optional(),
+  // Appended to the original's slug (about → about-es): letters, digits and dashes only.
+  targetSlugSuffix: z.string().regex(/^-?[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Use letters, numbers and dashes').max(30).optional(),
+  // Translate by hand: a linked draft copy of the original, still in its own language,
+  // for a person to translate. No AI, so no AI credits and no AI provider needed.
+  manual: z.boolean().optional(),
 })
 
 // generateObject (Vercel AI SDK) enforces this shape at the provider-call level instead of
@@ -96,11 +100,10 @@ export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'editor')
   await rateLimit(event, { limit: 5, windowMs: 60_000, keyPrefix: 'ai-translate' })
 
+  const { contentItemId, targetLocale, targetSlugSuffix, manual } = await parseBody(event, bodySchema)
   // A translation is a new content item — checked before spending an AI call on it.
   await assertWithinPlan(event, 'content')
-  const model = await requireAiSdkModel(event, 'smart', { userId })
-
-  const { contentItemId, targetLocale, targetSlugSuffix } = await parseBody(event, bodySchema)
+  const model = manual ? null : await requireAiSdkModel(event, 'smart', { userId })
   const siteId = requireSiteId(event)
   const db = useDb(event)
 
@@ -160,7 +163,11 @@ export default defineEventHandler(async (event) => {
     if (problem) conflict(`${problem}. Choose a different slug suffix.`)
   }
 
-  const chunks = chunkBundle(strings)
+  // By hand: an unpublished translation in this language is opened as it is (never
+  // overwritten — it may already hold someone's translation); otherwise a new draft copy.
+  if (manual && existing) return { id: existing.id, locale: targetLocale, updated: false, replacesLive: false }
+
+  const chunks = manual ? [] : chunkBundle(strings)
   if (chunks.length > MAX_CHUNKS) {
     throw httpError({ status: 413, message: 'This page is too long to translate in one go — split it into smaller pages first' })
   }
@@ -170,7 +177,7 @@ export default defineEventHandler(async (event) => {
     const chunkJson = JSON.stringify(chunk, null, 2)
     const { object } = await callAiOrThrow(() =>
       generateObject({
-        model,
+        model: model!,
         schema: translationsSchema,
         system: `You are a professional translator. You will receive a JSON object whose keys are internal identifiers and whose values are text. Translate every value into the language with code "${targetLocale}", returning one { key, text } entry per key, with the key copied exactly. For HTML values, translate only the visible text, preserving every tag and attribute exactly. Keep brand names, product names, and URLs unchanged.`,
         prompt: `Translate to ${targetLocale}:\n\n${chunkJson}`,
@@ -245,7 +252,9 @@ export default defineEventHandler(async (event) => {
     sourceItemId: source.id,
   })
 
-  const createAudit = buildAuditLogInsert(event, userId, { action: 'ai_assisted_create', resource: 'content_item', resourceId: newId, after: { aiAssist: { kind: 'translate', instruction: targetLocale, summary: 'AI translation' } } })
+  const createAudit = manual
+    ? buildAuditLogInsert(event, userId, { action: 'create', resource: 'content_item', resourceId: newId, after: { translationOf: source.id, locale: targetLocale } })
+    : buildAuditLogInsert(event, userId, { action: 'ai_assisted_create', resource: 'content_item', resourceId: newId, after: { aiAssist: { kind: 'translate', instruction: targetLocale, summary: 'AI translation' } } })
   await db.batch(createAudit ? [itemInsert, createAudit] : [itemInsert])
 
   return { id: newId, locale: targetLocale, slug: newSlug, updated: false, replacesLive }

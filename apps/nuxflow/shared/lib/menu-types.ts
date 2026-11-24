@@ -34,6 +34,8 @@ export interface AdminMenu {
   id: string
   name: string
   location: string | null
+  /** The language it's for; null = the site's own (and any language without its own menu). */
+  locale: string | null
   items: unknown[]
   updatedAt: string
 }
