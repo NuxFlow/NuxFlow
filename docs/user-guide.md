@@ -94,12 +94,10 @@ To let visitors narrow the list, tick **Use as a filter on listings** on the fie
 - tick boxes for several-choice fields, where only items with every ticked option are shown ("Parking" and "EV charger"),
 - **Sort by** each number field, low to high or high to low.
 
-### The Block Editor
-NuxFlow features a powerful, visual block editor. You can build complex layouts by stacking blocks:
-- **Text Blocks**: Paragraphs, Headings 1–3, Blockquotes, lists and code.
-- **Media Blocks**: Images, Videos, and Galleries.
-- **Layout Blocks**: Dividers and Tables.
-- **Interactive Blocks**: Buttons and embedded Forms.
+### The editors
+A post or page is written in one of two editors:
+- **The writing editor** (posts, and pages in Text mode): paragraphs, headings 1–3, bold, italic, underline, strikethrough, highlight, inline code, links, bullet and numbered lists, quotes, code blocks, dividers, tables, images and videos.
+- **Canvas** (pages built from blocks — see **Canvas Page Builder** below): sections such as Hero, Text, Image, Gallery, Columns, Buttons, Forms, Pricing and many more. Canvas text blocks have bold, italic, lists and links; headings come from the blocks themselves (a Hero's headline, a Text block's title), not from a heading button.
 
 The Canvas editor shows your page the way visitors see it: your theme, colours, fonts and light or dark mode are all applied while you edit. (The site's header and footer aren't shown — use **View** or **Preview link** to see the whole page.) The buttons in the editor's toolbar switch between **Desktop**, **Tablet** and **Phone** widths, or **Fit to editor**; your choice is remembered in that browser. On a phone, the page always uses the phone's own width.
 
@@ -176,7 +174,13 @@ Once saved, the Videos tab in the media library becomes active immediately. If c
 ## SEO & Settings
 
 ### Global Settings
-In **Settings → General**, you can update your site's name, language and time zone.
+In **Settings → General**, you can update:
+- the site's **name**, **default language** and **time zone**;
+- the **notification email**, where contact form messages go (your own email address when it's left empty);
+- the **site mode**: **Maintenance mode** shows visitors a holding page while you work. You and your team can still sign in and use the admin.
+- **Public registration**: lets visitors make their own accounts on your site. Self-service memberships need it.
+
+**Settings → Appearance** has the header switches: **Show header bar**, **Show search icon** (a link to `/search`), **Sticky header** (stays at the top while scrolling) and **Logo size**. It also has **Custom code** (see below).
 
 ### Per-Page SEO
 Every Page and Post has an **SEO & Access** panel in the editor sidebar where you can:
@@ -185,7 +189,7 @@ Every Page and Post has an **SEO & Access** panel in the editor sidebar where yo
 - **Focus Keyword** — enter the primary keyword for the page; NuxFlow checks whether it appears in both the title and description and shows a ✓/✗ indicator for each.
 - **Canonical URL** — override the canonical link for this specific page (useful for syndicated content or content that lives under multiple URLs).
 - **Robots Override** — set `noindex`, `nofollow`, or combinations per-page. This overrides the content type's default (Admin → SEO → Indexing); the site-wide "hide from search engines" switch still wins.
-- **OG / Featured Image** — used as `og:image` and as the Twitter card image.
+- **Featured image** — set in the **Excerpt & featured image** card, not in this panel. It's shown at the top of the post and used as the picture when the page is shared (`og:image` and the X/Twitter card). Its alt text comes from the image's alt text in **Media**.
 - **Content Access** — control whether the page is public, members-only, tier-gated, or password protected.
 
 ### Password-protected pages
@@ -436,7 +440,7 @@ NuxFlow includes AI-powered tools throughout the editor and admin, plus a couple
 
 ### Writing Assistant
 Available inline while editing a page or post:
-- **Improve Writing** — select any text and ask the AI to make it more professional, shorter, longer, or simpler.
+- **Improve writing** — select some text (in the writing editor, or in a Canvas text field) and pick **Improve**, **Shorten**, **Expand** or **Simplify**. You choose one of the suggestions to replace your text.
 - **Grammar & Style Check** — catches and fixes grammar and style issues.
 - **SEO Generation** — suggests a meta title and description based on your content, in the SEO panel. For many pages at once, **SEO → Audit → Suggest fixes with AI** writes titles and descriptions for every page with a missing, short, long or duplicate one (up to 25 per run). Each suggestion is shown next to what the page has now; tick and edit what you want, then **Apply**. Nothing changes until you do, and applied changes are marked AI-assisted in the audit log.
 - **Readability Check** — scores your content's reading ease with the standard Flesch Reading Ease and Flesch-Kincaid grade formulas (English text — other languages get the AI's estimate), plus specific flagged sentences and suggested fixes. Lives in the same SEO panel as the SEO generator; prose pages only, since a Canvas page has no single body of text to score.
@@ -627,6 +631,8 @@ You can change the visual appearance of your site from **Admin → Themes**.
 
 - **Activate**: Switch to any installed theme immediately.
 - **Preview**: Open a preview link before committing to a theme.
+- **Edit CSS** (the pencil on a theme with CSS): change the theme's CSS by hand. The change is live as soon as you save. Links to outside files (`url(...)`, `@import`) are removed; fonts and images go through the font and media settings instead.
+- **Layout regions**: a plugin that provides a header or footer block can replace the site's own header or footer. Pick it under **Header** or **Footer**. Only installed plugins that offer such a block are listed. With none chosen, the built-in header and footer are used.
 
 The built-in Default theme is always available as a fallback. Additional themes can be installed as a zip package from the **Install theme** button or added to the codebase and deployed — see [Adding themes](#adding-themes-and-plugins) below.
 
@@ -791,7 +797,9 @@ To accept payments, configure at least one payment provider in **Admin → Setti
 
 Canvas is a visual drag-and-drop page builder built into NuxFlow. It adds a **Canvas** editor mode to any page or post, letting you build layouts from blocks without writing code.
 
-Available blocks include Hero sections, Text, Image, **Gallery**, **Carousel**, Video (supporting YouTube, Vimeo, and Cloudflare Stream), **Video gallery**, Columns, **Container**, Feature grids, Testimonials, CTA banners, Buttons, Spacers, Accordions, Pricing Tables (static, for arbitrary marketing copy), **Membership Pricing** (live tier grid wired to the checkout flow), **Posts**, **Events Calendar**, **Class Passes**, Contact Form, Form, **Signup box**, **Before & After**, **Logo Strip**, **Map**, **Opening Hours**, **Menu**, **Google Reviews**, **Availability Calendar**, **Book an Appointment**, and HTML embeds. Each block has a settings panel for configuring its content and appearance.
+Available blocks include Hero sections, Text, Image, **Gallery**, **Carousel**, Video (supporting YouTube, Vimeo, and Cloudflare Stream), **Video gallery**, Columns, **Container**, Feature grids, Testimonials, CTA banners, Buttons, Spacers, Accordions, Pricing Tables (static, for arbitrary marketing copy), **Membership Pricing** (live tier grid wired to the checkout flow), **Posts**, **Events Calendar**, **Class Passes**, Contact Form, Form, **Signup box**, **Before & After**, **Logo Strip**, **Map**, **Opening Hours**, **Menu**, **Google Reviews**, **Availability Calendar**, **Book an Appointment**, **Products**, **Product**, **Chat** (the website chatbot on the page), **GDPR Banner**, **Footer**, and **HTML**. Each block has a settings panel for configuring its content and appearance.
+
+The **HTML** block takes your own HTML, including `<iframe>` embeds such as a map or a booking widget that gives you an iframe code. Scripts and `<style>` tags are removed, so embeds that need a `<script>` (many Calendly and Typeform snippets, for example) won't work there: put the script in **Settings → Appearance → Custom code** instead, or use the provider's iframe version.
 
 #### Linking to a block
 
@@ -1116,6 +1124,10 @@ For a complete guide to building and deploying your own dynamic plugin, see the 
 To install a dynamic plugin, build it with the NuxFlow CLI and run `nuxflow plugin deploy` — or go to **Admin → Plugins** and use the **Upload plugin** button to paste a pre-built bundle directly.
 
 Plugins are installed by their authors with the `nuxflow` command-line tool (or uploaded by an admin); nothing is installed from npm by the site itself.
+
+A new plugin arrives switched off. **Enable** shows what it asks to do, in plain words: for example storing its own data, reading your published pages, writing drafts, using AI, notifying admins, knowing who's signed in, connecting to a named website, or hearing about events such as a new form submission. It gets only what you approve. If an update asks for something new, the plugin is switched off until an admin approves again; its settings and stored data are kept. Plugins never get your database, passwords, payment details or other secrets.
+
+An author deploys with an API key from **Settings → API keys** that has **Install and remove plugins** (or **Upload and update themes**) ticked.
 
 ### Themes (no redeploy required)
 

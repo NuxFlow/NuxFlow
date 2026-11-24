@@ -24,7 +24,7 @@ export async function scaffoldTheme(dir: string, name: string) {
    Appearance settings bridge
    ─────────────────────────────────────────────────────────────────────────────
    Two custom properties are injected automatically into every public page from
-   Admin → Themes → Appearance — reference them so a single admin setting can
+   Admin → Themes → Global appearance — reference them so a single admin setting can
    drive your whole theme. Both ship with a safe fallback.
 
      --nuxflow-primary   The "Accent colour" value chosen in the picker.

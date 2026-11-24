@@ -304,12 +304,14 @@ To include starter content images in `demo.json`, place them in an `images/` fol
 
 Theme CSS is stored in Cloudflare KV and injected as an inline `<style data-nuxflow-theme>` block into the `<head>` of every SSR page response — no redeploy needed, and no flash of the default theme on first paint.
 
-Three additional CSS custom properties are injected separately from **Admin → Themes → Appearance** settings:
+A few CSS custom properties are injected separately, from the **Global appearance** card on **Admin → Themes** (the same values as **Settings → Appearance** and the Visual Customizer). Each is only set when the site has chosen a value:
 
 | CSS variable | Source |
 |---|---|
-| `--nuxflow-primary` | Accent colour picker |
-| `--nuxflow-font` | Body font selector |
+| `--nuxflow-primary` | Accent colour |
+| `--nuxflow-on-primary` | A readable text colour on the accent (set with it) |
+| `--nuxflow-font` | Body font |
+| `--nuxflow-heading-font` | Heading font |
 | (dark class on `<html>`) | Colour scheme setting |
 
 Your theme CSS can reference `var(--nuxflow-primary)` to pick up the user-chosen accent colour. This means a theme author can leave the exact colour open-ended and let site owners choose it without editing CSS.
@@ -319,7 +321,7 @@ Your theme CSS can reference `var(--nuxflow-primary)` to pick up the user-chosen
 #### Appearance settings bridge
 
 ```css
-/* Injected per-request from Admin → Themes → Appearance */
+/* Injected per request from Admin → Themes → Global appearance */
 var(--nuxflow-primary)   /* accent colour, e.g. #00dc82 */
 var(--nuxflow-font)      /* font-family stack, e.g. 'Inter', system-ui */
 ```

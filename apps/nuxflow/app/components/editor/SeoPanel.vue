@@ -16,6 +16,8 @@ const props = defineProps<{
   title?: string
   slug?: string
   contentId?: string
+  /** The page's public path once saved (a translation's or the homepage's differs from its slug). */
+  publicPath?: string
   /** Rendered HTML of the page body, for the readability check below. Canvas pages (no
    * single HTML body) omit this — the readability card hides itself when absent. */
   bodyHtml?: string
@@ -68,6 +70,13 @@ const titleLength = computed(() => local.seoTitle.length)
 const descLength = computed(() => local.seoDescription.length)
 
 // Snippet preview values
+// The real address, as a search result would show it: this site's host (the admin is on the
+// site's own domain) and the page's public path.
+const siteHost = useRequestURL().host
+const previewUrl = computed(() => {
+  const path = props.publicPath ?? (props.slug === 'home' ? '/' : `/${props.slug || 'page-slug'}`)
+  return `${siteHost}${path === '/' ? '' : path}`
+})
 const previewTitle = computed(() => local.seoTitle || props.title || 'Page title')
 const previewDesc = computed(() => local.seoDescription || 'Meta description will appear here…')
 
@@ -103,7 +112,7 @@ const ROBOTS_DEFAULT = '__default__'
 
 const robotsOptions = [
   { value: ROBOTS_DEFAULT, label: 'Default (inherit global setting)' },
-  { value: 'index,follow', label: 'Index, Follow (default)' },
+  { value: 'index,follow', label: 'Index, Follow' },
   { value: 'noindex,follow', label: 'No index, Follow' },
   { value: 'noindex,nofollow', label: 'No index, No follow' },
   { value: 'index,nofollow', label: 'Index, No follow' },
@@ -154,7 +163,7 @@ const readabilityColor = computed(() => {
           {{ previewTitle }}
         </p>
         <p class="text-[#006621] dark:text-[#4db274] text-xs truncate">
-          {{ slug ? `yoursite.com/${slug}` : 'yoursite.com/page-slug' }}
+          {{ previewUrl }}
         </p>
         <p class="text-[#545454] dark:text-gray-400 text-xs leading-relaxed line-clamp-2">
           {{ previewDesc }}
@@ -162,7 +171,7 @@ const readabilityColor = computed(() => {
       </div>
 
       <UFormField label="SEO title" :hint="`${titleLength}/60`">
-        <UInput v-model="local.seoTitle" :placeholder="title" maxlength="60" />
+        <UInput v-model="local.seoTitle" :placeholder="title" maxlength="200" />
         <div class="mt-1 h-1 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
           <div
             class="h-full rounded-full transition-all"
@@ -173,7 +182,7 @@ const readabilityColor = computed(() => {
       </UFormField>
 
       <UFormField label="Meta description" :hint="`${descLength}/160`">
-        <UTextarea v-model="local.seoDescription" class="w-full" :rows="3" maxlength="160" />
+        <UTextarea v-model="local.seoDescription" class="w-full" :rows="3" maxlength="500" />
         <div class="mt-1 h-1 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
           <div
             class="h-full rounded-full transition-all"

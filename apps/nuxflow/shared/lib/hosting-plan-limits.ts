@@ -8,7 +8,7 @@
  * site is never broken over traffic.
  */
 export const PLAN_LIMITS = [
-  { key: 'storage', column: 'maxStorageBytes', kind: 'hard', monthly: false, unit: 'bytes', label: 'Storage', hint: 'Total size of the media library.' },
+  { key: 'storage', column: 'maxStorageBytes', kind: 'hard', monthly: false, unit: 'bytes', label: 'Storage', hint: 'Total size of the media library, received email kept in storage, files sent with forms and shop download files.' },
   { key: 'content', column: 'maxContentItems', kind: 'hard', monthly: false, unit: 'count', label: 'Pages and posts', hint: 'Every content item, in any status.' },
   { key: 'team', column: 'maxTeamMembers', kind: 'hard', monthly: false, unit: 'count', label: 'Team members', hint: 'People with a viewer, author, editor or admin role, including pending invitations.' },
   { key: 'members', column: 'maxSiteMembers', kind: 'hard', monthly: false, unit: 'count', label: 'Site members', hint: 'Visitors who signed up or joined as members.' },

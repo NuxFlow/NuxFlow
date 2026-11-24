@@ -32,7 +32,7 @@ The shop's first three stages are built (see `docs/shop.md`): one orders table f
 - Discount codes, gift cards and store credit.
 - Order history on a customer's account.
 - Product import from CSV and from WooCommerce through the WordPress importer.
-- A Google Merchant product feed, and MCP tools for products and orders.
+- A Google Merchant product feed. (MCP tools for products and orders exist already: `list_products`, `set_stock`, `list_orders` and `get_order` — see docs/mcp.md. Tools for membership tiers and subscribers don't yet.)
 
 **Later, maybe**
 - Abandoned-basket emails (marketing mail, so a third-party email provider only).

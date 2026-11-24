@@ -82,10 +82,12 @@ Run `nuxflow plugin create` from any directory. The CLI will prompt for a name a
 my-plugin/
 ├── nuxflow.plugin.json   # Plugin manifest (id, name, version, description)
 ├── src/
+│   ├── nuxflow.ts        # Types for env.NUXFLOW (the site's capabilities) — yours to edit
 │   ├── server.ts         # Cloudflare Worker — handles HTTP requests
 │   ├── blocks.json       # Block metadata — name, icon, fields, defaultProps
 │   └── client.ts         # Renders each block — runs inside a sandboxed iframe
-├── package.json
+├── package.json          # build / deploy / update scripts
+├── README.md
 └── tsconfig.json
 ```
 
@@ -271,7 +273,7 @@ Because the block picker has to list your blocks — name, icon, category — be
 ]
 ```
 
-The block ID format is `{pluginId}/{blockName}`. The `icon` accepts any [Iconify](https://icon-sets.iconify.design/) icon string (e.g. `i-lucide-box`). `fields` uses the same shape documented in `packages/canvas/src/types.ts`'s `FieldSchema` (`type` is one of `text`, `textarea`, `richtext`, `number`, `color`, `select`, `toggle`, `image`, `images`, `url`, `spacing`).
+Every block id must be `{pluginId}/{blockName}`: a package with any other block id is refused on install, update and restore, so a plugin can't take a built-in block's id or another plugin's. The `icon` accepts any [Iconify](https://icon-sets.iconify.design/) icon string (e.g. `i-lucide-box`). `category` is kept but not used yet: the block picker lists every plugin block under **Extensions**. `fields` uses the same shape documented in `packages/canvas/src/types.ts`'s `FieldSchema` (`type` is one of `text`, `textarea`, `richtext`, `number`, `color`, `select`, `toggle`, `image`, `images`, `list`, `url`, `spacing`; a `list` field takes its own `fields` for each item, and stores a JSON string).
 
 ## Writing the Client Bundle (`src/client.ts`)
 
@@ -325,7 +327,7 @@ Run from inside the plugin directory:
 nuxflow plugin build
 ```
 
-This compiles both source files with esbuild and writes the result to `dist/plugin.json`:
+This compiles the source files with esbuild and writes the result to `dist/plugin.json`. Each part is only there when the plugin has it, and each carries a SHA-256 checksum that the signature covers:
 
 ```json
 {
@@ -334,9 +336,17 @@ This compiles both source files with esbuild and writes the result to `dist/plug
   "version": "0.1.0",
   "description": "...",
   "serverModule": "<base64-encoded ESM>",
-  "clientBundle": "<base64-encoded ESM>"
+  "serverChecksum": "<sha-256 hex>",
+  "clientBundle": "<base64-encoded ESM>",
+  "clientChecksum": "<sha-256 hex>",
+  "blockDefinitions": "<base64-encoded src/blocks.json>",
+  "definitionsChecksum": "<sha-256 hex>",
+  "capabilities": "<permissions and settings from nuxflow.plugin.json, as JSON text>",
+  "capabilitiesChecksum": "<sha-256 hex>"
 }
 ```
+
+`deploy` and `update` add the publisher key and signature before sending it.
 
 The `dist/` folder is not committed to git — it is regenerated on every build and is only needed to deploy.
 

@@ -244,7 +244,7 @@ Good to know:
 | **Received** | Emails received at the site's own addresses | About once a minute |
 | **Plugin calls** | Requests and events handled by the site's plugins | About once a minute |
 | **Video watched** | Minutes watched of the site's videos in your Stream account | Hourly |
-| **Storage** | The media library plus received email kept in storage | Nightly, 3 AM UTC |
+| **Storage** | The media library, received email kept in storage, form uploads and shop download files | Nightly, 3 AM UTC |
 | **Pages** | Pages, posts and other content, in any status | Nightly |
 | **Team** | People with any role except member (viewer and above), not counting super admins | Nightly |
 | **Members** | People with the member role | Nightly |
@@ -264,11 +264,11 @@ Good to know:
 
 ## Hosting plans
 
-**Super Admin → Plans** is where you set what each site may use. A plan has a name, a price (shown only; payment is separate), a description, and a box for each limit. **Leave a box empty for unlimited.** A site with no plan is on the built-in **Unlimited** plan, so nothing changes for anyone until you create a plan and choose it for a site in **Super Admin → Sites** (edit the site, then pick a **Hosting plan**). Changes take effect within a minute.
+**Super Admin → Plans** is where you set what each site may use. A plan has a name, a monthly price (synced to Stripe as the plan's price, used by the customer sign-up above), a description, and a box for each limit. **Leave a box empty for unlimited.** A site with no plan is on the built-in **Unlimited** plan, so nothing changes for anyone until you create a plan and choose it for a site in **Super Admin → Sites** (edit the site, then pick a **Hosting plan**). Changes take effect within a minute.
 
 | Limit | Kind | What happens at the limit |
 |---|---|---|
-| **Storage** | Hard | Uploads are refused: "Your plan's storage is full". This covers the media library, AI images, imported and restored media, theme images and emailed-in images, plus received email kept in storage (the original message and its attachments). When it's full, new emails still arrive in the inbox but their attachments aren't kept, and the site's admins are told once that month. |
+| **Storage** | Hard | Uploads are refused: "Your plan's storage is full". This covers the media library, AI images, imported and restored media, theme images and emailed-in images, plus received email kept in storage (the original message and its attachments), files visitors send with forms (including drawn signatures) and shop download files. When it's full, new emails still arrive in the inbox but their attachments aren't kept, and the site's admins are told once that month. |
 | **Pages and posts** | Hard | New pages and posts are refused: from the editor, AI generation, translation, WordPress import, restore, post-by-email and the MCP tools. |
 | **Team members** | Hard | Inviting someone, or changing a member into a team role, is refused. Pending invitations count. |
 | **Site members** | Hard | Sign-ups and "join this site" are refused: "This site isn't accepting new members". |
