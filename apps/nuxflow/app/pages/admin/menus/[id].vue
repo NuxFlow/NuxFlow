@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { SITE_LANGUAGES } from '#shared/lib/site-locale'
 import type { AdminMenu, MenuLink, MenuItem } from '#shared/lib/menu-types'
-import type { ContentListResponse } from '#shared/lib/content-list-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
 const route = useRoute()
@@ -63,68 +62,57 @@ watch(menuData, (val) => {
   items.value = (val.items as Record<string, unknown>[]).map(normalizeItem)
 }, { immediate: true })
 
-// ── Content picker ────────────────────────────────────────────────────────────
-// limit=500 (the server-side cap) so the picker still lists effectively every
-// page for realistic site sizes — this is a select dropdown, not a paged table.
-const { data: contentData, refresh: refreshContent } = await useAsyncData('nav-content-picker', () =>
-  $fetch<ContentListResponse>('/api/v1/content?type=page&limit=500'),
-  { server: false },
-)
-// USelect only accepts { label, value } — slug is looked up separately in addItem()
-const contentOptions = computed(() =>
-  (contentData.value?.items ?? []).map(c => ({ label: c.title, value: c.id })),
-)
-
 onMounted(() => {
   if (!menuData.value) refresh()
-  if (!contentData.value) refreshContent()
 })
 
-// ── Add item form ─────────────────────────────────────────────────────────────
 const locationOptions = [
   { label: 'Header', value: 'header' },
   { label: 'Footer', value: 'footer' },
   { label: 'Sidebar', value: 'sidebar' },
 ]
 
-const addType = ref<'page' | 'url'>('page')
-const addContentId = ref<string>('')
-const addUrl = ref('')
-const addLabel = ref('')
-const addTarget = ref<'_self' | '_blank'>('_self')
-const addParentId = ref<string | null>(null)  // null = top-level, string = parent id
+// Top-level items a link can go under (never the item itself).
+function parentChoices(exceptId?: string) {
+  return items.value.filter(i => i.id !== exceptId).map(i => ({ id: i.id, label: i.label || 'Untitled' }))
+}
 
-const topLevelItems = computed(() => items.value)
+function addItem(link: MenuLink, parentId: string | null) {
+  const parent = parentId ? items.value.find(i => i.id === parentId) : null
+  if (parent) parent.children.push(link)
+  else items.value.push({ ...link, children: [] })
+}
 
-function addItem() {
-  if (addType.value === 'page' && !addContentId.value) return
-  if (addType.value === 'url' && !addUrl.value.trim()) return
+// ── Editing an item ───────────────────────────────────────────────────────────
+// Which item is open, and where it is now (null parent = top level).
+const editing = ref<{ link: MenuLink; parentId: string | null } | null>(null)
+const editingHasChildren = computed(() => {
+  const e = editing.value
+  return !!e && !e.parentId && (items.value.find(i => i.id === e.link.id)?.children.length ?? 0) > 0
+})
 
-  const selectedContent = contentData.value?.items.find(c => c.id === addContentId.value)
-  const label = addLabel.value.trim() || (addType.value === 'page' ? (selectedContent?.title ?? '') : addUrl.value)
+function startEdit(link: MenuLink, parentId: string | null) {
+  editing.value = { link: { ...link }, parentId }
+}
 
-  const newItem: MenuLink = {
-    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    label,
-    type: addType.value,
-    url: addType.value === 'url' ? addUrl.value.trim() : undefined,
-    contentId: addType.value === 'page' ? addContentId.value : undefined,
-    slug: addType.value === 'page' ? selectedContent?.slug : undefined,
-    target: addTarget.value,
+// Replaces the item where it was, or moves it to its new place (the end of that list).
+function saveEdit(link: MenuLink, newParentId: string | null) {
+  const e = editing.value
+  if (!e) return
+  editing.value = null
+  if (e.parentId) {
+    const siblings = items.value.find(i => i.id === e.parentId)?.children
+    const index = siblings?.findIndex(l => l.id === link.id) ?? -1
+    if (!siblings || index < 0) return
+    if (newParentId === e.parentId) siblings[index] = link
+    else { siblings.splice(index, 1); addItem(link, newParentId) }
+    return
   }
-
-  if (addParentId.value) {
-    const parent = items.value.find(i => i.id === addParentId.value)
-    if (parent) parent.children.push(newItem)
-  } else {
-    items.value.push({ ...newItem, children: [] })
-  }
-
-  // Reset form
-  addLabel.value = ''
-  addContentId.value = ''
-  addUrl.value = ''
-  addTarget.value = '_self'
+  const index = items.value.findIndex(i => i.id === link.id)
+  if (index < 0) return
+  const children = items.value[index]!.children
+  if (newParentId === null) items.value[index] = { ...link, children }
+  else if (!children.length) { items.value.splice(index, 1); addItem(link, newParentId) }
 }
 
 function removeItem(itemId: string, parentId?: string) {
@@ -158,7 +146,7 @@ async function save() {
 
 function itemHref(item: MenuItem | MenuLink) {
   if (item.type === 'url') return item.url ?? '#'
-  return item.slug ? `/${item.slug}` : '#'
+  return item.slug === 'home' ? '/' : item.slug ? `/${item.slug}` : '#'
 }
 </script>
 
@@ -202,6 +190,7 @@ function itemHref(item: MenuItem | MenuLink) {
                 <span v-if="item.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
               </div>
               <div class="flex items-center gap-1 shrink-0">
+                <UButton variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${item.label}`" @click="startEdit(item, null)" />
                 <UButton variant="ghost" size="xs" icon="i-lucide-chevron-up" :disabled="i === 0" :aria-label="`Move ${item.label} up`" @click="moveItem(i, -1)" />
                 <UButton variant="ghost" size="xs" icon="i-lucide-chevron-down" :disabled="i === items.length - 1" :aria-label="`Move ${item.label} down`" @click="moveItem(i, 1)" />
                 <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" class="!text-red-500 dark:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-950/20" :aria-label="`Remove ${item.label}`" @click="removeItem(item.id)" />
@@ -222,8 +211,10 @@ function itemHref(item: MenuItem | MenuLink) {
                 <div class="flex-1 min-w-0">
                   <span class="text-sm text-gray-700 dark:text-gray-300">{{ child.label }}</span>
                   <span class="text-xs text-gray-400 ml-2">{{ itemHref(child) }}</span>
+                  <span v-if="child.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
+                  <UButton variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${child.label}`" @click="startEdit(child, item.id)" />
                   <UButton variant="ghost" size="xs" icon="i-lucide-chevron-up" :disabled="ci === 0" :aria-label="`Move ${child.label} up`" @click="moveItem(ci, -1, item.id)" />
                   <UButton variant="ghost" size="xs" icon="i-lucide-chevron-down" :disabled="ci === item.children.length - 1" :aria-label="`Move ${child.label} down`" @click="moveItem(ci, 1, item.id)" />
                   <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" class="!text-red-500 dark:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-950/20" :aria-label="`Remove ${child.label}`" @click="removeItem(child.id, item.id)" />
@@ -236,71 +227,7 @@ function itemHref(item: MenuItem | MenuLink) {
         <!-- Add item form -->
         <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 space-y-3">
           <h3 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Add item</h3>
-
-          <!-- Type toggle -->
-          <div class="flex rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden w-fit text-xs">
-            <button
-              class="px-3 py-1.5 transition-colors"
-              :class="addType === 'page' ? 'bg-primary-600 text-white' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'"
-              @click="addType = 'page'"
-            >
-              Page
-            </button>
-            <button
-              class="px-3 py-1.5 transition-colors"
-              :class="addType === 'url' ? 'bg-primary-600 text-white' : 'text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800'"
-              @click="addType = 'url'"
-            >
-              Custom URL
-            </button>
-          </div>
-
-          <div class="grid grid-cols-2 gap-3">
-            <!-- Page select or URL input -->
-            <UFormField :label="addType === 'page' ? 'Page' : 'URL'">
-              <USelect
-                v-if="addType === 'page'"
-                v-model="addContentId"
-                :items="contentOptions"
-                placeholder="Choose a page…"
-              />
-              <UInput
-                v-else
-                v-model="addUrl"
-                placeholder="https://example.com"
-              />
-            </UFormField>
-
-            <!-- Label override -->
-            <UFormField label="Label" hint="Leave blank to use page title">
-              <UInput v-model="addLabel" placeholder="Optional label" />
-            </UFormField>
-
-            <!-- Parent (for nesting) -->
-            <UFormField label="Add under" hint="Creates a dropdown item">
-              <USelect
-                v-model="addParentId"
-                :items="[{ label: 'Top level', value: null }, ...topLevelItems.map(i => ({ label: i.label, value: i.id }))]"
-              />
-            </UFormField>
-
-            <!-- Target -->
-            <UFormField label="Open in">
-              <USelect
-                v-model="addTarget"
-                :items="[{ label: 'Same tab', value: '_self' }, { label: 'New tab', value: '_blank' }]"
-              />
-            </UFormField>
-          </div>
-
-          <UButton
-            variant="outline"
-            icon="i-lucide-plus"
-            :disabled="addType === 'page' ? !addContentId : !addUrl.trim()"
-            @click="addItem"
-          >
-            Add to menu
-          </UButton>
+          <AdminMenusItemForm :parents="parentChoices()" submit-label="Add to menu" @submit="addItem" />
         </div>
       </div>
 
@@ -346,5 +273,20 @@ function itemHref(item: MenuItem | MenuLink) {
         </UCard>
       </div>
     </div>
+
+    <UModal :open="!!editing" title="Edit menu item" @update:open="(v: boolean) => { if (!v) editing = null }">
+      <template #body>
+        <AdminMenusItemForm
+          v-if="editing"
+          :initial="editing.link"
+          :initial-parent-id="editing.parentId"
+          :parents="parentChoices(editing.link.id)"
+          :can-nest="!editingHasChildren"
+          submit-label="Save item"
+          @submit="saveEdit"
+          @cancel="editing = null"
+        />
+      </template>
+    </UModal>
   </div>
 </template>

@@ -999,9 +999,16 @@ The old **Admin → Contact Forms** page has been merged into Forms; links to it
 
 Build your site's menus at **Admin → Navigation**. A menu goes in one of three places: the **header**, the **footer** or a **sidebar**. Giving a menu a place takes it from whichever menu had it before, so each place shows one menu.
 
-- **Add an item**: a link to one of your pages (it follows the page if you rename it, and disappears if you unpublish it), or a link to any web address, such as `/blog` or another site. Items can open in a new tab.
-- **Nesting**: when adding an item, choose a parent to put it in that item's drop-down, one level deep.
+- **Add an item**, linking to:
+  - **Page or post**: any of your content (pages, posts, events, products or your own content types). Pick the type and search by title. The link follows the item if you rename it, and it's hidden while the item isn't published.
+  - **Category or tag**: a category or tag's archive, or the page listing all of them.
+  - **Address**: a path on your site (`/about`), a section of a page (`#contact`), another website, `mailto:` or `tel:`. The **Home**, **Blog** and **Search** buttons fill in the common ones.
+
+  Items can open in a new tab.
+- **Edit an item**: the pencil next to it changes its link, label, tab and where it sits.
+- **Nesting**: choose **Where** to put an item in another item's drop-down, one level deep. An item with its own drop-down stays at the top level.
 - **Order**: use the arrows next to each item.
+- On your site, the menu link for the page a visitor is on is highlighted.
 - **Languages**: on a page in another language, links go to that language's translation automatically. To translate the labels too, make a menu for that language (see [Multilingual Support](#multilingual-support-i18n)).
 - **Cookie settings**: a link to `#cookie-settings` reopens the cookie banner, if you'd like it in your footer.
 

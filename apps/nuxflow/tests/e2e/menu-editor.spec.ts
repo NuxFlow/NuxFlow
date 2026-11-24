@@ -1,0 +1,52 @@
+import { test, expect, request as playwrightRequest } from '@playwright/test'
+import { ADMIN_STORAGE_STATE_PATH } from './global-setup'
+import { gotoHydrated } from './helpers'
+
+/**
+ * Admin → Navigation → a menu: add a link (an address, then a page found by searching),
+ * then edit an existing one and save.
+ */
+
+test.use({ storageState: ADMIN_STORAGE_STATE_PATH })
+
+const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:8787'
+const run = Date.now().toString(36)
+let menuId = ''
+
+test.beforeAll(async () => {
+  const admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: ADMIN_STORAGE_STATE_PATH })
+  const created = await admin.post('/api/v1/menus', { data: { name: `Menu ${run}` } })
+  expect(created.ok(), await created.text()).toBe(true)
+  menuId = (await created.json() as { id: string }).id
+  await admin.dispose()
+})
+
+test('adds and edits menu items, and saves them', async ({ page }) => {
+  await gotoHydrated(page, `/admin/menus/${menuId}`)
+
+  // An address, with a label.
+  await page.getByRole('tab', { name: 'Address' }).click()
+  await page.getByPlaceholder(/\/about, #contact/).fill('/about')
+  await page.getByPlaceholder('Optional').first().fill('About')
+  await page.getByRole('button', { name: 'Add to menu' }).click()
+  await expect(page.getByText('About', { exact: true }).first()).toBeVisible()
+
+  // A common link.
+  await page.getByRole('button', { name: 'Blog', exact: true }).click()
+  await page.getByRole('button', { name: 'Add to menu' }).click()
+
+  // Edit the first one's label.
+  await page.getByRole('button', { name: 'Edit About' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByPlaceholder('Optional').fill('About us')
+  await dialog.getByRole('button', { name: 'Save item' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page.getByText('About us').first()).toBeVisible()
+
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByText('Menu saved').first()).toBeVisible()
+
+  const res = await page.request.get(`/api/v1/menus/${menuId}`)
+  const menu = await res.json() as { items: Array<{ label: string; url?: string }> }
+  expect(menu.items.map(i => [i.label, i.url])).toEqual([['About us', '/about'], ['Blog', '/blog']])
+})
