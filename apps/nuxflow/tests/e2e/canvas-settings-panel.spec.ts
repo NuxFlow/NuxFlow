@@ -49,6 +49,13 @@ const panelOf = (page: Page) => page.getByTestId('canvas-settings-panel')
 const frameOf = (page: Page) => page.frameLocator('[data-testid="canvas-frame"]')
 const blocksOf = (page: Page) => frameOf(page).locator('.group\\/block')
 
+/** Whether any of the element shows within the browser window. */
+async function isInViewport(locator: Locator): Promise<boolean> {
+  const b = await locator.boundingBox()
+  const size = locator.page().viewportSize()
+  return Boolean(b && size && b.y < size.height && b.y + b.height > 0)
+}
+
 async function openEditor(page: Page, viewport: { width: number; height: number }) {
   await page.setViewportSize(viewport)
   await gotoHydrated(page, `/admin/content/${contentId}`)
@@ -102,15 +109,21 @@ test.describe('Canvas settings panel', () => {
 
     // Before the page scrolls its end is below the fold, so the wheel has to carry on from
     // the end of the panel's own list to the page, not stop there.
+    // Scrolls as a person would, until the last field (every block's Anchor, under its own
+    // settings) is in sight — a fixed number of turns overshoots when the sidebar beside the
+    // editor makes the page longer.
     await page.mouse.move(box!.x + box!.width / 2, box!.y + 200)
-    for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 400)
+    const anchorHint = panelOf(page).locator('#canvas-block-anchor + p')
+    for (let i = 0; i < 20 && !(await anchorHint.isVisible() && await isInViewport(anchorHint)); i++) {
+      await page.mouse.wheel(0, 200)
+      await page.waitForTimeout(50)
+    }
 
     await expect.poll(async () => {
       const b = await panelOf(page).boundingBox()
       return b!.y + b!.height
     }).toBeLessThanOrEqual(DESKTOP.height)
-    // Its last field (every block's Anchor, under its own settings) can be reached.
-    await expect(panelOf(page).locator('#canvas-block-anchor + p')).toBeInViewport()
+    await expect(anchorHint).toBeInViewport()
   })
 
   test('the hero settings end at the Anchor field, with no blank space, on a phone', async ({ page }) => {

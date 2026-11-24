@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Admin → Appointments: one-to-one bookings made through Book an AdminAppointment blocks
+// Admin → Appointments: one-to-one bookings made through Book an Appointment blocks
 // (server/utils/appointments.ts). Read and changed through /_nuxflow/appointments (not /api;
 // see that route). Cancelling here always refunds what was paid and emails the customer.
 import type { AdminAppointment, AdminAppointmentList } from '#shared/lib/booking-types'

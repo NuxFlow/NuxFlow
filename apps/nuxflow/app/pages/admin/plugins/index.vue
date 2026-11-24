@@ -272,7 +272,7 @@ async function dynUninstall(id: string, name: string) {
 
           <div class="border-t border-gray-100 dark:border-gray-800 pt-3 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
             <UIcon name="i-lucide-package-search" class="w-3.5 h-3.5 shrink-0" />
-            Find community plugins by searching npm for <span class="font-mono bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">nuxflow-plugin</span>
+            A plugin comes from its author: they install it with the <span class="font-mono bg-gray-100 dark:bg-gray-800 px-1 py-0.5 rounded">nuxflow</span> command-line tool, or give you a file to upload here. Only install plugins from people you trust.
           </div>
         </div>
       </UCard>

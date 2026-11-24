@@ -17,9 +17,9 @@ const workersAiNotice = computed(() => {
     return 'Runs on your own Cloudflare account via the Workers AI binding. Includes a free daily usage allowance; usage beyond that bills to your Cloudflare account at a fraction of a cent. Needs the [ai] block in wrangler.toml uncommented, and the Workers Paid plan this project already requires.'
   }
   if (!props.hostedAi.included) {
-    return "Your site has no hosting plan, so the platform's AI isn't included. Choose a provider below and add your own API key to use AI."
+    return "Your site has no hosting plan, so the platform's AI isn't included. Choose a provider below and add your own API key to use AI. Making images needs your own OpenAI or Gemini key."
   }
-  return "Included with your hosting plan and counted as AI credits — your dashboard's Your plan card shows how many are left this month. If they run out, add your own key from one of the providers below."
+  return "Included with your hosting plan and counted as AI credits — your dashboard's Your plan card shows how many are left this month. If they run out, add your own key from one of the providers below. Images are made with your own OpenAI or Gemini key when you've added one, otherwise with the included AI (10 credits per image)."
 })
 
 const allProviderOptions = [

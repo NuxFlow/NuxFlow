@@ -139,7 +139,7 @@ const canCreate = computed(() => central && !!form.name.trim() && !!domain.value
           <p>
             <strong class="text-gray-900 dark:text-white">{{ form.name }}</strong> is ready at {{ form.domain }}, with {{ form.ownerEmail }}
             {{ poolResult.pending ? 'invited as its admin (they become admin once they confirm their email address)' : 'as its admin' }}.
-            Visitors reach it within about a minute, once the front-door router routes nuxflow.site addresses.
+            Visitors reach it within about a minute, once the front-door router sends its address to the pool.
           </p>
           <UAlert
             v-if="!poolResult.emailDelivery.sent"

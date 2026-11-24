@@ -1571,7 +1571,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'html-block/html',
     name: 'HTML',
-    description: 'Raw HTML block — paste any HTML snippet directly onto the page',
+    description: 'Your own HTML and iframe embeds. Scripts and <style> tags are removed (use Settings → Custom code for scripts).',
     icon: 'i-lucide-code-xml',
     category: 'advanced',
     component: 'HtmlBlock',

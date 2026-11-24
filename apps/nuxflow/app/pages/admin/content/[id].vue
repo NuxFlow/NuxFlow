@@ -792,6 +792,7 @@ onUnmounted(() => {
           }"
           :title="form.title"
           :slug="form.slug"
+          :public-path="item?.slug === form.slug ? item?.publicPath : undefined"
           :content-id="isNew ? undefined : id"
           :body-html="bodyHtml"
           @update:model-value="v => {
@@ -913,6 +914,10 @@ onUnmounted(() => {
           :title="form.title"
           :body-text="bodyText"
         />
+
+        <UCard v-if="!isNew">
+          <EditorRelatedContent :content-id="id" />
+        </UCard>
 
         <EditorRevisionHistory
           v-if="showRevisions && !isNew"
