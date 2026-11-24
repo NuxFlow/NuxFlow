@@ -208,7 +208,9 @@ async function createFolder() {
   const name = newFolderName.value.trim()
   if (!name) return
   await run(async () => {
-    await $fetch<unknown>('/api/v1/media/folders', { method: 'POST', body: { name } })
+    // Inside the folder being looked at, if any.
+    const parentId = typeof selectedFolderId.value === 'string' ? selectedFolderId.value : null
+    await $fetch<unknown>('/api/v1/media/folders', { method: 'POST', body: { name, parentId } })
     newFolderName.value = ''
     creatingFolder.value = false
     await refreshFolders()
@@ -225,10 +227,42 @@ function cancelCreatingFolder() {
   newFolderName.value = ''
 }
 
+// Renaming or moving a folder (POST /api/v1/media/folders with action: 'update').
+const TOP_FOLDER = '__top__'
+const editingFolder = ref<{ id: string; name: string; parentId: string } | null>(null)
+const editParentOptions = computed(() => {
+  const e = editingFolder.value
+  if (!e) return []
+  const blocked = folderAndInside(folders.value, e.id)
+  return [
+    { label: 'At the top', value: TOP_FOLDER },
+    ...folderTree(folders.value).filter(r => !blocked.has(r.folder.id)).map(r => ({ label: r.path, value: r.folder.id })),
+  ]
+})
+
+function startEditFolder(id: string) {
+  const f = folders.value.find(x => x.id === id)
+  if (f) editingFolder.value = { id: f.id, name: f.name, parentId: f.parentId ?? TOP_FOLDER }
+}
+
+async function saveFolder() {
+  const e = editingFolder.value
+  if (!e || !e.name.trim()) return
+  const ok = await run(async () => {
+    await $fetch<unknown>('/api/v1/media/folders', {
+      method: 'POST',
+      body: { action: 'update', id: e.id, name: e.name.trim(), parentId: e.parentId === TOP_FOLDER ? null : e.parentId },
+    })
+    await refreshFolders()
+    return true
+  }, { successTitle: 'Folder saved', errorTitle: "Couldn't save the folder", key: 'saveFolder' })
+  if (ok) editingFolder.value = null
+}
+
 async function deleteFolder(id: string) {
   const ok = await useConfirm().confirm({
     title: 'Delete this folder?',
-    description: 'Files inside will be moved to All files.',
+    description: 'Its files and folders move up into the folder it was in (or out of any folder, if it was at the top).',
     confirmLabel: 'Delete',
   })
   if (!ok) return
@@ -394,7 +428,7 @@ function isImage(mime: string) { return mime.startsWith('image/') }
 
 const folderOptions = computed(() => [
   { label: 'No folder', value: null },
-  ...folders.value.map(f => ({ label: f.name, value: f.id })),
+  ...folderTree(folders.value).map(r => ({ label: r.path, value: r.folder.id })),
 ])
 
 // Copied as a full address (a site-relative /_nuxflow/media/… link is no use pasted into an
@@ -463,6 +497,7 @@ async function copyUrl(url: string) {
         @submit-create="createFolder"
         @cancel-create="cancelCreatingFolder"
         @delete="deleteFolder"
+        @edit="startEditFolder"
       />
 
       <!-- Main content -->
@@ -573,6 +608,23 @@ async function copyUrl(url: string) {
           @generated="(url: string, mediaId?: string) => onAiImageGenerated(url)"
           @close="showAiImageModal = false"
         />
+      </template>
+    </UModal>
+
+    <UModal :open="!!editingFolder" title="Rename or move folder" @update:open="(v: boolean) => { if (!v) editingFolder = null }">
+      <template #body>
+        <form v-if="editingFolder" class="space-y-4" @submit.prevent="saveFolder">
+          <UFormField label="Name">
+            <UInput v-model="editingFolder.name" class="w-full" maxlength="100" autofocus />
+          </UFormField>
+          <UFormField label="Inside">
+            <USelect v-model="editingFolder.parentId" :items="editParentOptions" class="w-full" />
+          </UFormField>
+          <div class="flex justify-end gap-2">
+            <UButton variant="ghost" color="neutral" @click="editingFolder = null">Cancel</UButton>
+            <UButton type="submit" :loading="isRunning('saveFolder')" :disabled="!editingFolder.name.trim()">Save</UButton>
+          </div>
+        </form>
       </template>
     </UModal>
   </div>

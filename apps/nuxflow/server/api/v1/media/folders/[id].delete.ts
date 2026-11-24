@@ -18,8 +18,9 @@ export default defineEventHandler(async (event) => {
   if (!folder) throw notFound('Folder not found')
 
   // Move files in this folder back to root rather than deleting them
+  // Its files and folders move up into the folder it was in (or to the top).
   const unfileMedia = db.update(media)
-    .set({ folderId: null })
+    .set({ folderId: folder.parentId ?? null })
     .where(and(eq(media.siteId, siteId), eq(media.folderId, id)))
 
   // Promote any subfolders to root level rather than leaving them pointing at a
@@ -28,7 +29,7 @@ export default defineEventHandler(async (event) => {
   // parentId in the table via its own ON DELETE SET NULL action mid-migration), so this
   // is the only thing preventing a dangling reference here.
   const reparentSubfolders = db.update(mediaFolders)
-    .set({ parentId: null })
+    .set({ parentId: folder.parentId ?? null })
     .where(and(eq(mediaFolders.siteId, siteId), eq(mediaFolders.parentId, id)))
 
   const folderDelete = db.delete(mediaFolders)
