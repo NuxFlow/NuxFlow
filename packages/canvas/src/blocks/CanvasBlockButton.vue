@@ -3,9 +3,12 @@ import { accentOr, onAccentOr } from '../utils/theme-colors'
 import { computed } from 'vue'
 import type { SpacingValue } from '../types'
 import { safeHref } from '../utils/sanitize-html'
+import { newTabAttrs } from '../utils/links'
 import { spacingToCss } from '../utils/spacing'
 
 const props = withDefaults(defineProps<{
+  /** Open the button's link in a new tab. */
+  newTab?: boolean
   label?: string
   url?: string
   align?: 'left' | 'center' | 'right'
@@ -56,6 +59,7 @@ const buttonStyle = computed(() => {
     >
       <a
         :href="safeHref(url)"
+        v-bind="newTabAttrs(newTab)"
         class="inline-flex items-center justify-center font-semibold transition-all duration-200 hover:opacity-90 active:scale-[0.98] shadow-sm"
         :style="buttonStyle"
         :class="[

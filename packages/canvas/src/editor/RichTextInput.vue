@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch, nextTick } from 'vue'
 import { useEditor, EditorContent } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import { useAiImprove, AI_IMPROVE_ACTIONS } from './useAiImprove'
+import { linkUrlProblem } from '../utils/links'
 
 const props = defineProps<{ modelValue: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
@@ -10,7 +11,8 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const editor = useEditor({
   extensions: [
     // StarterKit v3 bundles Link (and Underline) — configured here, not added again.
-    StarterKit.configure({ link: { openOnClick: false, autolink: true, defaultProtocol: 'https' } }),
+    // TipTap's default puts target="_blank" on every link; here it's the author's choice.
+    StarterKit.configure({ link: { openOnClick: false, autolink: true, defaultProtocol: 'https', HTMLAttributes: { target: null, rel: null } } }),
   ],
   content: props.modelValue ?? '',
   editorProps: { attributes: { class: 'nuxflow-richtext-input-prose' } },
@@ -42,10 +44,12 @@ const showLinkInput = ref(false)
 const linkUrlDraft = ref('')
 const linkUrlError = ref('')
 const linkUrlInputRef = ref<HTMLInputElement | null>(null)
+const linkNewTab = ref(false)
 
 function addLink() {
-  const previousUrl = editor.value?.getAttributes('link').href as string | undefined
-  linkUrlDraft.value = previousUrl || 'https://'
+  const attrs = editor.value?.getAttributes('link') ?? {}
+  linkUrlDraft.value = (attrs.href as string | undefined) || ''
+  linkNewTab.value = attrs.target === '_blank'
   linkUrlError.value = ''
   showLinkInput.value = true
   nextTick(() => linkUrlInputRef.value?.select())
@@ -58,17 +62,16 @@ function confirmLink() {
     showLinkInput.value = false
     return
   }
-  // A bare "https://" (the default draft value, left untouched) or anything else that
-  // doesn't parse as a real URL is rejected here rather than silently stored — the
-  // previous window.prompt() version had no such check.
-  try {
-    const parsed = new URL(url)
-    if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('unsupported protocol')
-  } catch {
-    linkUrlError.value = 'Enter a valid http(s) URL'
+  // A site path, #section, web address, mailto: or tel: (utils/links.ts); anything else is
+  // rejected here rather than silently stored.
+  const problem = linkUrlProblem(url)
+  if (problem) {
+    linkUrlError.value = problem
     return
   }
-  editor.value?.chain().focus().extendMarkRange('link').setLink({ href: url }).run()
+  editor.value?.chain().focus().extendMarkRange('link')
+    .setLink({ href: url, target: linkNewTab.value ? '_blank' : null, rel: linkNewTab.value ? 'noopener noreferrer' : null })
+    .run()
   showLinkInput.value = false
 }
 
@@ -204,12 +207,17 @@ function applyAiAlternative(alt: string) {
             ref="linkUrlInputRef"
             v-model="linkUrlDraft"
             type="text"
-            placeholder="https://example.com"
+            placeholder="/about, #section or a web address"
+            aria-label="Link to"
             class="w-full px-2 py-1 text-xs rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500"
             @keydown.enter.prevent="confirmLink"
             @keydown.escape.prevent="cancelLink"
           >
           <p v-if="linkUrlError" class="text-[11px] text-red-500 mt-1">{{ linkUrlError }}</p>
+          <label class="flex items-center gap-1.5 mt-1.5 text-[11px] text-gray-600 dark:text-gray-300">
+            <input v-model="linkNewTab" type="checkbox" class="rounded">
+            Open in a new tab
+          </label>
           <div class="flex justify-end gap-1.5 mt-1.5">
             <button type="button" class="px-2 py-0.5 text-[11px] text-gray-500 hover:text-gray-800 dark:hover:text-gray-200 transition-colors" @click="cancelLink">
               Cancel

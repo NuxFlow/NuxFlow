@@ -64,6 +64,9 @@ const editor = useEditor({
         openOnClick: false,
         autolink: true,
         defaultProtocol: 'https',
+        // TipTap's default puts target="_blank" on every link; a link opens in a new tab
+        // only when the author ticks it in the link panel.
+        HTMLAttributes: { target: null, rel: null },
       },
     }),
     Image.configure({
@@ -257,15 +260,28 @@ const { tools } = useTipTapToolbar(editor, {
           :ref="(el) => { linkPanel.linkUrlInputRef.value = el as HTMLInputElement | null }"
           v-model="linkPanel.linkUrlDraft.value"
           type="text"
-          placeholder="https://example.com"
+          placeholder="A page's name, /about, #section or a web address"
+          aria-label="Link to"
           class="flex-1 min-w-0 px-2 py-1.5 text-sm rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500"
           @keydown.enter.prevent="linkPanel.confirmLink()"
           @keydown.escape.prevent="linkPanel.cancelLink()"
         >
+        <label class="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300 shrink-0">
+          <input v-model="linkPanel.linkNewTab.value" type="checkbox" class="rounded">
+          New tab
+        </label>
         <UButton size="xs" variant="ghost" @click="linkPanel.cancelLink()">Cancel</UButton>
         <UButton size="xs" color="primary" @click="linkPanel.confirmLink()">{{ linkPanel.linkUrlDraft.value.trim() ? 'Apply' : 'Remove link' }}</UButton>
       </div>
       <p v-if="linkPanel.linkUrlError.value" class="text-xs text-red-500 mt-1.5">{{ linkPanel.linkUrlError.value }}</p>
+      <ul v-if="linkPanel.suggestions.value.length" class="mt-2 rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 divide-y divide-gray-100 dark:divide-gray-700" aria-label="Pages and posts">
+        <li v-for="s in linkPanel.suggestions.value" :key="s.id">
+          <button type="button" class="w-full text-left px-2 py-1.5 text-sm hover:bg-gray-50 dark:hover:bg-gray-700 flex items-center justify-between gap-2" @click="linkPanel.pickSuggestion(s)">
+            <span class="truncate">{{ s.title }}</span>
+            <span class="text-xs text-gray-400 shrink-0">{{ s.type }} · {{ s.path }}</span>
+          </button>
+        </li>
+      </ul>
     </div>
 
     <!-- Video panel -->

@@ -5,6 +5,8 @@ import NuxLightbox from './NuxLightbox.vue'
 import NuxImage from './NuxImage.vue'
 import { spacingToCss } from '../utils/spacing'
 import { normalizeImageValue, type ImageFieldValue } from '../utils/json'
+import { safeHref } from '../utils/sanitize-html'
+import { newTabAttrs } from '../utils/links'
 
 const props = withDefaults(defineProps<{
   // Accepts either shape: a bare URL string (every block prop stored before the media
@@ -21,6 +23,9 @@ const props = withDefaults(defineProps<{
   focalX?: number | null
   focalY?: number | null
   lightbox?: boolean
+  /** Where clicking the image goes (ignored while the lightbox is on). */
+  linkUrl?: string
+  linkNewTab?: boolean
   padding?: SpacingValue
 }>(), {
   src: '',
@@ -33,6 +38,8 @@ const props = withDefaults(defineProps<{
   focalX: null,
   focalY: null,
   lightbox: false,
+  linkUrl: '',
+  linkNewTab: false,
   padding: undefined,
 })
 
@@ -58,6 +65,8 @@ const focus = computed(() => `${props.focalX ?? image.value.focalX ?? 50}% ${pro
 const cropped = computed(() => props.aspect && props.aspect !== 'original')
 
 const lightboxOpen = ref(false)
+// A link only when the lightbox isn't using the click.
+const href = computed(() => (!props.lightbox && props.linkUrl?.trim() ? safeHref(props.linkUrl) : ''))
 
 function handleClick() {
   if (props.lightbox && image.value.url) lightboxOpen.value = true
@@ -67,8 +76,8 @@ function handleClick() {
 <template>
   <div class="canvas-image" :style="containerStyle">
     <figure :class="[widthClass, wrapClass]">
+      <component :is="href ? 'a' : 'div'" v-if="image.url" :href="href || undefined" v-bind="href ? newTabAttrs(linkNewTab) : {}" class="block">
       <NuxImage
-        v-if="image.url"
         :src="image.url"
         :alt="alt"
         :width="image.width"
@@ -78,6 +87,7 @@ function handleClick() {
         :style="{ objectPosition: focus, ...(cropped ? { aspectRatio: aspect } : {}) }"
         @click="handleClick"
       />
+      </component>
       <div
         v-else
         class="w-full aspect-video bg-gray-100 dark:bg-gray-800 flex items-center justify-center rounded-lg"
