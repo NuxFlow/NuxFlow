@@ -9,6 +9,9 @@ const appearance = reactive({
   darkMode: 'auto' as 'auto' | 'light' | 'dark',
   primaryColor: '#00dc82',
   fontSans: 'system',
+  fontHeading: 'same',
+  // The light/dark button in the site header (only shown while the scheme follows the visitor).
+  showColorToggle: true,
 })
 
 const darkModeOptions = [
@@ -22,6 +25,10 @@ const fontOptions = [
   { label: 'System default', value: 'system' },
   ...SITE_FONTS.map(f => ({ label: f.value, value: f.value })),
 ]
+const headingFontOptions = [
+  { label: 'Same as the body font', value: 'same' },
+  ...fontOptions,
+]
 
 watch(settingsData, (d) => {
   if (!d) return
@@ -29,19 +36,28 @@ watch(settingsData, (d) => {
   appearance.darkMode = ((s['theme.dark_mode'] as string) ?? 'auto') as typeof appearance.darkMode
   appearance.primaryColor = (s['theme.primary_color'] as string) ?? '#00dc82'
   appearance.fontSans = (s['theme.font_sans'] as string) ?? 'system'
+  appearance.fontHeading = (s['theme.font_heading'] as string) ?? 'same'
+  appearance.showColorToggle = s['frontend.show_color_toggle'] !== false && s['frontend.show_color_toggle'] !== 'false'
 }, { immediate: true })
 
 const savingAppearance = computed(() => isRunning('save'))
 
-function changedAppearance(): Record<string, string> {
+function changedAppearance(): Record<string, string | boolean> {
   const s = (settingsData.value?.settings ?? {}) as Record<string, unknown>
-  const next: Record<string, string> = {
+  const next: Record<string, string | boolean> = {
     'theme.dark_mode': appearance.darkMode,
     'theme.primary_color': appearance.primaryColor,
     'theme.font_sans': appearance.fontSans,
+    'theme.font_heading': appearance.fontHeading,
+    'frontend.show_color_toggle': appearance.showColorToggle,
   }
-  const defaults: Record<string, string> = { 'theme.dark_mode': 'auto', 'theme.primary_color': '#00dc82', 'theme.font_sans': 'system' }
-  return Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== ((s[key] as string | undefined) ?? defaults[key])))
+  const defaults: Record<string, string | boolean> = { 'theme.dark_mode': 'auto', 'theme.primary_color': '#00dc82', 'theme.font_sans': 'system', 'theme.font_heading': 'same', 'frontend.show_color_toggle': true }
+  const stored = (key: string) => {
+    const v = s[key]
+    if (key === 'frontend.show_color_toggle') return v === undefined || v === null ? defaults[key] : v !== false && v !== 'false'
+    return (v as string | undefined) ?? defaults[key]
+  }
+  return Object.fromEntries(Object.entries(next).filter(([key, value]) => value !== stored(key)))
 }
 
 async function saveAppearance() {
@@ -153,6 +169,17 @@ const swatches = [
         <UFormField label="Body font">
           <USelect v-model="appearance.fontSans" :items="fontOptions" class="w-full max-w-xs" />
         </UFormField>
+
+        <UFormField label="Heading font">
+          <USelect v-model="appearance.fontHeading" :items="headingFontOptions" class="w-full max-w-xs" />
+        </UFormField>
+
+        <USwitch
+          v-if="appearance.darkMode === 'auto'"
+          v-model="appearance.showColorToggle"
+          label="Light/dark button in the site header"
+          description="Lets visitors switch between light and dark. Hidden anyway when the colour scheme is always light or always dark."
+        />
       </div>
 
       <template #footer>

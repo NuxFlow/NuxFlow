@@ -608,6 +608,46 @@ describe('html-block/html block definition', () => {
   })
 })
 
+describe('canvas-menu block definition', () => {
+  const block = CANVAS_BLOCKS.find(b => b.id === 'canvas-menu')!
+
+  it('exists, in the content category', () => {
+    expect(block).toBeDefined()
+    expect(block.category).toBe('content')
+    expect(block.component).toBe('CanvasBlockMenu')
+  })
+
+  it('lists dishes as a list field whose price and dietary labels are never translated', () => {
+    const items = block.fields.find(f => f.key === 'itemsJson')
+    expect(items?.type).toBe('list')
+    const sub = Object.fromEntries((items?.fields ?? []).map(f => [f.key, f]))
+    expect(sub.name?.type).toBe('text')
+    expect(sub.price?.translatable).toBe(false)
+    expect(sub.dietary?.translatable).toBe(false)
+  })
+
+  it('keeps the currency code out of translation', () => {
+    expect(block.fields.find(f => f.key === 'currency')?.translatable).toBe(false)
+  })
+})
+
+describe('canvas-google-reviews block definition', () => {
+  const block = CANVAS_BLOCKS.find(b => b.id === 'canvas-google-reviews')!
+
+  it('exists, in the content category', () => {
+    expect(block).toBeDefined()
+    expect(block.category).toBe('content')
+    expect(block.component).toBe('CanvasBlockGoogleReviews')
+  })
+
+  it('shows at most the five reviews Google gives, three by default', () => {
+    const max = block.fields.find(f => f.key === 'maxReviews')
+    expect(max?.type).toBe('number')
+    expect(max?.max).toBe(5)
+    expect(block.defaultProps.maxReviews).toBe(3)
+  })
+})
+
 // ---------------------------------------------------------------------------
 // Membership Pricing block
 // ---------------------------------------------------------------------------

@@ -16,7 +16,7 @@ const props = defineProps<{
   isLast?: boolean
 }>()
 
-const registry = inject<Pick<CanvasBlockRegistry, 'resolve'> | null>('nuxflow:blockRegistry', null)
+const registry = inject<Pick<CanvasBlockRegistry, 'resolve' | 'meta'> | null>('nuxflow:blockRegistry', null)
 const api = inject(canvasApiKey, null)
 
 const definition = computed(() => getBlockDefinition(props.block.type))
@@ -93,7 +93,7 @@ function openAddPicker(slotId: string) {
 
       <!-- Block label -->
       <span class="text-xs font-medium text-gray-500 dark:text-gray-400 px-1.5">
-        {{ definition?.name ?? block.type }}
+        {{ definition?.name ?? registry?.meta?.(block.type)?.name ?? block.type }}
       </span>
 
       <div class="w-px h-3.5 bg-gray-200 dark:bg-gray-700 mx-0.5" />

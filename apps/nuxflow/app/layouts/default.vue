@@ -9,6 +9,8 @@ const { data: site } = await useFetch<PublicSite>('/api/public/site', {
   headers: useRequestHeaders(['host']),
 })
 
+// NuxFlow's own words (the skip link) in the page's language.
+const { t: skipText } = usePublicText()
 const canonicalBase = computed(() => site.value?.canonicalBase ?? '')
 const siteName = computed(() => site.value?.name ?? '')
 const requestOrigin = useRequestURL().origin
@@ -97,6 +99,8 @@ useHead({
 
 <template>
   <div class="mesh-bg min-h-screen flex flex-col">
+    <!-- For keyboard and screen-reader users: past the header and menu, straight to the page. -->
+    <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-white focus:text-gray-900 focus:shadow-lg focus:ring-2 focus:ring-primary-500">{{ skipText('skipToContent') }}</a>
     <template v-if="headerBlockId">
       <component :is="resolve(headerBlockId)" v-if="resolve(headerBlockId)" />
       <ClientOnly v-else>
@@ -109,7 +113,7 @@ useHead({
     <PublicSiteHeader v-else />
 
     <div class="flex flex-1">
-      <main class="flex-1 min-w-0">
+      <main id="main-content" tabindex="-1" class="flex-1 min-w-0 focus:outline-none">
         <slot />
       </main>
       <PublicSiteSidebar />
