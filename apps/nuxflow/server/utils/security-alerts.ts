@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { notifications, sites } from '@nuxflow/db/schema'
+import { accounts, notifications, sites } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
 import { createSystemEvent } from './system-event'
 import { getCfEnv, getExecutionContext, waitUntil } from './cf-env'
@@ -194,6 +194,11 @@ export const AUTH_PATH_ALERTS: Record<string, { type: string; title: string; bod
     title: 'A passkey was added to your account',
     body: 'A new passkey can now be used to sign in to your account.',
   },
+  '/api/auth/unlink-account': {
+    type: 'security.account_linked',
+    title: 'A sign-in method was disconnected',
+    body: 'A Google or GitHub account was disconnected from your account and can no longer be used to sign in.',
+  },
   '/api/auth/passkey/delete-passkey': {
     type: 'security.passkey_removed',
     title: 'A passkey was removed from your account',
@@ -208,6 +213,25 @@ export async function alertForAuthPath(requestEvent: H3Event, userId: string, pa
   if (!siteEvent) return
   const { browser, os } = describeUserAgent(getHeader(requestEvent, 'user-agent'))
   await sendSecurityAlert(siteEvent, userId, alert.type, alert.title, `${alert.body} This happened from ${browser} on ${os} at ${nowUtc()}.`)
+}
+
+const PROVIDER_NAMES: Record<string, string> = { google: 'Google', github: 'GitHub' }
+
+/**
+ * A Google or GitHub account was connected to an account that already had another way to
+ * sign in (from Better Auth's account create hook). A brand-new sign-up through Google has
+ * only that one account, so it isn't reported: there's nothing else for it to take over.
+ */
+export async function alertOnAccountLinked(requestEvent: H3Event, userId: string, providerId: string): Promise<void> {
+  if (providerId === 'credential') return
+  const others = await useDb(requestEvent).select({ id: accounts.id }).from(accounts).where(eq(accounts.userId, userId)).limit(2)
+  if (others.length < 2) return
+  const siteEvent = await siteEventForRequest(requestEvent)
+  if (!siteEvent) return
+  const provider = PROVIDER_NAMES[providerId] ?? providerId
+  const { browser, os } = describeUserAgent(getHeader(requestEvent, 'user-agent'))
+  await sendSecurityAlert(siteEvent, userId, 'security.account_linked', `${provider} was connected to your account`,
+    `Your ${provider} account can now be used to sign in. This happened from ${browser} on ${os} at ${nowUtc()}. If this wasn't you, disconnect it on your account page and change your password.`)
 }
 
 /** For routes that already run with a site context (/api/v1/**). Background, never throws. */

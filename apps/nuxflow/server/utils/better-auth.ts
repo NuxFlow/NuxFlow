@@ -10,7 +10,7 @@ import { createIsolateCache } from './isolate-cache'
 import { renderEmailTemplate, type EmailTemplateInput } from './email-template'
 import { loadEmailConfig, sendEmailWithConfig } from './email'
 import { currentAuthEvent } from './auth-request-context'
-import { alertOnNewSignIn, alertForAuthPath } from './security-alerts'
+import { alertOnAccountLinked, alertOnNewSignIn, alertForAuthPath } from './security-alerts'
 import { waitUntil } from './cf-env'
 import { getAccountsOrigin } from './accounts-origin'
 import { activatePendingInvitations } from './invitations'
@@ -361,6 +361,18 @@ async function buildBetterAuthInstance(event: H3Event) {
             const siteId = requestEvent?.context.socialSignUpSiteId
             if (!requestEvent || !siteId || !isSocialSignUpPath(ctx?.path)) return
             await addSocialSignUpMember(requestEvent, siteId, user.id)
+          },
+        },
+      },
+      // Connecting Google/GitHub to an existing account is a security event (an attacker
+      // with a session could add their own way in).
+      account: {
+        create: {
+          after: async (account) => {
+            const requestEvent = currentAuthEvent()
+            if (!requestEvent) return
+            waitUntil(requestEvent, alertOnAccountLinked(requestEvent, account.userId, account.providerId)
+              .catch(err => console.error('[auth] Account linked alert failed:', err)))
           },
         },
       },

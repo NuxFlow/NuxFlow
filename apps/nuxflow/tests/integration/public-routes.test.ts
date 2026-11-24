@@ -253,6 +253,12 @@ describe('GET /api/public/dynamic-plugins', () => {
       hasServer: true, serverChecksum: 'deadbeef', clientChecksum: 'cafebabe',
       blockDefinitions: [{ id: 'b1', name: 'Block' }],
     })
+    // A switched-off plugin's blocks stay private.
+    await db.insert(dynamicPlugins).values({
+      id: 'com.example.off', siteId: SITE, name: 'Off', version: '1.0.0', isActive: false, hasClient: true,
+      hasServer: true, serverChecksum: 'deadbeef', clientChecksum: 'cafebabe',
+      blockDefinitions: [{ id: 'secret', name: 'Hidden' }],
+    })
     const res = await (pluginsHandler as Handler)(ev()) as { plugins: Record<string, unknown>[] }
     expect(res.plugins).toEqual([
       { id: 'com.example.mine', isActive: true, hasClient: true, blockDefinitions: [{ id: 'b1', name: 'Block' }] },

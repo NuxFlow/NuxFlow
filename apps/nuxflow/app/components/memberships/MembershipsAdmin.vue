@@ -132,11 +132,13 @@ async function saveTier() {
       interval: tierForm.interval,
       features: tierForm.features,
       isActive: tierForm.isActive,
-      stripeProductId: tierForm.stripeProductId || undefined,
-      stripePriceId: tierForm.stripePriceId || undefined,
-      lsProductId: tierForm.lsProductId || undefined,
-      lsVariantId: tierForm.lsVariantId || undefined,
-      paddleProductId: tierForm.paddleProductId || undefined,
+      // On an edit an emptied box clears the id (the server stores '' as none); a new tier
+      // just leaves out the ones not filled in.
+      stripeProductId: tierForm.stripeProductId || (isEdit ? '' : undefined),
+      stripePriceId: tierForm.stripePriceId || (isEdit ? '' : undefined),
+      lsProductId: tierForm.lsProductId || (isEdit ? '' : undefined),
+      lsVariantId: tierForm.lsVariantId || (isEdit ? '' : undefined),
+      paddleProductId: tierForm.paddleProductId || (isEdit ? '' : undefined),
     }
     if (editingTier.value) {
       await $fetch<unknown>(`/api/v1/memberships/${editingTier.value.id}`, { method: 'PATCH', body })
@@ -247,7 +249,7 @@ const tabs = [
                 </UBadge>
               </div>
               <p class="text-2xl font-bold text-primary-500 mt-1">
-                {{ tier.currency }}{{ tier.price.toFixed(2) }}
+                {{ formatPrice(tier.price, tier.currency) }}
                 <span class="text-sm font-normal text-gray-400">/ {{ INTERVAL_LABELS[tier.interval] }}</span>
               </p>
               <p v-if="tier.description" class="text-xs text-gray-400 mt-1">{{ tier.description }}</p>

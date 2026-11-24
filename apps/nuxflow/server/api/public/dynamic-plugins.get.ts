@@ -1,6 +1,6 @@
 import { useDb } from '../../utils/db'
 import { dynamicPlugins } from '@nuxflow/db/schema'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { withEdgeCache } from '../../utils/edge-cache'
 
 const CACHE_MAX_AGE = 60
@@ -18,8 +18,10 @@ export default defineEventHandler(async (event) => {
 
   return withEdgeCache(event, CACHE_MAX_AGE, async () => {
     const db = useDb(event)
+    // Switched-off plugins (and ones with no block code) aren't anyone's business: their
+    // block definitions stay private until an admin turns them on.
     const rows = await db.query.dynamicPlugins.findMany({
-      where: eq(dynamicPlugins.siteId, siteId),
+      where: and(eq(dynamicPlugins.siteId, siteId), eq(dynamicPlugins.isActive, true), eq(dynamicPlugins.hasClient, true)),
       columns: { id: true, isActive: true, hasClient: true, blockDefinitions: true },
     })
 

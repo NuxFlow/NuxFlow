@@ -7,6 +7,7 @@ import { resolveSiteIdForHost } from './security-alerts'
 import { isPublicRegistrationOpen } from './registration'
 import { assertWithinPlan } from './hosting-plans'
 import { clearCachedRole } from './role-cache'
+import { recordMemberJoined } from './member-joined'
 
 // Accounts made by signing in with Google or GitHub. Better Auth creates them on its own
 // (the OAuth callback), outside api/public/auth/register.post.ts, so the site's "allow
@@ -39,4 +40,5 @@ export async function socialSignUpSite(event: H3Event): Promise<string | null> {
 export async function addSocialSignUpMember(event: H3Event, siteId: string, userId: string): Promise<void> {
   await useDb(event).insert(userSiteRoles).values({ id: ulid(), userId, siteId, role: 'member' }).onConflictDoNothing()
   clearCachedRole(userId, siteId)
+  recordMemberJoined(event, siteId, userId, 'social')
 }

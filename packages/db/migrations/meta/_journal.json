@@ -141,6 +141,13 @@
       "when": 1795534317225,
       "tag": "0019_inbox_cc",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "6",
+      "when": 1795542540180,
+      "tag": "0020_search_empty_excerpt",
+      "breakpoints": true
     }
   ]
 }

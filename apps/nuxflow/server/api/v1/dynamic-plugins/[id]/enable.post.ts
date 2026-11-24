@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
   // was the site's first active client plugin — dynamic-plugins.client.ts uses that flag
   // to decide whether to fetch plugin blocks at all, so a stale `false` would silently
   // keep this plugin's blocks from ever registering client-side until the cache expires.
-  await purgeEdgeCache(event, ['/api/public/site'])
+  await purgeEdgeCache(event, ['/api/public/dynamic-plugins', '/api/public/site'])
 
   return { success: true, grantedPermissions: requested }
 })
