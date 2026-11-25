@@ -2,7 +2,7 @@ import { notifyReviewChange } from '../../../utils/review-notify'
 import { z } from 'zod'
 import { assertDemoAllowsContent } from '../../../utils/demo-mode'
 import { useDb } from '../../../utils/db'
-import { requireRole, roleAtLeast, AUTHOR_SETTABLE_STATUSES, assertCanEditContentItem } from '../../../utils/permissions'
+import { requireRole, roleAtLeast, AUTHOR_SETTABLE_STATUSES, assertCanEditContentItem, getUserSiteRole, type Role } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { aiAssistSchema, aiAuditDetails, auditAction } from '../../../utils/ai-provenance'
 import { queueContentPublishedPush } from '../../../utils/push-content'
@@ -35,6 +35,7 @@ const bodySchema = z.object({
   title: z.string().min(1).max(500).optional(),
   slug: z.string().min(1).max(500).optional(),
   status: z.enum(['draft', 'review', 'published', 'scheduled', 'archived']).optional(),
+  authorId: z.string().min(1).max(100).optional(),
   content: z.unknown().optional(),
   seoTitle: z.string().max(200).optional(),
   seoDescription: z.string().max(500).optional(),
@@ -76,6 +77,17 @@ export default defineEventHandler(async (event) => {
 
   const existing = await getContentItemOrThrow(db, siteId, id, 'Not found')
   assertCanEditContentItem(role, userId, existing)
+
+  // Reassigning authorship is editor+ only, and the target must be a staff member on this site.
+  if (body.authorId !== undefined && body.authorId !== existing.authorId) {
+    if (!roleAtLeast(role, 'editor')) {
+      forbidden('Only an editor or higher can change the author')
+    }
+    const targetRole = await getUserSiteRole(db, body.authorId, siteId)
+    if (!targetRole || !roleAtLeast(targetRole.role as Role, 'author')) {
+      throw validationError('Selected author is not a staff member on this site')
+    }
+  }
 
   // sourceItemId links a translation to its original — it must point at an item on this
   // same site (public page translation lookups trust this link).
@@ -171,9 +183,11 @@ export default defineEventHandler(async (event) => {
       ...(visibility !== undefined ? { visibility } : {}),
       version: nextVersion,
       updatedAt: sql`(datetime('now'))`,
-      publishedAt: updateFields.status === 'published' && !existing.publishedAt
-        ? sql`(datetime('now'))`
-        : existing.publishedAt,
+      publishedAt: updateFields.publishedAt !== undefined
+        ? updateFields.publishedAt
+        : (updateFields.status === 'published' && !existing.publishedAt
+            ? sql`(datetime('now'))`
+            : existing.publishedAt),
     })
     .where(scopedById(contentItems.id, id, contentItems.siteId, siteId))
 

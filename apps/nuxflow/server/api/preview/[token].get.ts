@@ -3,6 +3,7 @@ import { useDb } from '../../utils/db'
 import { contentItems } from '@nuxflow/db/schema'
 import { and, eq, gt } from 'drizzle-orm'
 import { PREVIEW_COOKIE, PREVIEW_COOKIE_MAX_AGE_SECONDS } from '../../utils/preview'
+import { itemPublicPath } from '../../utils/public-page'
 
 export default defineEventHandler(async (event) => {
   const token = getRouterParam(event, 'token')!
@@ -15,7 +16,7 @@ export default defineEventHandler(async (event) => {
       eq(contentItems.siteId, siteId),
       gt(contentItems.previewTokenExpiresAt, new Date().toISOString()),
     ),
-    columns: { slug: true },
+    columns: { slug: true, locale: true, sourceItemId: true },
   })
 
   if (!item) throw notFound('Invalid or expired preview link')
@@ -31,5 +32,6 @@ export default defineEventHandler(async (event) => {
   })
   setHeader(event, 'Cache-Control', 'private, no-store')
   setHeader(event, 'X-Robots-Tag', 'noindex')
-  return sendRedirect(event, item.slug === 'home' ? '/' : `/${item.slug}`, 302)
+  const path = await itemPublicPath(db, siteId, item)
+  return sendRedirect(event, path, 302)
 })

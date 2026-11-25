@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { assertDemoAllowsContent } from '../../../utils/demo-mode'
 import { useDb } from '../../../utils/db'
-import { requireRole, roleAtLeast, AUTHOR_SETTABLE_STATUSES } from '../../../utils/permissions'
+import { requireRole, roleAtLeast, AUTHOR_SETTABLE_STATUSES, getUserSiteRole, type Role } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { aiAssistSchema, aiAuditDetails, auditAction } from '../../../utils/ai-provenance'
 import { getContentTypeBySlugOrThrow, getContentItemOrThrow, deriveVisibilityFromSettings, archiveReplacedTranslations } from '../../../utils/content-queries'
@@ -36,6 +36,7 @@ const bodySchema = z.object({
   slug: z.string().min(1).max(500),
   typeSlug: z.string().default('page'),
   status: z.enum(['draft', 'review', 'published', 'scheduled', 'archived']).default('draft'),
+  authorId: z.string().min(1).max(100).optional(),
   content: z.unknown().optional(),
   seoTitle: z.string().max(200).optional(),
   seoDescription: z.string().max(500).optional(),
@@ -104,17 +105,31 @@ export default defineEventHandler(async (event) => {
   const productPlan = type.slug === 'product' && !body.sourceItemId
     ? await planProductSave(event, db, siteId, id, productInput ?? defaultProductInput(ulid()))
     : null
+  let authorId = userId
+  if (body.authorId && body.authorId !== userId) {
+    if (!roleAtLeast(role, 'editor')) {
+      forbidden('Only an editor or higher can assign a different author')
+    }
+    const targetRole = await getUserSiteRole(db, body.authorId, siteId)
+    if (!targetRole || !roleAtLeast(targetRole.role as Role, 'author')) {
+      throw validationError('Selected author is not a staff member on this site')
+    }
+    authorId = body.authorId
+  }
+
   const itemInsert = db.insert(contentItems).values({
     id,
     siteId,
     typeId: type.id,
-    authorId: userId,
+    authorId,
     title: body.title,
     slug: body.slug,
     status: body.status,
     // Created already-published (e.g. via the API or MCP) — stamp the publish date the
     // same way PATCH does on a first publish; feeds, sitemaps, and JSON-LD rely on it.
-    publishedAt: body.status === 'published' ? sql`(datetime('now'))` : null,
+    publishedAt: body.publishedAt !== undefined
+      ? body.publishedAt
+      : (body.status === 'published' ? sql`(datetime('now'))` : null),
     scheduledAt: body.scheduledAt || null,
     visibility: deriveVisibilityFromSettings(body.settings),
     content: body.content,

@@ -47,6 +47,9 @@ const { data: item, error: loadError, refresh } = await useAsyncData(
     termIds?: string[]
     product?: Omit<ProductForm, 'variants'> & { variants: Omit<ProductFormVariant, 'stockWas'>[] } | null
     shopCurrency?: string | null
+    publishedAt?: string | null
+    authorId?: string | null
+    authors?: { id: string; name: string }[]
   }>(`/api/v1/content/${id.value}`),
   { server: false },
 )
@@ -64,6 +67,8 @@ const form = reactive({
   slug: '',
   status: 'draft' as string,
   scheduledAt: undefined as string | undefined,
+  publishedAt: undefined as string | undefined,
+  authorId: undefined as string | undefined,
   content: EMPTY_DOC as unknown,
   seoTitle: '',
   seoDescription: '',
@@ -187,6 +192,8 @@ watch(item, (val) => {
   form.slug = val.slug ?? ''
   form.status = val.status ?? 'draft'
   form.scheduledAt = utcToZoned(val.scheduledAt, siteTimeZone.value) || undefined
+  form.publishedAt = utcToZoned(val.publishedAt, siteTimeZone.value) || undefined
+  form.authorId = val.authorId ?? undefined
   form.content = val.content ?? EMPTY_DOC
   form.seoTitle = val.seoTitle ?? ''
   form.seoDescription = val.seoDescription ?? ''
@@ -444,6 +451,8 @@ async function save(overrideStatus?: string) {
       slug: form.slug,
       status: overrideStatus ?? form.status,
       scheduledAt: form.scheduledAt ? zonedToUtc(form.scheduledAt, siteTimeZone.value) : null,
+      ...(form.publishedAt ? { publishedAt: zonedToUtc(form.publishedAt, siteTimeZone.value) } : (item.value?.publishedAt ? { publishedAt: null } : {})),
+      ...(form.authorId && form.authorId !== item.value?.authorId ? { authorId: form.authorId } : {}),
       content: form.content,
       seoTitle: form.seoTitle,
       seoDescription: form.seoDescription,
@@ -742,11 +751,12 @@ onUnmounted(() => {
       <!-- Sidebar -->
       <div class="space-y-4">
         <EditorPublishControls
-          :model-value="{ status: form.status, scheduledAt: form.scheduledAt }"
+          :model-value="{ status: form.status, scheduledAt: form.scheduledAt, publishedAt: form.publishedAt, authorId: form.authorId }"
+          :authors="item?.authors"
           :saving="saving"
           :time-zone="siteTimeZone"
           :readonly="!canEdit"
-          @update:model-value="v => { form.status = v.status; form.scheduledAt = v.scheduledAt }"
+          @update:model-value="v => { form.status = v.status; form.scheduledAt = v.scheduledAt; form.publishedAt = v.publishedAt; form.authorId = v.authorId }"
           @save="save()"
           @publish="publish()"
         />

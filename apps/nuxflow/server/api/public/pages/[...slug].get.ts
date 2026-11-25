@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
   // regardless of status. Checked before the published lookup so previewing an edited
   // draft never falls back to something else. Never cached, never indexed, not counted
   // as a page view, and not membership-gated — the token itself is the authorization.
-  const previewItem = await findPreviewItem(event, useDb(event), siteId, actualSlug)
+  const previewItem = await findPreviewItem(event, useDb(event), siteId, actualSlug, requestedLocale)
   if (previewItem) {
     setHeader(event, 'Cache-Control', 'private, no-store')
     setHeader(event, 'X-Robots-Tag', 'noindex')
