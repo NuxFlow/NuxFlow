@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { sha256Hex } from '../../../utils/buffer'
 import { useDb } from '../../../utils/db'
-import { requireRole, API_KEY_SCOPES } from '../../../utils/permissions'
+import { requireRole, API_KEY_SCOPES, allowedApiKeyScopesForRole } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { created } from '../../../utils/response'
 import { apiKeys } from '@nuxflow/db/schema'
@@ -19,10 +19,16 @@ const bodySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'admin')
+  const { userId, role } = await requireRole(event, 'author')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const body = await parseBody(event, bodySchema)
+
+  const allowed = new Set(allowedApiKeyScopesForRole(role))
+  const disallowed = body.scopes.filter(s => !allowed.has(s))
+  if (disallowed.length > 0) {
+    forbidden(`Your role cannot grant these scopes: ${disallowed.join(', ')}`)
+  }
 
   // Generate a cryptographically random API key using Web Crypto API (Cloudflare Workers compatible)
   const rawKey = `nf_${randomToken()}`

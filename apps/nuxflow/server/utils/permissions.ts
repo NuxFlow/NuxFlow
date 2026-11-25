@@ -22,6 +22,17 @@ export { isTeamRole, roleAtLeast, type Role }
 export const API_KEY_SCOPES = ['read:content', 'write:content', 'read:personal', 'manage:plugins', 'manage:themes', 'manage:settings'] as const
 export type ApiKeyScope = typeof API_KEY_SCOPES[number]
 
+const AUTHOR_SCOPES: readonly ApiKeyScope[] = ['read:content', 'write:content']
+const EDITOR_SCOPES: readonly ApiKeyScope[] = ['read:content', 'write:content', 'read:personal']
+
+/** Scopes a team member of `role` is permitted to grant to an API key they create. */
+export function allowedApiKeyScopesForRole(role: Role): readonly ApiKeyScope[] {
+  if (roleAtLeast(role, 'admin')) return API_KEY_SCOPES
+  if (roleAtLeast(role, 'editor')) return EDITOR_SCOPES
+  if (roleAtLeast(role, 'author')) return AUTHOR_SCOPES
+  return []
+}
+
 /**
  * True when the current request was authenticated via an API key (03.api-key-auth.ts)
  * whose own declared scopes include `scope`. Session-authenticated requests have no

@@ -208,7 +208,7 @@ test.describe('Super admin sites list', () => {
 test.describe('Settings side menu', () => {
   test('links to API keys and the audit log', async ({ page }) => {
     await page.goto('/admin/settings')
-    await page.getByRole('link', { name: /api keys/i }).click()
+    await page.locator('#admin-main').getByRole('link', { name: /api keys/i }).click()
     await expect(page).toHaveURL(/\/admin\/settings\/api-keys/)
     await expect(page.getByRole('heading', { name: /api keys/i })).toBeVisible()
   })

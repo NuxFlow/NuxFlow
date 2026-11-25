@@ -5,6 +5,7 @@ useHead({ title: 'API keys' })
 
 const { data, refresh } = await useFetch<{ apiKeys: ApiKeySummary[] }>('/api/v1/api-keys')
 const keys = computed(() => data.value?.apiKeys ?? [])
+const siteRole = useSiteRole()
 
 const newKey = ref('')
 const { run, isRunning } = useAdminAction()
@@ -18,14 +19,15 @@ const EXPIRY_OPTIONS = [
 ]
 // What each scope opens. Content scopes work over MCP (AI assistants) and the public
 // read API; the admin's own REST routes need a signed-in session (docs/mcp.md).
-const SCOPE_OPTIONS = [
-  { value: 'read:content', label: 'Read content, media, menus and redirects (MCP and the content list API)' },
-  { value: 'write:content', label: 'Create, update and publish content, media, menus and redirects (over MCP)' },
-  { value: 'read:personal', label: "Read people's data: form submissions, bookings, appointments, orders and the inbox (for AI assistants over MCP)" },
-  { value: 'manage:plugins', label: 'Install and remove plugins (for the nuxflow CLI)' },
-  { value: 'manage:themes', label: 'Upload and update themes (for the nuxflow CLI)' },
-  { value: 'manage:settings', label: 'Change the look and basic settings (for AI assistants over MCP: colours, fonts, light/dark, site name)' },
+const ALL_SCOPE_OPTIONS = [
+  { value: 'read:content', minRole: 'author' as const, label: 'Read content, media, menus and redirects (MCP and the content list API)' },
+  { value: 'write:content', minRole: 'author' as const, label: 'Create, update and publish content, media, menus and redirects (over MCP)' },
+  { value: 'read:personal', minRole: 'editor' as const, label: "Read people's data: form submissions, bookings, appointments, orders and the inbox (for AI assistants over MCP)" },
+  { value: 'manage:plugins', minRole: 'admin' as const, label: 'Install and remove plugins (for the nuxflow CLI)' },
+  { value: 'manage:themes', minRole: 'admin' as const, label: 'Upload and update themes (for the nuxflow CLI)' },
+  { value: 'manage:settings', minRole: 'admin' as const, label: 'Change the look and basic settings (for AI assistants over MCP: colours, fonts, light/dark, site name)' },
 ]
+const SCOPE_OPTIONS = computed(() => ALL_SCOPE_OPTIONS.filter(o => siteRole.can(o.minRole)))
 // Plugins run code on this site, so a key that can install them is as powerful as an
 // admin login. The server also requires the key's owner to still be an admin.
 const grantsAdminPower = computed(() => form.scopes.some(s => s.startsWith('manage:')))
@@ -76,7 +78,7 @@ const columns = [
 
 <template>
   <div class="space-y-6">
-    <UButton to="/admin/settings" icon="i-lucide-arrow-left" variant="link" color="neutral" size="sm" class="px-0">Settings</UButton>
+    <UButton v-if="siteRole.can('admin')" to="/admin/settings" icon="i-lucide-arrow-left" variant="link" color="neutral" size="sm" class="px-0">Settings</UButton>
     <h1 class="text-xl font-bold text-gray-900 dark:text-white">API Keys</h1>
 
     <!-- New key shown once -->
