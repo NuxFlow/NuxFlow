@@ -5,6 +5,7 @@ import { auditLogs, users } from '@nuxflow/db/schema'
 import { useDb } from './db'
 import { getClientIp } from './client-ip'
 import { notifySiteRole } from './notify'
+import { dispatchPluginHook } from './plugin-hooks'
 import { waitUntil } from './cf-env'
 
 export type MemberJoinedHow = 'registration' | 'social' | 'join'
@@ -40,6 +41,12 @@ export function recordMemberJoined(event: H3Event, siteId: string, userId: strin
       body: `${who}${user?.email && user.name ? ` (${user.email})` : ''} joined the site as a member.`,
       pushUrl: '/admin/users',
       actionLabel: 'See members',
+    })
+    await dispatchPluginHook(event, siteId, 'member.registered', {
+      userId,
+      name: user?.name ?? null,
+      email: user?.email ?? null,
+      how,
     })
   })().catch(err => console.error('[members] Recording a new member failed:', err)))
 }

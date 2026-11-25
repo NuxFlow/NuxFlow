@@ -4,7 +4,7 @@ import { consola } from 'consola'
 import { readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { apiPost, apiPut, ApiError, authenticateOrExit, AUTH_ARGS } from '../utils/api'
+import { apiDelete, apiGet, apiPost, apiPut, ApiError, authenticateOrExit, AUTH_ARGS } from '../utils/api'
 import { buildPlugin } from '../utils/build'
 import { scaffoldPlugin } from '../utils/scaffold-plugin'
 import { computeSha256, generateKeyPair, signPayload, type SigningPayload } from '../utils/signing'
@@ -332,6 +332,68 @@ export const pluginCommand = defineCommand({
         outro(result.needsApproval
           ? 'Plugin updated. It asks for new permissions, so it was switched off until an admin reviews and re-enables it in Admin → Plugins.'
           : 'Plugin updated. Its settings, stored data and approval were kept.')
+      },
+    }),
+
+    // ── nuxflow plugin list ─────────────────────────────────────────────────
+    list: defineCommand({
+      meta: { description: 'List dynamic plugins installed on a NuxFlow site' },
+      args: { ...AUTH_ARGS },
+      async run({ args }) {
+        intro('NuxFlow — Installed Plugins')
+        const s = spinner()
+        s.start('Authenticating…')
+        const { site, apiKey } = authenticateOrExit(s, args)
+        s.message('Fetching installed plugins…')
+        try {
+          const res = await apiGet(site, '/api/v1/dynamic-plugins', apiKey) as {
+            plugins?: Array<{ id: string; name: string; version: string; isActive: boolean }>
+          }
+          const plugins = res.plugins ?? []
+          s.stop(`Found ${plugins.length} plugin${plugins.length === 1 ? '' : 's'}.`)
+          if (plugins.length === 0) {
+            consola.info('No dynamic plugins installed on this site.')
+          } else {
+            for (const p of plugins) {
+              consola.log(`  ${p.id}  v${p.version}  [${p.isActive ? 'active' : 'disabled'}]  ${p.name}`)
+            }
+          }
+        } catch (e: unknown) {
+          s.stop('Failed to list plugins.')
+          consola.error((e as Error).message)
+          process.exit(1)
+        }
+        outro('Done.')
+      },
+    }),
+
+    // ── nuxflow plugin remove ───────────────────────────────────────────────
+    remove: defineCommand({
+      meta: { description: 'Uninstall a dynamic plugin from a NuxFlow site' },
+      args: {
+        id: { type: 'positional', description: 'Plugin ID (defaults to id in nuxflow.plugin.json)', required: false },
+        ...AUTH_ARGS,
+      },
+      async run({ args }) {
+        intro('NuxFlow — Remove Plugin')
+        let pluginId = typeof args.id === 'string' && args.id.trim() ? args.id.trim() : ''
+        if (!pluginId) {
+          const manifest = await orExit(readManifest(process.cwd()))
+          pluginId = manifest.id
+        }
+        const s = spinner()
+        s.start('Authenticating…')
+        const { site, apiKey } = authenticateOrExit(s, args)
+        s.message(`Removing plugin "${pluginId}"…`)
+        try {
+          await apiDelete(site, `/api/v1/dynamic-plugins/${encodeURIComponent(pluginId)}`, apiKey)
+          s.stop('Removed!')
+        } catch (e: unknown) {
+          s.stop('Remove failed.')
+          consola.error((e as Error).message)
+          process.exit(1)
+        }
+        outro(`Plugin "${pluginId}" has been removed from ${site}.`)
       },
     }),
 

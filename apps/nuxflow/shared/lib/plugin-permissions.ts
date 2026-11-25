@@ -20,7 +20,13 @@ export const PLUGIN_HOOK_EVENTS = {
   'content.unpublished': 'A page or post stops being public (unpublished, archived, deleted)',
   'form.submitted': 'Someone submits a form (includes what they typed)',
   'comment.created': 'Someone posts a comment (includes the comment text)',
+  'comment.approved': 'A comment is approved and published',
   'chat.lead': 'A visitor leaves their details in the website chat (includes their name, email and the conversation)',
+  'order.paid': 'An order is paid (includes customer name, email, and total)',
+  'booking.created': 'An event booking is confirmed (includes attendee name and email)',
+  'member.registered': 'A new member registers on the site (includes their name and email)',
+  'mailing_list.subscribed': 'Someone subscribes to the mailing list (includes their email address)',
+  'media.uploaded': 'A file is uploaded to the media library',
 } as const
 
 export type PluginHookEvent = keyof typeof PLUGIN_HOOK_EVENTS
@@ -109,7 +115,13 @@ export function describePermission(permission: string): PluginPermissionInfo {
   if (permission.startsWith('hook:')) {
     const name = permission.slice('hook:'.length)
     const label = isPluginHookEvent(name) ? PLUGIN_HOOK_EVENTS[name] : name
-    const personal = name === 'form.submitted' || name === 'comment.created' || name === 'chat.lead'
+    const personal = name === 'form.submitted'
+      || name === 'comment.created'
+      || name === 'chat.lead'
+      || name === 'order.paid'
+      || name === 'booking.created'
+      || name === 'member.registered'
+      || name === 'mailing_list.subscribed'
     return { title: `Be told: ${label.charAt(0).toLowerCase()}${label.slice(1)}`, description: `The plugin is sent the details when this happens${personal ? ', which can include visitors’ personal details' : ''}.`, risk: personal ? 'high' : 'low' }
   }
   return { title: permission, description: 'Unknown permission.', risk: 'high' }

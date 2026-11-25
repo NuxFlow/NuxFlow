@@ -3,6 +3,7 @@ import { getActiveProvider } from '../../../utils/media-providers/index'
 import { MAX_MEDIA_UPLOAD_BYTES, storeMediaFile } from '../../../utils/media-upload'
 import { created, httpError } from '../../../utils/response'
 import { requireSiteId } from '../../../utils/site-context'
+import { queuePluginHook } from '../../../utils/plugin-hooks'
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'author')
@@ -27,5 +28,12 @@ export default defineEventHandler(async (event) => {
   if (!file) throw badRequest('No file provided')
 
   const stored = await storeMediaFile(event, provider, { file, userId, siteId })
+  queuePluginHook(event, siteId, 'media.uploaded', {
+    id: stored.id,
+    filename: file.name,
+    mimeType: file.type,
+    size: file.size,
+    url: stored.url,
+  })
   return created(event, stored)
 })

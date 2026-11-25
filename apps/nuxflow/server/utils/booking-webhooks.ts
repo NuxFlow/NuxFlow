@@ -8,6 +8,7 @@ import { requireSiteId } from './site-context'
 import { assertWebhookSiteMatch } from './payments/webhook-sync'
 import { recordPassPurchase, sendPassPurchasedEmail } from './class-passes'
 import { notifySiteRole } from './notify'
+import { queuePluginHook } from './plugin-hooks'
 import { applyStripeRefundToBookings, releaseExpiredCheckout, settleBookingPayment } from './event-rsvp'
 import { expireShopOrder, settleShopOrder } from './shop-checkout'
 import { applyRefundToAppointments, releaseAppointmentCheckout, settleAppointmentPayment } from './appointments'
@@ -164,6 +165,15 @@ export async function handleOneOffCheckoutCompleted(event: H3Event, session: Str
   const amount = fromMinorUnits(session.amount_total ?? 0, currency)
   const paymentIntentId = intentId(session)
   const order = await settleOrder(event, session, kind)
+  queuePluginHook(event, siteId, 'order.paid', {
+    orderId: order.id,
+    number: order.number,
+    kind,
+    email: order.email,
+    name: order.name,
+    currency: order.currency,
+    totalMinor: order.totalMinor,
+  })
 
   if (kind === 'appointment' && metadata.appointmentId) {
     await settleAppointmentPayment(event, { appointmentId: metadata.appointmentId, sessionId: session.id, paymentIntentId, amount, currency })

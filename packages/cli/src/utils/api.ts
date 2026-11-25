@@ -44,6 +44,7 @@ async function request(method: string, site: string, path: string, apiKey: strin
   return data
 }
 
+export const apiGet    = (site: string, path: string, apiKey: string)                => request('GET',    site, path, apiKey)
 export const apiPost   = (site: string, path: string, apiKey: string, body: unknown) => request('POST',   site, path, apiKey, body)
 export const apiPatch  = (site: string, path: string, apiKey: string, body: unknown) => request('PATCH',  site, path, apiKey, body)
 export const apiPut    = (site: string, path: string, apiKey: string, body: unknown) => request('PUT',    site, path, apiKey, body)

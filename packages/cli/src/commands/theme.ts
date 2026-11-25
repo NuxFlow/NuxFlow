@@ -5,7 +5,7 @@ import { readFile, writeFile, readdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { zipSync } from 'fflate'
-import { apiPost, apiPatch, apiPostZip, authenticateOrExit, AUTH_ARGS } from '../utils/api'
+import { apiDelete, apiPost, apiPatch, apiPostZip, authenticateOrExit, AUTH_ARGS } from '../utils/api'
 import { scaffoldTheme } from '../utils/scaffold-theme'
 import { readManifest as readManifestFile, orExit } from '../utils/manifest'
 
@@ -179,6 +179,7 @@ export const themeCommand = defineCommand({
         try {
           await apiPatch(site, `/api/v1/themes/${manifest.deployedId}/css`, apiKey, {
             css,
+            name: manifest.name,
             version: manifest.version,
           })
           s.stop('Updated!')
@@ -188,7 +189,75 @@ export const themeCommand = defineCommand({
           process.exit(1)
         }
 
-        outro('Theme CSS updated — live on the next page request, no redeploy needed.')
+        outro('Theme CSS and metadata updated — live on the next page request, no redeploy needed.')
+      },
+    }),
+
+    // ── nuxflow theme activate ──────────────────────────────────────────────
+    activate: defineCommand({
+      meta: { description: 'Activate a deployed theme on a NuxFlow site' },
+      args: {
+        id: { type: 'positional', description: 'Theme ID (defaults to deployedId in nuxflow.theme.json)', required: false },
+        ...AUTH_ARGS,
+      },
+      async run({ args }) {
+        intro('NuxFlow — Activate Theme')
+        let themeId = typeof args.id === 'string' && args.id.trim() ? args.id.trim() : ''
+        if (!themeId) {
+          const manifest = await orExit(readManifest(process.cwd()))
+          if (!manifest.deployedId) {
+            consola.error('No deployedId in nuxflow.theme.json — pass a theme ID or run `nuxflow theme deploy` first')
+            process.exit(1)
+          }
+          themeId = manifest.deployedId
+        }
+        const s = spinner()
+        s.start('Authenticating…')
+        const { site, apiKey } = authenticateOrExit(s, args)
+        s.message(`Activating theme "${themeId}"…`)
+        try {
+          await apiPost(site, `/api/v1/themes/${encodeURIComponent(themeId)}/activate`, apiKey, {})
+          s.stop('Activated!')
+        } catch (e: unknown) {
+          s.stop('Activation failed.')
+          consola.error((e as Error).message)
+          process.exit(1)
+        }
+        outro(`Theme "${themeId}" is now active on ${site}.`)
+      },
+    }),
+
+    // ── nuxflow theme remove ────────────────────────────────────────────────
+    remove: defineCommand({
+      meta: { description: 'Delete a deployed theme from a NuxFlow site' },
+      args: {
+        id: { type: 'positional', description: 'Theme ID (defaults to deployedId in nuxflow.theme.json)', required: false },
+        ...AUTH_ARGS,
+      },
+      async run({ args }) {
+        intro('NuxFlow — Remove Theme')
+        let themeId = typeof args.id === 'string' && args.id.trim() ? args.id.trim() : ''
+        if (!themeId) {
+          const manifest = await orExit(readManifest(process.cwd()))
+          if (!manifest.deployedId) {
+            consola.error('No deployedId in nuxflow.theme.json — pass a theme ID or run `nuxflow theme deploy` first')
+            process.exit(1)
+          }
+          themeId = manifest.deployedId
+        }
+        const s = spinner()
+        s.start('Authenticating…')
+        const { site, apiKey } = authenticateOrExit(s, args)
+        s.message(`Removing theme "${themeId}"…`)
+        try {
+          await apiDelete(site, `/api/v1/themes/${encodeURIComponent(themeId)}`, apiKey)
+          s.stop('Removed!')
+        } catch (e: unknown) {
+          s.stop('Remove failed.')
+          consola.error((e as Error).message)
+          process.exit(1)
+        }
+        outro(`Theme "${themeId}" has been removed from ${site}.`)
       },
     }),
 

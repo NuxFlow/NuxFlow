@@ -7,6 +7,7 @@ import { getCommentByIdOrThrow } from '../../../utils/resource-queries'
 import { comments } from '@nuxflow/db/schema'
 import { scopedById } from '../../../utils/db-helpers'
 import { requireSiteId } from '../../../utils/site-context'
+import { queuePluginHook } from '../../../utils/plugin-hooks'
 
 const bodySchema = z.object({
   status: z.enum(['pending', 'approved', 'spam', 'trash']),
@@ -34,6 +35,16 @@ export default defineEventHandler(async (event) => {
   await batchWithAudit(db, [commentUpdate], auditInsert)
   // Approved comments are part of the cached page: approving or un-approving one changes it.
   await purgeCommentedPage(event, db, siteId, existing.itemId, existing.status === 'approved' || body.status === 'approved')
+
+  if (existing.status !== 'approved' && body.status === 'approved') {
+    queuePluginHook(event, siteId, 'comment.approved', {
+      id,
+      itemId: existing.itemId,
+      authorId: existing.authorId,
+      guestName: existing.guestName,
+      body: existing.body,
+    })
+  }
 
   return { id, status: body.status }
 })
