@@ -2,11 +2,22 @@
 // GET /api/v1/inbox/:id (one conversation) and GET /api/v1/mailboxes. Import-free.
 
 export type InboxMessageStatus = 'new' | 'read' | 'archived' | 'spam'
+export type InboxFolder = 'inbox' | 'new' | 'sent' | 'archived' | 'spam'
+
+export const MAX_OUTBOUND_ATTACHMENTS = 5
+export const MAX_OUTBOUND_ATTACHMENT_BYTES = 10 * 1024 * 1024
+
+export interface InboxTeamMember {
+  id: string
+  name: string
+  email: string
+}
 
 /** One row of the message list. */
 export interface InboxMessage {
   id: string
   threadId: string
+  direction: 'inbound' | 'outbound'
   mailboxId: string | null
   /** null once the address it arrived at has been deleted. */
   mailboxName: string | null
@@ -19,6 +30,9 @@ export interface InboxMessage {
   /** AI triage: lead, support, spam or other. */
   category: string | null
   aiSummary: string | null
+  assignedToUserId: string | null
+  assignedToName: string | null
+  hasNotes: boolean
   attachmentCount: number
   createdAt: string
 }
@@ -71,7 +85,16 @@ export interface InboxThreadMessage {
 }
 
 export interface InboxThreadResponse {
-  message: { id: string; threadId: string; mailboxId: string | null; status: InboxMessageStatus; subject: string }
+  message: {
+    id: string
+    threadId: string
+    mailboxId: string | null
+    status: InboxMessageStatus
+    subject: string
+    assignedToUserId: string | null
+    assignedToName: string | null
+    notes: string | null
+  }
   thread: InboxThreadMessage[]
 }
 

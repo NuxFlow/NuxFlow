@@ -8,10 +8,17 @@ import { useDb } from './db'
 import { getSiteInfo, isPrimarySite } from './site-info'
 import { countUsage } from './usage'
 import { checkPlanLimit, PlanLimitError } from './hosting-plans'
+import { bytesToBase64 } from './buffer'
 
 export { escapeHtml } from '../../shared/lib/html-text'
 
 export type EmailProvider = 'console' | 'cloudflare' | 'resend' | 'brevo' | 'zepto'
+
+export interface EmailOutboundAttachment {
+  filename: string
+  contentType: string
+  content: Uint8Array
+}
 
 export interface EmailMessage {
   to: string | string[]
@@ -35,6 +42,8 @@ export interface EmailMessage {
    * E_HEADER_NOT_ALLOWED on anything else, so stick to standard ones.
    */
   headers?: Record<string, string>
+  /** Outbound file attachments (inbox replies & composed emails). */
+  attachments?: EmailOutboundAttachment[]
   /** Grouping label for email_log ('auth', 'invite', 'notification', 'inbox_reply', …). */
   category?: string
 }
@@ -106,6 +115,13 @@ async function sendViaResend(msg: EmailMessage, config: EmailConfig): Promise<Se
       text: msg.text,
       ...(msg.replyTo ? { reply_to: msg.replyTo } : {}),
       ...(msg.headers ? { headers: msg.headers } : {}),
+      ...(msg.attachments?.length ? {
+        attachments: msg.attachments.map(a => ({
+          filename: a.filename,
+          content: bytesToBase64(a.content),
+          content_type: a.contentType,
+        })),
+      } : {}),
     }),
   })
   if (!res.ok) throw new Error(`Resend error ${res.status}: ${await res.text()}`)
@@ -127,6 +143,12 @@ async function sendViaBrevo(msg: EmailMessage, config: EmailConfig): Promise<Sen
       ...(msg.cc?.length ? { cc: msg.cc.map(e => ({ email: e })) } : {}),
       ...(msg.replyTo ? { replyTo: { email: msg.replyTo } } : {}),
       ...(msg.headers ? { headers: msg.headers } : {}),
+      ...(msg.attachments?.length ? {
+        attachment: msg.attachments.map(a => ({
+          name: a.filename,
+          content: bytesToBase64(a.content),
+        })),
+      } : {}),
       subject: msg.subject,
       htmlContent: msg.html,
       textContent: msg.text,
@@ -151,6 +173,13 @@ async function sendViaZepto(msg: EmailMessage, config: EmailConfig): Promise<Sen
       ...(msg.cc?.length ? { cc: msg.cc.map(e => ({ email_address: { address: e } })) } : {}),
       ...(msg.replyTo ? { reply_to: [{ address: msg.replyTo }] } : {}),
       ...(msg.headers ? { mime_headers: msg.headers } : {}),
+      ...(msg.attachments?.length ? {
+        attachments: msg.attachments.map(a => ({
+          name: a.filename,
+          content: bytesToBase64(a.content),
+          mime_type: a.contentType,
+        })),
+      } : {}),
       subject: msg.subject,
       htmlbody: msg.html,
       textbody: msg.text,
@@ -189,6 +218,14 @@ async function sendViaCloudflareEmail(msg: EmailMessage, config: EmailConfig, ev
     text: msg.text,
     ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
     ...(msg.headers ? { headers: msg.headers } : {}),
+    ...(msg.attachments?.length ? {
+      attachments: msg.attachments.map(a => ({
+        filename: a.filename,
+        type: a.contentType,
+        disposition: 'attachment' as const,
+        content: a.content.slice().buffer,
+      })),
+    } : {}),
   })
   return { messageId: (result as { messageId?: string } | undefined)?.messageId }
 }

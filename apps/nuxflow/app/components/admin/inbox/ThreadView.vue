@@ -1,7 +1,13 @@
 <script setup lang="ts">
-import type { InboxThreadMessage, InboxThreadResponse } from '#shared/lib/inbox-types'
+import {
+  MAX_OUTBOUND_ATTACHMENTS,
+  MAX_OUTBOUND_ATTACHMENT_BYTES,
+  type InboxTeamMember,
+  type InboxThreadMessage,
+  type InboxThreadResponse,
+} from '#shared/lib/inbox-types'
 
-const props = defineProps<{ messageId: string; canDelete: boolean }>()
+const props = defineProps<{ messageId: string; canDelete: boolean; teamMembers?: InboxTeamMember[] }>()
 const emit = defineEmits<{ changed: []; deleted: [] }>()
 
 const { run, isRunning } = useAdminAction()
@@ -14,9 +20,27 @@ const { data, pending, refresh } = await useFetch<InboxThreadResponse>(messageUr
 
 const reply = ref('')
 const includeQuote = ref(true)
+const replyFiles = ref<File[]>([])
+const replyFileInput = ref<HTMLInputElement | null>(null)
+const replyFileError = ref('')
 const sending = computed(() => isRunning('send'))
 const suggesting = computed(() => isRunning('suggest'))
 const busy = computed(() => isRunning('message'))
+const savingNotes = computed(() => isRunning('notes'))
+
+// Internal staff notes & assignee
+const UNASSIGNED = '__unassigned__'
+const assigneeOptions = computed(() => [
+  { label: 'Unassigned', value: UNASSIGNED },
+  ...(props.teamMembers ?? []).map(m => ({ label: m.name || m.email, value: m.id })),
+])
+const notesDraft = ref('')
+const notesOpen = ref(false)
+watch(() => data.value?.message.notes, (val) => {
+  notesDraft.value = val ?? ''
+  if (val) notesOpen.value = true
+}, { immediate: true })
+const notesDirty = computed(() => (notesDraft.value.trim() || null) !== (data.value?.message.notes?.trim() || null))
 
 // Copying others in (server/api/v1/inbox/[id]/reply.post.ts caps it: Reply all plus at
 // most three typed addresses, ten people in all — a reply must never become a mail-out).
@@ -34,9 +58,12 @@ watch(() => props.messageId, () => {
   reply.value = ''
   replyAll.value = false
   ccText.value = ''
+  replyFiles.value = []
+  replyFileError.value = ''
 })
 
 const latestInbound = computed(() => [...(data.value?.thread ?? [])].reverse().find(m => m.direction === 'inbound'))
+const hasUnreadInThread = computed(() => (data.value?.thread ?? []).some(m => m.direction === 'inbound' && m.status === 'new'))
 
 function sender(m: InboxThreadMessage): string {
   if (m.direction === 'outbound') return m.sentByName ? `${m.sentByName} (${m.fromAddress})` : m.fromAddress
@@ -50,10 +77,10 @@ function authWarning(m: InboxThreadMessage): string | null {
   return null
 }
 
-async function setStatus(status: InboxThreadMessage['status']) {
+async function setStatus(status: InboxThreadMessage['status'], scope: 'message' | 'thread' = 'message') {
   const url: string = messageUrl.value
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'PATCH', body: { status } })
+    await $fetch<unknown>(url, { method: 'PATCH', body: { status, scope } })
     await refresh()
     emit('changed')
   }, { errorTitle: "Couldn't update message", key: 'message' })
@@ -76,18 +103,68 @@ async function setCategory(category: string) {
   }, { errorTitle: "Couldn't change the category", key: 'message' })
 }
 
-async function remove() {
-  const ok = await confirm({
-    title: 'Delete this message permanently?',
-    description: 'The message and its attachments are removed. Other messages in the conversation are kept.',
-    confirmLabel: 'Delete',
-  })
-  if (!ok) return
+async function setAssignee(value: string) {
   const url: string = messageUrl.value
+  const assignedToUserId = value === UNASSIGNED ? null : value
+  await run(async () => {
+    await $fetch<unknown>(url, { method: 'PATCH', body: { assignedToUserId } })
+    await refresh()
+    emit('changed')
+  }, { errorTitle: "Couldn't update assignee", key: 'message' })
+}
+
+async function saveNotes() {
+  const url: string = messageUrl.value
+  await run(async () => {
+    await $fetch<unknown>(url, { method: 'PATCH', body: { notes: notesDraft.value } })
+    await refresh()
+    emit('changed')
+  }, { successTitle: 'Notes saved', errorTitle: "Couldn't save notes", key: 'notes' })
+}
+
+async function remove(scope: 'message' | 'thread' = 'message') {
+  const count = data.value?.thread.length ?? 1
+  const ok = await confirm(scope === 'thread'
+    ? {
+        title: `Delete all ${count} messages in this thread permanently?`,
+        description: 'Every message and attachment in this conversation will be permanently removed.',
+        confirmLabel: 'Delete thread',
+      }
+    : {
+        title: 'Delete this message permanently?',
+        description: 'The message and its attachments are removed. Other messages in the conversation are kept.',
+        confirmLabel: 'Delete',
+      })
+  if (!ok) return
+  const url: string = scope === 'thread' ? `${messageUrl.value}?scope=thread` : messageUrl.value
   await run(async () => {
     await $fetch<unknown>(url, { method: 'DELETE' })
     emit('deleted')
-  }, { errorTitle: "Couldn't delete message", key: 'message' })
+  }, { errorTitle: scope === 'thread' ? "Couldn't delete thread" : "Couldn't delete message", key: 'message' })
+}
+
+function onPickReplyFiles(e: Event) {
+  const input = e.target as HTMLInputElement
+  const picked = Array.from(input.files ?? [])
+  input.value = ''
+  if (!picked.length) return
+  const next = [...replyFiles.value, ...picked]
+  if (next.length > MAX_OUTBOUND_ATTACHMENTS) {
+    replyFileError.value = `You can attach at most ${MAX_OUTBOUND_ATTACHMENTS} files.`
+    return
+  }
+  const totalBytes = next.reduce((sum, f) => sum + f.size, 0)
+  if (totalBytes > MAX_OUTBOUND_ATTACHMENT_BYTES) {
+    replyFileError.value = 'Attachments cannot exceed 10 MB in total.'
+    return
+  }
+  replyFileError.value = ''
+  replyFiles.value = next
+}
+
+function removeReplyFile(index: number) {
+  replyFiles.value = replyFiles.value.filter((_, i) => i !== index)
+  replyFileError.value = ''
 }
 
 async function suggestReply() {
@@ -97,13 +174,26 @@ async function suggestReply() {
 }
 
 async function sendReply() {
-  if (!reply.value.trim() || !latestInbound.value) return
+  if (!reply.value.trim() || !latestInbound.value || replyFileError.value) return
   const url: string = `/api/v1/inbox/${latestInbound.value.id}/reply`
   await run(async () => {
-    await $fetch<{ id: string }>(url, { method: 'POST', body: { body: reply.value, quote: includeQuote.value, replyAll: replyAll.value, cc: typedCc.value } })
+    if (replyFiles.value.length) {
+      const form = new FormData()
+      form.append('body', reply.value)
+      form.append('quote', String(includeQuote.value))
+      form.append('replyAll', String(replyAll.value))
+      if (typedCc.value.length) form.append('cc', JSON.stringify(typedCc.value))
+      for (const file of replyFiles.value) form.append('attachments', file, file.name)
+      await $fetch<{ id: string }>(url, { method: 'POST', body: form })
+    }
+    else {
+      await $fetch<{ id: string }>(url, { method: 'POST', body: { body: reply.value, quote: includeQuote.value, replyAll: replyAll.value, cc: typedCc.value } })
+    }
     reply.value = ''
     replyAll.value = false
     ccText.value = ''
+    replyFiles.value = []
+    replyFileError.value = ''
     await refresh()
     emit('changed')
   }, { successTitle: 'Reply sent', errorTitle: "Couldn't send reply", key: 'send' })
@@ -119,6 +209,7 @@ async function sendReply() {
     <div class="flex flex-wrap items-start justify-between gap-3">
       <h2 class="text-lg font-semibold text-gray-900 dark:text-white break-words min-w-0">{{ data.message.subject || '(no subject)' }}</h2>
       <div class="flex flex-wrap gap-1">
+        <UButton v-if="hasUnreadInThread" size="xs" variant="soft" color="primary" icon="i-lucide-mail-check" :loading="busy" @click="setStatus('read', 'thread')">Mark thread read</UButton>
         <UButton v-if="data.message.status !== 'archived'" size="xs" variant="soft" icon="i-lucide-archive" :loading="busy" @click="setStatus('archived')">Archive</UButton>
         <UButton v-else size="xs" variant="soft" icon="i-lucide-inbox" :loading="busy" @click="setStatus('read')">Move to inbox</UButton>
         <UButton v-if="data.message.status !== 'spam'" size="xs" color="warning" variant="soft" icon="i-lucide-shield-x" :loading="busy" @click="setStatus('spam')">Spam</UButton>
@@ -134,7 +225,46 @@ async function sendReply() {
           aria-label="Category"
           @update:model-value="(v: string) => setCategory(v)"
         />
-        <UButton v-if="canDelete" size="xs" color="error" variant="ghost" icon="i-lucide-trash-2" :loading="busy" @click="remove">Delete</UButton>
+        <UButton v-if="canDelete" size="xs" color="error" variant="ghost" icon="i-lucide-trash-2" :loading="busy" @click="remove('message')">Delete</UButton>
+        <UButton v-if="canDelete && data.thread.length > 1" size="xs" color="error" variant="soft" icon="i-lucide-trash-2" :loading="busy" @click="remove('thread')">Delete thread</UButton>
+      </div>
+    </div>
+
+    <!-- Assignment & internal notes -->
+    <div class="rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/40 p-3 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <UIcon name="i-lucide-user-check" class="w-4 h-4 text-gray-400" />
+          <span class="text-xs font-medium text-gray-600 dark:text-gray-300">Assigned to</span>
+          <USelect
+            :model-value="data.message.assignedToUserId ?? UNASSIGNED"
+            :items="assigneeOptions"
+            size="xs"
+            class="w-44"
+            aria-label="Assigned to"
+            @update:model-value="(v: string) => setAssignee(v)"
+          />
+        </div>
+        <UButton
+          size="xs"
+          variant="ghost"
+          icon="i-lucide-sticky-note"
+          @click="notesOpen = !notesOpen"
+        >
+          {{ notesOpen ? 'Hide notes' : (data.message.notes ? 'Show notes' : 'Add internal note') }}
+        </UButton>
+      </div>
+      <div v-if="notesOpen" class="space-y-2">
+        <UTextarea
+          v-model="notesDraft"
+          :rows="3"
+          autoresize
+          placeholder="Internal team notes (never sent to the customer)…"
+          class="w-full"
+        />
+        <div class="flex justify-end">
+          <UButton size="xs" :loading="savingNotes" :disabled="!notesDirty" @click="saveNotes">Save notes</UButton>
+        </div>
       </div>
     </div>
 
@@ -183,6 +313,28 @@ async function sendReply() {
           <UButton size="xs" variant="ghost" icon="i-lucide-sparkles" :loading="suggesting" @click="suggestReply">Draft with AI</UButton>
         </div>
         <UTextarea v-model="reply" :rows="8" autoresize placeholder="Write your reply…" class="w-full" />
+        <div class="space-y-2">
+          <input ref="replyFileInput" type="file" multiple class="hidden" @change="onPickReplyFiles">
+          <div class="flex items-center gap-2">
+            <UButton size="xs" variant="outline" icon="i-lucide-paperclip" @click="replyFileInput?.click()">Attach files</UButton>
+            <span class="text-xs text-gray-400">Up to {{ MAX_OUTBOUND_ATTACHMENTS }} files, 10 MB total</span>
+          </div>
+          <p v-if="replyFileError" class="text-xs text-red-500">{{ replyFileError }}</p>
+          <div v-if="replyFiles.length" class="flex flex-wrap gap-1.5">
+            <span
+              v-for="(f, idx) in replyFiles"
+              :key="`${f.name}-${idx}`"
+              class="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 text-xs"
+            >
+              <UIcon name="i-lucide-file" class="w-3.5 h-3.5 text-gray-400" />
+              <span class="max-w-44 truncate">{{ f.name }}</span>
+              <span class="text-gray-400">{{ formatBytes(f.size) }}</span>
+              <button type="button" class="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200" aria-label="Remove attachment" @click="removeReplyFile(idx)">
+                <UIcon name="i-lucide-x" class="w-3 h-3" />
+              </button>
+            </span>
+          </div>
+        </div>
         <UCheckbox
           v-if="latestInbound.ccAddresses?.length"
           v-model="replyAll"
@@ -194,7 +346,7 @@ async function sendReply() {
         </UFormField>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <UCheckbox v-model="includeQuote" label="Quote the original message" />
-          <UButton icon="i-lucide-send" :loading="sending" :disabled="!reply.trim() || !!ccProblem" @click="sendReply">Send reply</UButton>
+          <UButton icon="i-lucide-send" :loading="sending" :disabled="!reply.trim() || !!ccProblem || !!replyFileError" @click="sendReply">Send reply</UButton>
         </div>
       </div>
     </UCard>

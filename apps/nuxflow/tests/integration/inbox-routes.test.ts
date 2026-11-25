@@ -34,6 +34,7 @@ vi.mock('../../server/utils/email-template', async importOriginal => ({
 vi.mock('../../server/utils/webpush', () => ({ sendPushToUser: mockPush }))
 
 const { default: listInbox } = await import('../../server/api/v1/inbox/index.get')
+const { default: postInbox } = await import('../../server/api/v1/inbox/index.post')
 const { default: getMessage } = await import('../../server/api/v1/inbox/[id].get')
 const { default: patchMessage } = await import('../../server/api/v1/inbox/[id].patch')
 const { default: deleteMessage } = await import('../../server/api/v1/inbox/[id].delete')
@@ -169,6 +170,96 @@ describe('inbox routes', () => {
     await expect((deleteMessage as Handler)(ev(editorId, { params: { id } }))).rejects.toMatchObject({ statusCode: 403 })
     await (deleteMessage as Handler)(ev(adminId, { params: { id } }))
     expect(await getCurrentTestDb().query.emailMessages.findFirst({ where: eq(emailMessages.id, id) })).toBeUndefined()
+  })
+
+  it('searches message body text, returns unread count, and lists team members', async () => {
+    await seedInbound({ subject: 'General', textBody: 'Looking for custom carpentry quotes in Bristol' })
+    const found = await (listInbox as Handler)(ev(editorId, { query: { q: 'carpentry' } })) as { messages: { subject: string }[] }
+    expect(found.messages.map(m => m.subject)).toEqual(['General'])
+
+    const unread = await (listInbox as Handler)(ev(editorId, { query: { mode: 'unread' } })) as { unread: number }
+    expect(unread.unread).toBe(1)
+
+    const team = await (listInbox as Handler)(ev(editorId, { query: { mode: 'team' } })) as { members: { id: string }[] }
+    expect(team.members.map(m => m.id)).toEqual(expect.arrayContaining([adminId, editorId, authorId]))
+  })
+
+  it('supports bulk status updates for editors and bulk delete for admins only', async () => {
+    const a = await seedInbound({ subject: 'One' })
+    const b = await seedInbound({ subject: 'Two' })
+
+    const res = await (postInbox as Handler)(ev(editorId, { body: { kind: 'bulk', ids: [a, b], action: 'archived' } })) as { updated: number; unread: number }
+    expect(res).toEqual({ updated: 2, unread: 0 })
+
+    await expect((postInbox as Handler)(ev(editorId, { body: { kind: 'bulk', ids: [a], action: 'delete' } }))).rejects.toMatchObject({ statusCode: 403 })
+    await (postInbox as Handler)(ev(adminId, { body: { kind: 'bulk', ids: [a, b], action: 'delete' } }))
+    const remaining = await getCurrentTestDb().query.emailMessages.findMany({ where: eq(emailMessages.siteId, SITE) })
+    expect(remaining).toHaveLength(0)
+  })
+
+  it('marks a whole thread read and deletes a whole thread (admin only)', async () => {
+    const first = await seedInbound({ subject: 'Thread start', status: 'new' })
+    const second = await seedInbound({ threadId: first, subject: 'Re: Thread start', status: 'new' })
+
+    await (patchMessage as Handler)(ev(editorId, { params: { id: first }, body: { status: 'read', scope: 'thread' } }))
+    const afterRead = await getCurrentTestDb().query.emailMessages.findMany({ where: eq(emailMessages.threadId, first) })
+    expect(afterRead.every(m => m.status === 'read')).toBe(true)
+
+    await expect((deleteMessage as Handler)(ev(editorId, { params: { id: first }, query: { scope: 'thread' } }))).rejects.toMatchObject({ statusCode: 403 })
+    await (deleteMessage as Handler)(ev(adminId, { params: { id: second }, query: { scope: 'thread' } }))
+    const afterDelete = await getCurrentTestDb().query.emailMessages.findMany({ where: eq(emailMessages.threadId, first) })
+    expect(afterDelete).toHaveLength(0)
+  })
+
+  it('assigns messages to site team members, stores internal notes, and filters by assignee', async () => {
+    const db = getCurrentTestDb()
+    const memberId = await seedUser(db, { email: 'visitor-member@acme.test' })
+    await seedRole(db, memberId, SITE, 'member')
+
+    const id = await seedInbound({ subject: 'VIP enquiry' })
+    await seedInbound({ subject: 'Unassigned enquiry' })
+
+    await expect((patchMessage as Handler)(ev(editorId, { params: { id }, body: { assignedToUserId: memberId } }))).rejects.toMatchObject({ statusCode: 422 })
+
+    await (patchMessage as Handler)(ev(editorId, { params: { id }, body: { assignedToUserId: editorId, notes: 'Called back, waiting on quote.' } }))
+    const detail = await (getMessage as Handler)(ev(editorId, { params: { id } })) as { message: { assignedToUserId: string | null; notes: string | null } }
+    expect(detail.message.assignedToUserId).toBe(editorId)
+    expect(detail.message.notes).toBe('Called back, waiting on quote.')
+
+    const mine = await (listInbox as Handler)(ev(editorId, { query: { assignedTo: editorId } })) as { messages: { id: string; hasNotes: boolean }[] }
+    expect(mine.messages.map(m => m.id)).toEqual([id])
+    expect(mine.messages[0]!.hasNotes).toBe(true)
+
+    const unassigned = await (listInbox as Handler)(ev(editorId, { query: { assignedTo: 'unassigned' } })) as { messages: { subject: string }[] }
+    expect(unassigned.messages.map(m => m.subject)).toEqual(['Unassigned enquiry'])
+  })
+
+  it('composes a brand-new email and lists it in the Sent folder', async () => {
+    const res = await (postInbox as Handler)(ev(editorId, {
+      body: {
+        kind: 'compose',
+        to: 'client@example.org',
+        cc: ['partner@example.org', 'ignored@acme.test'],
+        subject: 'Welcome aboard',
+        body: 'Great working with you!',
+        mailboxId,
+      },
+    })) as { id: string; threadId: string }
+
+    expect(res.id).toBeTruthy()
+    expect(res.threadId).toBe(res.id)
+    const [, msg] = mockSend.mock.calls[0] as [unknown, { to: string; cc?: string[]; from?: string; subject: string; category: string }]
+    expect(msg).toMatchObject({
+      to: 'client@example.org',
+      cc: ['partner@example.org'],
+      from: 'contact@acme.test',
+      subject: 'Welcome aboard',
+      category: 'inbox_compose',
+    })
+
+    const sent = await (listInbox as Handler)(ev(editorId, { query: { folder: 'sent' } })) as { messages: { id: string; direction: string; toAddress: string }[] }
+    expect(sent.messages).toHaveLength(1)
+    expect(sent.messages[0]).toMatchObject({ id: res.id, direction: 'outbound', toAddress: 'client@example.org' })
   })
 })
 

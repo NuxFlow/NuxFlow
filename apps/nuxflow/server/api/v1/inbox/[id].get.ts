@@ -28,33 +28,47 @@ export default defineEventHandler(async (event) => {
     message.status = 'read'
   }
 
-  const thread = await db.select({
-    id: emailMessages.id,
-    direction: emailMessages.direction,
-    fromAddress: emailMessages.fromAddress,
-    fromName: emailMessages.fromName,
-    replyToAddress: emailMessages.replyToAddress,
-    ccAddresses: emailMessages.ccAddresses,
-    toAddress: emailMessages.toAddress,
-    subject: emailMessages.subject,
-    textBody: emailMessages.textBody,
-    htmlBody: emailMessages.htmlBody,
-    attachments: emailMessages.attachments,
-    auth: emailMessages.auth,
-    status: emailMessages.status,
-    category: emailMessages.category,
-    aiSummary: emailMessages.aiSummary,
-    sentByName: users.name,
-    createdAt: emailMessages.createdAt,
-  })
-    .from(emailMessages)
-    .leftJoin(users, eq(users.id, emailMessages.sentByUserId))
-    .where(and(eq(emailMessages.siteId, siteId), eq(emailMessages.threadId, message.threadId)))
-    .orderBy(asc(emailMessages.createdAt))
-    .limit(100)
+  const [assignee, thread] = await Promise.all([
+    message.assignedToUserId
+      ? db.query.users.findFirst({ where: eq(users.id, message.assignedToUserId), columns: { name: true } })
+      : Promise.resolve(undefined),
+    db.select({
+      id: emailMessages.id,
+      direction: emailMessages.direction,
+      fromAddress: emailMessages.fromAddress,
+      fromName: emailMessages.fromName,
+      replyToAddress: emailMessages.replyToAddress,
+      ccAddresses: emailMessages.ccAddresses,
+      toAddress: emailMessages.toAddress,
+      subject: emailMessages.subject,
+      textBody: emailMessages.textBody,
+      htmlBody: emailMessages.htmlBody,
+      attachments: emailMessages.attachments,
+      auth: emailMessages.auth,
+      status: emailMessages.status,
+      category: emailMessages.category,
+      aiSummary: emailMessages.aiSummary,
+      sentByName: users.name,
+      createdAt: emailMessages.createdAt,
+    })
+      .from(emailMessages)
+      .leftJoin(users, eq(users.id, emailMessages.sentByUserId))
+      .where(and(eq(emailMessages.siteId, siteId), eq(emailMessages.threadId, message.threadId)))
+      .orderBy(asc(emailMessages.createdAt))
+      .limit(100),
+  ])
 
   return {
-    message: { id: message.id, threadId: message.threadId, mailboxId: message.mailboxId, status: message.status, subject: message.subject },
+    message: {
+      id: message.id,
+      threadId: message.threadId,
+      mailboxId: message.mailboxId,
+      status: message.status,
+      subject: message.subject,
+      assignedToUserId: message.assignedToUserId ?? null,
+      assignedToName: assignee?.name ?? null,
+      notes: message.notes ?? null,
+    },
     thread: thread.map(m => ({
       ...m,
       // Storage keys stay server-side — the UI downloads attachments by index.

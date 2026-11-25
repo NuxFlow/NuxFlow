@@ -102,6 +102,9 @@ export const emailMessages = sqliteTable('email_messages', {
   // site's storage limit alongside the media library (hosting-plans.ts).
   storedBytes: integer('stored_bytes').notNull().default(0),
   sentByUserId: text('sent_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+  // Team member responsible for this message/conversation, plus internal staff notes.
+  assignedToUserId: text('assigned_to_user_id').references(() => users.id, { onDelete: 'set null' }),
+  notes: text('notes'),
   // Set when a post-by-email message was turned into a draft.
   contentItemId: text('content_item_id'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
