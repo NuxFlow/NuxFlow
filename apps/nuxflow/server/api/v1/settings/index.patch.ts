@@ -29,6 +29,7 @@ import { PODCAST_SETTING_KEY, normalizePodcastSetting } from '../../../utils/pod
 import { APPOINTMENT_SETTINGS_KEY, normalizeAppointmentSetting } from '../../../utils/appointments'
 import { getChatbotSettings, normalizeChatbotSetting } from '../../../utils/chatbot'
 import { CHATBOT_SETTING_KEY } from '../../../../shared/lib/chatbot'
+import { COMMENTS_AUTO_CLOSE_DAYS_KEY, COMMENTS_ENABLED_KEY, MAX_AUTO_CLOSE_DAYS } from '../../../utils/comment-settings'
 
 const bodySchema = z.object({
   // Site columns
@@ -151,10 +152,21 @@ export default defineEventHandler(async (event) => {
       // Settings → Business is checked here too (it has no route of its own).
       .map(([k, v]): [string, unknown] => (k === BUSINESS_SETTING_KEY ? [k, normalizeBusinessSetting(v)] : k === PODCAST_SETTING_KEY ? [k, normalizePodcastSetting(v)] : k === APPOINTMENT_SETTINGS_KEY ? [k, normalizeAppointmentSetting(v)] : k === CHATBOT_SETTING_KEY ? [k, normalizeChatbotSetting(v)] : k === COOKIE_BANNER_KEY ? [k, parseCookieBannerSettings(v)] : [k, v]))
     // Email sending: a typo here only shows up later, when every email fails.
-    for (const [k, v] of normalized) {
+    for (let i = 0; i < normalized.length; i++) {
+      const [k, v] = normalized[i]!
       if (k === 'email.provider' && v !== null && v !== '' && !EMAIL_PROVIDERS.has(String(v))) throw validationError(`Unknown email provider "${String(v)}"`)
       if ((k === 'email.from_address' || k === 'notificationEmail') && typeof v === 'string' && v.trim() && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(v.trim())) {
         throw validationError(k === 'email.from_address' ? 'The "From" email address isn’t a valid address' : 'The notification email isn’t a valid address')
+      }
+      if (k === COMMENTS_ENABLED_KEY && v !== null && v !== undefined && v !== '') {
+        normalized[i] = [k, v !== false && v !== 'false']
+      }
+      if (k === COMMENTS_AUTO_CLOSE_DAYS_KEY && v !== null && v !== undefined && v !== '') {
+        const n = typeof v === 'number' ? v : Number(v)
+        if (!Number.isInteger(n) || n < 0 || n > MAX_AUTO_CLOSE_DAYS) {
+          throw validationError(`Auto-close days must be a whole number between 0 and ${MAX_AUTO_CLOSE_DAYS}`)
+        }
+        normalized[i] = [k, n]
       }
     }
     settingEntries.push(...normalized)

@@ -74,6 +74,8 @@ export interface PublicPage {
   publishedAt?: string | null
   updatedAt?: string | null
   hasComments?: boolean | null
+  /** True when comments are shown for reading but closed to new submissions (e.g. auto-closed after N days). */
+  commentsClosed?: boolean | null
   author?: PageAuthor | null
   locale?: string | null
   defaultLocale?: string | null

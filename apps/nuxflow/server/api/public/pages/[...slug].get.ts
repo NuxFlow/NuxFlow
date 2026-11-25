@@ -20,6 +20,7 @@ import { loadProduct, toPublicProduct } from '../../../utils/products'
 import { getShopSettingsFromDb } from '../../../utils/shop'
 import type { PublicPage } from '../../../../shared/lib/public-page-types'
 import { resolveBooleanSetting, resolveStringSetting } from '../../../utils/settings'
+import { getCommentSettings, isCommentsAutoClosed } from '../../../utils/comment-settings'
 import { waitUntil } from '../../../utils/cf-env'
 import { recordNotFoundHit } from '../../../utils/not-found-log'
 
@@ -115,7 +116,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
   // link for a private one), and every public video described for VideoObject structured
   // data. Both depend only on the stored content and library, so they're fine to edge-cache.
   const hasVideo = hasVideoBlocks(page.content)
-  const [type, authorUser, sourcePageResolved, site, seo, ownTerms, content, videos] = await Promise.all([
+  const [type, authorUser, sourcePageResolved, site, seo, ownTerms, content, videos, commentSettings] = await Promise.all([
     page.typeId
       ? db.query.contentTypes.findFirst({
           where: and(eq(contentTypes.id, page.typeId), eq(contentTypes.siteId, siteId)),
@@ -154,6 +155,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
           updatedAt: page.updatedAt,
         })
       : Promise.resolve([]),
+    getCommentSettings(db, siteId),
   ])
   const defaultLocale = site?.locale || 'en'
 
@@ -171,10 +173,13 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     : ownTerms
   const terms = termRows.map(t => ({ ...t, path: termArchivePath(t.taxonomySlug, t.termSlug) }))
 
-  // Per-item override takes precedence; null means "inherit from content type"
-  const hasComments = page.allowComments !== null && page.allowComments !== undefined
+  // Site-wide off switch overrides everything; otherwise per-item override takes precedence,
+  // and null means "inherit from content type".
+  const itemHasComments = page.allowComments !== null && page.allowComments !== undefined
     ? page.allowComments
     : (type?.hasComments ?? false)
+  const hasComments = commentSettings.enabled && itemHasComments
+  const commentsClosed = hasComments && isCommentsAutoClosed(page.publishedAt, commentSettings.autoCloseDays)
 
   const author: { name: string; image: string | null; bio: string | null; website: string | null } | null = authorUser ?? null
 
@@ -278,6 +283,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
         }
       : null,
     hasComments,
+    commentsClosed,
     author,
     terms,
     videos,

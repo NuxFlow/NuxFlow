@@ -14,6 +14,7 @@ import { waitUntil } from '../../../../utils/cf-env'
 import { moderateText } from '../../../../utils/moderation'
 import { dispatchPluginHook } from '../../../../utils/plugin-hooks'
 import { notifySiteRole } from '../../../../utils/notify'
+import { getCommentSettings, isCommentsAutoClosed } from '../../../../utils/comment-settings'
 import { comments, contentTypes } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 
@@ -55,13 +56,18 @@ export default defineEventHandler(async (event) => {
   //   and anyone can become a `member` where public registration is open — so neither a
   //   bare session nor just any role here is a reason to skip moderation. Reuses the
   //   `session` already fetched above instead of a second Better Auth lookup.
-  const [item, , roleRow] = await Promise.all([
-    getContentItemOrThrow(db, siteId, itemId, 'Content item not found', { id: true, status: true, allowComments: true, typeId: true, visibility: true, settings: true, sourceItemId: true }),
+  const [item, , roleRow, commentSettings] = await Promise.all([
+    getContentItemOrThrow(db, siteId, itemId, 'Content item not found', { id: true, status: true, allowComments: true, typeId: true, visibility: true, settings: true, sourceItemId: true, publishedAt: true }),
     parsed.parentId
       ? getCommentByIdOrThrow(db, siteId, parsed.parentId, 'Parent comment not found', itemId)
       : Promise.resolve(null),
     session ? getUserSiteRole(db, session.user.id, siteId) : Promise.resolve(undefined),
+    getCommentSettings(db, siteId),
   ])
+
+  if (!commentSettings.enabled) {
+    throw forbidden('Comments are disabled on this site')
+  }
 
   // Comments are a public-page feature: only published items with comments turned on
   // accept them. Without this, anyone holding an item's id could attach comments to a
@@ -75,6 +81,9 @@ export default defineEventHandler(async (event) => {
   }))?.hasComments ?? false
   if (item.status !== 'published' || !commentsEnabled) {
     throw forbidden('Comments are not open on this item')
+  }
+  if (isCommentsAutoClosed(item.publishedAt, commentSettings.autoCloseDays)) {
+    throw forbidden('Comments are closed on this item')
   }
   // Only people who can read the page may join its discussion — same members/tier gate as
   // the page itself (and the comments list, content/[id]/comments.get.ts).
