@@ -32,6 +32,7 @@ export type AuditIssueCode =
   | 'missing_description' | 'description_too_short' | 'description_too_long' | 'no_custom_description'
   | 'title_too_long' | 'duplicate_title' | 'duplicate_description'
   | 'missing_image' | 'inline_image' | 'noindex' | 'external_canonical'
+  | 'broken_internal_link'
 
 export interface AuditIssue { code: AuditIssueCode; severity: 'error' | 'warning' | 'info'; message: string }
 
@@ -65,6 +66,15 @@ export interface AdminRedirect {
   to: string
   statusCode: number
   createdAt: string
+}
+
+/** A missing path visitors hit (404 log), shown alongside Redirects. */
+export interface NotFoundEntry {
+  path: string
+  hits: number
+  lastReferer: string | null
+  firstSeenAt: string
+  lastSeenAt: string
 }
 
 /** POST /api/v1/redirects/import: a CSV of rules. */

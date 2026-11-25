@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import type { AdminRedirect, RedirectImportResult, RedirectStatusCode } from '#shared/lib/seo-types'
+import type { AdminRedirect, NotFoundEntry, RedirectImportResult, RedirectStatusCode } from '#shared/lib/seo-types'
 const { run, isRunning, toast } = useAdminAction()
+const { confirm } = useConfirm()
 
-const { data: redirectData, refresh: refreshRedirects } = await useFetch<{ redirects: AdminRedirect[] }>('/api/v1/redirects')
+const { data: redirectData, refresh: refreshRedirects } = await useFetch<{ redirects: AdminRedirect[]; notFound: NotFoundEntry[] }>('/api/v1/redirects')
 const search = ref('')
 const redirects = computed(() => {
   const all = redirectData.value?.redirects ?? []
   const q = search.value.trim().toLowerCase()
   return q ? all.filter(r => r.from.toLowerCase().includes(q) || r.to.toLowerCase().includes(q)) : all
 })
+const notFoundLogs = computed(() => redirectData.value?.notFound ?? [])
+const formCard = ref<HTMLElement | null>(null)
 
 const statusOptions: { label: string; value: RedirectStatusCode }[] = [
   { label: '301 — Moved permanently', value: 301 },
@@ -88,6 +91,37 @@ async function deleteRedirect(id: string) {
   }, { successTitle: 'Redirect deleted', errorTitle: "Couldn't delete redirect", key: `delete:${id}` })
 }
 
+function makeRedirectFrom404(entry: NotFoundEntry) {
+  editing.value = null
+  form.from = entry.path
+  form.to = ''
+  form.statusCode = 301
+  formError.value = ''
+  formCard.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+async function dismiss404(path: string) {
+  const url: string = '/api/v1/redirects'
+  await run(async () => {
+    await $fetch<unknown>(url, { method: 'POST', body: { action: 'dismiss-404', path } })
+    await refreshRedirects()
+  }, { errorTitle: "Couldn't dismiss 404 entry", key: `dismiss:${path}` })
+}
+
+async function clear404Log() {
+  const ok = await confirm({
+    title: 'Clear the 404 log?',
+    description: 'This removes all recorded missing URLs. New 404 hits will continue to be logged.',
+    confirmLabel: 'Clear log',
+  })
+  if (!ok) return
+  const url: string = '/api/v1/redirects'
+  await run(async () => {
+    await $fetch<unknown>(url, { method: 'POST', body: { action: 'clear-404' } })
+    await refreshRedirects()
+  }, { successTitle: '404 log cleared', errorTitle: "Couldn't clear 404 log", key: 'clear404' })
+}
+
 // ── Import ───────────────────────────────────────────────────────────────────
 const showImport = ref(false)
 const importText = ref('')
@@ -119,12 +153,20 @@ const columns = [
   { accessorKey: 'statusCode', header: 'Type' },
   { id: 'actions', header: actionsHeader },
 ]
+
+const notFoundColumns = [
+  { accessorKey: 'path', header: 'Missing path' },
+  { accessorKey: 'hits', header: 'Hits' },
+  { accessorKey: 'lastSeenAt', header: 'Last seen' },
+  { id: 'actions', header: actionsHeader },
+]
 </script>
 
 <template>
   <div class="space-y-4">
     <!-- Add / edit form -->
-    <UCard>
+    <div ref="formCard">
+      <UCard>
       <template #header>
         <div class="flex items-center justify-between gap-3">
           <div>
@@ -161,7 +203,8 @@ const columns = [
           </UButton>
         </div>
       </template>
-    </UCard>
+      </UCard>
+    </div>
 
     <!-- Redirect list -->
     <UCard>
@@ -218,6 +261,72 @@ const columns = [
               aria-label="Delete redirect"
               :loading="isRunning(`delete:${row.original.id}`)"
               @click="deleteRedirect(row.original.id)"
+            />
+          </div>
+        </template>
+      </UTable>
+    </UCard>
+
+    <!-- 404 Not Found log -->
+    <UCard>
+      <template #header>
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <p class="text-sm font-semibold text-gray-900 dark:text-white">404 log</p>
+            <p class="text-xs text-gray-400 mt-0.5">Missing pages visitors tried to open. Turn frequent 404s into redirects so people and search engines land in the right place.</p>
+          </div>
+          <UButton
+            v-if="notFoundLogs.length"
+            size="xs"
+            variant="ghost"
+            color="error"
+            icon="i-lucide-trash-2"
+            :loading="isRunning('clear404')"
+            @click="clear404Log"
+          >
+            Clear log
+          </UButton>
+        </div>
+      </template>
+
+      <div v-if="!notFoundLogs.length" class="text-center py-8 text-gray-400">
+        <UIcon name="i-lucide-file-question" class="w-8 h-8 mx-auto mb-2 opacity-40" />
+        <p class="text-sm">No 404s recorded yet</p>
+      </div>
+
+      <UTable v-else :data="notFoundLogs" :columns="notFoundColumns">
+        <template #path-cell="{ row }">
+          <div class="space-y-0.5">
+            <code class="text-xs bg-gray-100 dark:bg-gray-800 px-1.5 py-0.5 rounded">{{ row.original.path }}</code>
+            <p v-if="row.original.lastReferer" class="text-[11px] text-gray-400 truncate max-w-xs" :title="row.original.lastReferer">
+              from {{ row.original.lastReferer }}
+            </p>
+          </div>
+        </template>
+        <template #hits-cell="{ row }">
+          <UBadge :label="String(row.original.hits)" variant="subtle" color="neutral" size="sm" />
+        </template>
+        <template #lastSeenAt-cell="{ row }">
+          <span class="text-xs text-gray-500">{{ formatLocalDateTime(row.original.lastSeenAt) }}</span>
+        </template>
+        <template #actions-cell="{ row }">
+          <div class="flex justify-end gap-1">
+            <UButton
+              size="xs"
+              variant="soft"
+              icon="i-lucide-arrow-right-left"
+              @click="makeRedirectFrom404(row.original)"
+            >
+              Make redirect
+            </UButton>
+            <UButton
+              size="xs"
+              variant="ghost"
+              color="neutral"
+              icon="i-lucide-x"
+              aria-label="Dismiss 404"
+              :loading="isRunning(`dismiss:${row.original.path}`)"
+              @click="dismiss404(row.original.path)"
             />
           </div>
         </template>

@@ -20,6 +20,8 @@ import { loadProduct, toPublicProduct } from '../../../utils/products'
 import { getShopSettingsFromDb } from '../../../utils/shop'
 import type { PublicPage } from '../../../../shared/lib/public-page-types'
 import { resolveBooleanSetting, resolveStringSetting } from '../../../utils/settings'
+import { waitUntil } from '../../../utils/cf-env'
+import { recordNotFoundHit } from '../../../utils/not-found-log'
 
 type ContentItemRow = typeof contentItems.$inferSelect
 
@@ -61,7 +63,11 @@ export default defineEventHandler(async (event) => {
 
   const page = await findPublishedPage(db, siteId, actualSlug, requestedLocale)
 
-  if (!page) throw notFound()
+  if (!page) {
+    const referer = getHeader(event, 'referer')
+    waitUntil(event, recordNotFoundHit(useDb(event), siteId, `/${slug}`, referer))
+    throw notFound()
+  }
 
   const gate = await checkContentAccess(event, { id: page.id, sourceItemId: page.sourceItemId, visibility: page.visibility, settings: page.settings as Record<string, unknown> | null }, siteId)
   // Password-protected page (client gallery): 401 with just enough to render the password
