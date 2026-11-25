@@ -818,7 +818,7 @@ export async function confirmRsvp(event: H3Event, id: string, token: string): Pr
 
 /** What a visitor gets back if they cancel now. The organiser cancelling always gives it all back. */
 export function cancellationTerms(item: RsvpSlot, row: Pick<RsvpRow, 'paymentStatus' | 'paymentMethod'>, now: Date = new Date()): CancelTerms {
-  if (row.paymentStatus !== 'paid' || !row.paymentMethod) return { refund: null, tooLate: false, deadline: null }
+  if (row.paymentStatus !== 'paid' || !row.paymentMethod || row.paymentMethod === 'door') return { refund: null, tooLate: false, deadline: null }
   const start = parseStoredDate(item.eventStartAt)
   const hours = item.eventCancelHours ?? 0
   const deadline = start ? new Date(start.getTime() - hours * 3_600_000) : null

@@ -12,7 +12,7 @@ const props = withDefaults(defineProps<{
   description?: string
   displayMode?: 'list' | 'month' | 'week'
   weekStartsOn?: 'monday' | 'sunday'
-  /** Weekly timetable: a taxonomy whose terms become filter buttons. */
+  /** A taxonomy whose terms become category filter buttons across all views. */
   filterTaxonomy?: string
   /** List view only: what's coming up, or what has finished. */
   timeframe?: 'upcoming' | 'past'
@@ -59,12 +59,13 @@ const monthPrefix = computed(() => `${currentYear.value}-${String(currentMonth.v
 
 // What the block asks for: the shown week or month, or the list's upcoming/past events.
 const eventsQuery = computed((): Parameters<typeof host.listEvents>[0] => {
+  const taxonomy = props.filterTaxonomy || undefined
   if (props.displayMode === 'week') {
     return {
       limit: MONTH_LIMIT,
       from: `${addDays(weekStart.value, -1)}T00:00:00.000Z`,
       to: `${addDays(weekStart.value, 7)}T23:59:59.999Z`,
-      taxonomy: props.filterTaxonomy || undefined,
+      taxonomy,
     }
   }
   if (props.displayMode === 'month') {
@@ -74,9 +75,10 @@ const eventsQuery = computed((): Parameters<typeof host.listEvents>[0] => {
       limit: MONTH_LIMIT,
       from: `${addDays(`${monthPrefix.value}-01`, -1)}T00:00:00.000Z`,
       to: `${addDays(`${monthPrefix.value}-${String(lastDay).padStart(2, '0')}`, 1)}T23:59:59.999Z`,
+      taxonomy,
     }
   }
-  return { limit: props.limit, past: props.timeframe === 'past' }
+  return { limit: props.limit, past: props.timeframe === 'past', taxonomy }
 })
 
 
@@ -101,10 +103,15 @@ const loading = computed(() => loaded.pending.value && !loaded.data.value)
 watch(loaded.error, (err) => { if (err) console.error('Failed to load events:', err) })
 const activeTerm = ref('')
 
-const weekTerms = computed(() => {
+const filterTerms = computed(() => {
   const terms = new Map<string, string>()
   for (const event of events.value) for (const term of event.terms ?? []) terms.set(term.slug, term.name)
   return [...terms].map(([slug, name]) => ({ slug, name }))
+})
+
+const filteredEvents = computed(() => {
+  if (!activeTerm.value) return events.value
+  return events.value.filter(e => e.terms?.some(t => t.slug === activeTerm.value))
 })
 
 const weekDays = computed(() => {
@@ -196,7 +203,7 @@ const weekdays = computed(() => {
 
 const daysWithEvents = computed(() => {
   const days = new Set<string>()
-  for (const event of events.value) for (const day of eventDays(event, timeZone.value)) days.add(day)
+  for (const event of filteredEvents.value) for (const day of eventDays(event, timeZone.value)) days.add(day)
   return days
 })
 
@@ -235,7 +242,7 @@ function nextMonth() {
 
 const monthEvents = computed(() => {
   const inView = (day: string) => (selectedDate.value ? day === selectedDate.value : day.startsWith(monthPrefix.value))
-  return events.value.filter(e => eventDays(e, timeZone.value).some(inView))
+  return filteredEvents.value.filter(e => eventDays(e, timeZone.value).some(inView))
 })
 
 const selectedLabel = computed(() => selectedDate.value
@@ -264,7 +271,7 @@ const selectedLabel = computed(() => selectedDate.value
               <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
             </button>
           </div>
-          <div v-if="weekTerms.length" class="flex flex-wrap gap-1.5" role="group" aria-label="Filter by type">
+          <div v-if="filterTerms.length" class="flex flex-wrap gap-1.5" role="group" aria-label="Filter by type">
             <button
               type="button"
               class="px-3 py-1 rounded-full border text-xs font-semibold transition-colors"
@@ -275,7 +282,7 @@ const selectedLabel = computed(() => selectedDate.value
               All
             </button>
             <button
-              v-for="term in weekTerms"
+              v-for="term in filterTerms"
               :key="term.slug"
               type="button"
               class="px-3 py-1 rounded-full border text-xs font-semibold transition-colors"
@@ -312,7 +319,30 @@ const selectedLabel = computed(() => selectedDate.value
       </div>
 
       <!-- 📅 DISPLAY MODE: MONTH GRID — stays on screen while another month loads. -->
-      <div v-else-if="displayMode === 'month'" class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start mb-8">
+      <div v-else-if="displayMode === 'month'" class="mb-8">
+        <div v-if="filterTerms.length" class="flex flex-wrap justify-center gap-1.5 mb-6" role="group" aria-label="Filter by type">
+          <button
+            type="button"
+            class="px-3 py-1 rounded-full border text-xs font-semibold transition-colors"
+            :class="!activeTerm ? 'bg-primary-500 border-primary-500 text-[color:var(--nuxflow-on-primary,#0f172a)]' : 'border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-400'"
+            :aria-pressed="!activeTerm"
+            @click="activeTerm = ''"
+          >
+            All
+          </button>
+          <button
+            v-for="term in filterTerms"
+            :key="term.slug"
+            type="button"
+            class="px-3 py-1 rounded-full border text-xs font-semibold transition-colors"
+            :class="activeTerm === term.slug ? 'bg-primary-500 border-primary-500 text-[color:var(--nuxflow-on-primary,#0f172a)]' : 'border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-400'"
+            :aria-pressed="activeTerm === term.slug"
+            @click="activeTerm = term.slug"
+          >
+            {{ term.name }}
+          </button>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
         <!-- Calendar Month UI -->
         <div class="lg:col-span-2 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 shadow-sm">
           <div class="flex items-center justify-between mb-4">
@@ -390,16 +420,40 @@ const selectedLabel = computed(() => selectedDate.value
             </div>
           </div>
         </div>
+        </div>
       </div>
 
       <template v-else>
+        <div v-if="filterTerms.length" class="flex flex-wrap justify-center gap-1.5 mb-8" role="group" aria-label="Filter by type">
+          <button
+            type="button"
+            class="px-3 py-1 rounded-full border text-xs font-semibold transition-colors"
+            :class="!activeTerm ? 'bg-primary-500 border-primary-500 text-[color:var(--nuxflow-on-primary,#0f172a)]' : 'border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-400'"
+            :aria-pressed="!activeTerm"
+            @click="activeTerm = ''"
+          >
+            All
+          </button>
+          <button
+            v-for="term in filterTerms"
+            :key="term.slug"
+            type="button"
+            class="px-3 py-1 rounded-full border text-xs font-semibold transition-colors"
+            :class="activeTerm === term.slug ? 'bg-primary-500 border-primary-500 text-[color:var(--nuxflow-on-primary,#0f172a)]' : 'border-gray-200 dark:border-gray-800 text-gray-600 dark:text-gray-400'"
+            :aria-pressed="activeTerm === term.slug"
+            @click="activeTerm = term.slug"
+          >
+            {{ term.name }}
+          </button>
+        </div>
+
         <!-- Loading State -->
         <div v-if="loading" class="flex justify-center py-12">
           <div class="animate-spin rounded-full h-8 w-8 border-2 border-primary-500 border-t-transparent"/>
         </div>
 
         <!-- Empty State -->
-        <div v-else-if="events.length === 0" class="text-center py-12 bg-gray-50 dark:bg-white/[0.02] border border-gray-100 dark:border-white/[0.08] rounded-2xl">
+        <div v-else-if="filteredEvents.length === 0" class="text-center py-12 bg-gray-50 dark:bg-white/[0.02] border border-gray-100 dark:border-white/[0.08] rounded-2xl">
           <span class="text-3xl">📅</span>
           <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">
             {{ timeframe === 'past' ? 'No past events yet.' : 'No upcoming events scheduled at this time.' }}
@@ -409,7 +463,7 @@ const selectedLabel = computed(() => selectedDate.value
         <!-- 📝 DISPLAY MODE: LIST VIEW -->
         <div v-else class="space-y-6 max-w-3xl mx-auto">
           <div
-            v-for="event in events"
+            v-for="event in filteredEvents"
             :key="`${event.id}:${event.date ?? ''}`"
             class="flex flex-col sm:flex-row gap-5 border border-gray-100 dark:border-white/[0.08] bg-white/50 dark:bg-gray-900/50 backdrop-blur-sm rounded-2xl p-6 shadow-sm hover:shadow-md hover:border-primary-500/30 transition-all"
           >

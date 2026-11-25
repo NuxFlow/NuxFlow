@@ -57,6 +57,9 @@ export function parsePodcastSettings(value: unknown): PodcastSettings {
   }
 }
 
+export type EpisodeType = 'full' | 'trailer' | 'bonus'
+export const EPISODE_TYPES: readonly EpisodeType[] = ['full', 'trailer', 'bonus']
+
 export interface EpisodeInfo {
   audioUrl: string
   /** "45:10" or "1:02:03"; empty when unknown. */
@@ -64,6 +67,15 @@ export interface EpisodeInfo {
   episode: number | null
   season: number | null
   explicit: boolean
+  /** Optional per-episode artwork URL; falls back to the item's featured image in the feed. */
+  artwork: string
+  /** Apple Podcasts episode type (full, trailer, bonus). */
+  episodeType: EpisodeType
+}
+
+function safeMediaUrl(raw: unknown): string {
+  const url = str(raw, 2000)
+  return url && (/^https?:\/\//i.test(url) || url.startsWith('/')) ? url : ''
 }
 
 /** An item's episode details from its settings, or null when it has no audio. */
@@ -71,15 +83,19 @@ export function parseEpisode(settings: unknown): EpisodeInfo | null {
   const p = settings && typeof settings === 'object' ? (settings as Record<string, unknown>).podcast : null
   if (!p || typeof p !== 'object') return null
   const v = p as Record<string, unknown>
-  const audioUrl = str(v.audioUrl, 2000)
-  if (!audioUrl || !(/^https?:\/\//i.test(audioUrl) || audioUrl.startsWith('/'))) return null
+  const audioUrl = safeMediaUrl(v.audioUrl)
+  if (!audioUrl) return null
   const num = (x: unknown) => (typeof x === 'number' && Number.isInteger(x) && x > 0 && x < 100_000 ? x : null)
+  const rawType = typeof v.episodeType === 'string' ? v.episodeType : ''
+  const episodeType: EpisodeType = (EPISODE_TYPES as readonly string[]).includes(rawType) ? rawType as EpisodeType : 'full'
   return {
     audioUrl,
     duration: durationSeconds(str(v.duration, 12)) !== null ? str(v.duration, 12) : '',
     episode: num(v.episode),
     season: num(v.season),
     explicit: v.explicit === true,
+    artwork: safeMediaUrl(v.artwork),
+    episodeType,
   }
 }
 
@@ -87,6 +103,17 @@ export function parseEpisode(settings: unknown): EpisodeInfo | null {
 export function durationSeconds(text: string): number | null {
   if (!/^\d{1,3}(?::[0-5]\d){0,2}$/.test(text.trim())) return null
   return text.trim().split(':').map(Number).reduce((total, n) => total * 60 + n, 0)
+}
+
+/** 2710 → "45:10", 3723 → "1:02:03"; empty string for invalid/non-positive numbers. */
+export function formatDuration(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return ''
+  const total = Math.round(seconds)
+  const h = Math.floor(total / 3600)
+  const m = Math.floor((total % 3600) / 60)
+  const s = total % 60
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`
 }
 
 /** What an audio file's extension says it is, for the feed's enclosure. */

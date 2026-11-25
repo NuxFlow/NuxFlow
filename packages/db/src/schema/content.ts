@@ -268,8 +268,8 @@ export const eventRsvps = sqliteTable('event_rsvps', {
   // When this booking's date starts, so reminders and "upcoming" don't re-work out the rule.
   startsAt: text('starts_at'),
   holdExpiresAt: text('hold_expires_at'),
-  // How it's paid for. Null: free.
-  paymentMethod: text('payment_method', { enum: ['card', 'pass'] }),
+  // How it's paid for. Null: free. 'door': marked paid in person by staff.
+  paymentMethod: text('payment_method', { enum: ['card', 'pass', 'door'] }),
   paymentStatus: text('payment_status', { enum: ['paid', 'refunded'] }),
   amountPaid: real('amount_paid'),
   currency: text('currency'),

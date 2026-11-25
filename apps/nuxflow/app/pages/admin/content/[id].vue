@@ -2,7 +2,7 @@
 import type { ShopStatus } from '#shared/lib/shop-types'
 import type { ContentTypesResponse } from '#shared/lib/content-type-types'
 import type { PublicSite } from '#shared/lib/public-site-types'
-import { parseEpisode } from '#shared/lib/podcast'
+import { parseEpisode, type EpisodeType } from '#shared/lib/podcast'
 import type { CustomFieldValues } from '#shared/lib/custom-fields'
 import { eventDay, floatingDate, todayIn, utcToZoned, zonedToUtc, type EventRecurrence } from '@nuxflow/canvas/events'
 import { renderTipTap } from '#shared/lib/render-tiptap'
@@ -93,7 +93,7 @@ const form = reactive({
   eventPassesAllowed: true,
   fields: {} as CustomFieldValues,
   intakeFormId: '',
-  podcast: { audioUrl: '', duration: '', episode: null as number | null, season: null as number | null, explicit: false },
+  podcast: { audioUrl: '', duration: '', episode: null as number | null, season: null as number | null, explicit: false, artwork: '', episodeType: 'full' as EpisodeType },
   // Taxonomy term ids — saved with the rest of the item (see EditorTermPicker).
   termIds: [] as string[],
   // A product's options and variants (EditorProductSettingsPanel); null for anything else.
@@ -216,7 +216,7 @@ watch(item, (val) => {
   form.intakeFormId = String((val.settings as Record<string, unknown> | null)?.intakeFormId ?? '')
   {
     const ep = parseEpisode(val.settings)
-    form.podcast = { audioUrl: ep?.audioUrl ?? '', duration: ep?.duration ?? '', episode: ep?.episode ?? null, season: ep?.season ?? null, explicit: ep?.explicit ?? false }
+    form.podcast = { audioUrl: ep?.audioUrl ?? '', duration: ep?.duration ?? '', episode: ep?.episode ?? null, season: ep?.season ?? null, explicit: ep?.explicit ?? false, artwork: ep?.artwork ?? '', episodeType: ep?.episodeType ?? 'full' }
   }
   form.termIds = val.termIds ?? []
   form.product = val.product
