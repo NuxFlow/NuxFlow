@@ -29,6 +29,11 @@ vi.mock('../../server/utils/moderation', () => ({
   moderateText: (...args: unknown[]) => mockModerateText(...args),
 }))
 
+const mockSendTemplatedEmail = vi.fn().mockResolvedValue({ ok: true })
+vi.mock('../../server/utils/email-template', () => ({
+  sendTemplatedEmail: (...args: unknown[]) => mockSendTemplatedEmail(...args),
+}))
+
 const { default: listHandler } = await import('../../server/api/v1/forms/index.get')
 const { default: createHandler } = await import('../../server/api/v1/forms/index.post')
 const { default: getHandler } = await import('../../server/api/v1/forms/[formIdentifier]/index.get')
@@ -520,5 +525,76 @@ describe('deleting forms and submissions', () => {
     const db = getCurrentTestDb()
     expect(await db.query.forms.findFirst({ where: eq(forms.id, id) })).toBeUndefined()
     expect(await db.select().from(formSubmissions).where(eq(formSubmissions.formId, id))).toHaveLength(0)
+  })
+})
+
+describe('form autoresponder', () => {
+  it('saves autoresponder settings and sends a plain-text confirmation to the submitter', async () => {
+    mockSendTemplatedEmail.mockClear()
+    const created = await (createHandler as Handler)(editorEvent({
+      body: {
+        name: 'Contact Us',
+        slug: 'contact-autoresponder',
+        fields: SAMPLE_FIELDS,
+        notifications: {
+          enabled: false,
+          autoresponderEnabled: true,
+          autoresponderSubject: 'We got your note',
+          autoresponderBody: 'Thanks for writing.\n\nWe reply within one business day.',
+        },
+      },
+    })) as { id: string }
+
+    expect(created.id).toBeTruthy()
+
+    await (submitHandler as Handler)(publicEvent({
+      params: { formIdentifier: 'contact-autoresponder' },
+      body: { data: { fullName: '<script>evil()</script>', email: 'visitor@example.com' } },
+      ip: '198.51.100.61',
+    }))
+
+    await waitFor(() => mockSendTemplatedEmail.mock.calls.length > 0)
+    const call = mockSendTemplatedEmail.mock.calls.find(([, opts]) => (opts as { category?: string }).category === 'form_autoresponder')
+    expect(call).toBeDefined()
+    const emailOpts = call![1] as {
+      to: string
+      subject: string
+      headers?: Record<string, string>
+      template: { paragraphs: string[] }
+    }
+    expect(emailOpts.to).toBe('visitor@example.com')
+    expect(emailOpts.subject).toBe('We got your note')
+    expect(emailOpts.headers?.['Auto-Submitted']).toBe('auto-replied')
+    expect(emailOpts.template.paragraphs).toEqual([
+      'Thanks for writing.',
+      'We reply within one business day.',
+    ])
+    // Never reflects visitor-supplied answers in the autoresponder.
+    expect(emailOpts.template.paragraphs.join(' ')).not.toContain('evil()')
+  })
+
+  it('does not send an autoresponder when AI moderation flags the submission as spam', async () => {
+    mockSendTemplatedEmail.mockClear()
+    mockModerateText.mockResolvedValueOnce({ flagged: true, reason: 'spam' })
+    const { id, slug } = await seedForm({
+      notifications: {
+        enabled: false,
+        autoresponderEnabled: true,
+        autoresponderSubject: 'Should not send',
+      },
+    })
+
+    await (submitHandler as Handler)(publicEvent({
+      params: { formIdentifier: slug },
+      body: { data: { fullName: 'Spammer', email: 'victim@example.com' } },
+      ip: '198.51.100.62',
+    }))
+
+    const db = getCurrentTestDb()
+    await waitFor(async () => {
+      const sub = await db.query.formSubmissions.findFirst({ where: eq(formSubmissions.formId, id) })
+      return sub?.status === 'spam'
+    })
+    expect(mockSendTemplatedEmail).not.toHaveBeenCalled()
   })
 })
