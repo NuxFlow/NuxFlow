@@ -1,12 +1,14 @@
 import type { H3Event } from 'h3'
-import { and, eq, isNull, or, sql } from 'drizzle-orm'
-import { emailMessages, mailboxes, siteSettings, sites } from '@nuxflow/db/schema'
+import { and, asc, eq, isNull, ne, or, sql } from 'drizzle-orm'
+import { emailMessages, mailboxes, siteSettings, sites, userSiteRoles, users, type EmailAttachmentMeta } from '@nuxflow/db/schema'
 import type { Db } from './db'
 import { getCfBindings } from './cf-env'
 import { resolveStringSetting, saveSetting } from './settings'
 import { CATCH_ALL_LOCAL_PART, INBOUND_HANDLE_SETTING } from './inbound-email'
 import { getPoolId } from './control-plane'
 import { httpError } from './response'
+import { escapeHtml, type EmailOutboundAttachment } from './email'
+import { MAX_OUTBOUND_ATTACHMENTS, MAX_OUTBOUND_ATTACHMENT_BYTES, type InboxTeamMember } from '../../shared/lib/inbox-types'
 
 export type EmailMessageRow = typeof emailMessages.$inferSelect
 
@@ -111,4 +113,134 @@ export async function countUnreadInbox(db: Db, siteId: string): Promise<number> 
     .leftJoin(mailboxes, eq(mailboxes.id, emailMessages.mailboxId))
     .where(and(eq(emailMessages.siteId, siteId), eq(emailMessages.status, 'new'), eq(emailMessages.direction, 'inbound'), inInboxCondition()))
   return row?.n ?? 0
+}
+
+/** Removes raw .eml and attachments for many messages from R2. Best-effort — never throws. */
+export async function deleteEmailObjectsBatch(event: H3Event, messages: Pick<EmailMessageRow, 'rawKey' | 'attachments'>[]): Promise<void> {
+  const { r2 } = getCfBindings(event)
+  if (!r2) return
+  const keys: string[] = []
+  for (const m of messages) {
+    if (m.rawKey) keys.push(m.rawKey)
+    for (const a of m.attachments ?? []) {
+      if (a.key) keys.push(a.key)
+    }
+  }
+  if (!keys.length) return
+  try {
+    // R2 delete accepts up to 1000 keys per call.
+    for (let i = 0; i < keys.length; i += 1000) {
+      await r2.delete(keys.slice(i, i + 1000))
+    }
+  }
+  catch (err) {
+    console.error('[inbox] Failed to delete R2 objects:', err)
+  }
+}
+
+/** Converts plain-text email paragraphs into simple safe HTML paragraphs. */
+export function textToEmailHtml(text: string): string {
+  return text.split(/\n\s*\n/)
+    .map(p => p.trim())
+    .filter(Boolean)
+    .map(p => `<p>${escapeHtml(p).replace(/\r?\n/g, '<br>')}</p>`)
+    .join('')
+}
+
+function sanitizeAttachmentFilename(name: string | undefined): string {
+  const cleaned = Array.from((name ?? 'attachment').replace(/[/\\]/g, '_'))
+    .filter((ch) => {
+      const code = ch.charCodeAt(0)
+      return code >= 0x20 && code !== 0x7F
+    })
+    .join('')
+    .trim()
+    .slice(0, 120)
+  return cleaned || 'attachment'
+}
+
+export interface MultipartFilePart {
+  filename?: string
+  type?: string
+  data: Uint8Array
+}
+
+/** Validates uploaded outbound attachment parts and converts them into outbound email attachments. */
+export function validateOutboundAttachments(parts: MultipartFilePart[]): EmailOutboundAttachment[] {
+  if (parts.length > MAX_OUTBOUND_ATTACHMENTS) {
+    validationError(`You can attach at most ${MAX_OUTBOUND_ATTACHMENTS} files per email.`)
+  }
+  let totalBytes = 0
+  const out: EmailOutboundAttachment[] = []
+  for (const part of parts) {
+    const bytes = part.data instanceof Uint8Array ? part.data : new Uint8Array(part.data)
+    if (bytes.byteLength === 0) continue
+    totalBytes += bytes.byteLength
+    if (totalBytes > MAX_OUTBOUND_ATTACHMENT_BYTES) {
+      validationError('Attachments cannot exceed 10 MB in total.')
+    }
+    out.push({
+      filename: sanitizeAttachmentFilename(part.filename),
+      contentType: (part.type || 'application/octet-stream').trim().slice(0, 120),
+      content: bytes,
+    })
+  }
+  return out
+}
+
+/** Stores outbound email attachments in R2 (when bound) so sent threads keep downloadable copies. */
+export async function storeOutboundAttachments(
+  event: H3Event,
+  siteId: string,
+  messageId: string,
+  attachments: EmailOutboundAttachment[],
+): Promise<{ meta: EmailAttachmentMeta[]; storedBytes: number }> {
+  if (!attachments.length) return { meta: [], storedBytes: 0 }
+  const { r2 } = getCfBindings(event)
+  const meta: EmailAttachmentMeta[] = []
+  let storedBytes = 0
+  for (let i = 0; i < attachments.length; i++) {
+    const a = attachments[i]!
+    let key: string | null = null
+    if (r2) {
+      key = `${siteId}/email/${messageId}/${i}-${a.filename}`
+      try {
+        await r2.put(key, a.content, { httpMetadata: { contentType: a.contentType } })
+        storedBytes += a.content.byteLength
+      }
+      catch (err) {
+        console.error('[inbox] Failed to store outbound attachment in R2:', err)
+        key = null
+      }
+    }
+    meta.push({
+      filename: a.filename,
+      contentType: a.contentType,
+      size: a.content.byteLength,
+      key,
+    })
+  }
+  return { meta, storedBytes }
+}
+
+/** Site team members (excluding visitor 'member' role) who can be assigned inbox messages. */
+export async function listInboxTeamMembers(db: Db, siteId: string): Promise<InboxTeamMember[]> {
+  return db.select({
+    id: users.id,
+    name: users.name,
+    email: users.email,
+  })
+    .from(userSiteRoles)
+    .innerJoin(users, eq(users.id, userSiteRoles.userId))
+    .where(and(eq(userSiteRoles.siteId, siteId), ne(userSiteRoles.role, 'member')))
+    .orderBy(asc(users.name))
+}
+
+/** Ensures a target assignee holds a team role on this site. */
+export async function assertValidAssignee(db: Db, siteId: string, userId: string): Promise<void> {
+  const row = await db.query.userSiteRoles.findFirst({
+    where: and(eq(userSiteRoles.siteId, siteId), eq(userSiteRoles.userId, userId), ne(userSiteRoles.role, 'member')),
+    columns: { userId: true },
+  })
+  if (!row) validationError('Assignee must be a team member on this site.')
 }

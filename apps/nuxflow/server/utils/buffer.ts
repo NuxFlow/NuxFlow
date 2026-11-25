@@ -12,3 +12,13 @@ export function bufferToHex(buffer: ArrayBuffer | Uint8Array): string {
 export async function sha256Hex(text: string): Promise<string> {
   return bufferToHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
 }
+
+/** Encodes raw bytes as base64 using Web APIs in chunks so large buffers never overflow the call stack. */
+export function bytesToBase64(bytes: Uint8Array): string {
+  const CHUNK = 0x8000
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK))
+  }
+  return btoa(binary)
+}

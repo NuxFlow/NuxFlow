@@ -13,6 +13,12 @@ await fetchAdminAccess()
 const accessState = useAdminAccessState()
 const access = computed(() => accessState.value ?? null)
 
+const inboxUnread = useInboxUnreadState()
+const canSeeInbox = computed(() => roleAtLeast(access.value?.role, 'editor') || !!access.value?.isSuperAdmin)
+onMounted(() => {
+  if (canSeeInbox.value) void fetchInboxUnread()
+})
+
 // Filtered against the same rule table 02.admin-role-guard.global.ts enforces navigation
 // against — see app/utils/admin-nav.ts. A user only ever sees links to sections their role
 // can actually use.
@@ -61,25 +67,41 @@ function linkClass(active: boolean) {
   return active ? 'nav-active' : 'text-gray-600 hover:bg-black/5 dark:text-gray-400 dark:hover:bg-white/5'
 }
 
+function itemBadge(to: string): NavigationMenuItem['badge'] {
+  if (to === '/admin/inbox' && inboxUnread.value > 0) {
+    return {
+      label: inboxUnread.value > 99 ? '99+' : String(inboxUnread.value),
+      color: 'primary',
+      variant: 'subtle',
+    }
+  }
+  return undefined
+}
+
 function toMenuItem(entry: AdminNavEntry): NavigationMenuItem {
   if (entry.kind === 'link') {
     // `active` is always set, so exactly one link is lit: left to itself the component would
     // also light every link whose path is a prefix of this page's.
     const active = entry.item.to === activeTo.value
-    return { label: entry.item.label, icon: entry.item.icon, to: entry.item.to, active, class: linkClass(active) }
+    const badge = itemBadge(entry.item.to)
+    return { label: entry.item.label, icon: entry.item.icon, to: entry.item.to, active, class: linkClass(active), ...(badge ? { badge } : {}) }
   }
   // A group is only lit when the link it holds can't be seen.
   const holdsActive = entry.items.some(item => item.to === activeTo.value)
   const active = holdsActive && (props.collapsed || !openGroups.value.includes(entry.group))
+  const groupClosed = props.collapsed || !openGroups.value.includes(entry.group)
+  const groupBadge = groupClosed && entry.group === 'audience' ? itemBadge('/admin/inbox') : undefined
   return {
     label: entry.label,
     icon: entry.icon,
     value: entry.group,
     active,
     class: linkClass(active),
+    ...(groupBadge ? { badge: groupBadge } : {}),
     children: entry.items.map((item) => {
       const childActive = item.to === activeTo.value
-      return { label: item.label, icon: item.icon, to: item.to, active: childActive, class: linkClass(childActive) }
+      const badge = itemBadge(item.to)
+      return { label: item.label, icon: item.icon, to: item.to, active: childActive, class: linkClass(childActive), ...(badge ? { badge } : {}) }
     }),
   }
 }

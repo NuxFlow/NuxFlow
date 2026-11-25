@@ -5,8 +5,8 @@ import { useDb } from '../../../../utils/db'
 import { scopedById } from '../../../../utils/db-helpers'
 import { requireRole } from '../../../../utils/permissions'
 import { parseBody } from '../../../../utils/validate'
-import { getEmailMessageOrThrow } from '../../../../utils/inbox'
-import { loadEmailConfig, sendEmailWithConfig, escapeHtml } from '../../../../utils/email'
+import { getEmailMessageOrThrow, storeOutboundAttachments, textToEmailHtml, validateOutboundAttachments, type MultipartFilePart } from '../../../../utils/inbox'
+import { loadEmailConfig, sendEmailWithConfig, escapeHtml, type EmailOutboundAttachment } from '../../../../utils/email'
 import { parseRecipient, makeSnippet, CATCH_ALL_LOCAL_PART, MAX_REPLY_RECIPIENTS, MAX_TYPED_CC } from '../../../../utils/inbound-email'
 import { writeAuditLog } from '../../../../utils/audit'
 import { rateLimit } from '../../../../utils/rate-limit'
@@ -29,12 +29,46 @@ function replySubject(subject: string): string {
   return /^re:/i.test(subject.trim()) ? subject : `Re: ${subject || '(no subject)'}`
 }
 
-function textToHtml(text: string): string {
-  return text.split(/\n\s*\n/)
-    .map(p => p.trim())
-    .filter(Boolean)
-    .map(p => `<p>${escapeHtml(p).replace(/\r?\n/g, '<br>')}</p>`)
-    .join('')
+async function parseReplyPayload(event: Parameters<typeof parseBody>[0]): Promise<{
+  body: z.infer<typeof bodySchema>
+  attachments: EmailOutboundAttachment[]
+}> {
+  const ct = getHeader(event, 'content-type') ?? ''
+  if (!ct.toLowerCase().startsWith('multipart/form-data')) {
+    return { body: await parseBody(event, bodySchema), attachments: [] }
+  }
+  const parts = await readMultipartFormData(event)
+  if (!parts) badRequest('Missing form data')
+  const fields: Record<string, string> = {}
+  const files: MultipartFilePart[] = []
+  for (const part of parts) {
+    if (part.filename) {
+      files.push({ filename: part.filename, type: part.type, data: part.data })
+    }
+    else if (part.name) {
+      fields[part.name] = new TextDecoder().decode(part.data)
+    }
+  }
+  let cc: string[] = []
+  if (fields.cc) {
+    try {
+      const parsed: unknown = JSON.parse(fields.cc)
+      if (Array.isArray(parsed)) cc = parsed.filter((v): v is string => typeof v === 'string')
+    }
+    catch {
+      cc = fields.cc.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean)
+    }
+  }
+  const result = bodySchema.safeParse({
+    body: fields.body,
+    quote: fields.quote === undefined ? true : fields.quote !== 'false' && fields.quote !== '0',
+    replyAll: fields.replyAll === 'true' || fields.replyAll === '1',
+    cc,
+  })
+  if (!result.success) {
+    validationError(result.error.issues[0]?.message ?? 'Invalid input')
+  }
+  return { body: result.data, attachments: validateOutboundAttachments(files) }
 }
 
 /**
@@ -53,7 +87,7 @@ export default defineEventHandler(async (event) => {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const id = getRouterParam(event, 'id')!
-  const body = await parseBody(event, bodySchema)
+  const { body, attachments } = await parseReplyPayload(event)
 
   const original = await getEmailMessageOrThrow(db, siteId, id)
   if (original.direction !== 'inbound' || original.contentItemId) badRequest('Only received messages can be replied to')
@@ -85,12 +119,12 @@ export default defineEventHandler(async (event) => {
   }
 
   let text = body.body
-  let html = textToHtml(body.body)
+  let html = textToEmailHtml(body.body)
   if (body.quote) {
     const who = original.fromName ? `${original.fromName} <${original.fromAddress}>` : original.fromAddress
     const quoted = (original.textBody ?? '').split(/\r?\n/).slice(0, 80)
     text += `\n\nOn ${original.createdAt} UTC, ${who} wrote:\n${quoted.map(l => `> ${l}`).join('\n')}`
-    html += `<p style="color:#6b7280">On ${escapeHtml(original.createdAt)} UTC, ${escapeHtml(who)} wrote:</p><blockquote style="margin:0 0 0 8px;padding-left:12px;border-left:3px solid #d1d5db;color:#6b7280">${textToHtml(quoted.join('\n'))}</blockquote>`
+    html += `<p style="color:#6b7280">On ${escapeHtml(original.createdAt)} UTC, ${escapeHtml(who)} wrote:</p><blockquote style="margin:0 0 0 8px;padding-left:12px;border-left:3px solid #d1d5db;color:#6b7280">${textToEmailHtml(quoted.join('\n'))}</blockquote>`
   }
 
   // The sender's Reply-To when they set one (mailing lists, contact forms), else From.
@@ -116,6 +150,7 @@ export default defineEventHandler(async (event) => {
       from,
       replyTo,
       headers,
+      ...(attachments.length ? { attachments } : {}),
       category: 'inbox_reply',
     }, event))
   }
@@ -124,6 +159,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const replyId = ulid()
+  const { meta, storedBytes } = await storeOutboundAttachments(event, siteId, replyId, attachments)
   await db.insert(emailMessages).values({
     id: replyId,
     siteId,
@@ -141,6 +177,8 @@ export default defineEventHandler(async (event) => {
     snippet: makeSnippet(body.body),
     textBody: text,
     htmlBody: html,
+    attachments: meta.length ? meta : null,
+    storedBytes,
     status: 'read',
     sentByUserId: userId,
   })
