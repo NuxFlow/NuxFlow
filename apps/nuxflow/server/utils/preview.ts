@@ -17,16 +17,28 @@ export const PREVIEW_COOKIE_MAX_AGE_SECONDS = 60 * 60
  * different one), and still be within its expiry. Always reads the primary DB: a token
  * generated seconds ago must work immediately, which a read replica can't guarantee.
  */
-export async function findPreviewItem(event: H3Event, db: Db, siteId: string, slug: string) {
+export async function findPreviewItem(event: H3Event, db: Db, siteId: string, slug: string, locale?: string | null) {
   const token = getCookie(event, PREVIEW_COOKIE)
   if (!token) return null
   const item = await db.query.contentItems.findFirst({
     where: and(
       eq(contentItems.siteId, siteId),
-      eq(contentItems.slug, slug),
       eq(contentItems.previewToken, token),
       gt(contentItems.previewTokenExpiresAt, new Date().toISOString()),
     ),
   })
-  return item ?? null
+  if (!item) return null
+  // Original item: must match the requested slug directly.
+  if (!item.sourceItemId) {
+    return item.slug === slug ? item : null
+  }
+  // Translation: served at /{locale}/{sourceSlug}, so verify the locale (when present) and
+  // either its own slug or its original's slug match the requested slug.
+  if (locale && item.locale && item.locale !== locale) return null
+  if (item.slug === slug) return item
+  const source = await db.query.contentItems.findFirst({
+    where: and(eq(contentItems.id, item.sourceItemId), eq(contentItems.siteId, siteId)),
+    columns: { slug: true },
+  })
+  return source?.slug === slug ? item : null
 }

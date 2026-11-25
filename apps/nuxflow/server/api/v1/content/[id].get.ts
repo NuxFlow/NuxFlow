@@ -1,8 +1,8 @@
 import { useDb } from '../../../utils/db'
-import { requireAuth, canEditContentItem } from '../../../utils/permissions'
+import { requireAuth, canEditContentItem, roleAtLeast } from '../../../utils/permissions'
 import { getContentItemOrThrow } from '../../../utils/content-queries'
-import { contentItems, contentTypes } from '@nuxflow/db/schema'
-import { and, eq, ne, or } from 'drizzle-orm'
+import { contentItems, contentTypes, userSiteRoles, users } from '@nuxflow/db/schema'
+import { and, asc, eq, inArray, ne, or } from 'drizzle-orm'
 import { getContentTermIds } from '../../../utils/taxonomy'
 import { settingsForEditor } from '../../../utils/page-password'
 import { requireSiteId } from '../../../utils/site-context'
@@ -18,7 +18,8 @@ export default defineEventHandler(async (event) => {
 
   const item = await getContentItemOrThrow(db, siteId, id, 'Not found')
 
-  const [type, termIds, product, publicPath, languages] = await Promise.all([
+  const canReassignAuthor = roleAtLeast(role, 'editor')
+  const [type, termIds, product, publicPath, languages, authors] = await Promise.all([
     db.query.contentTypes.findFirst({
       where: and(eq(contentTypes.id, item.typeId), eq(contentTypes.siteId, siteId)),
       columns: { hasComments: true, slug: true },
@@ -39,13 +40,29 @@ export default defineEventHandler(async (event) => {
       columns: { id: true, title: true, locale: true, status: true, sourceItemId: true },
       limit: 50,
     }),
+    canReassignAuthor
+      ? db.select({ id: users.id, name: users.name })
+          .from(userSiteRoles)
+          .innerJoin(users, eq(users.id, userSiteRoles.userId))
+          .where(and(
+            eq(userSiteRoles.siteId, siteId),
+            inArray(userSiteRoles.role, ['author', 'editor', 'admin', 'super_admin']),
+          ))
+          .orderBy(asc(users.name))
+      : Promise.resolve(undefined),
   ])
   const shop = product.product || type?.slug === 'product' ? await getShopSettings(event) : null
+
+  // Viewers can read drafts in the admin but cannot generate preview links — never leak
+  // an active preview token to them.
+  const { previewToken, previewTokenExpiresAt, ...safeItem } = item
+  const includePreview = roleAtLeast(role, 'author')
 
   // Lets the editor show a read-only notice up front instead of failing on save —
   // PATCH enforces the same rule (canEditContentItem) server-side.
   return {
-    ...item,
+    ...safeItem,
+    ...(includePreview ? { previewToken, previewTokenExpiresAt } : {}),
     // The page password's hash never leaves the server; the editor only needs to know one is set.
     settings: settingsForEditor(item.settings as Record<string, unknown> | null),
     typeHasComments: type?.hasComments ?? false,
@@ -58,5 +75,6 @@ export default defineEventHandler(async (event) => {
     canEdit: canEditContentItem(role, userId, item),
     publicPath,
     languages: languages.map(l => ({ id: l.id, title: l.title, locale: l.locale, status: l.status, isOriginal: !l.sourceItemId })),
+    ...(authors ? { authors } : {}),
   }
 })

@@ -1,14 +1,22 @@
 <script setup lang="ts">
+export interface PublishModel {
+  status: string
+  scheduledAt?: string
+  publishedAt?: string
+  authorId?: string
+}
+
 const props = defineProps<{
-  modelValue: { status: string; scheduledAt?: string }
+  modelValue: PublishModel
+  authors?: { id: string; name: string }[]
   saving?: boolean
-  /** The site's time zone, which the date here is in. */
+  /** The site's time zone, which the dates here are in. */
   timeZone?: string
   /** The item can't be changed by this person (someone else's, or already published). */
   readonly?: boolean
 }>()
 const emit = defineEmits<{
-  'update:modelValue': [value: { status: string; scheduledAt?: string }]
+  'update:modelValue': [value: PublishModel]
   save: []
   publish: []
 }>()
@@ -29,9 +37,13 @@ const statusOptions = computed(() => canPublish.value
   ? ALL_STATUSES
   : ALL_STATUSES.filter(s => s.value === 'draft' || s.value === 'review' || s.value === props.modelValue.status))
 
+const authorOptions = computed(() => (props.authors ?? []).map(a => ({ label: a.name, value: a.id })))
+
 // Drafts can carry a planned date too: it places them on the calendar, and nothing is
 // published until the status is Scheduled.
-const showsDate = computed(() => ['draft', 'review', 'scheduled'].includes(props.modelValue.status))
+const showsScheduledDate = computed(() => ['draft', 'review', 'scheduled'].includes(props.modelValue.status))
+// Publish date is shown on published/archived items, or whenever already set (for backdating).
+const showsPublishDate = computed(() => props.modelValue.status === 'published' || props.modelValue.status === 'archived' || Boolean(props.modelValue.publishedAt))
 
 function submitForReview() {
   emit('update:modelValue', { ...props.modelValue, status: 'review' })
@@ -55,7 +67,7 @@ function submitForReview() {
       </UFormField>
 
       <UFormField
-        v-if="showsDate"
+        v-if="showsScheduledDate"
         :label="modelValue.status === 'scheduled' ? 'Publish on' : 'Planned date (optional)'"
         :help="timeZone ? `Time zone: ${timeZone}` : undefined"
       >
@@ -64,6 +76,29 @@ function submitForReview() {
           :model-value="modelValue.scheduledAt"
           :disabled="readonly"
           @update:model-value="(val) => $emit('update:modelValue', { ...modelValue, scheduledAt: (val as string) || undefined })"
+        />
+      </UFormField>
+
+      <UFormField
+        v-if="showsPublishDate"
+        label="Publish date"
+        :help="timeZone ? `Backdate or adjust publish time (${timeZone})` : 'Backdate or adjust publish time'"
+      >
+        <UInput
+          type="datetime-local"
+          :model-value="modelValue.publishedAt"
+          :disabled="readonly || !canPublish"
+          @update:model-value="(val) => $emit('update:modelValue', { ...modelValue, publishedAt: (val as string) || undefined })"
+        />
+      </UFormField>
+
+      <UFormField v-if="canPublish && authorOptions.length > 0" label="Author">
+        <USelect
+          :model-value="modelValue.authorId"
+          :items="authorOptions"
+          :disabled="readonly"
+          class="w-full"
+          @update:model-value="(val) => $emit('update:modelValue', { ...modelValue, authorId: (val as string) || undefined })"
         />
       </UFormField>
 

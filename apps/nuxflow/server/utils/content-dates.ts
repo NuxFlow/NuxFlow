@@ -16,6 +16,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected a date as YYYY-MM-
 export const RSVP_MAX_CAPACITY = 100_000
 
 export const contentDateFields = {
+  publishedAt: instant.nullish(),
   scheduledAt: instant.nullish(),
   eventStartAt: instant.nullish(),
   eventEndAt: instant.nullish(),
