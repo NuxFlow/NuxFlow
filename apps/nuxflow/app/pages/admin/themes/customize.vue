@@ -55,6 +55,38 @@ const preview = computed(() => ({
 // ── Changes detection ─────────────────────────────────────────────────────────
 
 const hasChanges = computed(() => JSON.stringify(values) !== JSON.stringify(savedValues.value))
+const { confirm } = useConfirm()
+
+function discardChanges() {
+  Object.assign(values, { ...savedValues.value })
+}
+
+async function resetDefaults() {
+  const ok = await confirm({
+    title: 'Reset all customizer settings to defaults?',
+    description: 'This resets colours, fonts and layout controls in the preview. Click Publish to apply to the live site, or Discard to undo.',
+    confirmLabel: 'Reset all',
+  })
+  if (!ok) return
+  Object.assign(values, { ...CUSTOMIZER_DEFAULTS })
+}
+
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!hasChanges.value) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
+onBeforeRouteLeave(async () => {
+  if (!hasChanges.value) return true
+  return await confirm({
+    title: 'Leave with unsaved changes?',
+    description: 'Your unpublished customizer changes will be lost.',
+    confirmLabel: 'Leave',
+    color: 'warning',
+  })
+})
 
 // ── Save ──────────────────────────────────────────────────────────────────────
 
@@ -84,6 +116,8 @@ async function save() {
       :customizer-theme-id="customizerThemeId"
       :load-failed="!!loadError"
       :on-save="save"
+      :on-discard="discardChanges"
+      :on-reset-defaults="resetDefaults"
     />
 
     <UAlert v-if="loadError" color="error" variant="soft" icon="i-lucide-circle-alert" class="rounded-none" :description="getErrorMessage(loadError, 'Could not load your saved customizer settings — reload the page before publishing, or these defaults will replace them')" />

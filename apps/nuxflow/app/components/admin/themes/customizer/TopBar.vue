@@ -6,6 +6,8 @@ defineProps<{
   /** The saved state didn't load — publishing would overwrite it with defaults. */
   loadFailed?: boolean
   onSave: () => Promise<void> | void
+  onDiscard: () => void
+  onResetDefaults: () => Promise<void> | void
 }>()
 
 const device = defineModel<'desktop' | 'tablet' | 'mobile'>('device', { required: true })
@@ -61,6 +63,26 @@ const deviceOptions = [
         </button>
       </div>
 
+      <UButton
+        v-if="hasChanges"
+        size="sm"
+        variant="ghost"
+        color="neutral"
+        icon="i-lucide-undo-2"
+        @click="onDiscard"
+      >
+        Discard
+      </UButton>
+      <UButton
+        size="sm"
+        variant="ghost"
+        color="neutral"
+        icon="i-lucide-rotate-ccw"
+        title="Reset all controls to defaults"
+        @click="onResetDefaults"
+      >
+        <span class="hidden md:inline">Reset all</span>
+      </UButton>
       <UButton
         size="sm"
         icon="i-lucide-upload-cloud"

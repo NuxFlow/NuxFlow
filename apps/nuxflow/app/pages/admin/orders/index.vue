@@ -31,6 +31,7 @@ const filterItems = [
   { label: 'Refunded', value: 'refunded' },
   { label: 'Awaiting payment', value: 'pending' },
   { label: 'Not paid', value: 'expired' },
+  { label: 'Cancelled', value: 'cancelled' },
 ]
 const kindItems = [
   { label: 'Anything', value: 'any' },
@@ -81,12 +82,15 @@ function itemsSummary(order: AdminOrderSummary): string {
 
 const openId = ref<string | null>(null)
 const detail = ref<AdminOrderDetail | null>(null)
+const detailLoading = ref(false)
+const detailError = ref('')
 const detailOpen = computed({
   get: () => Boolean(openId.value),
   set: (open) => {
     if (!open) {
       openId.value = null
       detail.value = null
+      detailError.value = ''
     }
   },
 })
@@ -95,8 +99,18 @@ const { run, isRunning } = useAdminAction()
 
 async function loadDetail(id: string) {
   const url: string = `/api/v1/orders?id=${encodeURIComponent(id)}`
-  // Not useAdminAction(): a failed load shows inline in the panel.
-  detail.value = await $fetch<AdminOrderDetail, string>(url).catch(() => null)
+  detailLoading.value = true
+  detailError.value = ''
+  try {
+    detail.value = await $fetch<AdminOrderDetail, string>(url)
+  }
+  catch (err) {
+    detail.value = null
+    detailError.value = getErrorMessage(err, 'Could not load this order.')
+  }
+  finally {
+    detailLoading.value = false
+  }
 }
 
 async function openOrder(order: AdminOrderSummary) {
@@ -194,8 +208,12 @@ async function confirmRefund() {
 
     <USlideover v-model:open="detailOpen" :title="detail ? `Order #${detail.order.number}` : 'Order'">
       <template #body>
-        <p v-if="!detail" class="text-sm text-gray-500">Loading…</p>
-        <div v-else class="space-y-5">
+        <p v-if="detailLoading" class="text-sm text-gray-500">Loading…</p>
+        <div v-else-if="detailError" class="space-y-3">
+          <UAlert color="error" variant="soft" icon="i-lucide-circle-alert" :description="detailError" />
+          <UButton v-if="openId" size="sm" variant="outline" icon="i-lucide-refresh-cw" @click="loadDetail(openId)">Try again</UButton>
+        </div>
+        <div v-else-if="detail" class="space-y-5">
           <div class="flex items-center justify-between gap-2">
             <UBadge :color="STATUS[detail.order.status].color" variant="soft">{{ STATUS[detail.order.status].label }}</UBadge>
             <span class="text-sm text-gray-500">{{ formatLocalDateTime(detail.order.paidAt ?? detail.order.createdAt) }}</span>

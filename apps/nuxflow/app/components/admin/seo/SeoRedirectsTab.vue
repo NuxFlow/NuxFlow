@@ -82,13 +82,37 @@ async function submit() {
   }
 }
 
-async function deleteRedirect(id: string) {
-  const url: string = `/api/v1/redirects/${id}`
+async function deleteRedirect(r: AdminRedirect) {
+  const ok = await confirm({
+    title: `Delete redirect from "${r.from}"?`,
+    description: r.to ? `Visitors hitting ${r.from} will no longer be redirected to ${r.to}.` : `Visitors hitting ${r.from} will no longer receive a 410 Gone response.`,
+    confirmLabel: 'Delete',
+    color: 'error',
+  })
+  if (!ok) return
+  const url: string = `/api/v1/redirects/${r.id}`
   await run(async () => {
     await $fetch<unknown>(url, { method: 'DELETE' })
-    if (editing.value === id) resetForm()
+    if (editing.value === r.id) resetForm()
     await refreshRedirects()
-  }, { successTitle: 'Redirect deleted', errorTitle: "Couldn't delete redirect", key: `delete:${id}` })
+  }, { successTitle: 'Redirect deleted', errorTitle: "Couldn't delete redirect", key: `delete:${r.id}` })
+}
+
+function exportCsv() {
+  const all = redirectData.value?.redirects ?? []
+  if (!all.length) return
+  const esc = (v: string | number) => {
+    const s = String(v)
+    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }
+  const lines = ['from,to,status', ...all.map(r => [esc(r.from), esc(r.to), esc(r.statusCode)].join(','))]
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'redirects.csv'
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
 function makeRedirectFrom404(entry: NotFoundEntry) {
@@ -173,7 +197,10 @@ const notFoundColumns = [
             <p class="text-sm font-semibold text-gray-900 dark:text-white">{{ editing ? 'Edit redirect' : 'Add redirect' }}</p>
             <p class="text-xs text-gray-400 mt-0.5">Matched case-insensitively, ignoring trailing slashes and query strings (which are passed on). Renaming a published page's slug adds its redirect automatically.</p>
           </div>
-          <UButton size="sm" variant="outline" icon="i-lucide-upload" @click="showImport = true">Import CSV</UButton>
+          <div class="flex items-center gap-2">
+            <UButton v-if="redirectData?.redirects.length" size="sm" variant="outline" icon="i-lucide-download" @click="exportCsv">Export CSV</UButton>
+            <UButton size="sm" variant="outline" icon="i-lucide-upload" @click="showImport = true">Import CSV</UButton>
+          </div>
         </div>
       </template>
       <div class="space-y-3">
@@ -260,7 +287,7 @@ const notFoundColumns = [
               icon="i-lucide-trash-2"
               aria-label="Delete redirect"
               :loading="isRunning(`delete:${row.original.id}`)"
-              @click="deleteRedirect(row.original.id)"
+              @click="deleteRedirect(row.original)"
             />
           </div>
         </template>
