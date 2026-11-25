@@ -3,6 +3,14 @@ import { join } from 'node:path'
 
 export async function scaffoldPlugin(dir: string, id: string, name: string, description: string) {
   const files: Record<string, string> = {
+    '.gitignore': `\
+# Keep your publisher private key out of git!
+.nuxflow-private-key
+dist/
+node_modules/
+.DS_Store
+`,
+
     'nuxflow.plugin.json': JSON.stringify({
       id,
       name,

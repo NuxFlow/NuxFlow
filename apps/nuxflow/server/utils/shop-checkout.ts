@@ -8,6 +8,7 @@ import { requireSiteId } from './site-context'
 import { getShopSettings } from './shop'
 import { getStripeProvider } from './payments/resolve'
 import { bookingOrigin, bookingPaymentsReady } from './class-passes'
+import { queuePluginHook } from './plugin-hooks'
 import { normalizeEmail } from './mailing-list'
 import { hmacSha256Hex, constantTimeEqualHex } from './webhook-crypto'
 import { absoluteUrl } from './media-url'
@@ -402,6 +403,16 @@ export async function settleShopOrder(event: H3Event, session: StripeShopSession
 
   await sendOrderConfirmation(event, paid).catch(err => console.error('[shop] Order email failed:', err))
   notifyShopTeam(event, `New order #${order.number}`, `${order.name || email || 'Someone'} paid ${formatMoney(order.totalMinor, order.currency)}.`)
+  queuePluginHook(event, siteId, 'order.paid', {
+    orderId: order.id,
+    number: order.number,
+    kind: 'shop',
+    email,
+    name: order.name,
+    currency: order.currency,
+    totalMinor: order.totalMinor,
+    lineCount: lines.length,
+  })
   await purgeSoldOut(event, db, siteId, lines)
 }
 

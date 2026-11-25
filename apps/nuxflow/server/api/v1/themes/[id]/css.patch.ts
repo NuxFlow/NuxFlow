@@ -12,6 +12,7 @@ import { requireSiteId } from '../../../../utils/site-context'
 
 const bodySchema = z.object({
   css: z.string().trim().min(1, 'css is required'),
+  name: z.string().trim().min(1).max(100).optional(),
   version: z.string().max(50).optional(),
 })
 
@@ -20,16 +21,19 @@ export default defineEventHandler(async (event) => {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const id = getRouterParam(event, 'id')!
-  const { css, version } = await parseBody(event, bodySchema)
+  const { css, name, version } = await parseBody(event, bodySchema)
 
   const theme = await getThemeByIdOrThrow(db, siteId, id, 'Theme not found', { id: true, hasCss: true })
   if (!theme.hasCss) throw badRequest('Only CSS themes can be updated this way')
 
   await putThemeCSS(event, siteId, id, css.trim())
 
-  if (version?.trim()) {
+  const metaUpdate: Partial<typeof themes.$inferInsert> = {}
+  if (name?.trim()) metaUpdate.name = name.trim()
+  if (version?.trim()) metaUpdate.version = version.trim()
+  if (Object.keys(metaUpdate).length > 0) {
     await db.update(themes)
-      .set({ version: version.trim() })
+      .set(metaUpdate)
       .where(scopedById(themes.id, id, themes.siteId, siteId))
   }
 

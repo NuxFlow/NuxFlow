@@ -8,6 +8,7 @@ import { loadEmailConfig, sendEmailWithConfig, type EmailConfig } from './email'
 import { renderEmailTemplate } from './email-template'
 import { hmacSha256Hex, constantTimeEqualHex } from './webhook-crypto'
 import { waitUntil } from './cf-env'
+import { queuePluginHook } from './plugin-hooks'
 import { parseSignupSettings, signupReward, type SignupReward, type SignupSettings } from '../../shared/lib/signup-prompt'
 import { requireSiteId } from './site-context'
 import { getClientIp } from './client-ip'
@@ -262,6 +263,11 @@ export async function confirmSubscriber(event: H3Event, id: string, token: strin
       .where(and(eq(mailingListSubscribers.id, id), eq(mailingListSubscribers.siteId, siteId)))
     queueListSync(event, settings, siteId, id)
     queueWelcomeEmail(event, settings, siteId, id, row.email)
+    queuePluginHook(event, siteId, 'mailing_list.subscribed', {
+      subscriberId: id,
+      email: row.email,
+      source: row.source ?? null,
+    })
   }
   else if (row.status === 'unsubscribed') {
     return { reward: null, settings }

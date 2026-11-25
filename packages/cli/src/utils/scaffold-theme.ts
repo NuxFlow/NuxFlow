@@ -3,6 +3,11 @@ import { join } from 'node:path'
 
 export async function scaffoldTheme(dir: string, name: string) {
   const files: Record<string, string> = {
+    '.gitignore': `\
+node_modules/
+.DS_Store
+`,
+
     'nuxflow.theme.json': JSON.stringify({ name, version: '1.0.0' }, null, 2) + '\n',
 
     'theme.css': `\

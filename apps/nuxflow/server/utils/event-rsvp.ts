@@ -8,6 +8,7 @@ import { useDb, type Db } from './db'
 import { loadEmailConfig } from './email'
 import { sendTemplatedEmail } from './email-template'
 import { normalizeEmail } from './mailing-list'
+import { queuePluginHook } from './plugin-hooks'
 import { notifySiteRole } from './notify'
 import { publicPathForItem } from './seo'
 import { requireSiteId } from './site-context'
@@ -802,6 +803,18 @@ export async function confirmRsvp(event: H3Event, id: string, token: string): Pr
       console.error('[event-rsvp] Confirmed email failed:', err)
     })
     notifyTeam(event, item, `New booking: ${item.title}`, `${row.name} (${row.seats}) ${status === 'waitlist' ? 'joined the waitlist' : 'used a class pass'}.`)
+    if (status === 'confirmed') {
+      queuePluginHook(event, siteId, 'booking.created', {
+        kind: 'event',
+        rsvpId: row.id,
+        eventId: item.id,
+        eventTitle: item.title,
+        occurrenceDate: row.occurrenceDate,
+        name: row.name,
+        email: row.email,
+        seats: row.seats,
+      })
+    }
     return linkResult(item, status)
   }
 
@@ -813,6 +826,18 @@ export async function confirmRsvp(event: H3Event, id: string, token: string): Pr
     console.error('[event-rsvp] Confirmed email failed:', err)
   })
   notifyTeam(event, item, `New RSVP: ${item.title}`, `${row.name} (${row.seats}) ${status === 'waitlist' ? 'joined the waitlist' : 'is coming'}.`)
+  if (status === 'confirmed') {
+    queuePluginHook(event, siteId, 'booking.created', {
+      kind: 'event',
+      rsvpId: row.id,
+      eventId: item.id,
+      eventTitle: item.title,
+      occurrenceDate: row.occurrenceDate,
+      name: row.name,
+      email: row.email,
+      seats: row.seats,
+    })
+  }
   return linkResult(item, status, status === 'offered' ? { payUrl: await rsvpLink(event, 'pay', siteId, row.id) } : {})
 }
 
