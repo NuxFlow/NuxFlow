@@ -1628,6 +1628,42 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
       padding: { top: 64, right: 24, bottom: 64, left: 24, unit: 'px' },
     },
   },
+
+  // ── Search Box ────────────────────────────────────────────────────────────
+  {
+    id: 'canvas-search',
+    name: 'Search box',
+    description: 'Let visitors search your site from any page',
+    icon: 'i-lucide-search',
+    category: 'content',
+    component: 'CanvasBlockSearch',
+    fields: [
+      { key: 'heading', label: 'Heading', type: 'text', placeholder: 'Search this site' },
+      { key: 'description', label: 'Description', type: 'textarea', placeholder: 'Optional supporting text…' },
+      { key: 'placeholder', label: 'Input placeholder', type: 'text', placeholder: 'Search pages and posts…' },
+      { key: 'buttonLabel', label: 'Button label', type: 'text', placeholder: 'Search' },
+      {
+        key: 'align',
+        label: 'Alignment',
+        type: 'select',
+        options: [
+          { label: 'Center', value: 'center' },
+          { label: 'Left', value: 'left' },
+        ],
+      },
+      { key: 'bgColor', label: 'Background colour', type: 'color' },
+      { key: 'textColor', label: 'Text colour', type: 'color' },
+      { key: 'padding', label: 'Padding', type: 'spacing' },
+    ],
+    defaultProps: {
+      heading: 'Search this site',
+      description: '',
+      placeholder: 'Search pages and posts…',
+      buttonLabel: 'Search',
+      align: 'center',
+      padding: { top: 48, right: 24, bottom: 48, left: 24, unit: 'px' },
+    },
+  },
 ]
 
 // Nothing currently populates this — dynamic-plugin field schemas flow through

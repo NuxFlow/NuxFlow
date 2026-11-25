@@ -75,6 +75,7 @@ export const BUILTIN_BLOCK_COMPONENTS: Record<string, Component> = {
   'canvas-calendar': lazyBlock(() => import('./CanvasBlockCalendar.vue')),
   'canvas-class-passes': lazyBlock(() => import('./CanvasBlockClassPasses.vue')),
   'canvas-posts': lazyBlock(() => import('./CanvasBlockPosts.vue')),
+  'canvas-search': lazyBlock(() => import('./CanvasBlockSearch.vue')),
   'canvas-products': lazyBlock(() => import('./CanvasBlockProducts.vue')),
   'canvas-product': lazyBlock(() => import('./CanvasBlockProduct.vue')),
   'canvas-gdpr': lazyBlock(() => import('./CanvasBlockGdpr.vue')),

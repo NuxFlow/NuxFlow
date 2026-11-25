@@ -172,7 +172,7 @@ watch(() => props.file?.id, () => { copied.value = false })
           </div>
         </div>
 
-        <UFormField label="Alt text" hint="Describes the image for screen readers and SEO">
+        <UFormField label="Alt text" hint="Describes the image for screen readers and SEO. Updates featured images automatically; images already embedded inside existing pages keep their own copy.">
           <div class="flex gap-2">
             <UInput
               :model-value="form.altText"
