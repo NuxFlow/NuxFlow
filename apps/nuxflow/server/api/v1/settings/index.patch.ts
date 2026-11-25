@@ -44,7 +44,10 @@ const bodySchema = z.object({
   aiAssist: aiAssistSchema.optional(),
   // AI settings compatibility
   ai: z.object({
+    enabled: z.boolean().optional(),
     provider: z.string().optional(),
+    modelFast: z.string().max(120).optional(),
+    modelSmart: z.string().max(120).optional(),
     openaiApiKey: z.string().optional(),
     anthropicApiKey: z.string().optional(),
     geminiApiKey: z.string().optional(),
@@ -189,7 +192,10 @@ export default defineEventHandler(async (event) => {
 
   if (body.ai) {
     const ai = body.ai
+    if (ai.enabled !== undefined) settingEntries.push(['ai.enabled', ai.enabled])
     if (ai.provider !== undefined) settingEntries.push(['ai.provider', ai.provider])
+    if (ai.modelFast !== undefined) settingEntries.push(['ai.model_fast', ai.modelFast.trim()])
+    if (ai.modelSmart !== undefined) settingEntries.push(['ai.model_smart', ai.modelSmart.trim()])
     if (ai.openaiApiKey !== undefined) settingEntries.push(['ai.openai_api_key', ai.openaiApiKey])
     if (ai.anthropicApiKey !== undefined) settingEntries.push(['ai.anthropic_api_key', ai.anthropicApiKey])
     if (ai.geminiApiKey !== undefined) settingEntries.push(['ai.gemini_api_key', ai.geminiApiKey])

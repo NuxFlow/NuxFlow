@@ -50,6 +50,7 @@ watch(() => props.modelValue, (v) => {
 const showPassword = ref(false)
 const { run, isRunning } = useAdminAction()
 const aiLoading = computed(() => isRunning('suggest'))
+const aiStatus = useAiStatus()
 
 const noteEditorAiChange = useNoteEditorAiChange()
 
@@ -149,7 +150,15 @@ const readabilityColor = computed(() => {
     <template #header>
       <div class="flex items-center justify-between">
         <p class="text-sm font-semibold">SEO & Access</p>
-        <UButton size="xs" variant="ghost" icon="i-lucide-sparkles" :loading="aiLoading" @click="suggestSeo">
+        <UButton
+          size="xs"
+          variant="ghost"
+          icon="i-lucide-sparkles"
+          :loading="aiLoading"
+          :disabled="!aiStatus.available.value"
+          :title="aiStatus.available.value ? 'Suggest SEO title and description with AI' : aiStatus.message.value"
+          @click="suggestSeo"
+        >
           AI suggest
         </UButton>
       </div>
