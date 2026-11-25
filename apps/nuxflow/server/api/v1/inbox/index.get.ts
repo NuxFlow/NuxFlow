@@ -4,16 +4,17 @@ import { requireRole } from '../../../utils/permissions'
 import { parseQuery } from '../../../utils/validate'
 import { parsePagination } from '../../../utils/pagination'
 import { countUnreadInbox, inInboxCondition, listInboxTeamMembers } from '../../../utils/inbox'
-import { emailMessages, mailboxes, users } from '@nuxflow/db/schema'
+import { emailLog, emailMessages, mailboxes, users } from '@nuxflow/db/schema'
 import { and, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm'
 import { requireSiteId } from '../../../utils/site-context'
 import type { InboxListResponse } from '../../../../shared/lib/inbox-types'
 
 const querySchema = z.object({
   // Lightweight sub-queries share the /api/v1/inbox address to stay within Nitro's TS2589 route ceiling.
-  mode: z.enum(['list', 'unread', 'team']).default('list'),
+  mode: z.enum(['list', 'unread', 'team', 'log']).default('list'),
   // 'inbox' = everything not yet archived or marked spam. 'sent' = outbound replies & composed mail.
   folder: z.enum(['inbox', 'new', 'sent', 'archived', 'spam']).default('inbox'),
+  status: z.enum(['all', 'sent', 'failed']).default('all'),
   mailboxId: z.string().optional(),
   category: z.enum(['lead', 'support', 'other']).optional(),
   assignedTo: z.string().optional(),
@@ -28,10 +29,44 @@ const querySchema = z.object({
  * mailboxes; post-by-email records belong to their author and never show here.
  */
 export default defineEventHandler(async (event) => {
+  const query = parseQuery(event, querySchema)
+  if (query.mode === 'log') {
+    await requireRole(event, 'admin')
+    const db = useDb(event)
+    const siteId = requireSiteId(event)
+    const { limit, offset, page } = parsePagination(query, 25, 100)
+    const conds = [eq(emailLog.siteId, siteId)]
+    if (query.status !== 'all') conds.push(eq(emailLog.status, query.status))
+    const q = query.q?.trim().replace(/[%_]/g, '')
+    if (q) {
+      const term = `%${q}%`
+      conds.push(or(like(emailLog.toAddress, term), like(emailLog.subject, term), like(emailLog.category, term), like(emailLog.error, term))!)
+    }
+    const where = and(...conds)
+    const [logs, [total]] = await Promise.all([
+      db.select({
+        id: emailLog.id,
+        toAddress: emailLog.toAddress,
+        subject: emailLog.subject,
+        category: emailLog.category,
+        provider: emailLog.provider,
+        status: emailLog.status,
+        error: emailLog.error,
+        createdAt: emailLog.createdAt,
+      })
+        .from(emailLog)
+        .where(where)
+        .orderBy(desc(emailLog.createdAt))
+        .limit(limit)
+        .offset(offset),
+      db.select({ n: sql<number>`count(*)` }).from(emailLog).where(where),
+    ])
+    return { logs, total: Number(total?.n ?? 0), page, limit }
+  }
+
   await requireRole(event, 'editor')
   const db = useDb(event)
   const siteId = requireSiteId(event)
-  const query = parseQuery(event, querySchema)
 
   if (query.mode === 'unread') {
     return { unread: await countUnreadInbox(db, siteId) }

@@ -110,9 +110,26 @@ export interface EmailFailure {
   createdAt: string
 }
 
+export interface EmailLogEntry {
+  id: string
+  siteId: string | null
+  siteName: string | null
+  toAddress: string
+  subject: string
+  category: string
+  provider: string
+  status: 'sent' | 'failed'
+  error: string | null
+  createdAt: string
+}
+
 export interface EmailUsageReport {
   sites: SiteEmailUsage[]
   recentFailures: EmailFailure[]
+  logs: EmailLogEntry[]
+  total: number
+  page: number
+  limit: number
   sendingBindingPresent: boolean
   inboundEmailDomain: string | null
 }

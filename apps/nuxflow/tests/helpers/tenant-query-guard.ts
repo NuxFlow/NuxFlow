@@ -129,6 +129,11 @@ export const ALLOWLIST: AllowlistEntry[] = [
   },
 
   {
+    file: 'server/api/v1/admin/email-usage.get.ts',
+    tables: ['email_log'],
+    reason: 'Super Admin → Email: outbound email summary and searchable send log across every site (requireSuperAdmin).',
+  },
+  {
     file: 'server/api/v1/admin/usage/index.get.ts',
     tables: ['site_usage_daily'],
     reason: 'Super Admin → Usage: one month of usage for every site (requireSuperAdmin).',
