@@ -47,6 +47,7 @@ const { default: getHandler } = await import('../../server/api/v1/media/[id].get
 const { default: deleteHandler } = await import('../../server/api/v1/media/[id].delete')
 const { default: foldersListHandler } = await import('../../server/api/v1/media/folders/index.get')
 const { default: foldersCreateHandler } = await import('../../server/api/v1/media/folders/index.post')
+const { default: folderDeleteHandler } = await import('../../server/api/v1/media/folders/[id].delete')
 const { default: storageStatusHandler } = await import('../../server/api/v1/media/storage-status.get')
 const { default: videoConfiguredHandler } = await import('../../server/api/v1/media/video/configured.get')
 
@@ -238,6 +239,40 @@ describe('media folders', () => {
   it('forbids an author creating folders and rejects an empty name', async () => {
     await expect((foldersCreateHandler as Handler)(ev(authorId, { body: { name: 'x' } }))).rejects.toMatchObject({ statusCode: 403 })
     await expect((foldersCreateHandler as Handler)(ev(editorId, { body: { name: '   ' } }))).rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it('nests, renames and moves folders, refusing loops and duplicate names', async () => {
+    const create = (body: Record<string, unknown>) => (foldersCreateHandler as Handler)(ev(editorId, { body })) as Promise<{ id: string; parentId: string | null }>
+    const clients = await create({ name: 'Clients' })
+    const smith = await create({ name: 'Smith wedding', parentId: clients.id })
+    expect(smith.parentId).toBe(clients.id)
+    // Same name, same place: refused (any case). Same name elsewhere is fine.
+    await expect(create({ name: 'smith WEDDING', parentId: clients.id })).rejects.toMatchObject({ statusCode: 409 })
+    await create({ name: 'Smith wedding' })
+    // Rename and move up to the top.
+    await (foldersCreateHandler as Handler)(ev(editorId, { body: { action: 'update', id: smith.id, name: 'Smiths', parentId: null } }))
+    const row = await getCurrentTestDb().query.mediaFolders.findFirst({ where: eq(mediaFolders.id, smith.id) })
+    expect(row).toMatchObject({ name: 'Smiths', parentId: null })
+    // A folder can't go inside itself or one of its own.
+    await (foldersCreateHandler as Handler)(ev(editorId, { body: { action: 'update', id: smith.id, parentId: clients.id } }))
+    await expect((foldersCreateHandler as Handler)(ev(editorId, { body: { action: 'update', id: clients.id, parentId: smith.id } })))
+      .rejects.toMatchObject({ statusCode: 422 })
+    await expect((foldersCreateHandler as Handler)(ev(editorId, { body: { action: 'update', id: clients.id, parentId: clients.id } })))
+      .rejects.toMatchObject({ statusCode: 422 })
+    // Another site's folder is no parent here.
+    const foreign = await seedMediaFolder(getCurrentTestDb(), OTHER, { name: 'Theirs' })
+    await expect(create({ name: 'Sneaky', parentId: foreign })).rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it("moves a deleted folder's files and folders up into its own parent", async () => {
+    const db = getCurrentTestDb()
+    const top = await seedMediaFolder(db, SITE, { name: 'Top' })
+    const middle = await seedMediaFolder(db, SITE, { name: 'Middle', parentId: top })
+    const bottom = await seedMediaFolder(db, SITE, { name: 'Bottom', parentId: middle })
+    const fileId = await seedMedia(db, SITE, { folderId: middle, originalName: 'middle.jpg' })
+    await (folderDeleteHandler as Handler)(ev(editorId, { params: { id: middle } }))
+    expect((await db.query.mediaFolders.findFirst({ where: eq(mediaFolders.id, bottom) }))?.parentId).toBe(top)
+    expect((await db.query.media.findFirst({ where: eq(media.id, fileId) }))?.folderId).toBe(top)
   })
 
   it('lists this site\'s folders sorted by name with per-folder and unfoldered file counts', async () => {

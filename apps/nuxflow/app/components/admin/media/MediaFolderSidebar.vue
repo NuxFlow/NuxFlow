@@ -4,7 +4,7 @@ import type { MediaFolder } from '#shared/lib/media-types'
 // the parent still owns all folder state and the actual fetch calls (create/delete/
 // select), this component just renders the list and bubbles user intent up via emits.
 
-defineProps<{
+const props = defineProps<{
   folders: MediaFolder[]
   unfolderedCount: number
   totalFilesCount: number
@@ -22,7 +22,11 @@ const emit = defineEmits<{
   'submit-create': []
   'cancel-create': []
   delete: [id: string]
+  edit: [id: string]
 }>()
+
+// Folders inside folders are indented under them.
+const rows = computed(() => folderTree(props.folders))
 
 // UInput's exposed instance shape is enough here — only its root element is needed
 // to reach the underlying native <input> for the manual focus() call below.
@@ -64,10 +68,11 @@ defineExpose({
     <USeparator class="my-2" />
 
     <div
-      v-for="folder in folders"
+      v-for="{ folder, depth } in rows"
       :key="folder.id"
-      class="group w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors cursor-pointer"
+      class="group w-full flex items-center justify-between py-2 pr-3 rounded-lg text-sm transition-colors cursor-pointer"
       :class="selectedFolderId === folder.id ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'"
+      :style="{ paddingLeft: `${0.75 + depth * 0.75}rem` }"
       @click="emit('select', folder.id)"
     >
       <span class="flex items-center gap-2 truncate min-w-0">
@@ -76,6 +81,16 @@ defineExpose({
       </span>
       <span class="flex items-center gap-1 shrink-0">
         <span class="text-xs opacity-60">{{ folder.fileCount }}</span>
+        <UButton
+          v-if="canManage"
+          icon="i-lucide-pencil"
+          size="xs"
+          variant="ghost"
+          color="neutral"
+          :aria-label="`Rename or move folder ${folder.name}`"
+          class="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+          @click.stop="emit('edit', folder.id)"
+        />
         <UButton
           v-if="canManage"
           icon="i-lucide-trash-2"
@@ -111,7 +126,7 @@ defineExpose({
       @click="emit('start-create')"
     >
       <UIcon name="i-lucide-folder-plus" class="w-4 h-4" />
-      New folder
+      {{ selectedFolderId ? 'New folder here' : 'New folder' }}
     </button>
   </aside>
 </template>

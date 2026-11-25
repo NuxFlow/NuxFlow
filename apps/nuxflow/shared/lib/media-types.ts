@@ -43,6 +43,8 @@ export interface MediaUsageSummary {
 export interface MediaFolder {
   id: string
   name: string
+  /** The folder it's inside; null = at the top. */
+  parentId: string | null
   fileCount: number
 }
 

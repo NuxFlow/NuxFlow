@@ -30,7 +30,7 @@ const { data: folderData } = useFetch<MediaFoldersResponse>('/api/v1/media/folde
 const folderItems = computed(() => [
   { label: 'All media', value: 'all' },
   { label: `Not in a folder (${folderData.value?.unfolderedCount ?? 0})`, value: 'none' },
-  ...(folderData.value?.folders ?? []).map(f => ({ label: `${f.name} (${f.fileCount})`, value: f.id })),
+  ...folderTree(folderData.value?.folders ?? []).map(r => ({ label: `${r.path} (${r.folder.fileCount})`, value: r.folder.id })),
 ])
 
 const sortItems = [
@@ -113,6 +113,56 @@ function addSelected() {
   if (picked.length) emit('selectMany', picked.map(toPicked))
 }
 
+// ── Uploading from here ──────────────────────────────────────────────────────
+// Into the folder shown, if one is. One file in the single picker is chosen straight
+// away (that's why it was uploaded); in the multiple picker uploads are added to the
+// selection. Not useAdminAction(): failures are shown in the picker itself.
+const MAX_UPLOAD_MB = 20
+const uploadInput = ref<HTMLInputElement | null>(null)
+const uploading = ref(false)
+const uploadError = ref('')
+const acceptTypes = computed(() => ({ image: 'image/*', video: 'video/*', audio: 'audio/*', document: '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv', any: undefined }[props.kind]))
+
+async function uploadPicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const list = Array.from(input.files ?? [])
+  input.value = ''
+  if (!list.length) return
+  uploading.value = true
+  uploadError.value = ''
+  const done: Array<{ id: string; url: string; width: number | null; height: number | null }> = []
+  const failed: string[] = []
+  for (const file of list) {
+    if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+      failed.push(`${file.name} (over ${MAX_UPLOAD_MB} MB)`)
+      continue
+    }
+    try {
+      const fd = new FormData()
+      fd.append('file', file)
+      const stored = await $fetch<{ id: string; url: string; width: number | null; height: number | null }>('/api/v1/media/upload', { method: 'POST', body: fd })
+      if (folderId.value !== 'all' && folderId.value !== 'none') {
+        const url: string = `/api/v1/media/${stored.id}`
+        await $fetch<unknown>(url, { method: 'PATCH', body: { folderId: folderId.value } })
+      }
+      done.push(stored)
+    }
+    catch (err) {
+      failed.push(`${file.name} (${getErrorMessage(err, 'failed')})`)
+    }
+  }
+  uploading.value = false
+  if (failed.length) uploadError.value = `Not uploaded: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''}`
+  if (!props.multiple && done.length === 1 && !failed.length) {
+    const one = done[0]!
+    emit('select', { url: one.url, width: one.width, height: one.height, altText: '', caption: '' })
+    return
+  }
+  sort.value = 'newest'
+  await loadPage(true)
+  if (props.multiple) selectedIds.value = [...selectedIds.value, ...done.map(d => d.id).filter(id => !selectedSet.value.has(id))]
+}
+
 function onTileClick(file: MediaItem) {
   if (props.multiple) toggle(file)
   else emit('select', toPicked(file))
@@ -125,7 +175,10 @@ function onTileClick(file: MediaItem) {
       <UInput v-model="search" placeholder="Search by name, alt text or caption…" icon="i-lucide-search" class="flex-1 min-w-40" />
       <USelect v-model="folderId" :items="folderItems" class="w-52" aria-label="Folder" />
       <USelect v-model="sort" :items="sortItems" class="w-40" aria-label="Sort order" />
+      <UButton icon="i-lucide-upload" variant="outline" :loading="uploading" @click="uploadInput?.click()">Upload</UButton>
+      <input ref="uploadInput" type="file" class="hidden" :accept="acceptTypes" :multiple="multiple" aria-label="Upload files" @change="uploadPicked">
     </div>
+    <p v-if="uploadError" class="text-xs text-red-500">{{ uploadError }}</p>
 
     <div v-if="multiple" class="flex items-center justify-between text-xs text-gray-500">
       <button type="button" class="hover:text-primary-500 disabled:opacity-40" :disabled="!filtered.length" @click="toggleAllShown">
