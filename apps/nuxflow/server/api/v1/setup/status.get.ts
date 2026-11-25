@@ -67,6 +67,7 @@ export default defineEventHandler(async (event) => {
       hasAdmin,
       setupCompleted,
       needsSetup: !hasSite || !hasAdmin || (!unknownHost && !setupCompleted),
+      requiresToken: hasSite && hasAdmin && !unknownHost && !setupCompleted,
       site: hasSite ? { name: siteName, domain: siteDomain, locale: siteLocale, timezone: siteTimezone } : null,
     }
     // Never cache an unknown host: a site can be created for it at any moment, and its

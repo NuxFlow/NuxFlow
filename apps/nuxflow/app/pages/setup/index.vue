@@ -22,6 +22,7 @@ const { data: status } = await useFetch<{
   hasAdmin: boolean
   setupCompleted: boolean
   needsSetup: boolean
+  requiresToken?: boolean
   site: { name: string; domain: string; locale: string; timezone: string } | null
   mediaStorage?: 'r2' | 'none'
 }>('/api/v1/setup/status')
@@ -130,6 +131,16 @@ async function complete() {
         />
       </template>
     </div>
+
+    <!-- Missing setup token warning (shown immediately on step 1 for secondary sites) -->
+    <UAlert
+      v-if="status?.requiresToken && !setupToken && step < totalSteps"
+      color="warning"
+      variant="soft"
+      icon="i-lucide-triangle-alert"
+      title="Setup link token is missing"
+      description="This site needs the full setup link (including ?token=...) provided when it was created. Without it, setup cannot be completed."
+    />
 
     <!-- Step content -->
     <div class="glass rounded-2xl p-6">
