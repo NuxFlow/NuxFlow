@@ -3,7 +3,7 @@ import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole } from '../helpers/seed'
-import { taxonomies, taxonomyTerms, auditLogs } from '@nuxflow/db/schema'
+import { taxonomies, taxonomyTerms, auditLogs, redirects } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -223,18 +223,50 @@ describe('taxonomy terms', () => {
     expect(row?.name).toBe('After')
   })
 
-  it('reparents children to null when a parent term is deleted', async () => {
-    const taxId = await seedTaxonomy()
-    const parentId = await seedTerm(taxId, { name: 'Parent' })
+  it('reparents children to null when a parent term is deleted and records a 410 redirect', async () => {
+    const taxId = await seedTaxonomy({ slug: `cat-${ulid().toLowerCase()}` })
+    const parentSlug = `parent-${ulid().toLowerCase()}`
+    const parentId = await seedTerm(taxId, { name: 'Parent', slug: parentSlug })
     const childId = await seedTerm(taxId, { name: 'Child', parentId })
+
+    const db = getCurrentTestDb()
+    const tax = await db.query.taxonomies.findFirst({ where: eq(taxonomies.id, taxId) })
 
     await (termDeleteHandler as Handler)(editorEvent({ params: { id: taxId, termId: parentId } }))
 
-    const db = getCurrentTestDb()
     const parentRow = await db.query.taxonomyTerms.findFirst({ where: eq(taxonomyTerms.id, parentId) })
     const childRow = await db.query.taxonomyTerms.findFirst({ where: eq(taxonomyTerms.id, childId) })
     expect(parentRow).toBeUndefined()
     expect(childRow?.parentId).toBeNull()
+
+    const gone = await db.query.redirects.findFirst({
+      where: and(eq(redirects.siteId, SITE), eq(redirects.from, `/${tax!.slug}/${parentSlug}`)),
+    })
+    expect(gone?.statusCode).toBe(410)
+    expect(gone?.to).toBe('')
+
+    // Recreating a term with the same slug drops the stale 410 redirect.
+    await (termCreateHandler as Handler)(editorEvent({ params: { id: taxId }, body: { name: 'Parent Again', slug: parentSlug } }))
+    const cleared = await db.query.redirects.findFirst({
+      where: and(eq(redirects.siteId, SITE), eq(redirects.from, `/${tax!.slug}/${parentSlug}`)),
+    })
+    expect(cleared).toBeUndefined()
+  })
+
+  it('creates a 301 redirect to the parent term when a nested term is deleted', async () => {
+    const taxSlug = `hier-${ulid().toLowerCase()}`
+    const taxId = await seedTaxonomy({ slug: taxSlug, isHierarchical: true })
+    const parentId = await seedTerm(taxId, { name: 'Guides', slug: 'guides' })
+    const childId = await seedTerm(taxId, { name: 'Beginner', slug: 'beginner', parentId })
+
+    await (termDeleteHandler as Handler)(editorEvent({ params: { id: taxId, termId: childId } }))
+
+    const db = getCurrentTestDb()
+    const rule = await db.query.redirects.findFirst({
+      where: and(eq(redirects.siteId, SITE), eq(redirects.from, `/${taxSlug}/beginner`)),
+    })
+    expect(rule?.statusCode).toBe(301)
+    expect(rule?.to).toBe(`/${taxSlug}/guides`)
   })
 
   it('throws 404 when the term does not belong to the given taxonomy', async () => {

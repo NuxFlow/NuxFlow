@@ -116,6 +116,10 @@ export function termFeedPath(taxonomySlug: string, termSlug: string): string {
   return `/feed.xml?taxonomy=${encodeURIComponent(taxonomySlug)}&term=${encodeURIComponent(termSlug)}`
 }
 
+export function termAtomFeedPath(taxonomySlug: string, termSlug: string): string {
+  return `/atom.xml?taxonomy=${encodeURIComponent(taxonomySlug)}&term=${encodeURIComponent(termSlug)}`
+}
+
 export interface TermRef { taxonomySlug: string; termSlug: string }
 
 // ── Hierarchy ────────────────────────────────────────────────────────────────

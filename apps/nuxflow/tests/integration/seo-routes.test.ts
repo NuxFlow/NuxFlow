@@ -3,6 +3,8 @@ import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedContentType, seedContentItem, seedSetting } from '../helpers/seed'
+import { taxonomies, taxonomyTerms, contentTaxonomyTerms } from '@nuxflow/db/schema'
+import { ulid } from 'ulid'
 import robotsHandler from '../../server/routes/robots.txt'
 import sitemapHandler from '../../server/routes/sitemap.xml'
 import feedHandler from '../../server/routes/feed.xml'
@@ -222,12 +224,15 @@ describe('GET /sitemap.xml', () => {
 // ---------------------------------------------------------------------------
 
 describe('GET /feed.xml', () => {
-  it('is valid RSS 2.0 with required namespaces', async () => {
+  it('is valid RSS 2.0 with required namespaces and channel metadata', async () => {
     const result = await (feedHandler as HandlerFn)(mkEvent()) as string
     expect(result).toContain('version="2.0"')
     expect(result).toContain('xmlns:content="http://purl.org/rss/1.0/modules/content/"')
+    expect(result).toContain('xmlns:dc="http://purl.org/dc/elements/1.1/"')
     expect(result).toContain('xmlns:media="http://search.yahoo.com/mrss/"')
     expect(result).toContain('xmlns:atom="http://www.w3.org/2005/Atom"')
+    expect(result).toContain('<language>en</language>')
+    expect(result).toMatch(/<lastBuildDate>[^<]+GMT<\/lastBuildDate>/)
   })
 
   it('includes published public posts', async () => {
@@ -246,9 +251,10 @@ describe('GET /feed.xml', () => {
     expect(result).not.toContain('Members Post')
   })
 
-  it('includes author element for posts with a named author', async () => {
+  it('includes dc:creator element for posts with a named author', async () => {
     const result = await (feedHandler as HandlerFn)(mkEvent()) as string
-    expect(result).toContain('<author>Jane Author</author>')
+    expect(result).toContain('<dc:creator>Jane Author</dc:creator>')
+    expect(result).not.toContain('<author>Jane Author</author>')
   })
 
   it('includes media:thumbnail and media:content for posts with ogImage', async () => {
@@ -352,6 +358,57 @@ describe('feed item links', () => {
       expect(xml).not.toContain('Cosecha')
       expect(xml).not.toContain('harvest-es')
     }
+  })
+
+  it('respects seo.og_image, seo.feed_limit, seo.feed_summaries_only, and per-term Atom feeds', async () => {
+    const db = getCurrentTestDb()
+    const site = 'site-seo-routes-feed-opts'
+    await seedSite(db, { id: site, domain: 'feedopts.localhost', name: 'Feed Opts', locale: 'fr' })
+    await seedSetting(db, site, 'seo.og_image', 'https://feedopts.localhost/logo.png')
+    await seedSetting(db, site, 'seo.feed_limit', 1)
+    await seedSetting(db, site, 'seo.feed_summaries_only', true)
+    const postType = await seedContentType(db, site, { slug: 'post', name: 'Post', singularName: 'Post' })
+    const p1 = await seedContentItem(db, site, postType, {
+      slug: 'first-post',
+      title: 'First Post',
+      excerpt: 'Summary one',
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Full body one' }] }] },
+      publishedAt: new Date(Date.now() - 60_000).toISOString(),
+    })
+    await seedContentItem(db, site, postType, {
+      slug: 'second-post',
+      title: 'Second Post',
+      excerpt: 'Summary two',
+      publishedAt: new Date(Date.now() - 10_000).toISOString(),
+    })
+
+    const taxId = ulid()
+    const termId = ulid()
+    await db.insert(taxonomies).values({ id: taxId, siteId: site, slug: 'category', name: 'Category', isHierarchical: true })
+    await db.insert(taxonomyTerms).values({ id: termId, taxonomyId: taxId, slug: 'news', name: 'News' })
+    await db.insert(contentTaxonomyTerms).values({ contentItemId: p1, termId })
+
+    const rss = await (feedHandler as HandlerFn)(createMockEvent({ siteId: site }) as unknown as H3Event) as string
+    expect(rss).toContain('<language>fr</language>')
+    expect(rss).toContain('<image><url>https://feedopts.localhost/logo.png</url>')
+    expect(rss).toContain('Second Post')
+    expect(rss).not.toContain('First Post')
+    expect(rss).not.toContain('<content:encoded>')
+
+    const termAtom = await (atomHandler as HandlerFn)(
+      createMockEvent({ siteId: site, query: { taxonomy: 'category', term: 'news' } }) as unknown as H3Event,
+    ) as string
+    expect(termAtom).toContain('<title>Feed Opts — News</title>')
+    expect(termAtom).toContain('/atom.xml?taxonomy=category&amp;term=news')
+    expect(termAtom).toContain('<logo>https://feedopts.localhost/logo.png</logo>')
+    expect(termAtom).toContain('First Post')
+    expect(termAtom).toContain('Summary one')
+    expect(termAtom).not.toContain('Full body one')
+    expect(termAtom).not.toContain('Second Post')
+
+    await expect(
+      (atomHandler as HandlerFn)(createMockEvent({ siteId: site, query: { taxonomy: 'category', term: 'nope' } }) as unknown as H3Event),
+    ).rejects.toMatchObject({ statusCode: 404 })
   })
 })
 

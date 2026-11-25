@@ -91,6 +91,23 @@ async function submitAll() {
 
   <UCard>
     <template #header>
+      <p class="text-sm font-semibold text-gray-900 dark:text-white">RSS &amp; Atom feeds</p>
+      <p class="text-xs text-gray-400 mt-0.5">Controls how many posts appear in <code>/feed.xml</code> and <code>/atom.xml</code> (including per-category and per-tag feeds).</p>
+    </template>
+    <div class="space-y-4">
+      <UFormField label="Items per feed" hint="Between 1 and 100 (default 20)">
+        <UInput v-model.number="form.feedLimit" type="number" :min="1" :max="100" class="w-32" />
+      </UFormField>
+      <USwitch
+        v-model="form.feedSummariesOnly"
+        label="Summaries only"
+        description="Include only each post's excerpt instead of the full article HTML."
+      />
+    </div>
+  </UCard>
+
+  <UCard>
+    <template #header>
       <div class="flex items-center justify-between">
         <div>
           <p class="text-sm font-semibold text-gray-900 dark:text-white">Custom robots.txt rules</p>
@@ -112,6 +129,8 @@ async function submitAll() {
           <UButton size="xs" variant="ghost" to="/sitemap.xml" target="_blank" external icon="i-lucide-external-link">sitemap.xml</UButton>
           <UButton size="xs" variant="ghost" to="/sitemap-images.xml" target="_blank" external icon="i-lucide-external-link">sitemap-images.xml</UButton>
           <UButton size="xs" variant="ghost" to="/sitemap-video.xml" target="_blank" external icon="i-lucide-external-link">sitemap-video.xml</UButton>
+          <UButton size="xs" variant="ghost" to="/feed.xml" target="_blank" external icon="i-lucide-external-link">feed.xml</UButton>
+          <UButton size="xs" variant="ghost" to="/atom.xml" target="_blank" external icon="i-lucide-external-link">atom.xml</UButton>
         </div>
         <UButton :loading="saving" @click="save">Save changes</UButton>
       </div>

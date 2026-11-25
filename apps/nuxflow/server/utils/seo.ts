@@ -121,6 +121,8 @@ export interface SeoSettings {
   indexnowEnabled: boolean
   indexnowKey: string
   redirectToPrimary: boolean
+  feedLimit: number
+  feedSummariesOnly: boolean
 }
 
 function str(v: unknown): string {
@@ -186,6 +188,11 @@ export function parseSeoSettings(kv: Record<string, unknown>): SeoSettings {
     indexnowEnabled: bool(kv['seo.indexnow_enabled'], false),
     indexnowKey: str(kv['seo.indexnow_key']),
     redirectToPrimary: bool(kv['seo.redirect_to_primary'], false),
+    feedLimit: (() => {
+      const n = Number(kv['seo.feed_limit'])
+      return Number.isInteger(n) && n >= 1 && n <= 100 ? n : 20
+    })(),
+    feedSummariesOnly: bool(kv['seo.feed_summaries_only'], false),
   }
 }
 

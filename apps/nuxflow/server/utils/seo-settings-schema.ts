@@ -55,6 +55,8 @@ export const SEO_SETTING_SCHEMAS: Record<string, z.ZodType> = {
   'seo.indexnow_enabled': z.boolean(),
   'seo.indexnow_key': z.string().regex(/^[a-z0-9-]{8,128}$/i, 'IndexNow keys are 8–128 letters, digits, or dashes'),
   'seo.redirect_to_primary': z.boolean(),
+  'seo.feed_limit': z.coerce.number().int().min(1).max(100),
+  'seo.feed_summaries_only': z.boolean(),
 }
 
 /** Validates and normalizes the `seo.*` entries of a settings patch. Throws a 422 naming the first bad key. */

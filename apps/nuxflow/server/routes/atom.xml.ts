@@ -5,7 +5,8 @@ import { withEdgeCache } from '../utils/edge-cache'
 import { escXml, cdataSafe } from '../utils/xml'
 import { getSeoSettings, siteBaseUrl, withPublicPaths } from '../utils/seo'
 import { renderTipTap } from '../../shared/lib/render-tiptap'
-import { absolutizeHtmlUrls } from '../utils/media-url'
+import { absoluteUrl, absolutizeHtmlUrls } from '../utils/media-url'
+import { resolvePublicTermFilter, termArchivePath, termAtomFeedPath } from '../utils/taxonomy'
 import { requireSiteId } from '../utils/site-context'
 
 export default defineEventHandler(async (event) => {
@@ -22,19 +23,33 @@ async function buildAtomFeed(event: H3Event) {
   const siteId = requireSiteId(event)
   const config = useRuntimeConfig()
 
-  const [site, posts] = await Promise.all([
+  const query = getQuery(event)
+  const taxonomySlug = typeof query.taxonomy === 'string' ? query.taxonomy : ''
+  const termSlug = typeof query.term === 'string' ? query.term : ''
+  const termFilter = taxonomySlug && termSlug ? await resolvePublicTermFilter(db, siteId, taxonomySlug, termSlug) : null
+  if ((taxonomySlug || termSlug) && !termFilter) throw notFound('Feed not found')
+
+  const [site, seo] = await Promise.all([
     getFeedSite(db, siteId),
-    getPublishedPostsForFeed(db, siteId),
+    getSeoSettings(db, siteId),
   ])
+  const posts = await getPublishedPostsForFeed(db, siteId, seo.feedLimit, termFilter?.termIds)
+
   // The canonical host when one is set (Admin → SEO), like the sitemap and page canonicals.
-  const baseUrl = siteBaseUrl(await getSeoSettings(db, siteId), site?.domain, String(config.public.siteUrl ?? ''))
+  const baseUrl = siteBaseUrl(seo, site?.domain, String(config.public.siteUrl ?? ''))
+  const siteName = site?.name ?? 'NuxFlow'
+  const feedTitle = termFilter ? `${siteName} — ${termFilter.term.name}` : siteName
+  const feedLink = termFilter ? `${baseUrl}${termArchivePath(taxonomySlug, termSlug)}` : baseUrl
+  const selfLink = termFilter ? `${baseUrl}${termAtomFeedPath(taxonomySlug, termSlug)}` : `${baseUrl}/atom.xml`
+  const feedId = termFilter ? feedLink : `${baseUrl}/`
+  const feedLogo = seo.ogImage ? absoluteUrl(seo.ogImage, baseUrl) : null
 
   const updated = posts[0]?.updatedAt ?? new Date().toISOString()
 
   const entries = (await withPublicPaths(db, siteId, posts)).map((p) => {
     const contentObj = p.content as Record<string, unknown> | null
     const isCanvas = contentObj?.type === 'canvas'
-    const html = !isCanvas && contentObj ? absolutizeHtmlUrls(renderTipTap(contentObj), baseUrl) : ''
+    const html = !seo.feedSummariesOnly && !isCanvas && contentObj ? absolutizeHtmlUrls(renderTipTap(contentObj), baseUrl) : ''
     const url = `${baseUrl}${p.path}`
     const pub = new Date(p.publishedAt ?? p.updatedAt).toISOString()
     const mod = new Date(p.updatedAt).toISOString()
@@ -52,11 +67,12 @@ async function buildAtomFeed(event: H3Event) {
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-  <title>${escXml(site?.name ?? 'NuxFlow')}</title>
-  <link href="${escXml(baseUrl)}" />
-  <link rel="self" type="application/atom+xml" href="${escXml(baseUrl)}/atom.xml" />
-  <id>${escXml(baseUrl)}/</id>
+  <title>${escXml(feedTitle)}</title>
+  <link href="${escXml(feedLink)}" />
+  <link rel="self" type="application/atom+xml" href="${escXml(selfLink)}" />
+  <id>${escXml(feedId)}</id>
   <updated>${new Date(updated).toISOString()}</updated>
+  ${feedLogo ? `<logo>${escXml(feedLogo)}</logo>` : ''}
 ${entries}
 </feed>`
 }

@@ -4,7 +4,8 @@ import { requireRole } from '../../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../../utils/audit'
 import { getTaxonomyByIdOrThrow } from '../../../../utils/resource-queries'
 import { created } from '../../../../utils/response'
-import { TAXONOMY_SLUG_RE, assertValidTermParent, slugify } from '../../../../utils/taxonomy'
+import { TAXONOMY_SLUG_RE, assertValidTermParent, slugify, termArchivePath } from '../../../../utils/taxonomy'
+import { saveRedirects } from '../../../../utils/redirects'
 import { taxonomyTerms } from '@nuxflow/db/schema'
 import { and, eq, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -78,6 +79,9 @@ export default defineEventHandler(async (event) => {
   })
 
   await batchWithAudit(db, [db.insert(taxonomyTerms).values(values)], auditInsert)
+
+  // Drop any stale redirect (e.g. 410 Gone left behind when a previous term with this slug was deleted).
+  await saveRedirects(db, siteId, [], { overwrite: true, removeFrom: [termArchivePath(taxonomy.slug, slug)] })
 
   return created(event, { id, slug })
 })

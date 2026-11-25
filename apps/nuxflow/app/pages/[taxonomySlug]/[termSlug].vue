@@ -46,6 +46,7 @@ const archiveDesc = computed(() => {
 const shareImage = computed(() => absolutize(data.value?.term.ogImage, requestOrigin) || site.value?.seo?.ogImage || undefined)
 const noindex = computed(() => Boolean(site.value?.seo?.noindexTaxonomies || data.value?.taxonomy.noindex))
 const feedPath = `/feed.xml?taxonomy=${encodeURIComponent(taxonomySlug)}&term=${encodeURIComponent(termSlug)}`
+const atomFeedPath = `/atom.xml?taxonomy=${encodeURIComponent(taxonomySlug)}&term=${encodeURIComponent(termSlug)}`
 
 // Only when this route is actually rendering an archive — PublicContentPage sets its own.
 if (!renderAsPage.value) {
@@ -63,7 +64,10 @@ if (!renderAsPage.value) {
 
   useHead({
     link: computed(() => data.value
-      ? [{ rel: 'alternate', type: 'application/rss+xml', title: `${data.value.term.name}${siteName.value ? ` — ${siteName.value}` : ''}`, href: feedPath }]
+      ? [
+          { rel: 'alternate', type: 'application/rss+xml', title: `${data.value.term.name}${siteName.value ? ` — ${siteName.value}` : ''}`, href: feedPath },
+          { rel: 'alternate', type: 'application/atom+xml', title: `${data.value.term.name}${siteName.value ? ` — ${siteName.value}` : ''} (Atom)`, href: atomFeedPath },
+        ]
       : []),
     script: computed(() => {
       if (!data.value || !archiveUrl.value) return []

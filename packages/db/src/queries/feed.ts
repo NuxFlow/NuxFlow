@@ -45,6 +45,6 @@ export async function getPublishedPostsForFeed(db: Db, siteId: string, limit = 2
 export async function getFeedSite(db: Db, siteId: string) {
   return db.query.sites.findFirst({
     where: eq(sites.id, siteId),
-    columns: { name: true, domain: true },
+    columns: { name: true, domain: true, locale: true },
   })
 }
