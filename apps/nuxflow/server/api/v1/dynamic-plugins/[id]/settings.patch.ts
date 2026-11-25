@@ -6,12 +6,19 @@ import { getDynamicPluginByIdOrThrow } from '../../../../utils/resource-queries'
 import { parseCapabilitiesText } from '../../../../utils/plugin-package'
 import { buildStoredPluginSettings, maskPluginSettings } from '../../../../utils/plugin-settings'
 import { scopedById } from '../../../../utils/db-helpers'
-import { dynamicPlugins } from '@nuxflow/db/schema'
+import { dynamicPlugins, pluginStorage } from '@nuxflow/db/schema'
+import { and, eq } from 'drizzle-orm'
 import { requireSiteId } from '../../../../utils/site-context'
 
-const bodySchema = z.object({
-  values: z.record(z.string(), z.unknown()),
-})
+const bodySchema = z.union([
+  z.object({
+    action: z.literal('clear-storage'),
+    key: z.string().min(1).max(256).optional(),
+  }),
+  z.object({
+    values: z.record(z.string(), z.unknown()),
+  }),
+])
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'admin')
@@ -21,6 +28,22 @@ export default defineEventHandler(async (event) => {
   const body = await parseBody(event, bodySchema)
 
   const plugin = await getDynamicPluginByIdOrThrow(db, siteId, id)
+
+  if ('action' in body) {
+    const cond = body.key
+      ? and(eq(pluginStorage.siteId, siteId), eq(pluginStorage.pluginId, id), eq(pluginStorage.key, body.key))
+      : and(eq(pluginStorage.siteId, siteId), eq(pluginStorage.pluginId, id))
+    const del = db.delete(pluginStorage).where(cond)
+    const auditInsert = buildAuditLogInsert(event, userId, {
+      action: 'clear_storage',
+      resource: 'dynamic_plugin',
+      resourceId: id,
+      after: { key: body.key ?? '*' },
+    })
+    await batchWithAudit(db, [del], auditInsert)
+    return { cleared: true, key: body.key ?? null }
+  }
+
   const { settings } = parseCapabilitiesText(plugin.capabilities)
   if (settings.length === 0) throw badRequest('This plugin has no settings')
 

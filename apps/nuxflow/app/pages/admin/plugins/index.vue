@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { describePermission } from '#shared/lib/plugin-permissions'
-import type { AdminDynamicPlugin, AdminDynamicPluginsResponse } from '#shared/lib/plugin-types'
+import type { AdminDynamicPlugin, AdminDynamicPluginsResponse, PluginStorageItem } from '#shared/lib/plugin-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Plugins' })
@@ -208,6 +208,15 @@ async function enablePlugin(plugin: AdminDynamicPlugin, approvedPermissions: str
 
 async function dynToggle(plugin: AdminDynamicPlugin) {
   if (!plugin.isActive) {
+    if (plugin.missingRequiredSettings.length > 0) {
+      toast.add({
+        title: 'Configure required settings first',
+        description: `Missing: ${plugin.missingRequiredSettings.join(', ')}`,
+        color: 'warning',
+      })
+      openSettings(plugin)
+      return
+    }
     if (plugin.permissions.length > 0) {
       reviewPlugin.value = plugin
       reviewOpen.value = true
@@ -228,6 +237,53 @@ const settingsOpen = ref(false)
 function openSettings(plugin: AdminDynamicPlugin) {
   settingsPlugin.value = plugin
   settingsOpen.value = true
+}
+watch(settingsOpen, (open) => {
+  if (!open) refreshDyn()
+})
+
+// Plugin details & KV storage viewer
+const detailsPlugin = ref<AdminDynamicPlugin | null>(null)
+const detailsOpen = ref(false)
+const detailsStorage = ref<PluginStorageItem[]>([])
+const detailsLoading = ref(false)
+
+async function openDetails(plugin: AdminDynamicPlugin) {
+  detailsPlugin.value = plugin
+  detailsStorage.value = []
+  detailsOpen.value = true
+  detailsLoading.value = true
+  try {
+    const res = await $fetch<{ storage?: PluginStorageItem[] }>(`/api/v1/dynamic-plugins/${plugin.id}/settings`, {
+      query: { include: 'storage' },
+    })
+    if (detailsPlugin.value?.id === plugin.id) {
+      detailsStorage.value = res.storage ?? []
+    }
+  } catch {
+    detailsStorage.value = []
+  } finally {
+    detailsLoading.value = false
+  }
+}
+
+async function clearPluginStorage(plugin: AdminDynamicPlugin, key?: string) {
+  const ok = await useConfirm().confirm({
+    title: key ? `Delete stored key "${key}"?` : `Clear all stored data for "${plugin.name}"?`,
+    description: key
+      ? 'The plugin will lose this stored value. This cannot be undone.'
+      : 'Every key-value entry stored by this plugin on this site will be deleted. This cannot be undone.',
+    confirmLabel: key ? 'Delete key' : 'Clear data',
+  })
+  if (!ok) return
+  const url: string = `/api/v1/dynamic-plugins/${plugin.id}/settings`
+  await run(async () => {
+    await $fetch<unknown>(url, { method: 'PATCH', body: { action: 'clear-storage', ...(key ? { key } : {}) } })
+    await refreshDyn()
+    const updated = dynItems.value.find(p => p.id === plugin.id)
+    if (updated) detailsPlugin.value = updated
+    detailsStorage.value = key ? detailsStorage.value.filter(s => s.key !== key) : []
+  }, { successTitle: key ? 'Stored key deleted' : 'Plugin storage cleared', errorTitle: "Couldn't clear plugin storage", key: 'clearStorage' })
 }
 
 async function dynUninstall(id: string, name: string) {
@@ -267,16 +323,21 @@ async function dynUninstall(id: string, name: string) {
                 </UBadge>
                 <UBadge color="info" variant="soft" size="xs">Dynamic</UBadge>
                 <UBadge v-if="!plugin.isActive && plugin.needsApproval && plugin.grantedPermissions.length > 0" color="warning" variant="soft" size="xs">Needs approval</UBadge>
+                <UBadge v-if="!plugin.isActive && plugin.missingRequiredSettings.length > 0" color="warning" variant="soft" size="xs">Setup needed</UBadge>
               </div>
               <p class="text-xs text-gray-500 dark:text-gray-400 truncate">{{ plugin.id }} @ {{ plugin.version }}</p>
               <p v-if="plugin.description" class="text-xs text-gray-500 dark:text-gray-400 mt-1">{{ plugin.description }}</p>
-              <div class="flex gap-2 mt-1.5">
-                <span v-if="plugin.hasServer" class="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
+              <div class="flex flex-wrap gap-x-3 gap-y-1 mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                <span v-if="plugin.hasServer" class="flex items-center gap-1">
                   <UIcon name="i-lucide-server" class="w-3 h-3" /> Server
                 </span>
-                <span v-if="plugin.hasClient" class="text-xs text-gray-500 dark:text-gray-400 flex items-center gap-1">
+                <span v-if="plugin.hasClient" class="flex items-center gap-1">
                   <UIcon name="i-lucide-monitor" class="w-3 h-3" /> Client
                 </span>
+                <span v-if="plugin.storageKeys > 0" class="flex items-center gap-1 tabular-nums">
+                  <UIcon name="i-lucide-database" class="w-3 h-3" /> {{ formatBytes(plugin.storageBytes) }} ({{ plugin.storageKeys }})
+                </span>
+                <span>Installed {{ formatLocalDate(plugin.installedAt) }}</span>
               </div>
               <div v-if="plugin.permissions.length" class="flex flex-wrap gap-1 mt-2">
                 <!-- A plain title attribute rather than <UTooltip> (which needs the <UApp> root in app.vue). -->
@@ -295,6 +356,15 @@ async function dynUninstall(id: string, name: string) {
             </div>
 
             <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-info"
+                title="Plugin details and stored data"
+                :aria-label="`${plugin.name} details`"
+                @click="openDetails(plugin)"
+              />
               <UButton
                 v-if="plugin.hasSettings"
                 size="xs"
@@ -404,6 +474,77 @@ async function dynUninstall(id: string, name: string) {
       :plugin-id="settingsPlugin.id"
       :plugin-name="settingsPlugin.name"
     />
+
+    <!-- Plugin details & stored data modal -->
+    <UModal v-model:open="detailsOpen" :title="detailsPlugin ? `${detailsPlugin.name} details` : 'Plugin details'">
+      <template #body>
+        <div v-if="detailsPlugin" class="space-y-4 text-sm">
+          <dl class="grid grid-cols-2 gap-3 text-xs">
+            <div>
+              <dt class="text-gray-500">Plugin ID</dt>
+              <dd class="font-mono text-gray-900 dark:text-white mt-0.5">{{ detailsPlugin.id }}</dd>
+            </div>
+            <div>
+              <dt class="text-gray-500">Version</dt>
+              <dd class="font-mono text-gray-900 dark:text-white mt-0.5">{{ detailsPlugin.version }}</dd>
+            </div>
+            <div>
+              <dt class="text-gray-500">Installed</dt>
+              <dd class="text-gray-900 dark:text-white mt-0.5">{{ formatLocalDate(detailsPlugin.installedAt) }}</dd>
+            </div>
+            <div>
+              <dt class="text-gray-500">Last updated</dt>
+              <dd class="text-gray-900 dark:text-white mt-0.5">{{ detailsPlugin.updatedAt ? formatLocalDate(detailsPlugin.updatedAt) : '—' }}</dd>
+            </div>
+            <div class="col-span-2">
+              <dt class="text-gray-500">Publisher key fingerprint</dt>
+              <dd class="font-mono text-gray-900 dark:text-white mt-0.5">{{ detailsPlugin.keyFingerprint ?? 'Unsigned' }}</dd>
+            </div>
+            <div class="col-span-2">
+              <dt class="text-gray-500">Stored data</dt>
+              <dd class="text-gray-900 dark:text-white mt-0.5 tabular-nums">
+                {{ formatBytes(detailsPlugin.storageBytes) }} across {{ detailsPlugin.storageKeys }} {{ detailsPlugin.storageKeys === 1 ? 'key' : 'keys' }}
+              </dd>
+            </div>
+          </dl>
+
+          <div class="border-t border-gray-100 dark:border-gray-800 pt-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Stored keys</p>
+              <UButton
+                v-if="detailsPlugin.storageKeys > 0"
+                size="xs"
+                color="error"
+                variant="soft"
+                icon="i-lucide-trash-2"
+                :loading="isRunning('clearStorage')"
+                @click="clearPluginStorage(detailsPlugin)"
+              >
+                Clear all data
+              </UButton>
+            </div>
+            <p v-if="detailsLoading" class="text-xs text-gray-400">Loading stored keys…</p>
+            <ul v-else-if="detailsStorage.length" class="divide-y divide-gray-100 dark:divide-gray-800 max-h-60 overflow-y-auto rounded-lg border border-gray-100 dark:border-gray-800">
+              <li v-for="entry in detailsStorage" :key="entry.key" class="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                <div class="min-w-0">
+                  <p class="font-mono text-gray-900 dark:text-white truncate">{{ entry.key }}</p>
+                  <p class="text-gray-400 tabular-nums">{{ formatBytes(entry.size) }} · updated {{ formatLocalDate(entry.updatedAt) }}</p>
+                </div>
+                <UButton
+                  size="xs"
+                  color="error"
+                  variant="ghost"
+                  icon="i-lucide-x"
+                  :aria-label="`Delete key ${entry.key}`"
+                  @click="clearPluginStorage(detailsPlugin, entry.key)"
+                />
+              </li>
+            </ul>
+            <p v-else class="text-xs text-gray-400">No stored data for this plugin.</p>
+          </div>
+        </div>
+      </template>
+    </UModal>
 
     <!-- Dynamic plugin install / update modal -->
     <UModal v-model:open="installModal" :title="isUpdateMode ? `Update ${matchedInstalledPlugin?.name ?? installForm.id}` : 'Upload dynamic plugin'">

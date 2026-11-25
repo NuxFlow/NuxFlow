@@ -88,6 +88,17 @@ export async function buildStoredPluginSettings(
   return next
 }
 
+/** Required settings fields that currently have no configured value (or default). */
+export function missingRequiredPluginSettings(fields: PluginSettingField[], stored: StoredPluginSettings | null): PluginSettingField[] {
+  return fields.filter((field) => {
+    if (!field.required) return false
+    const value = stored?.[field.key]
+    if (value !== undefined && value !== null && value !== '') return false
+    if (field.type !== 'secret' && field.default !== undefined && field.default !== null && field.default !== '') return false
+    return true
+  })
+}
+
 /** Keeps only stored values whose field still exists with the same type (after an update). */
 export function carryOverPluginSettings(fields: PluginSettingField[], previousFields: PluginSettingField[], stored: StoredPluginSettings | null): StoredPluginSettings | null {
   if (!stored) return null
