@@ -212,7 +212,7 @@ describe('GET /api/v1/export/content', () => {
 
     const csv = await (exportHandler as Handler)(ev(adminId, { query: { format: 'csv' } })) as string
     const lines = csv.split('\n')
-    expect(lines[0]).toBe('id,title,slug,status,publishedAt,updatedAt')
+    expect(lines[0]).toBe('id,type,title,slug,status,visibility,locale,excerpt,seoTitle,seoDescription,publishedAt,createdAt,updatedAt')
     expect(csv).toContain('"Say ""hi"", world","quoted"')
     expect(csv).not.toContain('\\"')
     expect(csv).toContain('"\'=HYPERLINK(""https://evil.test"",""x"")"')

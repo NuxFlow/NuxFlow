@@ -7,7 +7,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { getFormByIdOrThrow } from '../../../../utils/resource-queries'
 import { purgeEdgeCache } from '../../../../utils/edge-cache'
 import { requireSiteId } from '../../../../utils/site-context'
-import { assertFormSlugAvailable, formFieldsSchema, formRedirectSchema, formSlugSchema } from '../../../../utils/form-defs'
+import { assertFormSlugAvailable, formFieldsSchema, formNotificationsSchema, formRedirectSchema, formSlugSchema } from '../../../../utils/form-defs'
 
 const bodySchema = z.object({
   name: z.string().min(1).max(200).optional(),
@@ -16,10 +16,7 @@ const bodySchema = z.object({
   status: z.enum(['active', 'draft', 'closed']).optional(),
   redirectUrl: formRedirectSchema,
   successMessage: z.string().max(2000).nullish(),
-  notifications: z.object({
-    enabled: z.boolean().default(false),
-    email: z.email().optional(),
-  }).optional(),
+  notifications: formNotificationsSchema.optional(),
 })
 
 export default defineEventHandler(async (event) => {

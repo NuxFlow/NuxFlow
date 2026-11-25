@@ -58,3 +58,12 @@ export const formRedirectSchema = z.union([
   z.literal(''),
   z.string().max(2048).refine(v => (v.startsWith('/') && !v.startsWith('//')) || /^https?:\/\//.test(v), 'Use a site path like /thanks or a full https:// address'),
 ]).nullish().transform(v => v === undefined ? undefined : (v || null))
+
+/** Admin notification + optional submitter confirmation email settings. */
+export const formNotificationsSchema = z.object({
+  enabled: z.boolean().default(false),
+  email: z.email().optional(),
+  autoresponderEnabled: z.boolean().optional(),
+  autoresponderSubject: z.string().max(200).optional(),
+  autoresponderBody: z.string().max(5000).optional(),
+})

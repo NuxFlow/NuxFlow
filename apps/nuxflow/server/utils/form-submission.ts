@@ -138,6 +138,9 @@ export function checkFormAnswers(fields: FormField[], answers: Record<string, un
 interface FormNotificationsConfig {
   enabled?: boolean
   email?: string
+  autoresponderEnabled?: boolean
+  autoresponderSubject?: string
+  autoresponderBody?: string
 }
 
 /**
@@ -192,6 +195,7 @@ export async function saveFormSubmission(event: H3Event, form: FormRow, input: {
       submissionId: id, formId: form.id, formSlug: form.slug, formName: form.name, data: publicSubmissionData(data),
     })
     await notifyFormSubmission(event, form, data, storedBytes)
+    await sendFormAutoresponder(event, form, data)
     await notifySiteRole(event, {
       siteId,
       minRole: 'editor',
@@ -242,6 +246,49 @@ async function notifyFormSubmission(event: H3Event, form: FormRow, data: Record<
   catch (err: unknown) {
     // The submission itself already succeeded.
     console.error('Failed to send form submission notification email:', err)
+  }
+}
+
+/**
+ * Sends a plain-text confirmation email to the visitor when the form's autoresponder is
+ * enabled. Never reflects visitor-supplied content (only the site owner's configured
+ * message) and only runs after rate limiting, Turnstile, and AI spam moderation pass.
+ */
+async function sendFormAutoresponder(event: H3Event, form: FormRow, data: Record<string, unknown>): Promise<void> {
+  const notifyConfig = form.notifications as FormNotificationsConfig | null
+  if (!notifyConfig?.autoresponderEnabled) return
+
+  const emailField = form.fields.find(f => f.type === 'email')
+  const rawEmail = emailField ? data[emailField.name] : undefined
+  if (typeof rawEmail !== 'string') return
+  const recipient = rawEmail.trim()
+  if (!recipient || recipient.length > 254 || recipient.includes(',') || !EMAIL_RE.test(recipient)) return
+
+  try {
+    const replyTo = notifyConfig.email || await siteNotificationEmail(event, form.siteId) || undefined
+    const subject = notifyConfig.autoresponderSubject?.trim() || `Thanks for your message — ${form.name}`
+    const rawBody = notifyConfig.autoresponderBody?.trim()
+      || 'Thank you for getting in touch. We have received your message and will reply soon.'
+    const paragraphs = rawBody.split(/\r?\n[ \t]*\r?\n/).map(p => p.trim()).filter(Boolean)
+
+    await sendTemplatedEmail(event, {
+      to: recipient,
+      subject,
+      category: 'form_autoresponder',
+      ...(replyTo ? { replyTo } : {}),
+      headers: {
+        'Auto-Submitted': 'auto-replied',
+        'X-Auto-Response-Suppress': 'All',
+      },
+      template: {
+        heading: subject,
+        paragraphs,
+        footnote: 'This is an automatic confirmation that your form submission was received.',
+      },
+    })
+  }
+  catch (err: unknown) {
+    console.error('Failed to send form autoresponder email:', err)
   }
 }
 

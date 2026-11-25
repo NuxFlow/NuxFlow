@@ -9,7 +9,27 @@ definePageMeta({ layout: 'admin', middleware: ['auth'] })
 const route = useRoute()
 // Deleting content is editor+ (content/[id].delete.ts).
 const siteRole = useSiteRole()
+const isAdmin = computed(() => siteRole.can('admin'))
 const typeSlug = computed(() => (route.query.type as string) || 'page')
+
+function downloadExport(format: 'json' | 'csv' | 'markdown', onlyCurrentType: boolean) {
+  const params = new URLSearchParams({ format })
+  if (onlyCurrentType) params.set('type', typeSlug.value)
+  window.location.assign(`/api/v1/export/content?${params.toString()}`)
+}
+
+const exportMenuItems = computed(() => [
+  [
+    { label: `Export ${typeTitle.value.toLowerCase()} (JSON)`, icon: 'i-lucide-file-json', onSelect: () => downloadExport('json', true) },
+    { label: `Export ${typeTitle.value.toLowerCase()} (CSV)`, icon: 'i-lucide-file-spreadsheet', onSelect: () => downloadExport('csv', true) },
+    { label: `Export ${typeTitle.value.toLowerCase()} (Markdown ZIP)`, icon: 'i-lucide-file-text', onSelect: () => downloadExport('markdown', true) },
+  ],
+  [
+    { label: 'Export all content (JSON)', icon: 'i-lucide-download', onSelect: () => downloadExport('json', false) },
+    { label: 'Export all content (CSV)', icon: 'i-lucide-download', onSelect: () => downloadExport('csv', false) },
+    { label: 'Export all content (Markdown ZIP)', icon: 'i-lucide-archive', onSelect: () => downloadExport('markdown', false) },
+  ],
+])
 
 // The type's own names (Admin → Content types), so a site's "Properties" reads right; the
 // key with an "s" while they load.
@@ -265,9 +285,16 @@ async function doDelete() {
           </button>
         </UBadge>
       </div>
-      <UButton :to="`/admin/content/new?type=${typeSlug}`" icon="i-lucide-plus">
-        New {{ typeSingular }}
-      </UButton>
+      <div class="flex items-center gap-2">
+        <UDropdownMenu v-if="isAdmin" :items="exportMenuItems">
+          <UButton variant="outline" color="neutral" icon="i-lucide-download" trailing-icon="i-lucide-chevron-down">
+            Export
+          </UButton>
+        </UDropdownMenu>
+        <UButton :to="`/admin/content/new?type=${typeSlug}`" icon="i-lucide-plus">
+          New {{ typeSingular }}
+        </UButton>
+      </div>
     </div>
 
     <div class="flex flex-wrap items-center gap-2">

@@ -60,6 +60,10 @@ export interface AdminFormField extends Omit<PublicFormField, 'showIf'> {
 export interface FormNotifications {
   enabled?: boolean
   email?: string
+  /** When enabled, sends a confirmation email to the visitor's email field. */
+  autoresponderEnabled?: boolean
+  autoresponderSubject?: string
+  autoresponderBody?: string
 }
 
 /** GET /api/v1/forms/:id: the form as the builder opens it. */

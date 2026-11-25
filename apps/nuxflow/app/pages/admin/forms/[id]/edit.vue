@@ -40,12 +40,22 @@ const PLACEHOLDER_TYPES = ['text', 'email', 'number', 'textarea']
 interface NotificationsConfig {
   enabled: boolean
   email: string
+  autoresponderEnabled: boolean
+  autoresponderSubject: string
+  autoresponderBody: string
 }
 
 const name = ref('Untitled form')
 const slug = ref('untitled-form')
 const fields = ref<AdminFormField[]>([])
-const notifications = ref<NotificationsConfig>({ enabled: false, email: '' })
+const notifications = ref<NotificationsConfig>({
+  enabled: false,
+  email: '',
+  autoresponderEnabled: false,
+  autoresponderSubject: '',
+  autoresponderBody: '',
+})
+const hasEmailField = computed(() => fields.value.some(f => f.type === 'email'))
 const status = ref<FormStatus>('active')
 const successMessage = ref('')
 const redirectUrl = ref('')
@@ -83,6 +93,9 @@ watch(existingForm, (val) => {
   notifications.value = {
     enabled: val.notifications?.enabled ?? false,
     email: val.notifications?.email ?? '',
+    autoresponderEnabled: val.notifications?.autoresponderEnabled ?? false,
+    autoresponderSubject: val.notifications?.autoresponderSubject ?? '',
+    autoresponderBody: val.notifications?.autoresponderBody ?? '',
   }
 }, { immediate: true })
 
@@ -157,6 +170,9 @@ async function save() {
       notifications: {
         enabled: notifications.value.enabled,
         email: notifications.value.email || undefined,
+        autoresponderEnabled: notifications.value.autoresponderEnabled,
+        autoresponderSubject: notifications.value.autoresponderSubject.trim() || undefined,
+        autoresponderBody: notifications.value.autoresponderBody.trim() || undefined,
       },
     }
     if (isNew) {
@@ -256,6 +272,24 @@ async function save() {
         <UFormField v-if="notifications.enabled" label="Notify email (optional — defaults to the site's admin email)">
           <UInput v-model="notifications.email" size="sm" placeholder="admin@example.com" class="w-full max-w-sm" />
         </UFormField>
+
+        <div class="border-t border-gray-200 dark:border-gray-800 pt-3 space-y-3">
+          <div class="flex items-center gap-3">
+            <USwitch v-model="notifications.autoresponderEnabled" />
+            <span class="text-sm text-gray-600 dark:text-gray-400">Send a confirmation email to the person who submits this form</span>
+          </div>
+          <p v-if="notifications.autoresponderEnabled && !hasEmailField" class="text-xs text-amber-600 dark:text-amber-400">
+            Add an Email field to this form so we know where to send the confirmation.
+          </p>
+          <template v-if="notifications.autoresponderEnabled">
+            <UFormField label="Confirmation subject" description="Leave blank for “Thanks for your message — [Form name]”.">
+              <UInput v-model="notifications.autoresponderSubject" size="sm" placeholder="Thanks for getting in touch" class="w-full" />
+            </UFormField>
+            <UFormField label="Confirmation message" description="Sent as plain text (never includes the visitor's own input). Blank lines start a new paragraph.">
+              <UTextarea v-model="notifications.autoresponderBody" :rows="3" placeholder="Thank you for getting in touch. We have received your message and will reply soon." class="w-full" />
+            </UFormField>
+          </template>
+        </div>
       </div>
     </div>
 
