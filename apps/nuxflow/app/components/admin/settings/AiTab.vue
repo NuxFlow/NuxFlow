@@ -50,15 +50,18 @@ async function save() {
 // Not useAdminAction(): the result is shown inline next to the button.
 const testing = ref(false)
 const testResult = ref<'ok' | 'error' | null>(null)
+const testError = ref('')
 async function test() {
   testing.value = true
   testResult.value = null
+  testError.value = ''
   try {
     await $fetch<unknown>('/api/v1/ai/improve', { method: 'POST', body: { text: 'Hello world' } })
     testResult.value = 'ok'
   }
-  catch {
+  catch (err) {
     testResult.value = 'error'
+    testError.value = getErrorMessage(err, 'Could not reach the AI provider')
   }
   finally {
     testing.value = false
@@ -179,8 +182,9 @@ const isLocalOllamaUrl = computed(() => {
           <span v-if="testResult === 'ok'" class="text-sm text-green-600 flex items-center gap-1">
             <UIcon name="i-lucide-check-circle" /> Working
           </span>
-          <span v-else-if="testResult === 'error'" class="text-sm text-red-500 flex items-center gap-1">
-            <UIcon name="i-lucide-x-circle" /> Failed
+          <span v-else-if="testResult === 'error'" class="text-sm text-red-500 flex items-center gap-1 max-w-md truncate" :title="testError">
+            <UIcon name="i-lucide-x-circle" class="shrink-0" />
+            <span class="truncate">Failed: {{ testError }}</span>
           </span>
           <UButton variant="outline" :loading="testing" @click="test">Test saved settings</UButton>
           <UButton :loading="isRunning('save')" @click="save">Save AI settings</UButton>

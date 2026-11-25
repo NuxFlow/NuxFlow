@@ -32,9 +32,10 @@ export interface PublicSite {
   showColorToggle: boolean
   showSearch: boolean
   showStickyHeader: boolean
-  /** Settings → Appearance → Posts: "5 min read" on posts, "On this page" on long pages. */
+  /** Settings → Appearance → Posts: "5 min read" on posts, "On this page" on long pages, "Listen" button. */
   showReadingTime: boolean
   showToc: boolean
+  showListen: boolean
   logoSize: string
   logoUrl: string | null
   faviconUrl: string | null

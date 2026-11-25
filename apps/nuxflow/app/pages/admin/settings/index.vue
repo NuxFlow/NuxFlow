@@ -73,6 +73,7 @@ const appearance = reactive<AppearanceState>({
   showStickyHeader: true,
   showReadingTime: true,
   showToc: true,
+  showListen: true,
   logoSize: 'md',
   faviconUrl: '',
   logoUrl: '',
@@ -186,6 +187,7 @@ watch(data, (d) => {
   appearance.showStickyHeader = (s['frontend.show_sticky_header'] as boolean | undefined) !== false
   appearance.showReadingTime = (s['frontend.show_reading_time'] as boolean | undefined) !== false
   appearance.showToc = (s['frontend.show_toc'] as boolean | undefined) !== false
+  appearance.showListen = (s['frontend.show_listen'] as boolean | undefined) !== false
   appearance.logoSize = ((s['frontend.logo_size'] as string | undefined) ?? 'md') as 'sm' | 'md' | 'lg'
   appearance.faviconUrl = (s['appearance.favicon_url'] as string) ?? ''
   appearance.logoUrl = (s['appearance.logo_url'] as string) ?? ''
@@ -254,6 +256,7 @@ function buildSaveBody() {
     'frontend.show_sticky_header': appearance.showStickyHeader,
     'frontend.show_reading_time': appearance.showReadingTime,
     'frontend.show_toc': appearance.showToc,
+    'frontend.show_listen': appearance.showListen,
     'frontend.logo_size': appearance.logoSize,
     'appearance.favicon_url': appearance.faviconUrl || null,
     'appearance.logo_url': appearance.logoUrl || null,

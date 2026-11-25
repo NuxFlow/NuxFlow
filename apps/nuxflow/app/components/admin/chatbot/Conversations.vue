@@ -8,7 +8,27 @@ const { run, isRunning } = useAdminAction()
 const { confirm } = useConfirm()
 const page = ref(1)
 const leadsOnly = ref(false)
-const query = computed(() => ({ view: 'conversations', page: page.value, leads: leadsOnly.value ? '1' : '0' }))
+const search = ref('')
+const searchTerm = ref('')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (v) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    searchTerm.value = v.trim()
+    page.value = 1
+  }, 300)
+})
+const query = computed(() => ({
+  view: 'conversations',
+  page: page.value,
+  leads: leadsOnly.value ? '1' : '0',
+  ...(searchTerm.value ? { q: searchTerm.value } : {}),
+}))
+const csvUrl = computed(() => {
+  const params = new URLSearchParams({ view: 'conversations', format: 'csv', leads: leadsOnly.value ? '1' : '0' })
+  if (searchTerm.value) params.set('q', searchTerm.value)
+  return `/_nuxflow/chatbot?${params.toString()}`
+})
 const { data, refresh } = await useFetch<ListResponse>('/_nuxflow/chatbot', { query })
 
 const selected = ref<string | null>(null)
@@ -53,9 +73,15 @@ async function remove(id: string) {
   <div class="grid lg:grid-cols-2 gap-4">
     <UCard>
       <template #header>
-        <div class="flex items-center justify-between gap-3">
-          <h2 class="font-semibold">Conversations</h2>
-          <USwitch v-model="leadsOnly" label="Only ones with details left" @update:model-value="page = 1" />
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="font-semibold">Conversations</h2>
+            <div class="flex items-center gap-3">
+              <USwitch v-model="leadsOnly" label="Only ones with details left" @update:model-value="page = 1" />
+              <UButton :href="csvUrl" external size="xs" variant="outline" color="neutral" icon="i-lucide-download">Export CSV</UButton>
+            </div>
+          </div>
+          <UInput v-model="search" icon="i-lucide-search" placeholder="Search messages, leads, or pages…" size="sm" class="w-full" aria-label="Search conversations" />
         </div>
       </template>
       <p v-if="!data?.conversations.length" class="text-sm text-gray-500">No conversations in the last 30 days.</p>

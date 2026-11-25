@@ -6,7 +6,7 @@ import { callAiOrThrow } from '../../../utils/ai-sdk'
 import { assertAiAllowance, recordAiCall, speechCredits } from '../../../utils/ai-allowance'
 import { extractPlainText } from '../../../utils/tiptap-text'
 import { rateLimit } from '../../../utils/rate-limit'
-import { contentItems, sites } from '@nuxflow/db/schema'
+import { contentItems, sites, siteSettings } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { requireSiteId } from '../../../utils/site-context'
 
@@ -35,6 +35,14 @@ export default defineEventHandler(async (event) => {
   const slug = getRouterParam(event, 'slug')!
 
   const db = useReplicaDb(event)
+  const listenSetting = await db.query.siteSettings.findFirst({
+    where: and(eq(siteSettings.siteId, siteId), eq(siteSettings.key, 'frontend.show_listen')),
+    columns: { value: true },
+  })
+  if (listenSetting && (listenSetting.value === false || listenSetting.value === 'false')) {
+    throw forbidden('Listening is disabled on this site.')
+  }
+
   const item = await db.query.contentItems.findFirst({
     where: and(
       eq(contentItems.siteId, siteId),
