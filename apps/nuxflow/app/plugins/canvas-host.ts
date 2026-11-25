@@ -119,6 +119,16 @@ export default defineNuxtPlugin((nuxtApp) => {
     async siteStyles() {
       return call(() => $fetch<CanvasSiteStyles>('/_nuxflow/editor-styles'), "Could not load the site's theme")
     },
+    async pickerFeatures() {
+      const [site, passes] = await Promise.all([
+        publicFetch<{ shopEnabled?: boolean }>('/api/public/site').catch(() => null),
+        publicFetch<{ passes?: unknown[] }>('/api/public/class-passes').catch(() => null),
+      ])
+      return {
+        shop: site?.shopEnabled !== false,
+        classPasses: (passes?.passes?.length ?? 1) > 0,
+      }
+    },
     // Lazy, so visitors never download admin-only components.
     mediaPicker: defineAsyncComponent(() => import('~/components/editor/MediaPicker.vue')),
     appointmentBooking: defineAsyncComponent(() => import('~/components/public/AppointmentBooking.vue')),

@@ -6,6 +6,7 @@ export type FieldType =
   | 'richtext'
   | 'number'
   | 'color'
+  | 'icon'
   | 'select'
   | 'toggle'
   | 'image'
@@ -65,6 +66,8 @@ export interface FieldSchema {
   captionKey?: string
   /** Hide this field unless the function returns true for the current block props */
   condition?: (props: Record<string, unknown>) => boolean
+  /** Optional collapsible section heading in SettingsPanel (e.g. 'Plan 1', 'Style'). */
+  group?: string
   /**
    * AI page generation (utils/ai-blocks.ts builds the model's block catalog from these
    * definitions): `false` = the generator never sets this field (focal points and other
@@ -204,6 +207,7 @@ export interface CanvasBlockRegistryMeta {
   name: string
   icon?: string
   description?: string
+  category?: string
 }
 
 /**

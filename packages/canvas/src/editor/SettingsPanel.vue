@@ -27,6 +27,22 @@ const visibleFields = computed(() =>
   props.definition.fields.filter(f => !f.condition || f.condition(props.block.props)),
 )
 
+const hasFieldGroups = computed(() => visibleFields.value.some(f => Boolean(f.group)))
+
+const fieldGroups = computed(() => {
+  const order: string[] = []
+  const byName = new Map<string, FieldSchema[]>()
+  for (const field of visibleFields.value) {
+    const name = field.group || 'General'
+    if (!byName.has(name)) {
+      byName.set(name, [])
+      order.push(name)
+    }
+    byName.get(name)!.push(field)
+  }
+  return order.map((name, idx) => ({ name, fields: byName.get(name)!, defaultOpen: idx === 0 }))
+})
+
 // A library image brings its alt text (and caption, if the block has none yet) with it,
 // so describing a photo once in Media is enough.
 function fillFromLibrary(field: FieldSchema, file: PickedMedia) {
@@ -148,29 +164,58 @@ async function suggestFocalPoint() {
     <!-- Fields -->
     <!-- Contained only in the drawer: from lg, a tall panel's end can be below the fold until the page scrolls too. -->
     <div class="flex-1 overflow-y-auto max-lg:overscroll-contain px-4 py-3 space-y-4">
-      <div v-for="field in visibleFields" :key="field.key">
-        <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">
-          {{ field.label }}
-        </label>
-        <FieldRenderer
-          :field="field"
-          :model-value="block.props[field.key]"
-          @update:model-value="emit('update:prop', field.key, $event)"
-          @picked="fillFromLibrary(field, $event)"
-        />
-        <div v-if="field.key === 'focalY' && focalImageUrl" class="mt-2">
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline disabled:opacity-50"
-            :disabled="focalLoading"
-            @click="suggestFocalPoint"
-          >
-            <UIcon :name="focalLoading ? 'i-lucide-loader-2' : 'i-lucide-sparkles'" mode="svg" class="w-3.5 h-3.5" :class="{ 'animate-spin': focalLoading }" />
-            {{ focalLoading ? 'Finding the subject…' : 'Suggest focal point with AI' }}
-          </button>
-          <p v-if="focalError" class="text-xs text-red-500 mt-1">{{ focalError }}</p>
+      <template v-if="hasFieldGroups">
+        <details
+          v-for="group in fieldGroups"
+          :key="group.name"
+          :open="group.defaultOpen"
+          class="rounded-lg border border-gray-100 dark:border-gray-800 bg-gray-50/40 dark:bg-gray-950/30"
+        >
+          <summary class="flex items-center justify-between px-3 py-2 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-300 cursor-pointer select-none">
+            <span>{{ group.name }}</span>
+            <span class="text-[11px] font-normal text-gray-400">{{ group.fields.length }}</span>
+          </summary>
+          <div class="px-3 pb-3 pt-1 space-y-3 border-t border-gray-100 dark:border-gray-800">
+            <div v-for="field in group.fields" :key="field.key">
+              <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">
+                {{ field.label }}
+              </label>
+              <FieldRenderer
+                :field="field"
+                :model-value="block.props[field.key]"
+                @update:model-value="emit('update:prop', field.key, $event)"
+                @picked="fillFromLibrary(field, $event)"
+              />
+            </div>
+          </div>
+        </details>
+      </template>
+
+      <template v-else>
+        <div v-for="field in visibleFields" :key="field.key">
+          <label class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">
+            {{ field.label }}
+          </label>
+          <FieldRenderer
+            :field="field"
+            :model-value="block.props[field.key]"
+            @update:model-value="emit('update:prop', field.key, $event)"
+            @picked="fillFromLibrary(field, $event)"
+          />
+          <div v-if="field.key === 'focalY' && focalImageUrl" class="mt-2">
+            <button
+              type="button"
+              class="inline-flex items-center gap-1.5 text-xs font-medium text-primary-600 dark:text-primary-400 hover:underline disabled:opacity-50"
+              :disabled="focalLoading"
+              @click="suggestFocalPoint"
+            >
+              <UIcon :name="focalLoading ? 'i-lucide-loader-2' : 'i-lucide-sparkles'" mode="svg" class="w-3.5 h-3.5" :class="{ 'animate-spin': focalLoading }" />
+              {{ focalLoading ? 'Finding the subject…' : 'Suggest focal point with AI' }}
+            </button>
+            <p v-if="focalError" class="text-xs text-red-500 mt-1">{{ focalError }}</p>
+          </div>
         </div>
-      </div>
+      </template>
 
       <p v-if="!visibleFields.length" class="text-xs text-gray-400 text-center py-4">
         No settings for this block.

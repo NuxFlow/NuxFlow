@@ -68,6 +68,7 @@ export default defineNuxtPlugin(async () => {
         name: def.name ?? def.id,
         description: def.description,
         icon: typeof def.icon === 'string' ? def.icon : undefined,
+        category: typeof def.category === 'string' ? def.category : undefined,
         component,
         definition: def,
       })
