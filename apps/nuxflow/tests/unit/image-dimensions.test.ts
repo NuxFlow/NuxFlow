@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { extractImageDimensions } from '../../server/utils/image-dimensions'
+import { isAllowedMediaMimeType } from '../../server/utils/media-upload'
 
 function buf(bytes: number[]): ArrayBuffer {
   return new Uint8Array(bytes).buffer
@@ -84,8 +85,59 @@ describe('extractImageDimensions', () => {
     expect(extractImageDimensions(buf(bytes), 'image/webp')).toEqual({ width: 400, height: 200 })
   })
 
+  it('reads width/height from a little-endian and big-endian TIFF IFD', () => {
+    // Little-endian TIFF ("II", 42, IFD at offset 8, 2 entries: ImageWidth=1024, ImageLength=768)
+    const le = [
+      0x49, 0x49, 0x2A, 0x00, 0x08, 0x00, 0x00, 0x00,
+      0x02, 0x00,
+      0x00, 0x01, 0x03, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, // tag 256 SHORT = 1024
+      0x01, 0x01, 0x04, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, // tag 257 LONG = 768
+    ]
+    expect(extractImageDimensions(buf(le), 'image/tiff')).toEqual({ width: 1024, height: 768 })
+
+    // Big-endian TIFF ("MM", 42, IFD at offset 8, 2 entries: 640x480)
+    const be = [
+      0x4D, 0x4D, 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08,
+      0x00, 0x02,
+      0x01, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x02, 0x80, 0x00, 0x00, // tag 256 SHORT = 640
+      0x01, 0x01, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01, 0x01, 0xE0, 0x00, 0x00, // tag 257 SHORT = 480
+    ]
+    expect(extractImageDimensions(buf(be), 'image/tiff')).toEqual({ width: 640, height: 480 })
+  })
+
+  it('reads width/height from an AVIF ISOBMFF ispe box', () => {
+    const box = (type: string, payload: number[]) => {
+      const size = 8 + payload.length
+      return [
+        (size >> 24) & 0xFF, (size >> 16) & 0xFF, (size >> 8) & 0xFF, size & 0xFF,
+        type.charCodeAt(0), type.charCodeAt(1), type.charCodeAt(2), type.charCodeAt(3),
+        ...payload,
+      ]
+    }
+    const ispe = box('ispe', [0, 0, 0, 0, 0x00, 0x00, 0x07, 0x80, 0x00, 0x00, 0x04, 0x38]) // 1920x1080
+    const ipco = box('ipco', ispe)
+    const iprp = box('iprp', ipco)
+    const meta = box('meta', [0, 0, 0, 0, ...iprp])
+    const ftyp = box('ftyp', [0x61, 0x76, 0x69, 0x66, 0, 0, 0, 0]) // "avif"
+    expect(extractImageDimensions(buf([...ftyp, ...meta]), 'image/avif')).toEqual({ width: 1920, height: 1080 })
+  })
+
+  it('reads width/height from SVG width/height attributes and viewBox fallback', () => {
+    const withAttrs = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="320px" height="180"></svg>').buffer
+    expect(extractImageDimensions(withAttrs, 'image/svg+xml')).toEqual({ width: 320, height: 180 })
+
+    const withViewBox = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450"></svg>').buffer
+    expect(extractImageDimensions(withViewBox, 'image/svg+xml')).toEqual({ width: 800, height: 450 })
+  })
+
+  it('rejects HEIC/HEIF in isAllowedMediaMimeType', () => {
+    expect(isAllowedMediaMimeType('image/heic')).toBe(false)
+    expect(isAllowedMediaMimeType('image/heif')).toBe(false)
+    expect(isAllowedMediaMimeType('image/avif')).toBe(true)
+  })
+
   it('returns null for an unrecognized mime type', () => {
-    expect(extractImageDimensions(buf([0x00, 0x01, 0x02, 0x03]), 'image/tiff')).toBeNull()
+    expect(extractImageDimensions(buf([0x00, 0x01, 0x02, 0x03]), 'image/bmp')).toBeNull()
   })
 
   it('returns null for a truncated/corrupt buffer instead of throwing', () => {
