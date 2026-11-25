@@ -29,6 +29,7 @@ async function sha256Hex(text: string): Promise<string> {
 const SITE = 'site-apikeys-01'
 let adminId: string
 let authorId: string
+let viewerId: string
 
 beforeAll(async () => {
   await initTestDb()
@@ -38,6 +39,8 @@ beforeAll(async () => {
   await seedRole(db, adminId, SITE, 'admin')
   authorId = await seedUser(db, { email: 'author@apikeys.test' })
   await seedRole(db, authorId, SITE, 'author')
+  viewerId = await seedUser(db, { email: 'viewer@apikeys.test' })
+  await seedRole(db, viewerId, SITE, 'viewer')
 })
 
 afterAll(teardownTestDb)
@@ -54,8 +57,16 @@ function mkEvent(uid: string | null, body?: unknown, params?: Record<string, str
 }
 
 describe('POST /api/v1/api-keys', () => {
-  it('throws 403 for a non-admin (author) caller', async () => {
-    await expect((createHandler as HandlerFn)(mkEvent(authorId, { name: 'My Key' }))).rejects.toMatchObject({ statusCode: 403 })
+  it('throws 403 for a viewer (below author) caller', async () => {
+    await expect((createHandler as HandlerFn)(mkEvent(viewerId, { name: 'Viewer Key' }))).rejects.toMatchObject({ statusCode: 403 })
+  })
+
+  it('lets an author create content-scoped keys, but refuses admin/personal scopes', async () => {
+    const res = await (createHandler as HandlerFn)(mkEvent(authorId, { name: 'Author MCP Key', scopes: ['read:content', 'write:content'] })) as { id: string; key: string }
+    expect(res.key).toMatch(/^nf_/)
+
+    await expect((createHandler as HandlerFn)(mkEvent(authorId, { name: 'Bad Scope 1', scopes: ['manage:plugins'] }))).rejects.toMatchObject({ statusCode: 403 })
+    await expect((createHandler as HandlerFn)(mkEvent(authorId, { name: 'Bad Scope 2', scopes: ['read:personal'] }))).rejects.toMatchObject({ statusCode: 403 })
   })
 
   it('creates a key, returning the raw key only once, with a real SHA-256 hash stored — never the raw key itself', async () => {
@@ -119,17 +130,26 @@ describe('GET /api/v1/api-keys', () => {
     for (const key of result.apiKeys) {
       expect(key).not.toHaveProperty('keyHash')
     }
+
+    // Authors only see their own keys, never an admin's keys.
+    const authorResult = await (listHandler as HandlerFn)(mkEvent(authorId)) as { apiKeys: Array<{ name: string }> }
+    expect(authorResult.apiKeys.some(k => k.name === 'Author MCP Key')).toBe(true)
+    expect(authorResult.apiKeys.some(k => k.name === 'CI key')).toBe(false)
   })
 })
 
 describe('DELETE /api/v1/api-keys/:id', () => {
-  it('throws 403 for a non-admin caller', async () => {
+  it('forbids an author from revoking another user\'s key, but lets them revoke their own', async () => {
     const db = getCurrentTestDb()
     const created = await (createHandler as HandlerFn)(mkEvent(adminId, { name: 'To revoke (forbidden test)' })) as { id: string }
     await expect((deleteHandler as HandlerFn)(mkEvent(authorId, undefined, { id: created.id }))).rejects.toMatchObject({ statusCode: 403 })
     // Sanity: it wasn't actually deleted by the rejected attempt.
     const row = await db.query.apiKeys.findFirst({ where: eq(apiKeys.id, created.id) })
     expect(row).toBeDefined()
+
+    const own = await (createHandler as HandlerFn)(mkEvent(authorId, { name: 'Author own key' })) as { id: string }
+    await (deleteHandler as HandlerFn)(mkEvent(authorId, undefined, { id: own.id }))
+    expect(await db.query.apiKeys.findFirst({ where: eq(apiKeys.id, own.id) })).toBeUndefined()
   })
 
   it('throws 404 for a key that does not exist (or belongs to another site)', async () => {
