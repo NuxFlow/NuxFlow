@@ -7,6 +7,7 @@ import { useDb } from './db'
 import { requireSiteId } from './site-context'
 import { assertWebhookSiteMatch } from './payments/webhook-sync'
 import { recordPassPurchase, sendPassPurchasedEmail } from './class-passes'
+import { notifySiteRole } from './notify'
 import { applyStripeRefundToBookings, releaseExpiredCheckout, settleBookingPayment } from './event-rsvp'
 import { expireShopOrder, settleShopOrder } from './shop-checkout'
 import { applyRefundToAppointments, releaseAppointmentCheckout, settleAppointmentPayment } from './appointments'
@@ -187,7 +188,18 @@ export async function handleOneOffCheckoutCompleted(event: H3Event, session: Str
     }
     else {
       await setLineRecord(db, siteId, order.id, 'pass', recorded.holding.id)
-      if (recorded.created) await sendPassPurchasedEmail(event, recorded.holding).catch(err => console.error('[booking-webhook] Pass email failed:', err))
+      if (recorded.created) {
+        await sendPassPurchasedEmail(event, recorded.holding).catch(err => console.error('[booking-webhook] Pass email failed:', err))
+        await notifySiteRole(event, {
+          siteId,
+          minRole: 'admin',
+          type: 'payment.confirmation',
+          title: `Class pass bought: ${recorded.holding.passName}`,
+          body: `${recorded.holding.name || recorded.holding.email} bought ${recorded.holding.passName} (${recorded.holding.creditsTotal} sessions).`,
+          pushUrl: '/admin/class-passes',
+          actionLabel: 'See class passes',
+        }).catch(err => console.error('[booking-webhook] Pass team notification failed:', err))
+      }
     }
   }
   else if (kind === 'tier' && metadata.userId && metadata.tierId) {

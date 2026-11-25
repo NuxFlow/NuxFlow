@@ -136,6 +136,42 @@ async function addPerson() {
   }, { key: 'add', successTitle: 'Added to the list', errorTitle: 'Couldn\'t add them' })
 }
 
+// Emailing everyone booked on this event (or on the selected occurrence date).
+const emailOpen = ref(false)
+const emailForm = reactive({ subject: '', message: '', includeWaitlist: false })
+const confirmedOnDate = computed(() => (data.value?.rsvps ?? []).filter(r => r.status === 'confirmed').length)
+
+function openEmailModal() {
+  emailForm.subject = data.value?.event.title ? `Update: ${data.value.event.title}` : ''
+  emailForm.message = ''
+  emailForm.includeWaitlist = false
+  emailOpen.value = true
+}
+
+async function sendAttendeeEmail() {
+  await run(async () => {
+    const result = await $fetch<{ total: number; sent: number; failed: number }, string>('/api/v1/rsvps', {
+      method: 'POST',
+      body: {
+        action: 'email-attendees',
+        event: id.value,
+        date: date.value || undefined,
+        subject: emailForm.subject,
+        message: emailForm.message,
+        includeWaitlist: emailForm.includeWaitlist,
+      },
+    })
+    emailOpen.value = false
+    if (result.total === 0) throw new Error('No matching attendees to email.')
+    if (result.failed > 0) throw new Error(`Sent ${result.sent} of ${result.total} emails (${result.failed} failed).`)
+    return result
+  }, {
+    key: 'email-attendees',
+    successTitle: result => `Emailed ${result.sent} ${result.sent === 1 ? 'attendee' : 'attendees'}`,
+    errorTitle: 'Couldn\'t send attendee email',
+  })
+}
+
 // Calling off a date: everyone gets their money or sessions back and an email.
 const cancelDateOpen = ref(false)
 const chosenWhen = computed(() => data.value?.dates?.find(d => d.date === date.value)?.when ?? when.value)
@@ -172,6 +208,7 @@ async function cancelDate() {
       <div class="flex items-center gap-2">
         <!-- Not useAdminAction(): a plain download link, which the browser handles itself. -->
         <UButton :href="csvUrl" external variant="outline" color="neutral" size="sm" icon="i-lucide-download">Export CSV</UButton>
+        <UButton variant="outline" size="sm" icon="i-lucide-mail" :disabled="confirmedOnDate === 0" @click="openEmailModal">Email attendees</UButton>
         <UButton size="sm" icon="i-lucide-user-plus" @click="addOpen = true">Add someone</UButton>
         <UButton size="sm" variant="outline" color="error" icon="i-lucide-calendar-x" @click="cancelDateOpen = true">{{ data?.dates ? 'Cancel this date' : 'Cancel event' }}</UButton>
       </div>
@@ -234,6 +271,28 @@ async function cancelDate() {
       </UTable>
       <p class="text-xs text-gray-400 mt-3">Moving someone or cancelling their place emails them, and cancelling refunds whatever they paid. Places freed up go to the waitlist automatically.</p>
     </UCard>
+
+    <UModal
+      v-model:open="emailOpen"
+      title="Email attendees"
+      :description="data?.dates && date ? `Sends to everyone confirmed for ${chosenWhen}.` : 'Sends to everyone confirmed for this event.'"
+    >
+      <template #body>
+        <form id="email-attendees" class="space-y-3" @submit.prevent="sendAttendeeEmail">
+          <UFormField label="Subject" required>
+            <UInput v-model="emailForm.subject" required maxlength="200" class="w-full" />
+          </UFormField>
+          <UFormField label="Message" required description="Sent as plain text. Blank lines start a new paragraph.">
+            <UTextarea v-model="emailForm.message" required :rows="5" maxlength="10000" class="w-full" />
+          </UFormField>
+          <UCheckbox v-model="emailForm.includeWaitlist" label="Also include people on the waitlist" />
+        </form>
+      </template>
+      <template #footer>
+        <UButton variant="outline" color="neutral" @click="emailOpen = false">Cancel</UButton>
+        <UButton type="submit" form="email-attendees" icon="i-lucide-send" :loading="isRunning('email-attendees')">Send email</UButton>
+      </template>
+    </UModal>
 
     <UModal v-model:open="addOpen" title="Add someone" description="They're added as coming, even if the event is full. No email is sent.">
       <template #body>
