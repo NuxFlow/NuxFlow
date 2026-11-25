@@ -199,3 +199,51 @@ describe('POST /api/v1/redirects/import', () => {
     expect(res.errors.map(e => e.line)).toEqual([1, 2])
   })
 })
+
+describe('wildcard redirects and hit tracking', () => {
+  const WILD_SITE = 'site-redirects-wild'
+
+  beforeAll(async () => {
+    const db = getCurrentTestDb()
+    await seedSite(db, { id: WILD_SITE, domain: 'wild.localhost' })
+    await seedRole(db, editorId, WILD_SITE, 'editor')
+  })
+
+  it('matches trailing splat and single-segment wildcards, preferring exact and most-specific rules, and records hits', async () => {
+    const { findRedirect, recordRedirectHit, clearRedirectCache } = await import('../../server/utils/redirect-cache')
+    const { saveRedirects } = await import('../../server/utils/redirects')
+    const db = getCurrentTestDb()
+
+    await saveRedirects(db, WILD_SITE, [
+      { from: '/old-blog/*', to: '/blog/*', statusCode: 301 },
+      { from: '/old-blog/2024/*', to: '/archive-2024/$1', statusCode: 301 },
+      { from: '/old-blog/special', to: '/featured', statusCode: 302 },
+      { from: '/posts/*/comments', to: '/articles/$1#comments', statusCode: 301 },
+    ], { overwrite: true })
+    clearRedirectCache(WILD_SITE)
+
+    // Exact match wins over wildcard
+    const exact = await findRedirect(db, WILD_SITE, '/old-blog/special')
+    expect(exact).toMatchObject({ to: '/featured', statusCode: 302 })
+
+    // More specific wildcard wins over broader wildcard
+    const specific = await findRedirect(db, WILD_SITE, '/old-blog/2024/launch-post')
+    expect(specific).toMatchObject({ to: '/archive-2024/launch-post', statusCode: 301 })
+
+    // Trailing splat captures multi-segment paths
+    const splat = await findRedirect(db, WILD_SITE, '/old-blog/2023/hello/world')
+    expect(splat).toMatchObject({ to: '/blog/2023/hello/world', statusCode: 301 })
+
+    // Single-segment wildcard
+    const mid = await findRedirect(db, WILD_SITE, '/posts/my-post/comments')
+    expect(mid).toMatchObject({ to: '/articles/my-post#comments', statusCode: 301 })
+    expect(await findRedirect(db, WILD_SITE, '/posts/a/b/comments')).toBeNull()
+
+    // Recording a hit increments hitCount and sets lastUsedAt
+    await recordRedirectHit(db, WILD_SITE, splat!.id)
+    await recordRedirectHit(db, WILD_SITE, splat!.id)
+    const row = await db.query.redirects.findFirst({ where: and(eq(redirects.siteId, WILD_SITE), eq(redirects.id, splat!.id)) })
+    expect(row?.hitCount).toBe(2)
+    expect(row?.lastUsedAt).toBeTruthy()
+  })
+})

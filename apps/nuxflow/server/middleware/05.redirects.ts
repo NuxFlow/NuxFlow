@@ -1,5 +1,6 @@
 import { useDb } from '../utils/db'
-import { findRedirect, redirectTarget } from '../utils/redirect-cache'
+import { findRedirect, recordRedirectHit, redirectTarget } from '../utils/redirect-cache'
+import { waitUntil } from '../utils/cf-env'
 
 export default defineEventHandler(async (event) => {
   const siteId = event.context.siteId
@@ -14,6 +15,8 @@ export default defineEventHandler(async (event) => {
   const db = useDb(event)
   const redirect = await findRedirect(db, siteId, path)
   if (!redirect) return
+
+  waitUntil(event, recordRedirectHit(db, siteId, redirect.id).catch(() => {}))
 
   if (redirect.statusCode === 410) {
     // Gone: tells crawlers to drop the URL immediately rather than retrying a 404.
