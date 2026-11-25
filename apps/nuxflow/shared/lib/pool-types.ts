@@ -29,6 +29,7 @@ export interface PoolSite {
   /** Optional, like aliases: older pools don't send them. */
   hostingPlanId?: string | null
   locale?: string
+  timezone?: string
   /** Locked while being moved to another pool. Optional, like the fields above. */
   moving?: boolean
 }

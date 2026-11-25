@@ -10,10 +10,17 @@ const router = useRouter()
 
 // Member pools a site can be created in (a hosting platform's extra Workers — Super Admin → Pools).
 const { data: sitesData } = await useFetch<AdminSitesResponse>('/api/v1/admin/sites')
+const hostingPlatform = (await fetchAdminAccess())?.hostingPlatform ?? false
+const { data: planData } = await useFetch<{ plans: { id: string; name: string }[] }>('/api/v1/admin/plans', { immediate: hostingPlatform })
 const HERE = '__control_panel__'
+const UNLIMITED = 'unlimited'
 const placeItems = computed(() => [
   { label: 'This control panel', value: HERE },
   ...(sitesData.value?.pools ?? []).map(id => ({ label: `Pool: ${id}`, value: id })),
+])
+const planItems = computed(() => [
+  { label: 'No plan (no limits, but no AI on your account)', value: UNLIMITED },
+  ...(planData.value?.plans ?? []).map(p => ({ label: p.name, value: p.id })),
 ])
 
 const form = reactive({
@@ -21,6 +28,7 @@ const form = reactive({
   domain: '',
   locale: 'en',
   timezone: 'UTC',
+  hostingPlanId: UNLIMITED,
   place: HERE,
   ownerName: '',
   ownerEmail: '',
@@ -52,6 +60,9 @@ async function create() {
   saving.value = true
   error.value = ''
   try {
+    const planPayload = hostingPlatform
+      ? { hostingPlanId: form.hostingPlanId === UNLIMITED ? null : form.hostingPlanId }
+      : {}
     if (inPool.value) {
       // A pool has no passwords to set up: the site is created ready to use, and its owner
       // gets an email (a set-password link for a new account).
@@ -62,6 +73,7 @@ async function create() {
           domain: domain.value,
           locale: form.locale,
           timezone: form.timezone,
+          ...planPayload,
           poolId: form.place,
           owner: { name: form.ownerName, email: form.ownerEmail },
         },
@@ -77,6 +89,7 @@ async function create() {
         domain: domain.value,
         locale: form.locale,
         timezone: form.timezone,
+        ...planPayload,
       },
     })
     setupUrl.value = `https://${res.domain}/setup?token=${res.setupToken}`
@@ -187,6 +200,13 @@ const canCreate = computed(() => central && !!form.name.trim() && !!domain.value
               <SiteTimezoneSelect v-model="form.timezone" />
             </UFormField>
           </div>
+          <UFormField
+            v-if="hostingPlatform"
+            label="Hosting plan"
+            help="Manage plans in Super Admin → Plans. A customer site with no plan can only use AI on its own key."
+          >
+            <USelect v-model="form.hostingPlanId" :items="planItems" class="w-full" />
+          </UFormField>
           <UFormField
             v-if="placeItems.length > 1"
             label="Where"

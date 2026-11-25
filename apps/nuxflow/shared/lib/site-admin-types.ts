@@ -1,7 +1,7 @@
 // What a site's admin screens get from the server: Settings → API keys and Audit log, the
 // dashboard's setup checklist (server/utils/setup-checklist.ts) and plan usage card
 // (sitePlanSummary(), server/utils/hosting-plans.ts). Import-free apart from other shared/lib types.
-import type { PlanLimitKey } from './hosting-plan-limits'
+import type { PlanFeatureKey, PlanLimitKey } from './hosting-plan-limits'
 
 // ── Settings → API keys and Audit log
 
@@ -77,8 +77,15 @@ export interface PlanLimitUsage {
   max: number
 }
 
+export interface PlanFeatureSummary {
+  key: PlanFeatureKey
+  label: string
+  included: boolean
+}
+
 /** `plan: null` = the built-in unlimited plan: nothing to show. */
 export interface SitePlanSummary {
   plan: { id: string; name: string; description: string } | null
   limits: PlanLimitUsage[]
+  features: PlanFeatureSummary[]
 }

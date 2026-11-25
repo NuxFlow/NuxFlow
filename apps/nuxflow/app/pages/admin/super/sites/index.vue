@@ -90,6 +90,7 @@ const editForm = reactive({
   domain: '',
   status: 'active' as 'active' | 'maintenance' | 'suspended',
   locale: 'en',
+  timezone: 'UTC',
   hostingPlanId: UNLIMITED,
 })
 
@@ -109,6 +110,7 @@ function openEdit(site: SiteListing) {
   editForm.domain = site.domain
   editForm.status = site.status as 'active' | 'maintenance' | 'suspended'
   editForm.locale = site.locale || 'en'
+  editForm.timezone = site.timezone || 'UTC'
   editForm.hostingPlanId = site.hostingPlanId ?? UNLIMITED
   isEditOpen.value = true
 }
@@ -129,6 +131,7 @@ async function saveSite() {
         domain: editForm.domain,
         status: editForm.status,
         locale: editForm.locale,
+        timezone: editForm.timezone,
         // Left out while the switch is off, so a site keeps its plan for when it's back on.
         ...(hostingPlatform ? { hostingPlanId: editForm.hostingPlanId === UNLIMITED ? null : editForm.hostingPlanId } : {}),
       },
@@ -269,6 +272,9 @@ async function deleteSite() {
           </UFormField>
           <UFormField label="Default language">
             <SiteLanguageSelect v-model="editForm.locale" />
+          </UFormField>
+          <UFormField label="Timezone">
+            <SiteTimezoneSelect v-model="editForm.timezone" />
           </UFormField>
           <UFormField label="Status">
             <USelect

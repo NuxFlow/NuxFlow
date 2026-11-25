@@ -18,10 +18,22 @@ export interface PublicHostingPlan {
     maxStorageBytes: number | null
     maxContentItems: number | null
     maxTeamMembers: number | null
+    maxSiteMembers: number | null
     maxAiCallsPerMonth: number | null
+    maxVisitorAiCreditsPerMonth: number | null
+    maxChatCreditsPerMonth: number | null
     maxEmailsPerMonth: number | null
+    maxInboundEmailsPerMonth: number | null
     maxPlugins: number | null
+    maxProducts: number | null
     maxCustomDomains: number | null
+    maxVideoMinutes: number | null
+    maxVideoMinutesWatchedPerMonth: number | null
+  }
+  features: {
+    imageTransformations: boolean
+    chatbot: boolean
+    shop: boolean
   }
 }
 
