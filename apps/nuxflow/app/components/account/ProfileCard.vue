@@ -3,15 +3,29 @@
 // and a website, shown with the posts you write. The email address is your sign-in, so it
 // isn't edited here.
 
-interface Profile { name: string; email: string; image: string | null; bio: string | null; website: string | null }
+interface Profile { name: string; email: string; emailVerified?: boolean; image: string | null; bio: string | null; website: string | null }
 
 const { data, refresh } = await useFetch<{ profile: Profile }>('/api/v1/account', { server: false, key: 'account-profile' })
 const { fetchSession } = useUserSession()
 const { run, isRunning } = useAdminAction()
 const { can } = useSiteRole()
-const { onSiteDomain, isAccountsHost } = useAccounts()
+const { onSiteDomain, isAccountsHost, accountsLink } = useAccounts()
 // The media library belongs to a site: on the accounts origin a photo is a link.
 const canPickMedia = computed(() => !isAccountsHost && can('author'))
+
+const verificationSent = ref(false)
+async function resendVerification() {
+  const email = profile.value?.email
+  if (!email) return
+  await run(async () => {
+    const res = await createNuxflowAuthClient().sendVerificationEmail({
+      email,
+      callbackURL: window.location.pathname,
+    })
+    if (res?.error) throw new Error(res.error.message || 'Could not send verification email')
+    verificationSent.value = true
+  }, { successTitle: 'Verification email sent', errorTitle: "Couldn't send verification email", key: 'verify' })
+}
 
 const editing = ref(false)
 const form = reactive({ name: '', image: '', bio: '', website: '' })
@@ -48,9 +62,45 @@ const profile = computed(() => data.value?.profile ?? null)
 
     <div v-if="!editing" class="flex items-center gap-4">
       <UAvatar :src="profile?.image ?? undefined" :alt="profile?.name ?? 'You'" size="lg" />
-      <div class="min-w-0">
+      <div class="min-w-0 space-y-1">
         <p class="font-medium text-gray-900 dark:text-white">{{ profile?.name }}</p>
-        <p class="text-sm text-gray-500 dark:text-gray-400">{{ profile?.email }}</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <p class="text-sm text-gray-500 dark:text-gray-400">{{ profile?.email }}</p>
+          <UBadge
+            v-if="profile && profile.emailVerified !== undefined"
+            :color="profile.emailVerified ? 'success' : 'warning'"
+            variant="soft"
+            size="xs"
+            :icon="profile.emailVerified ? 'i-lucide-badge-check' : 'i-lucide-mail-warning'"
+          >
+            {{ profile.emailVerified ? 'Verified' : 'Unverified' }}
+          </UBadge>
+        </div>
+        <div v-if="profile && profile.emailVerified === false" class="pt-0.5">
+          <UButton
+            v-if="onSiteDomain"
+            size="xs"
+            variant="soft"
+            color="warning"
+            icon="i-lucide-mail"
+            :to="accountsLink('/account')"
+            external
+          >
+            Verify on your account page
+          </UButton>
+          <UButton
+            v-else
+            size="xs"
+            variant="soft"
+            color="warning"
+            icon="i-lucide-mail"
+            :loading="isRunning('verify')"
+            :disabled="verificationSent"
+            @click="resendVerification"
+          >
+            {{ verificationSent ? 'Verification email sent' : 'Resend verification email' }}
+          </UButton>
+        </div>
         <p v-if="profile?.bio" class="text-sm text-gray-600 dark:text-gray-300 mt-1 line-clamp-2">{{ profile.bio }}</p>
       </div>
     </div>

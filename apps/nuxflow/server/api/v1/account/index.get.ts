@@ -7,7 +7,7 @@ export default defineEventHandler(async (event) => {
   const { user } = await requireSession(event)
   const row = await useDb(event).query.users.findFirst({
     where: eq(users.id, user.id),
-    columns: { name: true, email: true, image: true, bio: true, website: true },
+    columns: { name: true, email: true, emailVerified: true, image: true, bio: true, website: true },
   })
   if (!row) throw notFound('Account not found')
   return { profile: row }

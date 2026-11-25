@@ -1,7 +1,7 @@
 import { requireSiteId } from '../../../utils/site-context'
 import { useDb } from '../../../utils/db'
 import { apiKeys, userSiteRoles, siteInvitations } from '@nuxflow/db/schema'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { requireRole, getUserSiteRole, assertNotSelfTarget, assertTargetNotSuperAdmin } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { clearCachedRole } from '../../../utils/role-cache'
@@ -37,6 +37,11 @@ export default defineEventHandler(async (event) => {
   }
 
   assertTargetNotSuperAdmin(existing.role, 'Cannot remove a super admin')
+  if (existing.role === 'admin') {
+    const [row] = await db.select({ n: sql<number>`count(*)` }).from(userSiteRoles)
+      .where(and(eq(userSiteRoles.siteId, siteId), inArray(userSiteRoles.role, ['admin', 'super_admin'])))
+    if ((row?.n ?? 0) <= 1) conflict('This site must keep at least one admin')
+  }
 
   const roleDelete = db
     .delete(userSiteRoles)

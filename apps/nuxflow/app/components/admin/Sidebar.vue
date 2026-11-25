@@ -165,14 +165,14 @@ const menuUi = {
     <!-- User footer -->
     <div class="shrink-0 p-3" style="border-top: 1px solid var(--glass-xl-border);">
       <div v-if="collapsed" class="flex flex-col items-center gap-2">
-        <NuxtLink to="/account" aria-label="My account" title="My account">
+        <NuxtLink to="/admin/account" aria-label="My account" title="My account">
           <UAvatar :src="user?.image ?? undefined" :alt="user?.name" size="sm" />
         </NuxtLink>
         <UButton variant="ghost" size="xs" icon="i-lucide-log-out" aria-label="Sign out" @click="signOutAndLeave()" />
       </div>
       <div v-else class="flex items-center gap-3 px-2 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
         <!-- Your profile, password, passkeys and notification settings -->
-        <NuxtLink to="/account" class="flex flex-1 min-w-0 items-center gap-3" title="My account">
+        <NuxtLink to="/admin/account" class="flex flex-1 min-w-0 items-center gap-3" title="My account">
           <UAvatar :src="user?.image ?? undefined" :alt="user?.name" size="sm" />
           <div class="flex-1 min-w-0">
             <p class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ user?.name }}</p>
