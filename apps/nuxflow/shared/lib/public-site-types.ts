@@ -23,9 +23,18 @@ export interface PublicSiteSeo {
 
 export interface PublicSite {
   name: string
+  tagline: string | null
   domain: string
   locale: string
   timezone: string
+  /** Optional custom heading for /blog (defaults to localized "Blog"). */
+  blogTitle: string | null
+  /** Number of posts per page on /blog (1–50, default 10). */
+  postsPerPage: number
+  /** Site-wide preferred date style for public displays. */
+  dateFormat: 'short' | 'medium' | 'long' | 'iso'
+  /** First day of the week for calendars (0 = Sunday, 1 = Monday). */
+  weekStartsOn: 0 | 1
   /** The address the site is reached at, for absolute links and canonicals. */
   canonicalBase: string
   showHeader: boolean
@@ -41,7 +50,11 @@ export interface PublicSite {
   allowPublicRegistration: boolean
   logoSize: string
   logoUrl: string | null
+  logoDarkUrl: string | null
+  logoAlt: string | null
   faviconUrl: string | null
+  footerText: string | null
+  showFooterSocial: boolean
   /** Empty when Turnstile isn't set up: forms then skip the challenge. */
   turnstileSiteKey: string | null
   /** A dynamic plugin's block that replaces the built-in header or footer (Admin → Themes). */

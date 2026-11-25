@@ -148,12 +148,19 @@ onUnmounted(() => {
     <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center gap-6">
       <!-- Logo -->
       <NuxtLink to="/" class="shrink-0 flex items-center hover:opacity-80 transition-opacity">
-        <img
-          v-if="site?.logoUrl"
-          :src="site.logoUrl"
-          :alt="site.name ?? 'Logo'"
-          :class="[logoHeightClass, 'w-auto max-w-[160px] object-contain']"
-        >
+        <template v-if="site?.logoUrl">
+          <img
+            :src="site.logoUrl"
+            :alt="site.logoAlt || site.name || 'Logo'"
+            :class="[logoHeightClass, 'w-auto max-w-[160px] object-contain', site.logoDarkUrl ? 'dark:hidden' : '']"
+          >
+          <img
+            v-if="site.logoDarkUrl"
+            :src="site.logoDarkUrl"
+            :alt="site.logoAlt || site.name || 'Logo'"
+            :class="[logoHeightClass, 'w-auto max-w-[160px] object-contain hidden dark:block']"
+          >
+        </template>
         <span v-else class="font-bold text-lg text-gray-900 dark:text-white">
           {{ site?.name ?? 'NuxFlow' }}
         </span>

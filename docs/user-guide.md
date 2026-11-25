@@ -267,6 +267,8 @@ Rules match regardless of letter case, trailing slashes, and query strings, and 
 
 NuxFlow features native multilingual support that allows you to translate and serve content in multiple languages.
 
+> **Admin interface language:** The NuxFlow admin dashboard is intentionally English-only for v1. Public-facing pages, navigation menus, visitor UI strings, and content are multilingual.
+
 ### 1. Translating Content in the Editor
 When editing an existing post or page, editors (and admins) click the **Translate** button in the top toolbar, then **Translate with AI** (needs an AI provider, Settings → AI) or **Translate by hand** (no AI: a linked draft copy of the original for you to translate yourself).
 - Choose a language from the list (English included, when your site's main language is another one), or **Another language…** to type a code such as `pt-BR`.

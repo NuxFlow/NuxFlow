@@ -178,6 +178,25 @@ export default defineEventHandler(async (event) => {
         }
         normalized[i] = [k, n]
       }
+      if (k === 'blog.posts_per_page' && v !== null && v !== undefined && v !== '') {
+        const n = typeof v === 'number' ? v : Number(v)
+        if (!Number.isInteger(n) || n < 1 || n > 50) {
+          throw validationError('Posts per page must be a whole number between 1 and 50')
+        }
+        normalized[i] = [k, n]
+      }
+      if (k === 'site.date_format' && v !== null && v !== undefined && v !== '') {
+        if (v !== 'short' && v !== 'medium' && v !== 'long' && v !== 'iso') {
+          throw validationError('Date format must be short, medium, long, or iso')
+        }
+      }
+      if (k === 'site.week_starts_on' && v !== null && v !== undefined && v !== '') {
+        const n = typeof v === 'number' ? v : Number(v)
+        if (n !== 0 && n !== 1) {
+          throw validationError('Week start must be 0 (Sunday) or 1 (Monday)')
+        }
+        normalized[i] = [k, n]
+      }
     }
     settingEntries.push(...normalized)
 

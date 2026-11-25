@@ -38,6 +38,7 @@ useHead({
       { rel: 'alternate' as const, type: 'application/rss+xml' as const, title: 'RSS Feed', href: '/feed.xml' },
       { rel: 'alternate' as const, type: 'application/atom+xml' as const, title: 'Atom Feed', href: '/atom.xml' },
       ...(site.value?.podcast ? [{ rel: 'alternate' as const, type: 'application/rss+xml' as const, title: site.value.podcast.title || 'Podcast', href: site.value.podcast.feedUrl }] : []),
+      ...(site.value?.faviconUrl ? [{ rel: 'apple-touch-icon' as const, href: site.value.faviconUrl }] : []),
     ]
     // Default canonical for routes that don't set their own (blog index, archives,
     // search). Paginated listings keep their ?page=N — Google indexes each page of a
@@ -79,7 +80,7 @@ useHead({
           '@id': `${canonicalBase.value}/#website`,
           name: siteName.value,
           url: canonicalBase.value,
-          ...(site.value?.seo?.description ? { description: site.value.seo.description } : {}),
+          ...(site.value?.seo?.description || site.value?.tagline ? { description: site.value?.seo?.description || site.value?.tagline } : {}),
           inLanguage: site.value?.locale || 'en',
           publisher: { '@id': `${canonicalBase.value}/#organization` },
           potentialAction: {

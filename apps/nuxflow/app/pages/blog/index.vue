@@ -22,17 +22,20 @@ function setLayout(l: BlogLayout) {
   localStorage.setItem('blog-layout', l)
 }
 
+const { data: site } = await useFetch<PublicSite>('/api/public/site', { headers: useRequestHeaders(['host']) })
+const postsPerPage = computed(() => site.value?.postsPerPage ?? 10)
+
 const { data, error } = await useFetch<PostsResponse>('/api/public/posts', {
   // Posts only — without `type` the endpoint lists every public item, pages included.
-  query: computed(() => ({ type: 'post', page: page.value, limit: 10 })),
+  query: computed(() => ({ type: 'post', page: page.value, limit: postsPerPage.value })),
   headers: useRequestHeaders(['host']),
 })
 
-const { data: site } = await useFetch<PublicSite>('/api/public/site', { headers: useRequestHeaders(['host']) })
 const canonicalBase = computed(() => site.value?.canonicalBase ?? '')
 const siteName = computed(() => site.value?.name ?? '')
+const blogHeading = computed(() => site.value?.blogTitle || t('blog'))
 
-const blogTitle = computed(() => (page.value > 1 ? t('blogPage', { n: page.value }) : t('blog')))
+const blogTitle = computed(() => (page.value > 1 ? `${blogHeading.value} — Page ${page.value}` : blogHeading.value))
 const blogDesc = computed(() => {
   const latest = data.value?.posts.slice(0, 3).map(p => p.title).join(', ')
   const who = siteName.value ? ` from ${siteName.value}` : ''
@@ -65,7 +68,7 @@ useHead({
         mainEntity: {
           '@type': 'ItemList',
           numberOfItems: data.value.total,
-          itemListElement: data.value.posts.map((p, i) => ({ '@type': 'ListItem', position: (page.value - 1) * 10 + i + 1, url: `${canonicalBase.value}${p.path}`, name: p.title })),
+          itemListElement: data.value.posts.map((p, i) => ({ '@type': 'ListItem', position: (page.value - 1) * postsPerPage.value + i + 1, url: `${canonicalBase.value}${p.path}`, name: p.title })),
         },
         ...(siteName.value ? { publisher: { '@type': 'Organization', name: siteName.value } } : {}),
       }),
@@ -84,7 +87,7 @@ function goToPage(p: number) {
     <!-- Header -->
     <div class="flex items-end justify-between">
       <div>
-        <h1 class="text-3xl font-bold text-gray-900 dark:text-white">Blog</h1>
+        <h1 class="text-3xl font-bold text-gray-900 dark:text-white">{{ blogHeading }}</h1>
         <p v-if="data" class="mt-1 text-gray-500 text-sm">{{ data.total }} post{{ data.total !== 1 ? 's' : '' }}</p>
       </div>
       <!-- Layout toggle -->

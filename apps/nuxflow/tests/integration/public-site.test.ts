@@ -105,6 +105,33 @@ describe('GET /api/public/site', () => {
     expect(result.footerBlockId).toBe('my-theme/footer')
   })
 
+  it('returns reading and branding/footer settings with sensible defaults', async () => {
+    const brandSite = `site-brand-${Date.now()}`
+    const db = getCurrentTestDb()
+    await seedSite(db, { id: brandSite, domain: `brand-${Date.now()}.localhost`, name: 'Brand Site' })
+    await seedSetting(db, brandSite, 'site.tagline', 'Fast edge publishing')
+    await seedSetting(db, brandSite, 'blog.title', 'Journal')
+    await seedSetting(db, brandSite, 'blog.posts_per_page', 15)
+    await seedSetting(db, brandSite, 'site.date_format', 'iso')
+    await seedSetting(db, brandSite, 'site.week_starts_on', 0)
+    await seedSetting(db, brandSite, 'appearance.logo_dark_url', 'https://cdn.example.com/logo-dark.svg')
+    await seedSetting(db, brandSite, 'appearance.logo_alt', 'Brand mark')
+    await seedSetting(db, brandSite, 'appearance.footer_text', '© 2026 Brand Corp')
+    await seedSetting(db, brandSite, 'appearance.show_footer_social', false)
+
+    const event = createMockEvent({ siteId: brandSite }) as unknown as H3Event
+    const result = await (handler as HandlerFn)(event) as Record<string, unknown>
+    expect(result.tagline).toBe('Fast edge publishing')
+    expect(result.blogTitle).toBe('Journal')
+    expect(result.postsPerPage).toBe(15)
+    expect(result.dateFormat).toBe('iso')
+    expect(result.weekStartsOn).toBe(0)
+    expect(result.logoDarkUrl).toBe('https://cdn.example.com/logo-dark.svg')
+    expect(result.logoAlt).toBe('Brand mark')
+    expect(result.footerText).toBe('© 2026 Brand Corp')
+    expect(result.showFooterSocial).toBe(false)
+  })
+
   it('throws 404 when siteId is missing from context', async () => {
     const event = createMockEvent({ siteId: undefined as unknown as string }) as unknown as H3Event
     ;(event as unknown as { context: { siteId: string | null } }).context.siteId = null

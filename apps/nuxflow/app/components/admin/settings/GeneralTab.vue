@@ -11,6 +11,18 @@ defineProps<{
 // platform routing — see settings/index.patch.ts), so everyone else sees it read-only.
 const access = useAdminAccessState()
 const canEditDomain = computed(() => Boolean(access.value?.isSuperAdmin))
+
+const dateFormatOptions = [
+  { label: 'Medium (e.g. Nov 25, 2026)', value: 'medium' },
+  { label: 'Short (e.g. 25/11/2026)', value: 'short' },
+  { label: 'Long (e.g. November 25, 2026)', value: 'long' },
+  { label: 'ISO (e.g. 2026-11-25)', value: 'iso' },
+]
+
+const weekStartOptions = [
+  { label: 'Monday', value: 1 },
+  { label: 'Sunday', value: 0 },
+]
 </script>
 
 <template>
@@ -19,6 +31,9 @@ const canEditDomain = computed(() => Boolean(access.value?.isSuperAdmin))
     <div class="space-y-4">
       <UFormField label="Site name">
         <UInput v-model="general.name" placeholder="My Site" />
+      </UFormField>
+      <UFormField label="Site tagline" hint="Short phrase describing what your site is about (used as a fallback description).">
+        <UInput v-model="general.tagline" maxlength="200" placeholder="Stories, guides, and updates" />
       </UFormField>
       <UFormField
         label="Primary domain"
@@ -35,6 +50,22 @@ const canEditDomain = computed(() => Boolean(access.value?.isSuperAdmin))
       <UFormField label="Timezone">
         <SiteTimezoneSelect v-model="general.timezone" />
       </UFormField>
+      <div class="grid gap-4 sm:grid-cols-2">
+        <UFormField label="Date format">
+          <USelect v-model="general.dateFormat" :items="dateFormatOptions" class="w-full" />
+        </UFormField>
+        <UFormField label="Week starts on">
+          <USelect v-model="general.weekStartsOn" :items="weekStartOptions" class="w-full" />
+        </UFormField>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-2 pt-2 border-t border-gray-200 dark:border-gray-800">
+        <UFormField label="Blog page title" hint="Shown at /blog (leave blank for “Blog”).">
+          <UInput v-model="general.blogTitle" maxlength="100" placeholder="Blog" />
+        </UFormField>
+        <UFormField label="Posts per page" hint="Number of posts shown per page at /blog (1–50).">
+          <UInput v-model.number="general.postsPerPage" type="number" :min="1" :max="50" class="w-32" />
+        </UFormField>
+      </div>
       <UFormField label="Site mode">
         <USelect
           v-model="general.status"
