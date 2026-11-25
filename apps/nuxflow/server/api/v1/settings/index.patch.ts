@@ -168,6 +168,13 @@ export default defineEventHandler(async (event) => {
         }
         normalized[i] = [k, n]
       }
+      if (k === 'content.stale_days' && v !== null && v !== undefined && v !== '') {
+        const n = typeof v === 'number' ? v : Number(v)
+        if (!Number.isInteger(n) || (n !== 0 && (n < 30 || n > 3650))) {
+          throw validationError('Stale content reminder must be 0 (off) or a whole number between 30 and 3650 days')
+        }
+        normalized[i] = [k, n]
+      }
     }
     settingEntries.push(...normalized)
 

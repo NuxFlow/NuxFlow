@@ -51,6 +51,13 @@ const canEditDomain = computed(() => Boolean(access.value?.isSuperAdmin))
         </div>
         <USwitch v-model="general.allowPublicRegistration" />
       </div>
+
+      <UFormField
+        label="Stale content reminder (days)"
+        hint="Notify authors when a published page hasn't been updated for this many days (30–3650, or 0 to turn off)."
+      >
+        <UInput v-model.number="general.staleContentDays" type="number" :min="0" :max="3650" class="w-36" />
+      </UFormField>
     </div>
     <template #footer>
       <div class="flex justify-end">

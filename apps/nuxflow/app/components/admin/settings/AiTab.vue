@@ -10,7 +10,9 @@ const props = withDefaults(defineProps<{
   ollamaAvailable?: boolean
   /** Set for a customer site on a hosting platform (see SiteSettingsResponse.hostedAi). */
   hostedAi?: { included: boolean } | null
-}>(), { ollamaAvailable: true, hostedAi: null })
+  /** Site's AI usage so far this calendar month (UTC). */
+  aiUsage?: { monthCalls: number; monthCredits: number; monthVisitorCredits: number; monthChatCredits: number } | null
+}>(), { ollamaAvailable: true, hostedAi: null, aiUsage: null })
 
 const workersAiNotice = computed(() => {
   if (!props.hostedAi) {
@@ -190,6 +192,33 @@ const isLocalOllamaUrl = computed(() => {
           <UButton :loading="isRunning('save')" @click="save">Save AI settings</UButton>
         </div>
       </template>
+    </UCard>
+
+    <UCard v-if="aiUsage">
+      <template #header>
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <p class="text-sm font-semibold text-gray-900 dark:text-white">AI usage this month</p>
+          <p class="text-xs text-gray-500">Calendar month (UTC)</p>
+        </div>
+      </template>
+      <dl class="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div>
+          <dt class="text-xs text-gray-500">Total AI calls</dt>
+          <dd class="mt-1 text-lg font-semibold tabular-nums text-gray-900 dark:text-white">{{ aiUsage.monthCalls.toLocaleString() }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-gray-500">Team AI credits</dt>
+          <dd class="mt-1 text-lg font-semibold tabular-nums text-gray-900 dark:text-white">{{ aiUsage.monthCredits.toLocaleString() }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-gray-500">Visitor AI credits</dt>
+          <dd class="mt-1 text-lg font-semibold tabular-nums text-gray-900 dark:text-white">{{ aiUsage.monthVisitorCredits.toLocaleString() }}</dd>
+        </div>
+        <div>
+          <dt class="text-xs text-gray-500">Chatbot credits</dt>
+          <dd class="mt-1 text-lg font-semibold tabular-nums text-gray-900 dark:text-white">{{ aiUsage.monthChatCredits.toLocaleString() }}</dd>
+        </div>
+      </dl>
     </UCard>
 
     <UAlert

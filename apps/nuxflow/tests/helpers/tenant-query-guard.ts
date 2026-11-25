@@ -209,8 +209,8 @@ export const ALLOWLIST: AllowlistEntry[] = [
   },
   {
     file: 'server/scheduled/stale-content-scan.ts',
-    tables: ['content_items', 'notifications'],
-    reason: 'Nightly scan for stale published content on every site.',
+    tables: ['content_items', 'notifications', 'site_settings'],
+    reason: 'Nightly scan for stale published content on every site (reading per-site content.stale_days overrides).',
   },
   {
     file: 'server/scheduled/usage-snapshot.ts',

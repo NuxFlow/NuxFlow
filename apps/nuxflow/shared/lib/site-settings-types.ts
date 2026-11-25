@@ -32,4 +32,11 @@ export interface SiteSettingsResponse {
     provider: string
     fromAddress: { cloudflare: string; other: string }
   }
+  /** Site's AI usage so far this calendar month (UTC), shown on Settings → AI. */
+  aiUsage: {
+    monthCalls: number
+    monthCredits: number
+    monthVisitorCredits: number
+    monthChatCredits: number
+  }
 }
