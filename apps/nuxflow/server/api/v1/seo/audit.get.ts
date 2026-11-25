@@ -1,9 +1,17 @@
-import { contentItems, contentTypes, menus, redirects, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { contentItems, contentTypes, media, menus, redirects, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
+import { and, desc, eq, gt, inArray } from 'drizzle-orm'
 import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
 import { getSeoSettings, publicPathForItem, robotsSaysNoindex } from '../../../utils/seo'
-import { buildSeoAudit, extractInternalLinks, isBuiltinPublicPath, normalizeInternalLinkPath, type AuditItemInput, type BrokenMenuLink } from '../../../utils/seo-audit'
+import {
+  analyzeContentForAudit,
+  buildSeoAudit,
+  isBuiltinPublicPath,
+  LARGE_IMAGE_BYTES,
+  normalizeInternalLinkPath,
+  type AuditItemInput,
+  type BrokenMenuLink,
+} from '../../../utils/seo-audit'
 import { requireSiteId } from '../../../utils/site-context'
 import { getSiteInfo } from '../../../utils/site-info'
 
@@ -21,7 +29,7 @@ export default defineEventHandler(async (event) => {
   const db = useDb(event)
   const siteId = requireSiteId(event)
 
-  const [seo, site, types, rows, siteMenus, siteRedirects, siteTaxonomies] = await Promise.all([
+  const [seo, site, types, rows, siteMenus, siteRedirects, siteTaxonomies, largeMedia] = await Promise.all([
     getSeoSettings(db, siteId),
     getSiteInfo(event, siteId),
     db.query.contentTypes.findMany({ where: eq(contentTypes.siteId, siteId), columns: { id: true, slug: true, singularName: true } }),
@@ -29,7 +37,7 @@ export default defineEventHandler(async (event) => {
       where: and(eq(contentItems.siteId, siteId), eq(contentItems.status, 'published')),
       columns: {
         id: true, title: true, slug: true, locale: true, sourceItemId: true, typeId: true, visibility: true,
-        content: true, seoTitle: true, seoDescription: true, excerpt: true, ogImage: true, metaRobots: true, canonicalUrl: true,
+        content: true, seoTitle: true, seoDescription: true, excerpt: true, ogImage: true, metaRobots: true, canonicalUrl: true, focusKeyword: true,
       },
       orderBy: [desc(contentItems.publishedAt)],
       limit: AUDIT_ITEM_CAP,
@@ -37,7 +45,15 @@ export default defineEventHandler(async (event) => {
     db.query.menus.findMany({ where: eq(menus.siteId, siteId), columns: { name: true, items: true } }),
     db.query.redirects.findMany({ where: eq(redirects.siteId, siteId), columns: { from: true, statusCode: true } }),
     db.query.taxonomies.findMany({ where: eq(taxonomies.siteId, siteId), columns: { id: true, slug: true } }),
+    db.query.media.findMany({
+      where: and(eq(media.siteId, siteId), gt(media.size, LARGE_IMAGE_BYTES)),
+      columns: { url: true, size: true, mimeType: true },
+    }),
   ])
+  const largeImageSizes = new Map<string, number>()
+  for (const m of largeMedia) {
+    if (m.mimeType.startsWith('image/')) largeImageSizes.set(m.url, m.size)
+  }
   const siteTerms = siteTaxonomies.length
     ? await db.query.taxonomyTerms.findMany({
         where: inArray(taxonomyTerms.taxonomyId, siteTaxonomies.map(t => t.id)),
@@ -66,10 +82,13 @@ export default defineEventHandler(async (event) => {
     const type = r.typeId ? typeById.get(r.typeId) : undefined
     const path = publicPathForItem({ slug: r.slug, locale: r.locale, sourceSlug: r.sourceItemId ? slugById.get(r.sourceItemId) ?? null : null }, defaultLocale)
     validPaths.add(path.toLowerCase())
+    const signals = analyzeContentForAudit(r.content)
     return {
       id: r.id,
       title: r.title,
       path,
+      slug: r.slug,
+      typeSlug: type?.slug ?? null,
       typeName: type?.singularName ?? null,
       isPublic: r.visibility === 'public',
       seoTitle: r.seoTitle,
@@ -78,20 +97,30 @@ export default defineEventHandler(async (event) => {
       ogImage: r.ogImage,
       noindex: robotsSaysNoindex(r.metaRobots) || Boolean(type && !r.metaRobots && seo.noindexContentTypes.includes(type.slug)),
       canonicalUrl: r.canonicalUrl,
-      internalLinks: extractInternalLinks(r.content),
+      focusKeyword: r.focusKeyword,
+      internalLinks: signals.internalLinks,
+      imageUrls: signals.imageUrls,
+      missingAltImages: signals.missingAltImages,
+      h1Count: signals.h1Count,
+      isCanvas: signals.isCanvas,
+      wordCount: signals.wordCount,
+      bodyText: signals.bodyText,
     }
   })
 
-  // Only flag broken links when we saw the whole site (not truncated at AUDIT_ITEM_CAP).
+  // Only flag broken/orphan links when we saw the whole site (not truncated at AUDIT_ITEM_CAP).
   const checkLinks = rows.length < AUDIT_ITEM_CAP
   const brokenMenuLinks: BrokenMenuLink[] = []
+  const menuLinkedPaths = new Set<string>()
   if (checkLinks) {
     for (const menu of siteMenus) {
       const list = Array.isArray(menu.items) ? menu.items as Array<{ label?: string; url?: string }> : []
       for (const item of list) {
         if (!item?.url) continue
         const norm = normalizeInternalLinkPath(item.url)
-        if (norm && !isBuiltinPublicPath(norm) && !validPaths.has(norm)) {
+        if (!norm) continue
+        menuLinkedPaths.add(norm)
+        if (!isBuiltinPublicPath(norm) && !validPaths.has(norm)) {
           brokenMenuLinks.push({ menuName: menu.name, label: item.label || item.url, url: item.url })
         }
       }
@@ -100,6 +129,7 @@ export default defineEventHandler(async (event) => {
 
   return buildSeoAudit(items, seo, {
     truncated: !checkLinks,
-    ...(checkLinks ? { validPaths, brokenMenuLinks } : {}),
+    largeImageSizes,
+    ...(checkLinks ? { validPaths, brokenMenuLinks, menuLinkedPaths } : {}),
   })
 })

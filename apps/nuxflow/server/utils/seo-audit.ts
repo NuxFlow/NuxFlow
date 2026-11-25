@@ -5,6 +5,8 @@ export interface AuditItemInput {
   id: string
   title: string
   path: string
+  slug?: string
+  typeSlug?: string | null
   typeName: string | null
   isPublic: boolean
   seoTitle: string | null
@@ -13,8 +15,31 @@ export interface AuditItemInput {
   ogImage: string | null
   noindex: boolean
   canonicalUrl: string | null
+  focusKeyword?: string | null
   /** Normalized internal `/...` paths linked from this page's body. */
   internalLinks?: string[]
+  /** Image URLs referenced in the page's body. */
+  imageUrls?: string[]
+  /** Number of images in the page's body missing alt text. */
+  missingAltImages?: number
+  /** Number of H1 headings found in the page's body. */
+  h1Count?: number
+  /** True when the item uses the Canvas block editor (which owns its own H1). */
+  isCanvas?: boolean
+  /** Approximate word count of the page's body text. */
+  wordCount?: number
+  /** Extracted plain text of the page body (for focus-keyword coverage). */
+  bodyText?: string
+}
+
+export interface ContentAuditSignals {
+  internalLinks: string[]
+  imageUrls: string[]
+  missingAltImages: number
+  h1Count: number
+  isCanvas: boolean
+  wordCount: number
+  bodyText: string
 }
 
 export interface BrokenMenuLink {
@@ -47,87 +72,250 @@ export function isBuiltinPublicPath(path: string): boolean {
   return BUILTIN_PUBLIC_PREFIXES.some(p => path === p || path.startsWith(`${p}/`))
 }
 
-function collectLinksFromTipTap(node: unknown, out: Set<string>): void {
+interface SignalAcc {
+  links: Set<string>
+  images: Set<string>
+  missingAlt: number
+  h1Count: number
+  textChunks: string[]
+}
+
+function stripHtmlToText(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function scanHtmlSignals(html: string, acc: SignalAcc): void {
+  if (html.includes('href=')) {
+    for (const m of html.matchAll(/href=["']([^"']+)["']/gi)) {
+      const p = normalizeInternalLinkPath(m[1] ?? '')
+      if (p) acc.links.add(p)
+    }
+  }
+  if (/<img\b/i.test(html)) {
+    for (const m of html.matchAll(/<img\b([^>]*)>/gi)) {
+      const attrs = m[1] ?? ''
+      const src = /\bsrc=["']([^"']+)["']/i.exec(attrs)?.[1]?.trim()
+      if (src) acc.images.add(src)
+      const alt = /\balt=["']([^"']*)["']/i.exec(attrs)?.[1]?.trim()
+      if (!alt) acc.missingAlt++
+    }
+  }
+  if (/<h1\b/i.test(html)) {
+    for (const _ of html.matchAll(/<h1\b/gi)) acc.h1Count++
+  }
+  const plain = stripHtmlToText(html)
+  if (plain) acc.textChunks.push(plain)
+}
+
+function collectFromTipTap(node: unknown, acc: SignalAcc): void {
   if (!node || typeof node !== 'object') return
-  const n = node as { marks?: Array<{ type?: string; attrs?: { href?: unknown } }>; content?: unknown[] }
+  const n = node as {
+    type?: string
+    text?: unknown
+    attrs?: Record<string, unknown>
+    marks?: Array<{ type?: string; attrs?: { href?: unknown } }>
+    content?: unknown[]
+  }
+  if (n.type === 'heading' && Number(n.attrs?.level) === 1) {
+    acc.h1Count++
+  }
+  if (n.type === 'image') {
+    const src = typeof n.attrs?.src === 'string' ? n.attrs.src.trim() : ''
+    if (src) acc.images.add(src)
+    const alt = typeof n.attrs?.alt === 'string' ? n.attrs.alt.trim() : ''
+    if (!alt) acc.missingAlt++
+  }
+  if (typeof n.text === 'string' && n.text.trim()) {
+    acc.textChunks.push(n.text)
+  }
   if (Array.isArray(n.marks)) {
     for (const m of n.marks) {
       if (m?.type === 'link' && typeof m.attrs?.href === 'string') {
         const p = normalizeInternalLinkPath(m.attrs.href)
-        if (p) out.add(p)
+        if (p) acc.links.add(p)
       }
     }
   }
   if (Array.isArray(n.content)) {
-    for (const child of n.content) collectLinksFromTipTap(child, out)
+    for (const child of n.content) collectFromTipTap(child, acc)
   }
 }
 
-function collectLinksFromValue(value: unknown, out: Set<string>): void {
+const IMAGE_PROP_KEYS = new Set(['image', 'imageUrl', 'backgroundImage', 'src', 'poster', 'videoUrl', 'audioUrl'])
+const TEXT_PROP_KEYS = new Set(['headline', 'title', 'heading', 'sectionTitle', 'subtitle', 'subtext', 'description', 'sectionDesc', 'text', 'quote', 'caption', 'body', 'label', 'question', 'answer'])
+
+function parseJsonArray(v: unknown): unknown[] {
+  if (Array.isArray(v)) return v
+  if (typeof v !== 'string' || !v.trim().startsWith('[')) return []
+  try {
+    const parsed = JSON.parse(v)
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function collectFromBlock(block: { type?: string; props?: Record<string, unknown>; children?: Record<string, unknown> }, acc: SignalAcc): void {
+  const p = block.props ?? {}
+
+  if (block.type === 'canvas-hero' && typeof p.headline === 'string' && p.headline.trim()) {
+    acc.h1Count++
+  }
+  if (block.type === 'canvas-image') {
+    const src = typeof p.src === 'string' ? p.src.trim() : ''
+    if (src) {
+      acc.images.add(src)
+      if (typeof p.alt !== 'string' || !p.alt.trim()) acc.missingAlt++
+    }
+  }
+  if (block.type === 'canvas-gallery' || block.type === 'canvas-carousel') {
+    for (const item of parseJsonArray(p.images)) {
+      if (typeof item === 'string' && item.trim()) {
+        acc.images.add(item.trim())
+        acc.missingAlt++
+      } else if (item && typeof item === 'object') {
+        const img = item as { url?: unknown; src?: unknown; alt?: unknown }
+        const url = typeof img.url === 'string' ? img.url.trim() : typeof img.src === 'string' ? img.src.trim() : ''
+        if (url) {
+          acc.images.add(url)
+          if (typeof img.alt !== 'string' || !img.alt.trim()) acc.missingAlt++
+        }
+      }
+    }
+  }
+
+  for (const [k, v] of Object.entries(p)) {
+    if (IMAGE_PROP_KEYS.has(k)) {
+      if (typeof v === 'string' && v.trim() && (k === 'image' || k === 'imageUrl' || k === 'backgroundImage' || k === 'src')) {
+        acc.images.add(v.trim())
+      }
+      continue
+    }
+    if (typeof v === 'string') {
+      if (v.startsWith('/')) {
+        const path = normalizeInternalLinkPath(v)
+        if (path) acc.links.add(path)
+      } else if (v.includes('<')) {
+        scanHtmlSignals(v, acc)
+      } else if (TEXT_PROP_KEYS.has(k) && v.trim()) {
+        acc.textChunks.push(v.trim())
+      }
+    } else if (v && typeof v === 'object') {
+      const obj = v as Record<string, unknown>
+      if (obj.type === 'doc' && Array.isArray(obj.content)) {
+        collectFromTipTap(obj, acc)
+      } else {
+        collectLinksFromNested(v, acc)
+      }
+    }
+  }
+
+  if (block.children && typeof block.children === 'object') {
+    for (const kids of Object.values(block.children)) {
+      if (!Array.isArray(kids)) continue
+      for (const child of kids) {
+        if (child && typeof child === 'object') {
+          collectFromBlock(child as { type?: string; props?: Record<string, unknown>; children?: Record<string, unknown> }, acc)
+        }
+      }
+    }
+  }
+}
+
+function collectLinksFromNested(value: unknown, acc: SignalAcc): void {
   if (typeof value === 'string') {
-    // Check raw HTML anchors inside rich-text block props as well as direct `/path` URL fields.
     if (value.startsWith('/')) {
       const p = normalizeInternalLinkPath(value)
-      if (p) out.add(p)
-    }
-    else if (value.includes('href=')) {
-      for (const m of value.matchAll(/href=["']([^"']+)["']/gi)) {
-        const p = normalizeInternalLinkPath(m[1] ?? '')
-        if (p) out.add(p)
-      }
+      if (p) acc.links.add(p)
+    } else if (value.includes('<')) {
+      scanHtmlSignals(value, acc)
     }
     return
   }
   if (Array.isArray(value)) {
-    for (const item of value) collectLinksFromValue(item, out)
+    for (const item of value) collectLinksFromNested(item, acc)
     return
   }
   if (!value || typeof value !== 'object') return
-  const obj = value as Record<string, unknown>
-  if (obj.type === 'doc' && Array.isArray(obj.content)) {
-    collectLinksFromTipTap(obj, out)
-    return
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (IMAGE_PROP_KEYS.has(k)) continue
+    if (typeof v === 'string' && TEXT_PROP_KEYS.has(k) && v.trim() && !v.includes('<') && !v.startsWith('/')) {
+      acc.textChunks.push(v.trim())
+    }
+    collectLinksFromNested(v, acc)
   }
-  for (const [k, v] of Object.entries(obj)) {
-    if (k === 'image' || k === 'imageUrl' || k === 'backgroundImage' || k === 'src' || k === 'poster' || k === 'videoUrl' || k === 'audioUrl') continue
-    collectLinksFromValue(v, out)
+}
+
+/** Extracts links, images, missing alt counts, H1 counts, and word count from TipTap or Canvas content JSON. */
+export function analyzeContentForAudit(content: unknown): ContentAuditSignals {
+  const acc: SignalAcc = {
+    links: new Set(),
+    images: new Set(),
+    missingAlt: 0,
+    h1Count: 0,
+    textChunks: [],
+  }
+  let isCanvas = false
+  if (typeof content === 'string') {
+    scanHtmlSignals(content, acc)
+  } else if (content && typeof content === 'object') {
+    const doc = content as Record<string, unknown>
+    if (doc.type === 'doc') {
+      collectFromTipTap(doc, acc)
+    } else if (doc.type === 'canvas' || Array.isArray(doc.blocks)) {
+      isCanvas = true
+      if (Array.isArray(doc.blocks)) {
+        for (const b of doc.blocks) {
+          if (b && typeof b === 'object') {
+            collectFromBlock(b as { type?: string; props?: Record<string, unknown>; children?: Record<string, unknown> }, acc)
+          }
+        }
+      }
+    }
+  }
+  const bodyText = acc.textChunks.join(' ').replace(/\s+/g, ' ').trim()
+  const wordCount = bodyText ? bodyText.split(/\s+/).length : 0
+  return {
+    internalLinks: [...acc.links],
+    imageUrls: [...acc.images],
+    missingAltImages: acc.missingAlt,
+    h1Count: acc.h1Count,
+    isCanvas,
+    wordCount,
+    bodyText,
   }
 }
 
 /** Extracts normalized internal page links from TipTap or Canvas content JSON. */
 export function extractInternalLinks(content: unknown): string[] {
-  const out = new Set<string>()
-  if (!content || typeof content !== 'object') return []
-  const doc = content as Record<string, unknown>
-  if (doc.type === 'doc') {
-    collectLinksFromTipTap(doc, out)
-  }
-  else if (doc.type === 'canvas' || Array.isArray(doc.blocks)) {
-    const walk = (blocks: unknown) => {
-      if (!Array.isArray(blocks)) return
-      for (const b of blocks) {
-        if (!b || typeof b !== 'object') continue
-        const block = b as { props?: Record<string, unknown>; children?: Record<string, unknown> }
-        if (block.props) collectLinksFromValue(block.props, out)
-        if (block.children && typeof block.children === 'object') {
-          for (const kids of Object.values(block.children)) walk(kids)
-        }
-      }
-    }
-    walk(doc.blocks)
-  }
-  return [...out]
+  return analyzeContentForAudit(content).internalLinks
 }
 
 const TITLE_MAX = 60
 const DESC_MIN = 50
 const DESC_MAX = 160
+const SLUG_MAX = 75
+const POST_MIN_WORDS = 300
+const PAGE_MIN_WORDS = 100
+export const LARGE_IMAGE_BYTES = 1_000_000
 
 /** Pure scoring logic for GET /api/v1/seo/audit — separated so it's unit-testable. */
 export function buildSeoAudit(
   items: AuditItemInput[],
   seo: SeoSettings,
-  opts: { truncated: boolean; validPaths?: Set<string>; brokenMenuLinks?: BrokenMenuLink[] },
+  opts: {
+    truncated: boolean
+    validPaths?: Set<string>
+    brokenMenuLinks?: BrokenMenuLink[]
+    menuLinkedPaths?: Set<string>
+    /** Map of image URL -> byte size for images exceeding LARGE_IMAGE_BYTES. */
+    largeImageSizes?: Map<string, number>
+  },
 ): SeoAuditResponse {
   // Duplicates only matter among pages a search engine will actually index.
   const indexed = items.filter(i => i.isPublic && !i.noindex)
@@ -142,6 +330,15 @@ export function buildSeoAudit(
   }
   const titleCounts = count(indexed.map(i => i.seoTitle || i.title))
   const descCounts = count(indexed.map(i => i.description))
+
+  // Inbound link map across all published pages + menus (for orphan-page detection).
+  const inboundPaths = new Set<string>(opts.menuLinkedPaths ?? [])
+  for (const item of items) {
+    const self = item.path.toLowerCase()
+    for (const link of item.internalLinks ?? []) {
+      if (link !== self) inboundPaths.add(link)
+    }
+  }
 
   const results = items.map((i) => {
     const issues: AuditIssue[] = []
@@ -167,6 +364,7 @@ export function buildSeoAudit(
       issues.push({ code: 'missing_image', severity: 'warning', message: 'No featured/share image, and no site default' })
     }
     if (i.canonicalUrl) issues.push({ code: 'external_canonical', severity: 'info', message: `Canonical points to ${i.canonicalUrl}` })
+
     if (opts.validPaths && i.internalLinks?.length) {
       const broken = i.internalLinks.filter(p => !isBuiltinPublicPath(p) && !opts.validPaths!.has(p))
       if (broken.length) {
@@ -179,6 +377,99 @@ export function buildSeoAudit(
         })
       }
     }
+
+    if (i.missingAltImages && i.missingAltImages > 0) {
+      issues.push({
+        code: 'missing_alt_text',
+        severity: 'warning',
+        message: `${i.missingAltImages} image${i.missingAltImages === 1 ? '' : 's'} missing alt text`,
+      })
+    }
+
+    if (i.h1Count !== undefined) {
+      if (i.h1Count > 1) {
+        issues.push({
+          code: 'multiple_h1',
+          severity: 'warning',
+          message: `Multiple H1 headings (${i.h1Count}) — keep one main heading per page`,
+        })
+      } else if (i.isCanvas && i.h1Count === 0) {
+        issues.push({
+          code: 'missing_h1',
+          severity: 'info',
+          message: 'No H1 heading found on this Canvas page',
+        })
+      }
+    }
+
+    if (i.wordCount !== undefined && i.path !== '/') {
+      const minWords = i.typeSlug === 'post' ? POST_MIN_WORDS : PAGE_MIN_WORDS
+      if (i.wordCount < minWords) {
+        issues.push({
+          code: 'thin_content',
+          severity: 'warning',
+          message: `Thin content (${i.wordCount} word${i.wordCount === 1 ? '' : 's'}; aim for at least ${minWords})`,
+        })
+      }
+    }
+
+    if (i.slug) {
+      const slugProblems: string[] = []
+      if (i.slug.length > SLUG_MAX) slugProblems.push(`long (${i.slug.length} chars; keep under ${SLUG_MAX})`)
+      if (i.slug.includes('_')) slugProblems.push('uses underscores instead of hyphens')
+      if (/[A-Z]/.test(i.slug)) slugProblems.push('contains uppercase letters')
+      if (slugProblems.length) {
+        issues.push({
+          code: 'slug_issue',
+          severity: 'info',
+          message: `Slug ${slugProblems.join(', ')}`,
+        })
+      }
+    }
+
+    if (opts.largeImageSizes?.size) {
+      const refs = new Set<string>(i.imageUrls ?? [])
+      if (i.ogImage) refs.add(i.ogImage)
+      const large: number[] = []
+      for (const url of refs) {
+        const bytes = opts.largeImageSizes.get(url)
+        if (bytes && bytes > LARGE_IMAGE_BYTES) large.push(bytes)
+      }
+      if (large.length) {
+        const biggestMb = (Math.max(...large) / (1024 * 1024)).toFixed(1)
+        issues.push({
+          code: 'oversized_image',
+          severity: 'warning',
+          message: `${large.length} large image${large.length === 1 ? '' : 's'} (up to ${biggestMb} MB) — compress or resize for faster loads`,
+        })
+      }
+    }
+
+    const kw = i.focusKeyword?.trim().toLowerCase()
+    if (kw) {
+      const missing: string[] = []
+      if (!effectiveTitle.toLowerCase().includes(kw)) missing.push('title')
+      if (!desc.toLowerCase().includes(kw)) missing.push('description')
+      const slugForKw = (i.slug ?? i.path).toLowerCase().replace(/[-_/]+/g, ' ')
+      if (!slugForKw.includes(kw)) missing.push('slug')
+      if (i.bodyText !== undefined && !i.bodyText.toLowerCase().includes(kw)) missing.push('body text')
+      if (missing.length) {
+        issues.push({
+          code: 'focus_keyword_missing',
+          severity: 'warning',
+          message: `Focus keyword "${i.focusKeyword!.trim()}" missing from ${missing.join(', ')}`,
+        })
+      }
+    }
+
+    if (opts.validPaths && i.path !== '/' && i.typeSlug === 'page' && !inboundPaths.has(i.path.toLowerCase())) {
+      issues.push({
+        code: 'orphan_page',
+        severity: 'info',
+        message: 'Orphan page — no navigation menu or other page links here',
+      })
+    }
+
     return { ...i, issues }
   })
 

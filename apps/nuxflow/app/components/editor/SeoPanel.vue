@@ -81,17 +81,22 @@ const previewUrl = computed(() => {
 const previewTitle = computed(() => local.seoTitle || props.title || 'Page title')
 const previewDesc = computed(() => local.seoDescription || 'Meta description will appear here…')
 
-// Keyword presence check for focus keyword
+// Keyword presence check for focus keyword across title, description, slug, and body.
+const keywordLower = computed(() => local.focusKeyword.trim().toLowerCase())
 const keywordInTitle = computed(() =>
-  local.focusKeyword
-    ? previewTitle.value.toLowerCase().includes(local.focusKeyword.toLowerCase())
-    : null,
+  keywordLower.value ? previewTitle.value.toLowerCase().includes(keywordLower.value) : null,
 )
 const keywordInDesc = computed(() =>
-  local.focusKeyword
-    ? previewDesc.value.toLowerCase().includes(local.focusKeyword.toLowerCase())
-    : null,
+  keywordLower.value ? previewDesc.value.toLowerCase().includes(keywordLower.value) : null,
 )
+const keywordInSlug = computed(() =>
+  keywordLower.value ? (props.slug ?? '').toLowerCase().replace(/[-_]+/g, ' ').includes(keywordLower.value) : null,
+)
+const keywordInBody = computed(() => {
+  if (!keywordLower.value || !props.bodyHtml) return null
+  const plain = props.bodyHtml.replace(/<[^>]+>/g, ' ').toLowerCase()
+  return plain.includes(keywordLower.value)
+})
 
 const { data: tiersData } = await useFetch<{ tiers: { id: string; name: string }[] }>('/api/v1/memberships', {
   default: () => ({ tiers: [] }),
@@ -201,9 +206,9 @@ const readabilityColor = computed(() => {
         </div>
       </UFormField>
 
-      <UFormField label="Focus keyword" hint="Primary keyword for this page — used to check title & description coverage">
+      <UFormField label="Focus keyword" hint="Primary keyword for this page — checked across title, description, slug, and body">
         <UInput v-model="local.focusKeyword" placeholder="e.g. headless CMS" />
-        <div v-if="local.focusKeyword" class="mt-1.5 flex gap-3 text-[11px]">
+        <div v-if="local.focusKeyword" class="mt-1.5 flex flex-wrap gap-3 text-[11px]">
           <span :class="keywordInTitle ? 'text-green-600 dark:text-green-400' : 'text-amber-500'">
             <UIcon :name="keywordInTitle ? 'i-lucide-check' : 'i-lucide-x'" class="w-3 h-3 inline" />
             Title
@@ -211,6 +216,14 @@ const readabilityColor = computed(() => {
           <span :class="keywordInDesc ? 'text-green-600 dark:text-green-400' : 'text-amber-500'">
             <UIcon :name="keywordInDesc ? 'i-lucide-check' : 'i-lucide-x'" class="w-3 h-3 inline" />
             Description
+          </span>
+          <span :class="keywordInSlug ? 'text-green-600 dark:text-green-400' : 'text-amber-500'">
+            <UIcon :name="keywordInSlug ? 'i-lucide-check' : 'i-lucide-x'" class="w-3 h-3 inline" />
+            Slug
+          </span>
+          <span v-if="keywordInBody !== null" :class="keywordInBody ? 'text-green-600 dark:text-green-400' : 'text-amber-500'">
+            <UIcon :name="keywordInBody ? 'i-lucide-check' : 'i-lucide-x'" class="w-3 h-3 inline" />
+            Body
           </span>
         </div>
       </UFormField>

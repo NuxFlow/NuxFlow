@@ -29,6 +29,15 @@ const COUNT_LABELS: Record<string, string> = {
   duplicate_description: 'Duplicate description',
   missing_image: 'No share image',
   inline_image: 'Inline (database) image',
+  broken_internal_link: 'Broken internal link',
+  missing_alt_text: 'Missing alt text',
+  multiple_h1: 'Multiple H1s',
+  missing_h1: 'Missing H1',
+  thin_content: 'Thin content',
+  slug_issue: 'Slug issue',
+  oversized_image: 'Large image',
+  focus_keyword_missing: 'Focus keyword gap',
+  orphan_page: 'Orphan page',
   noindex: 'Noindexed',
 }
 </script>
