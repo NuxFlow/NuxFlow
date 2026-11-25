@@ -24,6 +24,8 @@ export interface SeoSettingsForm {
   indexnowEnabled: boolean
   indexnowKey: string
   redirectToPrimary: boolean
+  feedLimit: number
+  feedSummariesOnly: boolean
 }
 
 export interface SeoFormContext {
@@ -57,13 +59,14 @@ export function emptySeoForm(): SeoSettingsForm {
     title: '', description: '', canonicalUrl: '', ogImage: '', robots: 'index', aiCrawlers: 'allow', robotsCustom: '',
     twitterHandle: '', socialProfiles: '', verifyGoogle: '', verifyBing: '', verifyYandex: '', verifyPinterest: '',
     noindexTaxonomies: false, noindexContentTypes: [], llmsEnabled: true, llmsIntro: '', markdownEnabled: true,
-    indexnowEnabled: false, indexnowKey: '', redirectToPrimary: false,
+    indexnowEnabled: false, indexnowKey: '', redirectToPrimary: false, feedLimit: 20, feedSummariesOnly: false,
   }
 }
 
 /** Stored `seo.*` settings → form values (tolerates legacy string booleans). */
 export function seoFormFromSettings(s: Record<string, unknown>): SeoSettingsForm {
   const ai = asString(s['seo.ai_crawlers'])
+  const rawLimit = Number(s['seo.feed_limit'])
   return {
     title: asString(s['seo.title']),
     description: asString(s['seo.description']),
@@ -86,6 +89,8 @@ export function seoFormFromSettings(s: Record<string, unknown>): SeoSettingsForm
     indexnowEnabled: asBool(s['seo.indexnow_enabled'], false),
     indexnowKey: asString(s['seo.indexnow_key']),
     redirectToPrimary: asBool(s['seo.redirect_to_primary'], false),
+    feedLimit: Number.isInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 100 ? rawLimit : 20,
+    feedSummariesOnly: asBool(s['seo.feed_summaries_only'], false),
   }
 }
 
@@ -112,5 +117,7 @@ export function seoFormToSettings(f: SeoSettingsForm): Record<string, unknown> {
     'seo.markdown_enabled': f.markdownEnabled,
     'seo.indexnow_enabled': f.indexnowEnabled,
     'seo.redirect_to_primary': f.redirectToPrimary,
+    'seo.feed_limit': f.feedLimit,
+    'seo.feed_summaries_only': f.feedSummariesOnly,
   }
 }

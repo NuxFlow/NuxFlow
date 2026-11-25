@@ -6,7 +6,7 @@ import { escXml, cdataSafe } from '../utils/xml'
 import { getSeoSettings, siteBaseUrl, withPublicPaths } from '../utils/seo'
 import { renderTipTap } from '../../shared/lib/render-tiptap'
 import { absoluteUrl, absolutizeHtmlUrls } from '../utils/media-url'
-import { resolvePublicTermFilter, termArchivePath, termFeedPath } from '../utils/taxonomy'
+import { resolvePublicTermFilter, termArchivePath, termAtomFeedPath, termFeedPath } from '../utils/taxonomy'
 import { requireSiteId } from '../utils/site-context'
 
 export default defineEventHandler(async (event) => {
@@ -32,23 +32,29 @@ async function buildFeed(event: H3Event) {
   const termFilter = taxonomySlug && termSlug ? await resolvePublicTermFilter(db, siteId, taxonomySlug, termSlug) : null
   if ((taxonomySlug || termSlug) && !termFilter) throw notFound('Feed not found')
 
-  const [site, posts] = await Promise.all([
+  const [site, seo] = await Promise.all([
     getFeedSite(db, siteId),
-    getPublishedPostsForFeed(db, siteId, 20, termFilter?.termIds),
+    getSeoSettings(db, siteId),
   ])
+  const posts = await getPublishedPostsForFeed(db, siteId, seo.feedLimit, termFilter?.termIds)
+
   // The canonical host when one is set (Admin → SEO), like the sitemap and page canonicals.
-  const rawBaseUrl = siteBaseUrl(await getSeoSettings(db, siteId), site?.domain, String(config.public.siteUrl ?? ''))
+  const rawBaseUrl = siteBaseUrl(seo, site?.domain, String(config.public.siteUrl ?? ''))
   const baseUrl = escXml(rawBaseUrl)
   const siteName = escXml(site?.name ?? 'NuxFlow')
   const channelTitle = termFilter ? `${siteName} — ${escXml(termFilter.term.name)}` : siteName
   const channelLink = termFilter ? `${baseUrl}${escXml(termArchivePath(taxonomySlug, termSlug))}` : baseUrl
   const selfLink = termFilter ? `${baseUrl}${escXml(termFeedPath(taxonomySlug, termSlug))}` : `${baseUrl}/feed.xml`
+  const atomLink = termFilter ? `${baseUrl}${escXml(termAtomFeedPath(taxonomySlug, termSlug))}` : `${baseUrl}/atom.xml`
+  const language = escXml(site?.locale || 'en')
+  const lastBuildDate = new Date(posts[0]?.updatedAt ?? Date.now()).toUTCString()
+  const channelImage = seo.ogImage ? absoluteUrl(seo.ogImage, rawBaseUrl) : null
 
   const items = (await withPublicPaths(db, siteId, posts)).map((p) => {
     const contentObj = p.content as Record<string, unknown> | null
     const isCanvas = contentObj?.type === 'canvas'
     // Worker-served media (/_nuxflow/media/...) is site-relative; feed readers need absolute URLs.
-    const fullHtml = !isCanvas && contentObj ? absolutizeHtmlUrls(renderTipTap(contentObj), rawBaseUrl) : ''
+    const fullHtml = !seo.feedSummariesOnly && !isCanvas && contentObj ? absolutizeHtmlUrls(renderTipTap(contentObj), rawBaseUrl) : ''
     const image = p.ogImage ? absoluteUrl(p.ogImage, rawBaseUrl) : null
     const summary = p.excerpt ?? ''
     const itemUrl = `${baseUrl}${escXml(p.path)}`
@@ -60,7 +66,7 @@ async function buildFeed(event: H3Event) {
       <pubDate>${new Date(p.publishedAt ?? p.updatedAt).toUTCString()}</pubDate>
       ${summary ? `<description><![CDATA[${cdataSafe(summary)}]]></description>` : ''}
       ${fullHtml ? `<content:encoded><![CDATA[${cdataSafe(fullHtml)}]]></content:encoded>` : ''}
-      ${p.authorName ? `<author>${escXml(p.authorName)}</author>` : ''}
+      ${p.authorName ? `<dc:creator>${escXml(p.authorName)}</dc:creator>` : ''}
       ${image ? `<media:thumbnail url="${escXml(image)}" /><media:content url="${escXml(image)}" medium="image" />` : ''}
     </item>`
   }).join('')
@@ -69,13 +75,17 @@ async function buildFeed(event: H3Event) {
 <rss version="2.0"
      xmlns:atom="http://www.w3.org/2005/Atom"
      xmlns:content="http://purl.org/rss/1.0/modules/content/"
+     xmlns:dc="http://purl.org/dc/elements/1.1/"
      xmlns:media="http://search.yahoo.com/mrss/">
   <channel>
     <title>${channelTitle}</title>
     <link>${channelLink}</link>
     <description>Latest posts from ${channelTitle}</description>
+    <language>${language}</language>
+    <lastBuildDate>${lastBuildDate}</lastBuildDate>
+    ${channelImage ? `<image><url>${escXml(channelImage)}</url><title>${channelTitle}</title><link>${channelLink}</link></image>` : ''}
     <atom:link href="${selfLink}" rel="self" type="application/rss+xml" />
-    <atom:link href="${baseUrl}/atom.xml" rel="alternate" type="application/atom+xml" />
+    <atom:link href="${atomLink}" rel="alternate" type="application/atom+xml" />
     ${items}
   </channel>
 </rss>`
