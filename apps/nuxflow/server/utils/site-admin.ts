@@ -5,7 +5,7 @@ import { ulid } from 'ulid'
 import { auditLogs, hostingPlans, siteDirectory, siteDomains, sites, users } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
 import { normalizeDomain } from './domain'
-import { siteLocaleSchema } from './site-fields'
+import { siteLocaleSchema, siteTimezoneSchema } from './site-fields'
 import { notifySiteRole } from './notify'
 import { waitUntil } from './cf-env'
 import { refreshSitesAfterPlanChange } from './hosting-plans'
@@ -22,6 +22,7 @@ export const siteChangesSchema = z.object({
   domain: z.string().optional(),
   status: z.enum(['active', 'maintenance', 'suspended']).optional(),
   locale: siteLocaleSchema.optional(),
+  timezone: siteTimezoneSchema.optional(),
   /** null = the built-in unlimited plan. */
   hostingPlanId: z.string().nullable().optional(),
 })
@@ -76,7 +77,7 @@ export async function updateSiteRecord(event: H3Event, siteId: string, changes: 
   const body = { ...changes }
   const existing = await db.query.sites.findFirst({
     where: eq(sites.id, siteId),
-    columns: { domain: true, status: true, name: true, locale: true, hostingPlanId: true },
+    columns: { domain: true, status: true, name: true, locale: true, timezone: true, hostingPlanId: true },
   })
   if (!existing) return false
 

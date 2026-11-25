@@ -47,16 +47,30 @@ function gb(bytes: number): string {
 
 function features(plan: PublicHostingPlan): string[] {
   const l = plan.limits
+  const f = plan.features
   const out: string[] = []
   out.push(l.maxStorageBytes == null ? 'Unlimited storage' : `${gb(l.maxStorageBytes)} storage`)
   out.push(l.maxContentItems == null ? 'Unlimited pages and posts' : `${l.maxContentItems.toLocaleString()} pages and posts`)
   out.push(l.maxTeamMembers == null ? 'Unlimited team members' : `${l.maxTeamMembers} team ${l.maxTeamMembers === 1 ? 'member' : 'members'}`)
+  if (l.maxSiteMembers !== 0) out.push(l.maxSiteMembers == null ? 'Unlimited site members' : `Up to ${l.maxSiteMembers.toLocaleString()} site members`)
+  if (l.maxEmailsPerMonth !== 0) out.push(l.maxEmailsPerMonth == null ? 'Unlimited emails a month' : `${l.maxEmailsPerMonth.toLocaleString()} emails a month`)
+  if (l.maxInboundEmailsPerMonth !== 0) out.push(l.maxInboundEmailsPerMonth == null ? 'Unlimited received emails' : `${l.maxInboundEmailsPerMonth.toLocaleString()} received emails a month`)
   // maxAiCallsPerMonth holds AI credits (ai-allowance.ts). Own-key AI is always available.
   out.push(l.maxAiCallsPerMonth === 0
     ? 'AI tools with your own AI key'
     : l.maxAiCallsPerMonth == null ? 'Built-in AI tools' : `Built-in AI tools (${l.maxAiCallsPerMonth.toLocaleString()} credits a month)`)
-  if (l.maxPlugins !== 0) out.push('Plugins')
-  if (l.maxCustomDomains !== 0) out.push(l.maxCustomDomains === 1 ? 'Connect your own domain' : 'Connect your own domains')
+  if (l.maxVideoMinutes !== 0 && l.maxVideoMinutesWatchedPerMonth !== 0) {
+    out.push(l.maxVideoMinutes == null ? 'Video hosting' : `${l.maxVideoMinutes.toLocaleString()} video minutes stored`)
+  }
+  if (f?.shop) {
+    out.push(l.maxProducts == null ? 'Online shop (unlimited products)' : `Online shop (up to ${l.maxProducts.toLocaleString()} products)`)
+  }
+  if (f?.chatbot) {
+    out.push(l.maxChatCreditsPerMonth == null ? 'Website chatbot' : `Website chatbot (${l.maxChatCreditsPerMonth.toLocaleString()} credits a month)`)
+  }
+  if (f?.imageTransformations) out.push('Automatic image resizing')
+  if (l.maxPlugins !== 0) out.push(l.maxPlugins == null ? 'Plugins' : `Up to ${l.maxPlugins} ${l.maxPlugins === 1 ? 'plugin' : 'plugins'}`)
+  if (l.maxCustomDomains !== 0) out.push(l.maxCustomDomains === 1 ? 'Connect your own domain' : l.maxCustomDomains == null ? 'Connect your own domains' : `Up to ${l.maxCustomDomains} of your own domains`)
   out.push('Free SSL, backups you can take with you')
   return out
 }

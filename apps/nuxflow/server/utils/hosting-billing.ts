@@ -210,10 +210,22 @@ export async function listPublicPlans(db: Db): Promise<PublicHostingPlan[]> {
         maxStorageBytes: p.maxStorageBytes,
         maxContentItems: p.maxContentItems,
         maxTeamMembers: p.maxTeamMembers,
+        maxSiteMembers: p.maxSiteMembers,
         maxAiCallsPerMonth: p.maxAiCallsPerMonth,
+        maxVisitorAiCreditsPerMonth: p.maxVisitorAiCreditsPerMonth,
+        maxChatCreditsPerMonth: p.maxChatCreditsPerMonth,
         maxEmailsPerMonth: p.maxEmailsPerMonth,
+        maxInboundEmailsPerMonth: p.maxInboundEmailsPerMonth,
         maxPlugins: p.maxPlugins,
+        maxProducts: p.maxProducts,
         maxCustomDomains: p.maxCustomDomains,
+        maxVideoMinutes: p.maxVideoMinutes,
+        maxVideoMinutesWatchedPerMonth: p.maxVideoMinutesWatchedPerMonth,
+      },
+      features: {
+        imageTransformations: p.allowImageTransformations === true,
+        chatbot: p.allowChatbot === true,
+        shop: p.allowShop === true,
       },
     }))
 }

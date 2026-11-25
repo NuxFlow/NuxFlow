@@ -8,6 +8,7 @@ export interface SiteListing {
   domain: string
   status: string
   locale?: string
+  timezone?: string
   hostingPlanId: string | null
   createdAt: string
   /** The member pool it lives in, or null for this control plane's own sites. */

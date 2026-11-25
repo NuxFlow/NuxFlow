@@ -14,7 +14,7 @@ import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole } from '../helpers/seed'
-import { sites, auditLogs } from '@nuxflow/db/schema'
+import { sites, auditLogs, hostingPlans } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 
 vi.mock('../../server/utils/db', () => ({
@@ -197,22 +197,38 @@ describe('POST /api/v1/admin/sites', () => {
     await expect((createHandler as Handler)(ev(superId, { body: { name: '', domain: 'z.localhost' } })))
       .rejects.toMatchObject({ statusCode: 422 })
   })
+
+  it('assigns a hosting plan when hostingPlanId is provided and rejects an unknown plan', async () => {
+    const db = getCurrentTestDb()
+    const planId = 'plan-new-site-test'
+    await db.insert(hostingPlans).values({ id: planId, name: 'Starter' })
+    const res = await (createHandler as Handler)(ev(superId, {
+      body: { name: 'Planned', domain: 'planned.localhost', hostingPlanId: planId },
+    })) as { id: string }
+    const row = await db.query.sites.findFirst({ where: eq(sites.id, res.id) })
+    expect(row?.hostingPlanId).toBe(planId)
+
+    await expect((createHandler as Handler)(ev(superId, {
+      body: { name: 'Bad Plan', domain: 'badplan.localhost', hostingPlanId: 'does-not-exist' },
+    }))).rejects.toMatchObject({ statusCode: 422 })
+  })
 })
 
 describe('PATCH /api/v1/admin/sites/:id', () => {
   it('updates status and records before/after on the target site\'s audit log', async () => {
-    await (patchHandler as Handler)(ev(superId, { params: { id: TENANT }, body: { status: 'suspended' } }))
+    await (patchHandler as Handler)(ev(superId, { params: { id: TENANT }, body: { status: 'suspended', timezone: 'Europe/London' } }))
 
     const db = getCurrentTestDb()
     const row = await db.query.sites.findFirst({ where: eq(sites.id, TENANT) })
     expect(row?.status).toBe('suspended')
+    expect(row?.timezone).toBe('Europe/London')
 
     const log = await db.query.auditLogs.findFirst({
       where: and(eq(auditLogs.resource, 'site'), eq(auditLogs.resourceId, TENANT), eq(auditLogs.action, 'update')),
     })
     expect(log?.siteId).toBe(TENANT)
     expect(log?.before).toMatchObject({ status: 'active' })
-    expect(log?.after).toMatchObject({ status: 'suspended' })
+    expect(log?.after).toMatchObject({ status: 'suspended', timezone: 'Europe/London' })
   })
 
   it('rejects an unknown status value', async () => {

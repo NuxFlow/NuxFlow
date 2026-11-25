@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3'
 import { and, count, desc, eq, gt, gte, ne, notInArray, sql } from 'drizzle-orm'
 import { contentItems, dynamicPlugins, emailMessages, formSubmissions, hostingPlans, media, products, productVariants, siteDomains, siteInvitations, sites, siteUsageDaily, userSiteRoles, videoAssets } from '@nuxflow/db/schema'
-import { PLAN_LIMITS, planFeature, planLimit, type PlanFeatureKey, type PlanLimitKey } from '../../shared/lib/hosting-plan-limits'
+import { PLAN_FEATURES, PLAN_LIMITS, planFeature, planLimit, type PlanFeatureKey, type PlanLimitKey } from '../../shared/lib/hosting-plan-limits'
 import { useDb, type Db } from './db'
 import { createIsolateCache } from './isolate-cache'
 import { pendingUsage, type UsageEventMetric } from './usage'
@@ -229,10 +229,10 @@ export async function assertWithinPlan(event: H3Event, key: PlanLimitKey, amount
   throw forbidden(planLimitMessage(key, check.max ?? 0), { code: 'plan_limit', limit: key, used: check.used, max: check.max })
 }
 
-/** Every limit on the site's plan with current usage — for the site owner's usage card. */
+/** Every limit and feature on the site's plan with current usage — for the site owner's usage card. */
 export async function sitePlanSummary(db: Db, siteId: string): Promise<SitePlanSummary> {
   const plan = await getSitePlan(db, siteId)
-  if (!plan) return { plan: null, limits: [] }
+  if (!plan) return { plan: null, limits: [], features: [] }
   // A limit of 0 means "not included" (no video, no plugins…) — nothing to show as usage.
   const limited = PLAN_LIMITS.filter((l) => {
     const max = planMax(plan, l.key)
@@ -242,6 +242,7 @@ export async function sitePlanSummary(db: Db, siteId: string): Promise<SitePlanS
   return {
     plan: { id: plan.id, name: plan.name, description: plan.description },
     limits: limited.map((l, i) => ({ key: l.key, label: l.label, kind: l.kind, monthly: l.monthly, unit: l.unit, used: used[i]!, max: planMax(plan, l.key)! })),
+    features: PLAN_FEATURES.map(f => ({ key: f.key, label: f.label, included: plan[f.column] === true })),
   }
 }
 

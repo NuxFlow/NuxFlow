@@ -8,7 +8,8 @@ import { assertDomainAvailable } from '../../../../utils/site-admin'
 import { createSiteInPool } from '../../../../utils/pool-sites'
 import { isCentralAuth } from '../../../../utils/accounts-origin'
 import { created } from '../../../../utils/response'
-import { sites, auditLogs } from '@nuxflow/db/schema'
+import { sites, auditLogs, hostingPlans } from '@nuxflow/db/schema'
+import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { randomToken } from '../../../../../shared/lib/base64'
 import { getClientIp } from '../../../../utils/client-ip'
@@ -19,6 +20,8 @@ const bodySchema = z.object({
   domain: z.string().min(1),
   locale: siteLocaleSchema.default('en'),
   timezone: siteTimezoneSchema.default('UTC'),
+  /** null/omitted = the built-in unlimited plan. */
+  hostingPlanId: z.string().nullable().optional(),
   // A member pool to create it in (utils/pool-sites.ts), with its owner — instead of the
   // setup link, which can't work there (a pool has no passwords to set up).
   poolId: z.string().min(1).max(40).optional(),
@@ -36,9 +39,14 @@ export default defineEventHandler(async (event) => {
   const db = useDb(event)
   const { poolId, owner, ...body } = await parseBody(event, bodySchema)
 
+  if (body.hostingPlanId) {
+    const plan = await db.query.hostingPlans.findFirst({ where: eq(hostingPlans.id, body.hostingPlanId), columns: { id: true } })
+    if (!plan) throw validationError('That hosting plan no longer exists')
+  }
+
   if (poolId) {
     if (!owner) throw validationError('A site in a pool needs an owner: their name and email address.')
-    const { id, domain, pending, emailDelivery } = await createSiteInPool(event, { poolId, name: body.name, domain: body.domain, locale: body.locale, timezone: body.timezone, owner }, userId)
+    const { id, domain, pending, emailDelivery } = await createSiteInPool(event, { poolId, name: body.name, domain: body.domain, locale: body.locale, timezone: body.timezone, hostingPlanId: body.hostingPlanId ?? null, owner }, userId)
     return created(event, { id, domain, poolId, pending, emailDelivery })
   }
 

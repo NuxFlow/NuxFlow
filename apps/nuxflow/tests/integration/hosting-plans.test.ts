@@ -333,15 +333,23 @@ describe('Super Admin → Plans and Sites', () => {
 })
 
 describe("the site owner's usage card", () => {
-  it('shows nothing on the unlimited plan, and only the limits a plan sets', async () => {
-    expect(await (sitePlan as Handler)(ev({ session: tenantAdmin() }))).toEqual({ plan: null, limits: [] })
+  it('shows nothing on the unlimited plan, and only the limits a plan sets plus features', async () => {
+    expect(await (sitePlan as Handler)(ev({ session: tenantAdmin() }))).toEqual({ plan: null, limits: [], features: [] })
 
-    await useLimits({ maxAiCallsPerMonth: 100, maxViewsPerMonth: 5000 })
+    await useLimits({ maxAiCallsPerMonth: 100, maxViewsPerMonth: 5000, allowShop: true })
     await setMonthUsage('ai_credits', 40)
-    const summary = await (sitePlan as Handler)(ev({ session: tenantAdmin() })) as { limits: { key: string; used: number; max: number; kind: string }[] }
+    const summary = await (sitePlan as Handler)(ev({ session: tenantAdmin() })) as {
+      limits: { key: string; used: number; max: number; kind: string }[]
+      features: { key: string; label: string; included: boolean }[]
+    }
     expect(summary.limits.map(l => l.key)).toEqual(['ai', 'views'])
     expect(summary.limits[0]).toMatchObject({ used: 40, max: 100, kind: 'hard' })
     expect(summary.limits[1]).toMatchObject({ kind: 'soft' })
+    expect(summary.features).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: 'shop', included: true }),
+      expect.objectContaining({ key: 'chatbot', included: false }),
+      expect.objectContaining({ key: 'imageTransformations', included: false }),
+    ]))
   })
 })
 
@@ -592,7 +600,7 @@ describe('the hosting-platform switch', () => {
     expect(await (getPlatform as Handler)(ev({ siteId: PRIMARY, session: operator() }))).toMatchObject({ hostingEnabled: false, primarySite: { id: PRIMARY } })
 
     expect((await checkPlanLimit(db, TENANT, 'content', 1)).allowed).toBe(true)
-    expect(await (sitePlan as Handler)(ev({ session: tenantAdmin() }))).toEqual({ plan: null, limits: [] })
+    expect(await (sitePlan as Handler)(ev({ session: tenantAdmin() }))).toEqual({ plan: null, limits: [], features: [] })
     expect(await sendPlanUsageAlerts()).toMatchObject({ notified: 0 })
     await expect((listPlans as Handler)(ev({ siteId: PRIMARY, session: operator() }))).rejects.toMatchObject({ statusCode: 404 })
     await expect((listUsage as Handler)(ev({ siteId: PRIMARY, session: operator() }))).rejects.toMatchObject({ statusCode: 404 })
