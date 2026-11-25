@@ -20,11 +20,76 @@ const STATUS: Record<AdminAppointment['status'], { label: string; color: 'succes
   cancelled: { label: 'Cancelled', color: 'neutral' },
 }
 
+const addOpen = ref(false)
+const form = reactive({
+  serviceName: 'Appointment',
+  date: new Date().toISOString().slice(0, 10),
+  time: '10:00',
+  duration: 60,
+  buffer: 0,
+  name: '',
+  email: '',
+  phone: '',
+  note: '',
+  sendEmail: true,
+})
+
+function openAdd() {
+  form.date = new Date().toISOString().slice(0, 10)
+  form.name = ''
+  form.email = ''
+  form.phone = ''
+  form.note = ''
+  form.sendEmail = true
+  addOpen.value = true
+}
+
+async function addBooking() {
+  if (!form.serviceName.trim() || !form.name.trim() || !form.date || !form.time) return
+  const res = await run(() => $fetch<{ id: string }>('/_nuxflow/appointments', {
+    method: 'POST',
+    body: {
+      action: 'team-book',
+      serviceName: form.serviceName.trim(),
+      date: form.date,
+      time: form.time,
+      duration: Number(form.duration) || 60,
+      buffer: Number(form.buffer) || 0,
+      name: form.name.trim(),
+      email: form.email.trim() || undefined,
+      phone: form.phone.trim() || undefined,
+      note: form.note.trim() || undefined,
+      sendEmail: form.sendEmail,
+    },
+  }), {
+    successTitle: 'Appointment added',
+    errorTitle: 'Couldn\'t add the appointment',
+    key: 'add',
+  })
+  if (res) {
+    addOpen.value = false
+    scope.value = 'upcoming'
+    await refresh()
+  }
+}
+
+async function confirmBooking(a: AdminAppointment) {
+  const res = await run(() => $fetch<{ status: string }>('/_nuxflow/appointments', {
+    method: 'POST',
+    body: { action: 'team-confirm', id: a.id },
+  }), {
+    successTitle: 'Appointment confirmed',
+    errorTitle: 'Couldn\'t confirm the appointment',
+    key: `confirm:${a.id}`,
+  })
+  if (res) await refresh()
+}
+
 async function cancel(a: AdminAppointment) {
   const paid = a.paymentStatus === 'paid'
   const ok = await confirm({
     title: `Cancel ${a.name}'s appointment?`,
-    description: `${a.service}, ${a.when}. We'll email them${paid ? ' and refund their payment in full' : ''}.`,
+    description: `${a.service}, ${a.when}.${a.email ? ` We'll email them${paid ? ' and refund their payment in full' : ''}.` : ''}`,
     confirmLabel: 'Cancel appointment',
     color: 'error',
   })
@@ -44,11 +109,12 @@ async function cancel(a: AdminAppointment) {
       <div>
         <h1 class="text-xl font-bold text-gray-900 dark:text-white">Appointments</h1>
         <p class="text-sm text-gray-500 dark:text-gray-400">
-          One-to-one bookings from Book an Appointment blocks. Set your hours in
+          One-to-one bookings from Book an Appointment blocks and phone bookings. Set hours, days off or blocked hours in
           <NuxtLink to="/admin/settings" class="underline">Settings → Appointments</NuxtLink>.
         </p>
       </div>
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
+        <UButton size="sm" icon="i-lucide-plus" @click="openAdd">New appointment</UButton>
         <UButton size="sm" :variant="scope === 'upcoming' ? 'solid' : 'outline'" @click="scope = 'upcoming'">Upcoming</UButton>
         <UButton size="sm" :variant="scope === 'past' ? 'solid' : 'outline'" @click="scope = 'past'">Past</UButton>
         <UButton size="sm" variant="ghost" icon="i-lucide-refresh-cw" :loading="pending" aria-label="Refresh appointments" @click="refresh()" />
@@ -66,18 +132,66 @@ async function cancel(a: AdminAppointment) {
         <div class="min-w-0 space-y-0.5">
           <p class="font-medium text-gray-900 dark:text-white">{{ a.when }}</p>
           <p class="text-sm">{{ a.service }} · {{ a.name }}</p>
-          <p class="text-xs text-gray-500">
-            <a :href="`mailto:${a.email}`" class="underline">{{ a.email }}</a>
-            <template v-if="a.phone"> · <a :href="`tel:${a.phone}`" class="underline">{{ a.phone }}</a></template>
-            <template v-if="a.price"> · {{ formatPrice(a.price, a.currency ?? 'GBP') }}{{ a.paymentStatus === 'refunded' ? ' (refunded)' : a.paymentStatus === 'paid' ? ' paid' : '' }}</template>
+          <p v-if="a.email || a.phone || a.price" class="text-xs text-gray-500">
+            <a v-if="a.email" :href="`mailto:${a.email}`" class="underline">{{ a.email }}</a>
+            <template v-if="a.phone"><template v-if="a.email"> · </template><a :href="`tel:${a.phone}`" class="underline">{{ a.phone }}</a></template>
+            <template v-if="a.price"><template v-if="a.email || a.phone"> · </template>{{ formatPrice(a.price, a.currency ?? 'GBP') }}{{ a.paymentStatus === 'refunded' ? ' (refunded)' : a.paymentStatus === 'paid' ? ' paid' : '' }}</template>
           </p>
           <p v-if="a.note" class="text-xs text-gray-700 dark:text-gray-300 whitespace-pre-wrap">"{{ a.note }}"</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <UBadge :color="STATUS[a.status].color" variant="soft" size="sm">{{ STATUS[a.status].label }}</UBadge>
+          <UButton v-if="a.status === 'pending' && scope === 'upcoming'" size="xs" variant="soft" color="success" icon="i-lucide-check" :loading="isRunning(`confirm:${a.id}`)" @click="confirmBooking(a)">Confirm</UButton>
           <UButton v-if="a.status !== 'cancelled' && scope === 'upcoming'" size="xs" variant="outline" color="error" :loading="isRunning(`cancel:${a.id}`)" @click="cancel(a)">Cancel</UButton>
         </div>
       </li>
     </ul>
+
+    <UModal v-model:open="addOpen" title="Add appointment" description="Record a phone or walk-in booking directly in the diary">
+      <template #body>
+        <div class="space-y-4">
+          <UFormField label="Service" required>
+            <UInput v-model="form.serviceName" placeholder="e.g. Initial consultation" class="w-full" />
+          </UFormField>
+          <div class="grid grid-cols-2 gap-3">
+            <UFormField label="Date" required>
+              <UInput v-model="form.date" type="date" class="w-full" />
+            </UFormField>
+            <UFormField label="Start time" required :hint="data?.timeZone || undefined">
+              <UInput v-model="form.time" type="time" class="w-full" />
+            </UFormField>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <UFormField label="Duration (minutes)" required>
+              <UInput v-model.number="form.duration" type="number" :min="5" :max="480" class="w-full" />
+            </UFormField>
+            <UFormField label="Gap after (minutes)">
+              <UInput v-model.number="form.buffer" type="number" :min="0" :max="240" class="w-full" />
+            </UFormField>
+          </div>
+          <UFormField label="Customer name" required>
+            <UInput v-model="form.name" placeholder="Full name" class="w-full" />
+          </UFormField>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <UFormField label="Email (optional)">
+              <UInput v-model="form.email" type="email" placeholder="customer@example.com" class="w-full" />
+            </UFormField>
+            <UFormField label="Phone (optional)">
+              <UInput v-model="form.phone" type="tel" placeholder="+44…" class="w-full" />
+            </UFormField>
+          </div>
+          <UFormField label="Note (optional)">
+            <UTextarea v-model="form.note" :rows="3" placeholder="Any details for the appointment…" class="w-full" />
+          </UFormField>
+          <UCheckbox v-if="form.email.trim()" v-model="form.sendEmail" label="Send confirmation email with calendar link" />
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex justify-end gap-2 w-full">
+          <UButton variant="ghost" @click="addOpen = false">Cancel</UButton>
+          <UButton icon="i-lucide-calendar-plus" :loading="isRunning('add')" :disabled="!form.serviceName.trim() || !form.name.trim() || !form.date || !form.time" @click="addBooking">Add appointment</UButton>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

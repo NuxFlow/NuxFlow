@@ -77,6 +77,32 @@ describe('appointment settings', () => {
     expect(hoursFor(opening, business, '2027-03-15')).toEqual([])
     expect(hoursFor(opening, null, '2027-03-01')).toEqual([])
   })
+
+  it('cuts blocked hours out of a single date without closing the whole day', () => {
+    const s = parseAppointmentSettings({
+      useOpeningHours: false,
+      hours: { mon: [{ open: '09:00', close: '17:00' }] },
+      blockedTimes: [
+        { date: '2027-03-01', start: '12:00', end: '13:30', note: 'Lunch' },
+        { date: '2027-03-01', start: '16:00', end: '18:00' },
+        { date: '2027-03-01', start: '14:00', end: '13:00' }, // invalid: dropped
+      ],
+    })
+    expect(s.blockedTimes).toHaveLength(2)
+    expect(hoursFor(s, null, '2027-03-01')).toEqual([
+      { open: '09:00', close: '12:00' },
+      { open: '13:30', close: '16:00' },
+    ])
+    // Another Monday is untouched.
+    expect(hoursFor(s, null, '2027-03-08')).toEqual([{ open: '09:00', close: '17:00' }])
+    // Strict validator rejects invalid blocked hours.
+    expect(() => normalizeAppointmentSetting({
+      useOpeningHours: true,
+      hours: {},
+      daysOff: [],
+      blockedTimes: [{ date: '2027-03-01', start: '14:00', end: '13:00' }],
+    })).toThrow()
+  })
 })
 
 describe('helpers', () => {

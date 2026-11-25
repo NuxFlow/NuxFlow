@@ -240,4 +240,54 @@ describe('appointments', () => {
     expect(await sendAppointmentReminders()).toEqual({ reminded: 0 })
     expect(subjects()).toContain('Reminder: Chat')
   })
+
+  it('lets staff confirm a pending appointment and add a phone booking by hand without double-booking', async () => {
+    // Pending booking confirmed by staff on the customer's behalf.
+    const pending = await book('free', at(9, '10:00'))
+    expect(pending.status).toBe('pending')
+    mockSend.mockClear()
+
+    await expect((postRoute as Handler)(ev({ body: { action: 'team-confirm', id: pending.id } }))).rejects.toMatchObject({ statusCode: 401 })
+    const confirmed = await (postRoute as Handler)(ev({ userId: editorId, body: { action: 'team-confirm', id: pending.id } })) as { status: string }
+    expect(confirmed.status).toBe('confirmed')
+    expect((await rowOf(pending.id)).status).toBe('confirmed')
+    expect(subjects()).toContain('Booked: Chat')
+
+    // Staff adds a phone booking manually (with no email).
+    mockSend.mockClear()
+    const manualDate = addDays(today, 10)
+    const added = await (postRoute as Handler)(ev({
+      userId: editorId,
+      body: {
+        action: 'team-book',
+        serviceName: 'Phone Consultation',
+        date: manualDate,
+        time: '14:00',
+        duration: 60,
+        name: 'Pat Caller',
+        phone: '07700 900123',
+      },
+    })) as { id: string; status: string }
+    expect(added.status).toBe('confirmed')
+    expect(await rowOf(added.id)).toMatchObject({ serviceName: 'Phone Consultation', name: 'Pat Caller', email: '', status: 'confirmed' })
+    expect(mockSend).not.toHaveBeenCalled()
+
+    // Overlapping manual booking is refused with 409.
+    await expect((postRoute as Handler)(ev({
+      userId: editorId,
+      body: {
+        action: 'team-book',
+        serviceName: 'Overlap',
+        date: manualDate,
+        time: '14:30',
+        duration: 30,
+        name: 'Double Book',
+      },
+    }))).rejects.toMatchObject({ statusCode: 409 })
+
+    // Public free times skip the manually booked hour.
+    const freeSlots = await timesOn('free', 10)
+    expect(freeSlots).not.toContain('14:00')
+    expect(freeSlots).toContain('15:00')
+  })
 })

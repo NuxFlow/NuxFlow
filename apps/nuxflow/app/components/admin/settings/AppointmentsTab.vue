@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { SiteSettingsResponse } from '#shared/lib/site-settings-types'
-import { WEEKDAYS, emptyWeek, parseAppointmentSettings, type DayOff, type TimeRange, type Weekday } from '#shared/lib/appointments'
+import { WEEKDAYS, emptyWeek, parseAppointmentSettings, type BlockedTime, type DayOff, type TimeRange, type Weekday } from '#shared/lib/appointments'
 
 // Settings → Appointments: when one-to-one appointments can be booked (Appointment block,
 // server/utils/appointments.ts). One JSON setting, `appointments.settings`, saved on its own —
@@ -18,6 +18,7 @@ const { data, error, refresh } = await useFetch<SiteSettingsResponse>('/api/v1/s
 const useOpeningHours = ref(true)
 const days = reactive(Object.fromEntries(WEEKDAYS.map(d => [d, { open: false, slots: [] as TimeRange[] }])) as Record<Weekday, DayState>)
 const daysOff = ref<Array<Required<DayOff>>>([])
+const blockedTimes = ref<Array<Required<BlockedTime>>>([])
 
 watch(() => data.value?.settings[KEY], (value) => {
   const s = parseAppointmentSettings(value)
@@ -27,6 +28,7 @@ watch(() => data.value?.settings[KEY], (value) => {
     days[d] = { open: slots.length > 0, slots: slots.length ? slots.map(r => ({ ...r })) : [{ open: '09:00', close: '17:00' }] }
   }
   daysOff.value = s.daysOff.map(d => ({ from: d.from, to: d.to, note: d.note ?? '' }))
+  blockedTimes.value = s.blockedTimes.map(b => ({ date: b.date, start: b.start, end: b.end, note: b.note ?? '' }))
 }, { immediate: true })
 
 function copyToWeekdays() {
@@ -38,6 +40,11 @@ function addDayOff() {
   daysOff.value.push({ from: date, to: date, note: '' })
 }
 
+function addBlockedTime() {
+  const date = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  blockedTimes.value.push({ date, start: '12:00', end: '13:00', note: '' })
+}
+
 async function save() {
   const hours = emptyWeek()
   for (const d of WEEKDAYS) hours[d] = days[d].open ? days[d].slots.map(r => ({ ...r })) : []
@@ -45,6 +52,9 @@ async function save() {
     useOpeningHours: useOpeningHours.value,
     hours,
     daysOff: daysOff.value.filter(d => d.from).map(d => ({ from: d.from, to: d.to || d.from, ...(d.note.trim() ? { note: d.note.trim() } : {}) })),
+    blockedTimes: blockedTimes.value
+      .filter(b => b.date && b.start && b.end)
+      .map(b => ({ date: b.date, start: b.start, end: b.end, ...(b.note.trim() ? { note: b.note.trim() } : {}) })),
   }
   await run(async () => {
     await $fetch<unknown>('/api/v1/settings', { method: 'PATCH', body: { settings: { [KEY]: body } } })
@@ -104,6 +114,24 @@ async function save() {
           <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" aria-label="Remove these days off" @click="daysOff.splice(i, 1)" />
         </div>
         <UButton size="sm" variant="outline" icon="i-lucide-plus" @click="addDayOff">Add days off</UButton>
+      </div>
+    </UCard>
+
+    <UCard>
+      <template #header>
+        <p class="text-sm font-semibold text-gray-900 dark:text-white">Blocked hours</p>
+        <p class="mt-1 text-xs text-gray-500">Block out a few hours on a specific date without closing the whole day (e.g. a dentist visit or lunch break).</p>
+      </template>
+      <div class="space-y-3">
+        <div v-for="(b, i) in blockedTimes" :key="i" class="flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 dark:border-gray-800 p-3">
+          <UInput v-model="b.date" type="date" size="sm" aria-label="Date to block" />
+          <UInput v-model="b.start" type="time" size="sm" aria-label="Block from" />
+          <span class="text-gray-400">to</span>
+          <UInput v-model="b.end" type="time" size="sm" aria-label="Block until" />
+          <UInput v-model="b.note" size="sm" placeholder="Note, e.g. Dentist" class="min-w-40 flex-1" aria-label="Note" />
+          <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" aria-label="Remove blocked hours" @click="blockedTimes.splice(i, 1)" />
+        </div>
+        <UButton size="sm" variant="outline" icon="i-lucide-plus" @click="addBlockedTime">Block hours</UButton>
       </div>
     </UCard>
 

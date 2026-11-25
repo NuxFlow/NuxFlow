@@ -29,6 +29,7 @@ import {
   isDayOff,
   parseAppointmentSettings,
   parseService,
+  subtractBlockedTimes,
   weekdayOf,
   type AppointmentService,
   type AppointmentSettings,
@@ -80,7 +81,7 @@ export async function getAppointmentSettings(event: H3Event): Promise<Appointmen
 /** Checks an `appointments.settings` value sent to the settings PATCH. Throws a 422. */
 export function normalizeAppointmentSetting(value: unknown): AppointmentSettings {
   if (!value || typeof value !== 'object') throw validationError('Appointments: these settings aren\'t valid')
-  const raw = value as { hours?: Record<string, unknown>; daysOff?: unknown }
+  const raw = value as { hours?: Record<string, unknown>; daysOff?: unknown; blockedTimes?: unknown }
   const parsed = parseAppointmentSettings(value)
   for (const d of WEEKDAYS) {
     const sent = Array.isArray(raw.hours?.[d]) ? (raw.hours![d] as unknown[]).length : 0
@@ -88,14 +89,17 @@ export function normalizeAppointmentSetting(value: unknown): AppointmentSettings
   }
   const sentDays = Array.isArray(raw.daysOff) ? raw.daysOff.length : 0
   if (sentDays !== parsed.daysOff.length) throw validationError('Appointments: some days off aren\'t valid dates.')
+  const sentBlocked = Array.isArray(raw.blockedTimes) ? raw.blockedTimes.length : 0
+  if (sentBlocked !== parsed.blockedTimes.length) throw validationError('Appointments: blocked hours need a date and a start time earlier than the end time.')
   return parsed
 }
 
-/** The working hours on one date (site wall clock). */
+/** The working hours on one date (site wall clock), with any blocked hours cut out. */
 export function hoursFor(settings: AppointmentSettings, business: BusinessInfo | null, date: string): TimeRange[] {
   if (isDayOff(settings, date)) return []
-  if (settings.useOpeningHours) return business ? slotsOn(business, date).slots : []
-  return settings.hours[weekdayOf(date)]
+  const base = settings.useOpeningHours ? (business ? slotsOn(business, date).slots : []) : settings.hours[weekdayOf(date)]
+  const blocked = settings.blockedTimes.filter(b => b.date === date)
+  return subtractBlockedTimes(base, blocked)
 }
 
 // ── Links ───────────────────────────────────────────────────────────────────
@@ -613,8 +617,96 @@ export async function cancelAppointmentByTeam(event: H3Event, id: string): Promi
   if (!row) throw notFound('This appointment was not found.')
   if (row.status === 'cancelled' || row.status === 'draft') return { refunded: false }
   const refunded = await cancelWithRefund(event, row, true, 'Cancelled by the business')
-  await sendAppointmentEmail(event, row, 'cancelled', undefined, refunded).catch(err => console.error('[appointments] Cancel email failed:', err))
+  if (row.email) {
+    await sendAppointmentEmail(event, row, 'cancelled', undefined, refunded).catch(err => console.error('[appointments] Cancel email failed:', err))
+  }
   return { refunded }
+}
+
+/** Staff confirms a pending booking on the customer's behalf (e.g. they called instead of clicking the link). */
+export async function confirmAppointmentByTeam(event: H3Event, id: string): Promise<{ status: AppointmentRow['status'] }> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const row = await db.query.appointments.findFirst({ where: and(eq(appointments.id, id), eq(appointments.siteId, siteId)) })
+  if (!row) throw notFound('This appointment was not found.')
+  if (row.status === 'confirmed') return { status: 'confirmed' }
+  if (row.status !== 'pending') throw httpError({ status: 409, message: 'Only pending appointments can be confirmed.' })
+
+  if (!(await claim(db, siteId, row.id, ['pending'], 'confirmed', null))) {
+    throw httpError({ status: 409, message: 'That time has since been taken by another booking.' })
+  }
+  const fresh = { ...row, status: 'confirmed' as const }
+  if (row.email) {
+    await sendAppointmentEmail(event, fresh, 'booked').catch(err => console.error('[appointments] Booked email failed:', err))
+  }
+  return { status: 'confirmed' }
+}
+
+export interface ManualBookingInput {
+  serviceName: string
+  /** YYYY-MM-DD in site timezone */
+  date: string
+  /** HH:MM in site timezone */
+  time: string
+  /** Minutes (5..480) */
+  duration: number
+  /** Minutes kept free after (0..240) */
+  buffer?: number
+  name: string
+  email?: string
+  phone?: string
+  note?: string
+  sendEmail?: boolean
+}
+
+/** Adds an appointment by hand (phone/walk-in booking). Atomically prevents double-booking. */
+export async function bookAppointmentByTeam(event: H3Event, input: ManualBookingInput): Promise<{ id: string; status: 'confirmed' }> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const site = await db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { timezone: true, locale: true } })
+  const timeZone = site?.timezone || 'UTC'
+  const startIso = zonedToUtc(`${input.date}T${input.time}`, timeZone)
+  if (!startIso) validationError('Please enter a valid date and time.')
+
+  const startMs = Date.parse(startIso)
+  const endMs = startMs + input.duration * 60_000
+  const bufferMs = (input.buffer ?? 0) * 60_000
+  const id = ulid()
+  const email = input.email?.trim() ? normalizeEmail(input.email) : ''
+  const name = input.name.trim().slice(0, 100)
+  const serviceName = input.serviceName.trim().slice(0, 120)
+
+  await db.insert(appointments).values({
+    id,
+    siteId,
+    contentItemId: 'manual',
+    blockId: 'manual',
+    serviceName,
+    startsAt: new Date(startMs).toISOString(),
+    endsAt: new Date(endMs).toISOString(),
+    blockedUntil: new Date(endMs + bufferMs).toISOString(),
+    email,
+    name,
+    phone: (input.phone ?? '').trim().slice(0, 40),
+    note: (input.note ?? '').trim().slice(0, 1000),
+    status: 'draft',
+    price: null,
+    currency: null,
+    cancelHours: 0,
+  })
+
+  if (!(await claim(db, siteId, id, ['draft'], 'confirmed', null))) {
+    await db.delete(appointments).where(and(eq(appointments.id, id), eq(appointments.siteId, siteId)))
+    throw httpError({ status: 409, message: 'That time overlaps an existing booking.' })
+  }
+
+  if (input.sendEmail !== false && email && (await canEmail(event))) {
+    const row = (await db.query.appointments.findFirst({ where: and(eq(appointments.id, id), eq(appointments.siteId, siteId)) }))!
+    await sendAppointmentEmail(event, row, 'booked', { timeZone, locale: site?.locale || 'en', slug: '' })
+      .catch(err => console.error('[appointments] Booked email failed:', err))
+  }
+
+  return { id, status: 'confirmed' }
 }
 
 // ── Stripe ──────────────────────────────────────────────────────────────────
@@ -692,6 +784,7 @@ export async function listAppointmentsFor(event: H3Event, email: string) {
 
 /** Hourly, for one site's event: day-before reminders. The row is claimed before the email. */
 export async function sendAppointmentReminder(event: H3Event, row: AppointmentRow): Promise<boolean> {
+  if (!row.email) return false
   const db = useDb(event)
   const [claimed] = await db.update(appointments)
     .set({ reminderSentAt: new Date().toISOString() })
@@ -709,6 +802,7 @@ export async function dueReminders(db: Db, limit = 200): Promise<AppointmentRow[
   return db.query.appointments.findMany({
     where: and(
       eq(appointments.status, 'confirmed'),
+      ne(appointments.email, ''),
       sql`${appointments.reminderSentAt} is null`,
       gte(appointments.startsAt, now.toISOString()),
       lt(appointments.startsAt, new Date(now.getTime() + REMINDER_MS).toISOString()),
