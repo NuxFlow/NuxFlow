@@ -61,6 +61,8 @@ const tierForm = reactive({
   currency: 'USD',
   interval: 'month' as 'month' | 'year' | 'one_time',
   features: [] as string[],
+  allowPromotionCodes: false,
+  trialPeriodDays: null as number | null,
   isActive: true,
   stripeProductId: '',
   stripePriceId: '',
@@ -81,6 +83,8 @@ function openNewTier() {
     currency: 'USD',
     interval: 'month',
     features: [],
+    allowPromotionCodes: false,
+    trialPeriodDays: null,
     isActive: true,
     stripeProductId: '',
     stripePriceId: '',
@@ -101,6 +105,8 @@ function openEditTier(tier: AdminTier) {
     currency: tier.currency,
     interval: tier.interval,
     features: [...tier.features],
+    allowPromotionCodes: Boolean(tier.allowPromotionCodes),
+    trialPeriodDays: tier.trialPeriodDays ?? null,
     isActive: tier.isActive,
     stripeProductId: tier.stripeProductId ?? '',
     stripePriceId: tier.stripePriceId ?? '',
@@ -131,6 +137,8 @@ async function saveTier() {
       currency: tierForm.currency,
       interval: tierForm.interval,
       features: tierForm.features,
+      allowPromotionCodes: tierForm.allowPromotionCodes,
+      trialPeriodDays: tierForm.interval === 'one_time' ? null : (tierForm.trialPeriodDays ? Number(tierForm.trialPeriodDays) : null),
       isActive: tierForm.isActive,
       // On an edit an emptied box clears the id (the server stores '' as none); a new tier
       // just leaves out the ones not filled in.
@@ -246,6 +254,12 @@ const tabs = [
                   :title="syncTitle(tier)"
                 >
                   {{ syncBadge(tier).label }}
+                </UBadge>
+                <UBadge v-if="tier.trialPeriodDays" color="info" variant="soft" size="xs">
+                  {{ tier.trialPeriodDays }}-day trial
+                </UBadge>
+                <UBadge v-if="tier.allowPromotionCodes" color="neutral" variant="soft" size="xs">
+                  Promo codes
                 </UBadge>
               </div>
               <p class="text-2xl font-bold text-primary-500 mt-1">
@@ -371,6 +385,15 @@ const tabs = [
               </div>
             </div>
           </UFormField>
+
+          <div v-if="tierForm.price > 0" class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+            <UFormField v-if="tierForm.interval !== 'one_time'" label="Free trial (days)" hint="Stripe only; leave blank for no trial">
+              <UInput v-model.number="tierForm.trialPeriodDays" type="number" min="0" max="365" placeholder="e.g. 14" class="w-full" />
+            </UFormField>
+            <UFormField label="Coupons" hint="Show a promo code box at Stripe Checkout">
+              <UCheckbox v-model="tierForm.allowPromotionCodes" label="Allow promotion codes" class="pt-1.5" />
+            </UFormField>
+          </div>
 
           <UFormField>
             <UCheckbox v-model="tierForm.isActive" label="Active (visible to users)" />

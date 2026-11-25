@@ -17,6 +17,8 @@ const bodySchema = z.object({
   currency: z.string().length(3).optional(),
   interval: z.enum(['month', 'year', 'one_time']).optional(),
   features: z.array(z.string()).optional(),
+  allowPromotionCodes: z.boolean().optional(),
+  trialPeriodDays: z.number().int().min(0).max(365).nullable().optional(),
   isActive: z.boolean().optional(),
   stripeProductId: z.string().optional(),
   stripePriceId: z.string().optional(),
@@ -82,6 +84,13 @@ export default defineEventHandler(async (event) => {
   const update = db.update(membershipTiers)
     .set({
       ...body,
+      ...(body.trialPeriodDays !== undefined || body.interval === 'one_time'
+        ? {
+            trialPeriodDays: targetInterval === 'one_time'
+              ? null
+              : (body.trialPeriodDays && body.trialPeriodDays > 0 ? body.trialPeriodDays : null),
+          }
+        : {}),
       stripeProductId: stripeProductId || null,
       stripePriceId: stripePriceId || null,
       lsProductId: lsProductId || null,

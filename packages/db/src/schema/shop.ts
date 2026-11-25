@@ -54,6 +54,8 @@ export const orders = sqliteTable('orders', {
   // day alone), else 'delivery' (also downloads-only orders).
   fulfilment: text('fulfilment', { enum: ['delivery', 'collect'] }).notNull().default('delivery'),
   collectAt: text('collect_at'),
+  // Internal staff notes on the order (never shown to the customer).
+  notes: text('notes'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
   updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [

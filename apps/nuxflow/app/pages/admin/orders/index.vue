@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { formatCollectAt } from '#shared/lib/shop-collection'
 import { formatMoney, fromMinorUnits, toMinorUnits } from '#shared/lib/money'
-import type { AdminOrderDetail, AdminOrderList, AdminOrderSummary, OrderLineKind, OrderStatus } from '#shared/lib/shop-types'
+import type { AdminCustomerList, AdminOrderDetail, AdminOrderList, AdminOrderSummary, OrderLineKind, OrderStatus } from '#shared/lib/shop-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Orders' })
@@ -38,6 +38,7 @@ const kindItems = [
   ...Object.entries(KIND_LABELS).map(([value, label]) => ({ label, value })),
 ]
 
+const activeView = ref<'orders' | 'customers'>('orders')
 const filter = ref('sales')
 const kind = ref('any')
 const search = ref('')
@@ -53,6 +54,36 @@ const { data, error, refresh, status } = useFetch<AdminOrderList>('/api/v1/order
   server: false,
   watch: false,
 })
+
+const customerSearch = ref('')
+const { data: customersData, refresh: refreshCustomers, status: customersStatus } = useFetch<AdminCustomerList>('/api/v1/orders', {
+  query: computed(() => ({
+    view: 'customers',
+    search: customerSearch.value || undefined,
+  })),
+  server: false,
+  watch: false,
+})
+
+watch(activeView, (v) => {
+  if (v === 'customers' && !customersData.value) void refreshCustomers()
+})
+
+const customerColumns = [
+  { id: 'customer', header: 'Customer' },
+  { id: 'orders', header: 'Orders' },
+  { id: 'total', header: 'Net spent' },
+  { id: 'lastOrder', header: 'Last order' },
+  { id: 'actions', header: actionsHeader },
+]
+
+function filterOrdersByCustomer(email: string) {
+  search.value = email
+  filter.value = 'all'
+  page.value = 1
+  activeView.value = 'orders'
+  void refresh()
+}
 
 watch([filter, kind], () => {
   page.value = 1
@@ -144,6 +175,37 @@ function startRefund() {
 const refundMinor = computed(() => detail.value ? toMinorUnits(Number(refundForm.amount) || 0, detail.value.order.currency) : 0)
 const refundIsFull = computed(() => refundMinor.value >= refundLeft.value)
 
+const orderNote = ref('')
+watch(detail, (d) => {
+  orderNote.value = d?.order.notes ?? ''
+})
+
+async function saveNote() {
+  const o = detail.value?.order
+  if (!o) return
+  await run(async () => {
+    await $fetch<unknown, string>('/api/v1/orders', { method: 'POST', body: { action: 'save-note', id: o.id, note: orderNote.value || null } })
+    await loadDetail(o.id)
+  }, { key: 'save-note', successTitle: 'Note saved', errorTitle: 'Couldn\'t save note' })
+}
+
+async function resendReceipt() {
+  const o = detail.value?.order
+  if (!o) return
+  await run(async () => {
+    await $fetch<unknown, string>('/api/v1/orders', { method: 'POST', body: { action: 'resend-receipt', id: o.id } })
+  }, { key: 'resend-receipt', successTitle: `Receipt resent to ${o.email}`, errorTitle: 'Couldn\'t resend receipt' })
+}
+
+async function resetDownloads(lineId?: string) {
+  const o = detail.value?.order
+  if (!o) return
+  await run(async () => {
+    await $fetch<unknown, string>('/api/v1/orders', { method: 'POST', body: { action: 'reset-downloads', id: o.id, lineId } })
+    await loadDetail(o.id)
+  }, { key: `reset-dl:${lineId ?? 'all'}`, successTitle: 'Download count reset', errorTitle: 'Couldn\'t reset downloads' })
+}
+
 async function confirmRefund() {
   const o = detail.value?.order
   if (!o) return
@@ -158,14 +220,65 @@ async function confirmRefund() {
 
 <template>
   <div class="max-w-6xl mx-auto space-y-6">
-    <div>
-      <h1 class="text-xl font-bold text-gray-900 dark:text-white">Orders</h1>
-      <p class="text-sm text-gray-500 dark:text-gray-400">Everything people have paid for on this site: shop orders, bookings, class passes and memberships bought in one go.</p>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-xl font-bold text-gray-900 dark:text-white">Orders</h1>
+        <p class="text-sm text-gray-500 dark:text-gray-400">Everything people have paid for on this site: shop orders, bookings, class passes and memberships bought in one go.</p>
+      </div>
+      <div class="flex items-center rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden text-xs">
+        <button
+          type="button"
+          class="px-3 py-1.5 font-medium transition-colors"
+          :class="activeView === 'orders' ? 'bg-primary-600 text-white' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'"
+          @click="activeView = 'orders'"
+        >
+          Orders
+        </button>
+        <button
+          type="button"
+          class="px-3 py-1.5 font-medium transition-colors"
+          :class="activeView === 'customers' ? 'bg-primary-600 text-white' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'"
+          @click="activeView = 'customers'"
+        >
+          Customers
+        </button>
+      </div>
     </div>
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load orders')" />
 
-    <UCard>
+    <UCard v-if="activeView === 'customers'">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <form class="flex gap-2" @submit.prevent="refreshCustomers()">
+          <UInput v-model="customerSearch" placeholder="Name or email" aria-label="Search customers" class="w-64" />
+          <UButton type="submit" variant="outline" color="neutral">Search</UButton>
+        </form>
+        <span v-if="customersData" class="text-xs text-gray-500">{{ customersData.total }} customer{{ customersData.total === 1 ? '' : 's' }}</span>
+      </div>
+      <p v-if="customersData && customersData.customers.length === 0" class="text-sm text-gray-500 dark:text-gray-400 py-8 text-center">No customers yet.</p>
+      <UTable v-else :data="customersData?.customers ?? []" :columns="customerColumns" :loading="customersStatus === 'pending'">
+        <template #customer-cell="{ row }">
+          <span class="block font-medium">{{ row.original.name || row.original.email }}</span>
+          <span v-if="row.original.name" class="block text-xs text-gray-400">{{ row.original.email }}</span>
+        </template>
+        <template #orders-cell="{ row }">
+          <span class="text-sm">{{ row.original.orderCount }}</span>
+        </template>
+        <template #total-cell="{ row }">
+          <span class="text-sm font-medium">{{ money(row.original.totalMinor, row.original.currency) }}</span>
+        </template>
+        <template #lastOrder-cell="{ row }">
+          <span class="text-sm text-gray-500">{{ formatLocalDate(row.original.lastOrderAt) }}</span>
+        </template>
+        <template #actions-cell="{ row }">
+          <div class="flex justify-end">
+            <UButton size="xs" variant="ghost" @click="filterOrdersByCustomer(row.original.email)">View orders</UButton>
+          </div>
+        </template>
+      </UTable>
+    </UCard>
+
+    <UCard v-else>
       <div class="flex flex-wrap items-end gap-3 mb-4">
         <UFormField label="Show"><USelect v-model="filter" :items="filterItems" class="w-44" /></UFormField>
         <UFormField label="Bought"><USelect v-model="kind" :items="kindItems" class="w-40" /></UFormField>
@@ -242,6 +355,16 @@ async function confirmRefund() {
                   {{ line.isDigital ? 'Download' : KIND_LABELS[line.kind] }}<template v-if="line.description"> · {{ line.description }}</template>
                   <template v-if="line.isDigital"> · downloaded {{ line.downloads === 1 ? 'once' : `${line.downloads} times` }}</template>
                 </p>
+                <UButton
+                  v-if="line.isDigital && line.downloads > 0"
+                  size="xs"
+                  variant="link"
+                  class="px-0 mt-0.5"
+                  :loading="isRunning(`reset-dl:${line.id}`)"
+                  @click="resetDownloads(line.id)"
+                >
+                  Reset download count
+                </UButton>
               </div>
               <span class="text-sm">{{ money(line.totalMinor, detail.order.currency) }}</span>
             </div>
@@ -263,8 +386,27 @@ async function confirmRefund() {
             <p v-if="detail.refundedElsewhereMinor" class="text-sm text-gray-500">{{ money(detail.refundedElsewhereMinor, detail.order.currency) }} refunded in Stripe's dashboard</p>
           </div>
 
-          <UButton v-if="canRefund" color="error" variant="outline" icon="i-lucide-undo-2" @click="startRefund">Refund</UButton>
-          <p v-else-if="detail.order.status === 'pending'" class="text-sm text-gray-500">The customer hasn't finished paying. If they don't, this closes by itself.</p>
+          <div class="space-y-2 pt-2 border-t border-gray-100 dark:border-gray-800">
+            <UFormField label="Internal notes" hint="Visible only to admins on this site.">
+              <UTextarea v-model="orderNote" :rows="3" maxlength="2000" placeholder="Add a note about this order…" class="w-full" />
+            </UFormField>
+            <div class="flex flex-wrap items-center gap-2">
+              <UButton size="xs" variant="outline" :loading="isRunning('save-note')" @click="saveNote">Save note</UButton>
+              <UButton
+                v-if="(detail.order.status === 'paid' || detail.order.status === 'partially_refunded' || detail.order.status === 'refunded') && detail.order.email"
+                size="xs"
+                variant="outline"
+                color="neutral"
+                icon="i-lucide-mail"
+                :loading="isRunning('resend-receipt')"
+                @click="resendReceipt"
+              >
+                Resend receipt
+              </UButton>
+              <UButton v-if="canRefund" size="xs" color="error" variant="outline" icon="i-lucide-undo-2" @click="startRefund">Refund</UButton>
+            </div>
+          </div>
+          <p v-if="!canRefund && detail.order.status === 'pending'" class="text-sm text-gray-500">The customer hasn't finished paying. If they don't, this closes by itself.</p>
         </div>
       </template>
     </USlideover>

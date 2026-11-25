@@ -5,6 +5,7 @@ import { useDb } from './db'
 import { requireSiteId } from './site-context'
 import { applyRefundToRecords } from './booking-webhooks'
 import { getOrderLines, PAID_STATUSES, refundPayment, type OrderLineKind, type OrderRow, type OrderStatus } from './orders'
+import { sendOrderConfirmation } from './shop-checkout'
 
 /** Admin → Orders: the list, one order, and refunds from there. */
 
@@ -117,4 +118,99 @@ export async function refundOrder(event: H3Event, id: string, opts: { amountMino
   const refundedMinor = Math.max(after?.refundedMinor ?? 0, order.refundedMinor + amount)
   await applyRefundToRecords(event, order.stripePaymentIntentId, { refundedMinor, paymentMinor: order.totalMinor, currency: order.currency })
   return after ?? order
+}
+
+/** Saves an internal staff note on an order (blank clears it). */
+export async function saveOrderNote(event: H3Event, id: string, note: string | null): Promise<OrderRow> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const trimmed = note?.trim() || null
+  const [updated] = await db.update(orders)
+    .set({ notes: trimmed, updatedAt: new Date().toISOString() })
+    .where(and(eq(orders.id, id), eq(orders.siteId, siteId)))
+    .returning()
+  if (!updated) notFound('That order was not found.')
+  return updated
+}
+
+/** Resets download count(s) to 0 on digital lines of a paid order. */
+export async function resetOrderDownloads(event: H3Event, id: string, lineId?: string): Promise<{ reset: number }> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const order = await db.query.orders.findFirst({ where: and(eq(orders.id, id), eq(orders.siteId, siteId)), columns: { id: true } })
+  if (!order) notFound('That order was not found.')
+  const rows = await db.update(orderLines)
+    .set({ downloads: 0 })
+    .where(and(
+      eq(orderLines.siteId, siteId),
+      eq(orderLines.orderId, id),
+      eq(orderLines.isDigital, true),
+      lineId ? eq(orderLines.id, lineId) : undefined,
+    ))
+    .returning({ id: orderLines.id })
+  return { reset: rows.length }
+}
+
+/** Resends the order confirmation / receipt email to the customer. */
+export async function resendOrderReceipt(event: H3Event, id: string): Promise<OrderRow> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const order = await db.query.orders.findFirst({ where: and(eq(orders.id, id), eq(orders.siteId, siteId)) })
+  if (!order) notFound('That order was not found.')
+  if (!PAID_STATUSES.includes(order.status as typeof PAID_STATUSES[number])) conflict('Only paid orders have a receipt to resend.')
+  if (!order.email) validationError('This order has no customer email address.')
+  await sendOrderConfirmation(event, order)
+  return order
+}
+
+/** Customer list aggregated from paid orders on this site. */
+export async function listOrderCustomers(event: H3Event, search?: string) {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const term = search?.replace(/[%_]/g, '').trim()
+  const conditions: (SQL | undefined)[] = [
+    eq(orders.siteId, siteId),
+    inArray(orders.status, [...PAID_STATUSES]),
+    sql`${orders.email} != ''`,
+  ]
+  if (term) {
+    conditions.push(or(like(orders.email, `%${term}%`), like(orders.name, `%${term}%`)))
+  }
+  const rows = await db.select({
+    email: orders.email,
+    name: orders.name,
+    currency: orders.currency,
+    totalMinor: orders.totalMinor,
+    refundedMinor: orders.refundedMinor,
+    paidAt: orders.paidAt,
+    createdAt: orders.createdAt,
+  })
+    .from(orders)
+    .where(and(...conditions))
+    .orderBy(desc(orders.paidAt), desc(orders.createdAt))
+    .limit(5000)
+
+  const byEmail = new Map<string, {
+    email: string
+    name: string
+    orderCount: number
+    totalMinor: number
+    currency: string
+    lastOrderAt: string
+  }>()
+  for (const r of rows) {
+    const key = r.email.trim().toLowerCase()
+    const when = r.paidAt ?? r.createdAt
+    const net = Math.max(0, r.totalMinor - r.refundedMinor)
+    const existing = byEmail.get(key)
+    if (!existing) {
+      byEmail.set(key, { email: key, name: r.name, orderCount: 1, totalMinor: net, currency: r.currency, lastOrderAt: when })
+    } else {
+      existing.orderCount++
+      existing.totalMinor += net
+      if (!existing.name && r.name) existing.name = r.name
+    }
+  }
+  const customers = [...byEmail.values()]
+  return { customers, total: customers.length }
 }
