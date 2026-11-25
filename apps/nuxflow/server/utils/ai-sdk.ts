@@ -1,14 +1,62 @@
 import { wrapLanguageModel, type LanguageModel } from 'ai'
 import type { H3Event } from 'h3'
-import { resolveStringSetting, isOllamaAvailable } from './settings'
+import { resolveSetting, resolveStringSetting, isOllamaAvailable } from './settings'
 import { getCfBindings, getWorkersAiBinding } from './cf-env'
 import { isDemoMode } from './demo-mode'
 import { WORKER_MEDIA_PREFIX, workerMediaKey } from './media-url'
 import { fetchBytesCapped } from './bounded-fetch'
 import { AiAllowanceError, allowanceForbidden, assertAiAllowance, checkAiAllowance, recordAiCall, textCredits, type AiPayer, type AiTrigger } from './ai-allowance'
 import { base64ToBytes } from '../../shared/lib/base64'
+import { AI_PROVIDER_MODELS } from '../../shared/lib/ai-models'
 import { httpError } from './response'
 import { errorMessage, isH3Error } from './errors'
+
+export type AiUnavailableReason = 'disabled' | 'demo' | 'unconfigured'
+
+export interface AiStatus {
+  available: boolean
+  reason?: AiUnavailableReason
+}
+
+/** True unless the site explicitly turned AI off (`ai.enabled = false`) or is in demo mode. */
+export async function isAiEnabled(event: H3Event): Promise<boolean> {
+  if (isDemoMode(event)) return false
+  const raw = await resolveSetting(event, 'ai.enabled')
+  return raw !== false && raw !== 'false'
+}
+
+/** Lightweight check for the admin UI: whether AI is enabled and its active provider is configured. */
+export async function getAiStatus(event: H3Event): Promise<AiStatus> {
+  if (isDemoMode(event)) return { available: false, reason: 'demo' }
+  const raw = await resolveSetting(event, 'ai.enabled')
+  if (raw === false || raw === 'false') return { available: false, reason: 'disabled' }
+
+  const provider = (await resolveStringSetting(event, 'ai.provider', 'aiProvider')) || 'workers-ai'
+  switch (provider) {
+    case 'workers-ai':
+      return getWorkersAiBinding(event) ? { available: true } : { available: false, reason: 'unconfigured' }
+    case 'openai':
+      return (await resolveAiKey(event, 'ai.openai_api_key', 'openaiApiKey')).value
+        ? { available: true }
+        : { available: false, reason: 'unconfigured' }
+    case 'anthropic':
+      return (await resolveAiKey(event, 'ai.anthropic_api_key', 'anthropicApiKey')).value
+        ? { available: true }
+        : { available: false, reason: 'unconfigured' }
+    case 'gemini':
+      return (await resolveAiKey(event, 'ai.gemini_api_key', 'geminiApiKey')).value
+        ? { available: true }
+        : { available: false, reason: 'unconfigured' }
+    case 'deepseek':
+      return (await resolveAiKey(event, 'ai.deepseek_api_key', 'deepseekApiKey')).value
+        ? { available: true }
+        : { available: false, reason: 'unconfigured' }
+    case 'ollama':
+      return (await isOllamaAvailable(event)) ? { available: true } : { available: false, reason: 'unconfigured' }
+    default:
+      return { available: false, reason: 'unconfigured' }
+  }
+}
 
 /**
  * 'vision' is for routes that send image bytes to the model (alt-text.post.ts,
@@ -191,9 +239,16 @@ async function resolveProviderModel(event: H3Event, quality: AiQuality, opts: Ge
   // admin action beyond that one uncomment. If the binding genuinely isn't present (not yet
   // uncommented, or a self-hoster on an older wrangler.toml), the workers-ai case below
   // returns null exactly as the old unconfigured-provider default did — no regression.
-  // The public demo never uses AI — env keys included (demo-mode.ts).
-  if (isDemoMode(event)) return null
-  const provider = (await resolveStringSetting(event, 'ai.provider', 'aiProvider')) || 'workers-ai'
+  // The public demo and sites with AI switched off never use AI — env keys included.
+  if (!(await isAiEnabled(event))) return null
+  const [providerRaw, modelFastRaw, modelSmartRaw] = await Promise.all([
+    resolveStringSetting(event, 'ai.provider', 'aiProvider'),
+    resolveStringSetting(event, 'ai.model_fast'),
+    resolveStringSetting(event, 'ai.model_smart'),
+  ])
+  const provider = providerRaw || 'workers-ai'
+  const customFast = modelFastRaw.trim()
+  const customSmart = modelSmartRaw.trim()
 
   switch (provider) {
     case 'workers-ai': {
@@ -217,8 +272,8 @@ async function resolveProviderModel(event: H3Event, quality: AiQuality, opts: Ge
       // deepseek-v4-pro and nemotron-3 (error 5028 once a model is gone).
       // glm-4.7-flash is the cheap default for everyday 'fast' calls (grammar, improve, SEO
       // suggestions) and is not vision-capable, hence the separate 'vision' branch.
-      if (quality === 'vision' || quality === 'smart') return { model: workersai('@cf/qwen/qwen3.8-27b'), payer: 'platform' }
-      return { model: workersai('@cf/zai-org/glm-4.7-flash'), payer: 'platform' }
+      if (quality === 'vision' || quality === 'smart') return { model: workersai(customSmart || AI_PROVIDER_MODELS['workers-ai'].smart), payer: 'platform' }
+      return { model: workersai(customFast || AI_PROVIDER_MODELS['workers-ai'].fast), payer: 'platform' }
     }
     case 'openai': {
       const { value: apiKey, payer } = await resolveAiKey(event, 'ai.openai_api_key', 'openaiApiKey')
@@ -236,7 +291,7 @@ async function resolveProviderModel(event: H3Event, quality: AiQuality, opts: Ge
       // 6.1 Sol is the balanced model, Luna the cheapest. Image input isn't documented for
       // Luna, so 'vision' uses Sol. Both are reasoning models — the SDK drops `temperature`
       // for them itself (improve.post.ts sets one).
-      return { model: openai(quality === 'fast' ? 'gpt-6-luna' : 'gpt-6.1-sol'), payer }
+      return { model: openai(quality === 'fast' ? (customFast || AI_PROVIDER_MODELS.openai.fast) : (customSmart || AI_PROVIDER_MODELS.openai.smart)), payer }
     }
     case 'anthropic': {
       const { value: apiKey, payer } = await resolveAiKey(event, 'ai.anthropic_api_key', 'anthropicApiKey')
@@ -253,7 +308,7 @@ async function resolveProviderModel(event: H3Event, quality: AiQuality, opts: Ge
           headers: gatewayRequestHeaders(token, opts.userId),
         }),
       })
-      return { model: anthropic(quality === 'smart' ? 'claude-sonnet-5-5' : 'claude-haiku-5-5'), payer }
+      return { model: anthropic(quality === 'smart' ? (customSmart || AI_PROVIDER_MODELS.anthropic.smart) : (customFast || AI_PROVIDER_MODELS.anthropic.fast)), payer }
     }
     case 'gemini': {
       const { value: apiKey, payer } = await resolveAiKey(event, 'ai.gemini_api_key', 'geminiApiKey')
@@ -276,7 +331,7 @@ async function resolveProviderModel(event: H3Event, quality: AiQuality, opts: Ge
       // the current generation instead. Given how fast Google is deprecating Gemini model
       // IDs (three generations retired inside a year), re-check
       // https://ai.google.dev/gemini-api/docs/models before assuming these stay valid.
-      return { model: google(quality === 'smart' ? 'gemini-3.1-pro-preview' : 'gemini-3.8-flash'), payer }
+      return { model: google(quality === 'smart' ? (customSmart || AI_PROVIDER_MODELS.gemini.smart) : (customFast || AI_PROVIDER_MODELS.gemini.fast)), payer }
     }
     case 'deepseek': {
       // DeepSeek's chat API has no vision support — returning null here converts what
@@ -295,7 +350,8 @@ async function resolveProviderModel(event: H3Event, quality: AiQuality, opts: Ge
             headers: gatewayRequestHeaders(token, opts.userId),
           }
         : { apiKey, baseURL: 'https://api.deepseek.com/v1' })
-      return { model: deepseek('deepseek-chat'), payer }
+      const deepseekModel = (quality === 'smart' ? customSmart : customFast) || customFast || customSmart || AI_PROVIDER_MODELS.deepseek.fast
+      return { model: deepseek(deepseekModel), payer }
     }
     case 'ollama': {
       // Same reasoning as deepseek above — whether the configured local model is
@@ -320,6 +376,12 @@ async function resolveProviderModel(event: H3Event, quality: AiQuality, opts: Ge
 
 /** Same as getAiSdkModel, but throws the standard 503 instead of returning null. */
 export async function requireAiSdkModel(event: H3Event, quality: AiQuality = 'fast', opts: GetAiSdkModelOptions = {}): Promise<LanguageModel> {
+  if (!isDemoMode(event)) {
+    const raw = await resolveSetting(event, 'ai.enabled')
+    if (raw === false || raw === 'false') {
+      throw httpError({ status: 503, message: 'AI features are turned off for this site. Re-enable them in Settings → AI.' })
+    }
+  }
   const resolved = await resolveAiSdkModel(event, quality, opts)
   if (!resolved) {
     throw httpError({ status: 503, message: 'No AI provider configured. Add an API key in Settings → AI.' })

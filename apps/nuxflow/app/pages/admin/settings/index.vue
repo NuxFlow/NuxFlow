@@ -119,8 +119,11 @@ const payments = reactive<PaymentsState>({
 })
 
 const ai = reactive<AiState>({
+  enabled: true,
   // Unset means Workers AI (ai-sdk.ts), so that's what's shown until a site chooses.
   provider: 'workers-ai',
+  modelFast: '',
+  modelSmart: '',
   openaiApiKey: '',
   anthropicApiKey: '',
   geminiApiKey: '',
@@ -213,7 +216,10 @@ watch(data, (d) => {
   payments.paddleWebhookSecret = (s['payments.paddle_webhook_secret'] as string) ?? ''
   payments.paddleSandbox = s['payments.paddle_sandbox'] === 'true'
 
+  ai.enabled = s['ai.enabled'] !== false && s['ai.enabled'] !== 'false'
   ai.provider = (s['ai.provider'] as string) ?? 'workers-ai'
+  ai.modelFast = (s['ai.model_fast'] as string) ?? ''
+  ai.modelSmart = (s['ai.model_smart'] as string) ?? ''
   ai.openaiApiKey = (s['ai.openai_api_key'] as string) ?? ''
   ai.anthropicApiKey = (s['ai.anthropic_api_key'] as string) ?? ''
   ai.geminiApiKey = (s['ai.gemini_api_key'] as string) ?? ''

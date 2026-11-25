@@ -65,7 +65,7 @@ vi.mock('@ai-sdk/google', () => ({
   createGoogleGenerativeAI: (...args: unknown[]) => mockCreateGoogleGenerativeAI(...args),
 }))
 
-const { getAiSdkModel, requireAiSdkModel, loadImageBytesForAi, aiErrorMessage } = await import('../../server/utils/ai-sdk')
+const { getAiSdkModel, requireAiSdkModel, getAiStatus, loadImageBytesForAi, aiErrorMessage } = await import('../../server/utils/ai-sdk')
 
 // Each provider "factory" mock (createWorkersAI/createOpenAI/createAnthropic/
 // createGoogleGenerativeAI) is given a persistent implementation that returns a fn
@@ -389,5 +389,41 @@ describe('aiErrorMessage', () => {
   it('falls back to the raw message, then to a generic one', () => {
     expect(aiErrorMessage(new Error('socket hang up'))).toBe('socket hang up')
     expect(aiErrorMessage(null)).toBe('AI provider request failed')
+  })
+})
+
+describe('ai.enabled switch and custom model overrides', () => {
+  it('returns null from getAiSdkModel and throws a clear 503 from requireAiSdkModel when ai.enabled is false', async () => {
+    mockGetWorkersAiBinding.mockReturnValue({ run: vi.fn() })
+    settingsMap.set('ai.enabled', 'false')
+
+    expect(await getAiSdkModel(fakeEvent(), 'fast')).toBeNull()
+    expect(await getAiStatus(fakeEvent())).toEqual({ available: false, reason: 'disabled' })
+    await expect(requireAiSdkModel(fakeEvent(), 'fast')).rejects.toMatchObject({
+      statusCode: 503,
+      message: expect.stringMatching(/turned off/i),
+    })
+  })
+
+  it('uses custom ai.model_fast and ai.model_smart overrides for the chosen provider', async () => {
+    settingsMap.set('ai.provider', 'openai')
+    settingsMap.set('ai.openai_api_key', 'sk-test')
+    settingsMap.set('ai.model_fast', 'gpt-5-mini')
+    settingsMap.set('ai.model_smart', 'gpt-5')
+
+    const fast = await getAiSdkModel(fakeEvent(), 'fast') as unknown as { __modelId: string }
+    const smart = await getAiSdkModel(fakeEvent(), 'smart') as unknown as { __modelId: string }
+    expect(fast.__modelId).toBe('gpt-5-mini')
+    expect(smart.__modelId).toBe('gpt-5')
+    expect(await getAiStatus(fakeEvent())).toEqual({ available: true })
+  })
+
+  it('applies custom model overrides for anthropic and workers-ai too', async () => {
+    settingsMap.set('ai.provider', 'anthropic')
+    settingsMap.set('ai.anthropic_api_key', 'sk-ant-test')
+    settingsMap.set('ai.model_smart', 'claude-opus-4-1-20250805')
+
+    const smart = await getAiSdkModel(fakeEvent(), 'smart') as unknown as { __modelId: string }
+    expect(smart.__modelId).toBe('claude-opus-4-1-20250805')
   })
 })

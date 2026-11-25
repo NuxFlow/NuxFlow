@@ -5,6 +5,7 @@ const emit = defineEmits<{ replace: [text: string] }>()
 const props = defineProps<{ selectedText: string }>()
 
 const { aiLoading, aiAlternatives, aiError, triggerAi, noteApplied } = useAiImprove()
+const aiStatus = useAiStatus()
 const instruction = ref<AiInstruction>('improve')
 
 // Labels/values come from the shared canvas package so this list can't drift from
@@ -31,7 +32,11 @@ async function generate(inst: AiInstruction) {
       <span class="text-xs font-semibold text-gray-700 dark:text-gray-300">AI Assistant</span>
     </div>
 
-    <div class="flex flex-wrap gap-1">
+    <p v-if="!aiStatus.available.value" class="text-xs text-gray-500 dark:text-gray-400">
+      {{ aiStatus.message.value }}
+    </p>
+
+    <div v-else class="flex flex-wrap gap-1">
       <UButton
         v-for="action in actions"
         :key="action.value"

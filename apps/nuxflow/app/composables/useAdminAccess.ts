@@ -9,6 +9,8 @@ export interface AdminAccess {
   shop?: boolean
   /** The public demo deployment — some features are switched off. */
   demo?: boolean
+  /** Whether AI features are enabled and configured for this site. */
+  ai?: { available: boolean; reason?: 'disabled' | 'demo' | 'unconfigured' }
 }
 
 // Same useState null-sentinel pattern as 01.session.global.ts's auth:user — fetched once
@@ -47,4 +49,19 @@ export async function fetchAdminAccess(): Promise<AdminAccess | null> {
     })()
   }
   return nuxtApp._adminAccessPromise
+}
+
+/** Reactive AI availability for the admin editor, derived from cached AdminAccess. */
+export function useAiStatus() {
+  const state = useAdminAccessState()
+  if (state.value === undefined && import.meta.client) void fetchAdminAccess()
+  const available = computed(() => state.value?.ai?.available ?? true)
+  const reason = computed(() => state.value?.ai?.reason ?? null)
+  const message = computed(() => {
+    if (reason.value === 'disabled') return 'AI is turned off for this site. An admin can re-enable it in Settings → AI.'
+    if (reason.value === 'demo') return 'AI features are turned off in the public demo.'
+    if (reason.value === 'unconfigured') return 'No AI provider is configured. Add an API key in Settings → AI.'
+    return ''
+  })
+  return { available, reason, message }
 }

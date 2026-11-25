@@ -17,6 +17,7 @@ const isNew = computed(() => id.value === 'new')
 
 // Dates are typed and shown in the site's time zone; only UTC instants are stored.
 const siteTimeZone = await useSiteTimeZone()
+const aiStatus = useAiStatus()
 
 // server: false — the content API requires auth; the SSR $fetch never carries the
 // browser session cookie, so requireUserSession(event) throws and Nuxt marks the
@@ -674,7 +675,8 @@ onUnmounted(() => {
           variant="ghost"
           size="sm"
           icon="i-lucide-languages"
-          title="Translate with AI"
+          :disabled="!aiStatus.available.value"
+          :title="aiStatus.available.value ? 'Translate with AI' : aiStatus.message.value"
           @click="showTranslateModal = true"
         >
           Translate

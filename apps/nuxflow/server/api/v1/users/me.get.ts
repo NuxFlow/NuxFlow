@@ -3,17 +3,19 @@ import { getUserSiteRole, hasSuperAdminRole } from '../../../utils/permissions'
 import { isHostingPlatform } from '../../../utils/hosting-platform'
 import { isDemoMode } from '../../../utils/demo-mode'
 import { isShopOn } from '../../../utils/shop'
+import { getAiStatus } from '../../../utils/ai-sdk'
 
 export default defineEventHandler(async (event) => {
   const session = await requireSession(event)
   const db = useDb(event)
   const siteId = event.context.siteId
 
-  const [siteRole, hasAnySuperAdminGrant, hostingPlatform, shop] = await Promise.all([
+  const [siteRole, hasAnySuperAdminGrant, hostingPlatform, shop, ai] = await Promise.all([
     siteId ? getUserSiteRole(db, session.user.id, siteId) : Promise.resolve(null),
     hasSuperAdminRole(db, session.user.id),
     isHostingPlatform(db),
     siteId ? isShopOn(event) : Promise.resolve(false),
+    siteId ? getAiStatus(event) : Promise.resolve({ available: false, reason: 'unconfigured' as const }),
   ])
   // Matches requireSuperAdmin(): platform actions are only accepted on a site where the
   // caller holds super_admin, so the super-admin UI is only shown there too.
@@ -33,5 +35,7 @@ export default defineEventHandler(async (event) => {
     shop,
     /** The public demo (demo-mode.ts) — the admin shows a banner saying what's switched off. */
     demo: isDemoMode(event),
+    /** Whether AI features are enabled and have a configured provider on this site. */
+    ai,
   }
 })

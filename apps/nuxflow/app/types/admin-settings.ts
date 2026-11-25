@@ -65,7 +65,10 @@ export interface PaymentsState {
 }
 
 export interface AiState {
+  enabled: boolean
   provider: string
+  modelFast: string
+  modelSmart: string
   openaiApiKey: string
   anthropicApiKey: string
   geminiApiKey: string

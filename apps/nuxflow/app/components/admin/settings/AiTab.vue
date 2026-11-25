@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AiState, CloudflareMediaState } from '~/types/admin-settings'
+import { AI_PROVIDER_MODELS, type ConfigurableAiProvider } from '#shared/lib/ai-models'
 
 const ai = defineModel<AiState>('ai', { required: true })
 // Shared with the Media tab (same `cloudflare.account_id` setting): AI Gateway's URL needs it
@@ -34,19 +35,38 @@ const allProviderOptions = [
 ]
 const aiProviderOptions = computed(() => props.ollamaAvailable ? allProviderOptions : allProviderOptions.filter(o => o.value !== 'ollama'))
 
+const providerModels = computed(() => {
+  const key = ai.value.provider as ConfigurableAiProvider
+  return key in AI_PROVIDER_MODELS ? AI_PROVIDER_MODELS[key] : null
+})
+
+// Switching providers clears any custom model IDs so an OpenAI model name isn't accidentally
+// sent to Anthropic (or vice versa).
+watch(() => ai.value.provider, (next, prev) => {
+  if (prev && next !== prev) {
+    ai.value.modelFast = ''
+    ai.value.modelSmart = ''
+  }
+})
+
 // Saved on its own, never by the page's shared Save. That one sends every tab, so it used to
 // write a provider on sites that had never chosen one, moving them off Workers AI.
 const { run, isRunning } = useAdminAction()
 async function save() {
-  await run(() => $fetch<unknown>('/api/v1/settings', {
-    method: 'PATCH',
-    // Ollama's address and model only for Ollama: the form shows example values for them,
-    // which used to be saved for every provider.
-    body: {
-      ai: ai.value.provider === 'ollama' ? ai.value : { ...ai.value, ollamaBaseUrl: undefined, ollamaModel: undefined },
-      cloudflare: { accountId: cloudflare.value.accountId },
-    },
-  }), { successTitle: 'AI settings saved', errorTitle: "Couldn't save AI settings", key: 'save' })
+  await run(async () => {
+    await $fetch<unknown>('/api/v1/settings', {
+      method: 'PATCH',
+      // Ollama's address and model only for Ollama: the form shows example values for them,
+      // which used to be saved for every provider.
+      body: {
+        ai: ai.value.provider === 'ollama' ? ai.value : { ...ai.value, ollamaBaseUrl: undefined, ollamaModel: undefined },
+        cloudflare: { accountId: cloudflare.value.accountId },
+      },
+    })
+    // Refresh cached AdminAccess so editor screens reflect the new AI on/off state immediately.
+    useAdminAccessState().value = undefined
+    void fetchAdminAccess()
+  }, { successTitle: 'AI settings saved', errorTitle: "Couldn't save AI settings", key: 'save' })
 }
 
 // Not useAdminAction(): the result is shown inline next to the button.
@@ -88,8 +108,18 @@ const isLocalOllamaUrl = computed(() => {
     <UCard>
       <template #header><p class="text-sm font-semibold text-gray-900 dark:text-white">AI Configuration</p></template>
       <div class="space-y-4">
+        <div class="flex items-start justify-between gap-4 pb-3 border-b border-gray-200 dark:border-gray-800">
+          <div>
+            <p class="text-sm font-medium text-gray-900 dark:text-white">Enable AI features</p>
+            <p class="text-xs text-gray-500 mt-0.5">
+              Turn off to disable writing tools, page generation, translation, image descriptions, and background AI checks for this site.
+            </p>
+          </div>
+          <USwitch v-model="ai.enabled" aria-label="Enable AI features" />
+        </div>
+
         <UFormField label="Provider">
-          <USelect v-model="ai.provider" :items="aiProviderOptions" class="w-full" />
+          <USelect v-model="ai.provider" :items="aiProviderOptions" :disabled="!ai.enabled" class="w-full" />
         </UFormField>
 
         <!-- These two can't read images, so the image features have no model to use. -->
@@ -155,6 +185,48 @@ const isLocalOllamaUrl = computed(() => {
             <UInput v-model="ai.ollamaModel" placeholder="llama3.2" />
           </UFormField>
         </template>
+
+        <div v-if="providerModels && ai.enabled" class="pt-3 border-t border-gray-200 dark:border-gray-800 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Model overrides (optional)</p>
+              <p class="text-xs text-gray-500 mt-0.5">Leave blank to use NuxFlow's built-in defaults for this provider.</p>
+            </div>
+            <UButton
+              v-if="ai.modelFast || ai.modelSmart"
+              size="xs"
+              variant="ghost"
+              color="neutral"
+              @click="ai.modelFast = ''; ai.modelSmart = ''"
+            >
+              Reset to defaults
+            </UButton>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <UFormField label="Fast model" hint="Grammar, improve, SEO suggestions">
+              <UInput
+                v-model="ai.modelFast"
+                :placeholder="providerModels.fast"
+                list="ai-fast-model-suggestions"
+                class="w-full font-mono text-xs"
+              />
+              <datalist id="ai-fast-model-suggestions">
+                <option v-for="m in providerModels.suggestions.fast" :key="m" :value="m" />
+              </datalist>
+            </UFormField>
+            <UFormField label="Smart / vision model" hint="Page generation, translation, alt text">
+              <UInput
+                v-model="ai.modelSmart"
+                :placeholder="providerModels.smart"
+                list="ai-smart-model-suggestions"
+                class="w-full font-mono text-xs"
+              />
+              <datalist id="ai-smart-model-suggestions">
+                <option v-for="m in providerModels.suggestions.smart" :key="m" :value="m" />
+              </datalist>
+            </UFormField>
+          </div>
+        </div>
       </div>
     </UCard>
 
