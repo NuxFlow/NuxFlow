@@ -65,6 +65,8 @@ export interface AdminRedirect {
   /** Empty for 410 Gone. */
   to: string
   statusCode: number
+  hitCount: number
+  lastUsedAt: string | null
   createdAt: string
 }
 

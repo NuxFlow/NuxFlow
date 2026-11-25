@@ -175,6 +175,7 @@ const columns = [
   { accessorKey: 'from', header: 'From' },
   { accessorKey: 'to', header: 'To' },
   { accessorKey: 'statusCode', header: 'Type' },
+  { accessorKey: 'hitCount', header: 'Usage' },
   { id: 'actions', header: actionsHeader },
 ]
 
@@ -195,7 +196,7 @@ const notFoundColumns = [
         <div class="flex items-center justify-between gap-3">
           <div>
             <p class="text-sm font-semibold text-gray-900 dark:text-white">{{ editing ? 'Edit redirect' : 'Add redirect' }}</p>
-            <p class="text-xs text-gray-400 mt-0.5">Matched case-insensitively, ignoring trailing slashes and query strings (which are passed on). Renaming a published page's slug adds its redirect automatically.</p>
+            <p class="text-xs text-gray-400 mt-0.5">Matched case-insensitively, ignoring trailing slashes and query strings (which are passed on). Use <code>*</code> for wildcards (e.g. <code>/old-blog/*</code> → <code>/blog/*</code> or <code>/blog/$1</code>). Renaming a published page's slug adds its redirect automatically.</p>
           </div>
           <div class="flex items-center gap-2">
             <UButton v-if="redirectData?.redirects.length" size="sm" variant="outline" icon="i-lucide-download" @click="exportCsv">Export CSV</UButton>
@@ -270,6 +271,13 @@ const notFoundColumns = [
           >
             {{ row.original.statusCode }} {{ STATUS_BADGE[row.original.statusCode as RedirectStatusCode]?.label }}
           </UBadge>
+        </template>
+        <template #hitCount-cell="{ row }">
+          <div class="text-xs tabular-nums">
+            <span class="font-medium text-gray-700 dark:text-gray-300">{{ (row.original.hitCount ?? 0).toLocaleString() }}</span>
+            <span v-if="row.original.lastUsedAt" class="block text-gray-400">{{ formatLocalDate(row.original.lastUsedAt) }}</span>
+            <span v-else class="block text-gray-400">Never</span>
+          </div>
         </template>
         <template #actions-cell="{ row }">
           <div class="flex justify-end gap-1">

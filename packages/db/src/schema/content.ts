@@ -447,6 +447,8 @@ export const redirects = sqliteTable('redirects', {
   from: text('from').notNull(),
   to: text('to').notNull(),
   statusCode: integer('status_code').notNull().default(301),
+  hitCount: integer('hit_count').notNull().default(0),
+  lastUsedAt: text('last_used_at'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_redirects_site_from').on(t.siteId, t.from),

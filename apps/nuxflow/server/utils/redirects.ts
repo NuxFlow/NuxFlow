@@ -41,10 +41,10 @@ export type RedirectRule = z.infer<typeof redirectRuleSchema>
 
 export interface SavedRedirect { id: string; from: string; to: string; statusCode: number; action: 'created' | 'updated' | 'unchanged' }
 
-interface PlannedRow { id: string; from: string; to: string; statusCode: number; createdAt: string; normFrom: string; normTo: string | null }
+interface PlannedRow { id: string; from: string; to: string; statusCode: number; hitCount: number; lastUsedAt: string | null; createdAt: string; normFrom: string; normTo: string | null }
 
-// D1 allows 100 bound parameters per statement: a redirects row binds 6, an id list 1 each.
-const INSERT_ROWS_PER_STATEMENT = 15
+// D1 allows 100 bound parameters per statement: a redirects row binds 8, an id list 1 each.
+const INSERT_ROWS_PER_STATEMENT = 12
 const DELETE_IDS_PER_STATEMENT = 90
 
 function sqliteNow(): string {
@@ -67,7 +67,7 @@ export async function saveRedirects(
 ): Promise<SavedRedirect[]> {
   const loaded = await db.query.redirects.findMany({
     where: eq(redirects.siteId, siteId),
-    columns: { id: true, from: true, to: true, statusCode: true, createdAt: true },
+    columns: { id: true, from: true, to: true, statusCode: true, hitCount: true, lastUsedAt: true, createdAt: true },
   })
   const original = new Set(loaded.map(r => r.id))
   const rows = new Map<string, PlannedRow>(loaded.map(r => [r.id, {
@@ -115,14 +115,14 @@ export async function saveRedirects(
     } else {
       id = ulid()
       action = 'created'
-      rows.set(id, { id, from, to, statusCode: rule.statusCode, createdAt: sqliteNow(), normFrom: from, normTo })
+      rows.set(id, { id, from, to, statusCode: rule.statusCode, hitCount: 0, lastUsedAt: null, createdAt: sqliteNow(), normFrom: from, normTo })
       touched.add(id)
     }
 
-    if (normTo !== null) {
-      // Flatten chains that now end at this rule's source.
+    if (normTo !== null && !from.includes('*') && !to.includes('*')) {
+      // Flatten chains that now end at this rule's source (exact rules only).
       for (const r of [...rows.values()]) {
-        if (r.id === id || r.normTo !== from) continue
+        if (r.id === id || r.normTo !== from || r.normFrom.includes('*')) continue
         if (r.normFrom === normTo) {
           // B→A while adding A→B: the old rule would loop; the newer intent wins.
           remove(r.id)
@@ -145,7 +145,7 @@ export async function saveRedirects(
   }
   for (const part of chunk(rewrite, INSERT_ROWS_PER_STATEMENT)) {
     statements.push(db.insert(redirects).values(part.map(r => ({
-      id: r.id, siteId, from: r.from, to: r.to, statusCode: r.statusCode, createdAt: r.createdAt,
+      id: r.id, siteId, from: r.from, to: r.to, statusCode: r.statusCode, hitCount: r.hitCount, lastUsedAt: r.lastUsedAt, createdAt: r.createdAt,
     }))))
   }
   if (statements.length) {
