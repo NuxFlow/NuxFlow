@@ -59,6 +59,7 @@ const PRODUCTS_TO = '/admin/content?type=product'
 
 export const ADMIN_NAV: AdminNavItem[] = [
   { label: 'Dashboard', to: '/admin', icon: 'i-lucide-layout-dashboard' },
+  { label: 'My account', to: '/admin/account', icon: 'i-lucide-user', hidden: true },
   { label: 'Analytics', to: '/admin/analytics', icon: 'i-lucide-chart-line', minRole: 'editor' },
 
   { label: 'All content', to: '/admin/content', icon: 'i-lucide-files', group: 'content' },

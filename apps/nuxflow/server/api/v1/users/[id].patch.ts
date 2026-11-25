@@ -2,7 +2,7 @@ import { requireSiteId } from '../../../utils/site-context'
 import { z } from 'zod'
 import { useDb } from '../../../utils/db'
 import { userSiteRoles, siteInvitations } from '@nuxflow/db/schema'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { ASSIGNABLE_ROLES } from '@nuxflow/db/roles'
 import { requireRole, getUserSiteRole, assertNotSelfTarget, assertTargetNotSuperAdmin } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
@@ -51,6 +51,11 @@ export default defineEventHandler(async (event) => {
     }
 
     assertTargetNotSuperAdmin(existing.role, 'Cannot modify a super admin\'s role')
+    if (existing.role === 'admin' && body.role !== 'admin') {
+      const [row] = await db.select({ n: sql<number>`count(*)` }).from(userSiteRoles)
+        .where(and(eq(userSiteRoles.siteId, siteId), inArray(userSiteRoles.role, ['admin', 'super_admin'])))
+      if ((row?.n ?? 0) <= 1) conflict('This site must keep at least one admin')
+    }
     // Moving someone between member and team uses up a place in the other limit.
     if (limitForRole(existing.role) !== limitForRole(body.role)) await assertWithinPlan(event, limitForRole(body.role))
 
