@@ -51,6 +51,7 @@ function paymentLabel(row: AdminRsvp): string {
   if (row.paymentStatus === 'refunded') return row.paymentMethod === 'pass' ? 'Sessions returned' : 'Refunded'
   if (row.paymentStatus !== 'paid') return row.status === 'confirmed' && data.value?.event.eventPrice ? 'Not paid online' : ''
   if (row.paymentMethod === 'pass') return row.creditsSpent === 1 ? 'Class pass (1 session)' : `Class pass (${row.creditsSpent} sessions)`
+  if (row.paymentMethod === 'door') return row.amountPaid != null && row.amountPaid > 0 ? `${formatPrice(row.amountPaid, row.currency ?? 'USD')} (at the door)` : 'Paid at the door'
   return row.amountPaid != null ? formatPrice(row.amountPaid, row.currency ?? 'USD') : 'Paid'
 }
 
@@ -76,12 +77,25 @@ async function setStatus(row: AdminRsvp, status: 'confirmed' | 'waitlist' | 'can
   await refresh()
 }
 
+async function markPaid(row: AdminRsvp) {
+  const url: string = `/api/v1/rsvps/${row.id}`
+  await run(() => $fetch<unknown, string>(url, { method: 'PATCH', body: { paymentStatus: 'paid' } }), {
+    key: `row:${row.id}`,
+    successTitle: `${row.name} marked as paid at the door`,
+    errorTitle: `Couldn't mark ${row.name} as paid`,
+  })
+  await refresh()
+}
+
 function rowActions(row: AdminRsvp) {
   const actions = []
   if (row.status !== 'confirmed') actions.push({ label: 'Mark as coming', icon: 'i-lucide-check', onSelect: () => setStatus(row, 'confirmed') })
+  if (row.status !== 'cancelled' && row.paymentStatus !== 'paid' && (data.value?.event.eventPrice ?? 0) > 0) {
+    actions.push({ label: 'Mark paid at the door', icon: 'i-lucide-banknote', onSelect: () => markPaid(row) })
+  }
   if (row.status === 'confirmed' && row.paymentStatus !== 'paid') actions.push({ label: 'Move to waitlist', icon: 'i-lucide-clock', onSelect: () => setStatus(row, 'waitlist') })
   if (row.status !== 'cancelled') {
-    actions.push({ label: row.paymentStatus === 'paid' ? 'Cancel and refund' : 'Cancel their place', icon: 'i-lucide-x', onSelect: () => setStatus(row, 'cancelled') })
+    actions.push({ label: row.paymentStatus === 'paid' && row.paymentMethod !== 'door' ? 'Cancel and refund' : 'Cancel their place', icon: 'i-lucide-x', onSelect: () => setStatus(row, 'cancelled') })
   }
   actions.push({ label: 'Erase their details', icon: 'i-lucide-trash-2', color: 'error' as const, onSelect: () => { eraseRow.value = row } })
   return [actions]

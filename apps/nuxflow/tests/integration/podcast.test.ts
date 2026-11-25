@@ -8,7 +8,7 @@ import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole, seedContentType, seedContentItem, seedMedia } from '../helpers/seed'
-import { durationSeconds, parseEpisode } from '../../shared/lib/podcast'
+import { durationSeconds, formatDuration, parseEpisode } from '../../shared/lib/podcast'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
@@ -43,7 +43,7 @@ beforeAll(async () => {
   await seedRole(db, adminId, SITE, 'admin')
   postType = await seedContentType(db, SITE, { slug: 'post', name: 'Posts', singularName: 'Post' })
   await seedMedia(db, SITE, { url: '/_nuxflow/media/ep1.mp3', mimeType: 'audio/mpeg', size: 12345678, originalName: 'ep1.mp3' })
-  await seedContentItem(db, SITE, postType, { slug: 'ep-1', title: 'Episode one & more', status: 'published', visibility: 'public', publishedAt: '2026-11-01 10:00:00', excerpt: 'We talk <bread>.', settings: { podcast: { audioUrl: '/_nuxflow/media/ep1.mp3', duration: '45:10', episode: 1, season: 2 } } })
+  await seedContentItem(db, SITE, postType, { slug: 'ep-1', title: 'Episode one & more', status: 'published', visibility: 'public', publishedAt: '2026-11-01 10:00:00', excerpt: 'We talk <bread>.', settings: { podcast: { audioUrl: '/_nuxflow/media/ep1.mp3', duration: '45:10', episode: 1, season: 2, episodeType: 'trailer', artwork: '/_nuxflow/media/ep1-art.jpg' } } })
   await seedContentItem(db, SITE, postType, { slug: 'not-an-episode', title: 'Just a post', status: 'published', visibility: 'public' })
   await seedContentItem(db, SITE, postType, { slug: 'draft-ep', title: 'Draft', status: 'draft', settings: { podcast: { audioUrl: '/_nuxflow/media/x.mp3' } } })
 })
@@ -77,6 +77,8 @@ describe('/podcast.xml', () => {
     expect(xml).toContain('<itunes:duration>2710</itunes:duration>')
     expect(xml).toContain('<itunes:episode>1</itunes:episode>')
     expect(xml).toContain('<itunes:season>2</itunes:season>')
+    expect(xml).toContain('<itunes:episodeType>trailer</itunes:episodeType>')
+    expect(xml).toContain('<itunes:image href="https://pod.localhost/_nuxflow/media/ep1-art.jpg" />')
     expect(xml).toContain('<![CDATA[Episode one & more]]>')
     expect(xml).not.toContain('Just a post')
     expect(xml).not.toContain('Draft')
@@ -91,11 +93,23 @@ describe('an episode page', () => {
 })
 
 describe('parsing', () => {
-  it('reads durations and refuses odd audio links', () => {
+  it('reads durations, formats seconds, and parses episode type and artwork', () => {
     expect(durationSeconds('45:10')).toBe(2710)
     expect(durationSeconds('1:02:03')).toBe(3723)
     expect(durationSeconds('ten minutes')).toBeNull()
+    expect(formatDuration(2710)).toBe('45:10')
+    expect(formatDuration(3723)).toBe('1:02:03')
+    expect(formatDuration(0)).toBe('')
     expect(parseEpisode({ podcast: { audioUrl: 'javascript:alert(1)' } })).toBeNull()
-    expect(parseEpisode({ podcast: { audioUrl: 'https://cdn.test/a.mp3', duration: 'soon', episode: -1 } })).toMatchObject({ duration: '', episode: null })
+    expect(parseEpisode({ podcast: { audioUrl: 'https://cdn.test/a.mp3', duration: 'soon', episode: -1, episodeType: 'bonus', artwork: 'https://cdn.test/art.jpg' } })).toMatchObject({
+      duration: '',
+      episode: null,
+      episodeType: 'bonus',
+      artwork: 'https://cdn.test/art.jpg',
+    })
+    expect(parseEpisode({ podcast: { audioUrl: 'https://cdn.test/a.mp3', episodeType: 'bogus', artwork: 'javascript:alert(1)' } })).toMatchObject({
+      episodeType: 'full',
+      artwork: '',
+    })
   })
 })

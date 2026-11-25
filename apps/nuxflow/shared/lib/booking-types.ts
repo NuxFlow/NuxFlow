@@ -9,6 +9,7 @@ export type RsvpStatus = 'pending' | 'held' | 'offered' | 'confirmed' | 'waitlis
 /** Whether a date can still be booked: places left, waitlist only, or not at all. */
 export type RsvpState = 'open' | 'waitlist' | 'closed'
 export type BookingMethod = 'card' | 'pass'
+export type RsvpPaymentMethod = BookingMethod | 'door'
 
 /** One date of a repeating event, as the booking form lists it. */
 export interface BookableDate {
@@ -165,7 +166,7 @@ export interface AdminRsvp {
   status: RsvpStatus
   /** The date of a repeating event; empty for a one-off. */
   occurrenceDate: string
-  paymentMethod: BookingMethod | null
+  paymentMethod: RsvpPaymentMethod | null
   paymentStatus: 'paid' | 'refunded' | null
   amountPaid: number | null
   currency: string | null

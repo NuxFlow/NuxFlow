@@ -8,32 +8,67 @@ import { writeAuditLog } from '../../../utils/audit'
 import { emailOrganiserChange, getRsvpEvent, setRsvpStatus, slotOf } from '../../../utils/event-rsvp'
 
 const bodySchema = z.object({
-  status: z.enum(['confirmed', 'waitlist', 'cancelled']),
+  status: z.enum(['confirmed', 'waitlist', 'cancelled']).optional(),
+  paymentStatus: z.enum(['paid']).optional(),
+}).refine(b => b.status !== undefined || b.paymentStatus !== undefined, {
+  message: 'Provide status or paymentStatus',
 })
 
 // The organiser moves someone: off the waitlist (even past the capacity), back onto it, or
 // off the list. The person is told by email. Cancelling always gives back what they paid,
 // whatever the event's own cancellation rule says: that rule is for people cancelling themselves.
+// Organisers can also mark an unpaid booking as paid at the door.
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'editor')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const rsvpId = getRouterParam(event, 'id')!
-  const { status } = await parseBody(event, bodySchema)
+  const { status, paymentStatus } = await parseBody(event, bodySchema)
 
   const row = await db.query.eventRsvps.findFirst({
     where: and(eq(eventRsvps.id, rsvpId), eq(eventRsvps.siteId, siteId)),
   })
   const item = await getRsvpEvent(db, siteId, row?.contentItemId ?? '')
   if (!row || !item) notFound('That booking was not found.')
-  if (row.status === status) return { id: row.id, status }
-  if (status === 'waitlist' && row.paymentStatus === 'paid') {
+
+  if (paymentStatus === 'paid' && !status) {
+    if (row.status === 'cancelled') conflict('Cannot mark a cancelled booking as paid.')
+    if (row.paymentStatus === 'paid') return { id: row.id, status: row.status, paymentStatus: 'paid', paymentMethod: row.paymentMethod }
+    const now = new Date().toISOString()
+    const amountPaid = (item.eventPrice ?? 0) * row.seats
+    const currency = item.eventCurrency || 'USD'
+    const nextStatus = (row.status === 'pending' || row.status === 'held' || row.status === 'offered') ? 'confirmed' : row.status
+    await db.update(eventRsvps)
+      .set({
+        status: nextStatus,
+        paymentStatus: 'paid',
+        paymentMethod: 'door',
+        amountPaid,
+        currency,
+        holdExpiresAt: nextStatus === 'confirmed' ? null : row.holdExpiresAt,
+        confirmedAt: nextStatus === 'confirmed' ? (row.confirmedAt ?? now) : row.confirmedAt,
+        updatedAt: now,
+      })
+      .where(and(eq(eventRsvps.id, row.id), eq(eventRsvps.siteId, siteId)))
+    await writeAuditLog(event, userId, {
+      action: 'update',
+      resource: 'event_rsvp',
+      resourceId: row.id,
+      before: { status: row.status, paymentStatus: row.paymentStatus, paymentMethod: row.paymentMethod },
+      after: { status: nextStatus, paymentStatus: 'paid', paymentMethod: 'door', amountPaid, currency },
+    })
+    return { id: row.id, status: nextStatus, paymentStatus: 'paid', paymentMethod: 'door', amountPaid, currency }
+  }
+
+  const targetStatus = status!
+  if (row.status === targetStatus) return { id: row.id, status: targetStatus }
+  if (targetStatus === 'waitlist' && row.paymentStatus === 'paid') {
     conflict('This person has paid for their place. Cancel it instead, so they get their money back.')
   }
 
-  const refund = await setRsvpStatus(event, row, status, { refund: true })
+  const refund = await setRsvpStatus(event, row, targetStatus, { refund: true })
   const slot = slotOf(item, row.occurrenceDate) ?? { ...item, occurrenceDate: row.occurrenceDate, eventStartAt: row.startsAt ?? item.eventStartAt, eventEndAt: null }
-  await emailOrganiserChange(event, slot, row, status, refund)
-  await writeAuditLog(event, userId, { action: 'update', resource: 'event_rsvp', resourceId: row.id, before: { status: row.status }, after: { status, refund } })
-  return { id: row.id, status, refund }
+  await emailOrganiserChange(event, slot, row, targetStatus, refund)
+  await writeAuditLog(event, userId, { action: 'update', resource: 'event_rsvp', resourceId: row.id, before: { status: row.status }, after: { status: targetStatus, refund } })
+  return { id: row.id, status: targetStatus, refund }
 })

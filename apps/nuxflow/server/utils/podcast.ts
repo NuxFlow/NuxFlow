@@ -89,7 +89,7 @@ export async function buildPodcastFeed(event: H3Event, siteId: string): Promise<
     const link = `${base}${e.path}`
     const summary = e.excerpt || e.seoDescription || ''
     const seconds = ep.duration ? durationSeconds(ep.duration) : null
-    const image = e.ogImage ? absoluteUrl(e.ogImage, base) : null
+    const image = (ep.artwork || e.ogImage) ? absoluteUrl(ep.artwork || e.ogImage!, base) : null
     return `
     <item>
       <title><![CDATA[${cdataSafe(e.title)}]]></title>
@@ -101,6 +101,7 @@ export async function buildPodcastFeed(event: H3Event, siteId: string): Promise<
       ${seconds !== null ? `<itunes:duration>${seconds}</itunes:duration>` : ''}
       ${ep.episode ? `<itunes:episode>${ep.episode}</itunes:episode>` : ''}
       ${ep.season ? `<itunes:season>${ep.season}</itunes:season>` : ''}
+      <itunes:episodeType>${ep.episodeType}</itunes:episodeType>
       <itunes:explicit>${ep.explicit || podcast.explicit ? 'true' : 'false'}</itunes:explicit>
       ${image ? `<itunes:image href="${escXml(image)}" />` : ''}
     </item>`

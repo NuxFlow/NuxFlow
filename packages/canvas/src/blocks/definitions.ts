@@ -1320,7 +1320,6 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
         type: 'text',
         translatable: false,
         placeholder: 'No filter',
-        condition: props => props.displayMode === 'week',
       },
       {
         key: 'timeframe',
