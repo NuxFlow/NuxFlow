@@ -12,9 +12,14 @@ const props = defineProps<{
     canonicalUrl?: string
     focusKeyword?: string
     metaRobots?: string
+    socialTitle?: string
+    socialDescription?: string
+    socialImage?: string
+    schemaType?: string
   }
   title?: string
   slug?: string
+  featuredImage?: string
   contentId?: string
   /** The page's public path once saved (a translation's or the homepage's differs from its slug). */
   publicPath?: string
@@ -33,6 +38,10 @@ const local = reactive({
   canonicalUrl: props.modelValue.canonicalUrl ?? '',
   focusKeyword: props.modelValue.focusKeyword ?? '',
   metaRobots: props.modelValue.metaRobots ?? '',
+  socialTitle: props.modelValue.socialTitle ?? '',
+  socialDescription: props.modelValue.socialDescription ?? '',
+  socialImage: props.modelValue.socialImage ?? '',
+  schemaType: props.modelValue.schemaType ?? '',
 })
 watch(local, (v) => emit('update:modelValue', { ...v }))
 
@@ -45,6 +54,10 @@ watch(() => props.modelValue, (v) => {
   if (v.canonicalUrl !== undefined) local.canonicalUrl = v.canonicalUrl ?? ''
   if (v.focusKeyword !== undefined) local.focusKeyword = v.focusKeyword ?? ''
   if (v.metaRobots !== undefined) local.metaRobots = v.metaRobots ?? ''
+  if (v.socialTitle !== undefined) local.socialTitle = v.socialTitle ?? ''
+  if (v.socialDescription !== undefined) local.socialDescription = v.socialDescription ?? ''
+  if (v.socialImage !== undefined) local.socialImage = v.socialImage ?? ''
+  if (v.schemaType !== undefined) local.schemaType = v.schemaType ?? ''
 }, { deep: true })
 
 const showPassword = ref(false)
@@ -80,6 +93,27 @@ const previewUrl = computed(() => {
 })
 const previewTitle = computed(() => local.seoTitle || props.title || 'Page title')
 const previewDesc = computed(() => local.seoDescription || 'Meta description will appear here…')
+const socialPreviewTitle = computed(() => local.socialTitle || previewTitle.value)
+const socialPreviewDesc = computed(() => local.socialDescription || previewDesc.value)
+const socialPreviewImage = computed(() => local.socialImage || props.featuredImage || '')
+const showShareImagePicker = ref(false)
+
+const SCHEMA_AUTO = '__auto__'
+const schemaOptions = [
+  { value: SCHEMA_AUTO, label: 'Auto (based on content type)' },
+  { value: 'Article', label: 'Article' },
+  { value: 'BlogPosting', label: 'Blog post (BlogPosting)' },
+  { value: 'NewsArticle', label: 'News article' },
+  { value: 'HowTo', label: 'How-to guide' },
+  { value: 'WebPage', label: 'Web page' },
+  { value: 'AboutPage', label: 'About page' },
+  { value: 'ContactPage', label: 'Contact page' },
+  { value: 'Service', label: 'Service' },
+]
+const schemaSelectValue = computed({
+  get: () => local.schemaType || SCHEMA_AUTO,
+  set: (v: string) => { local.schemaType = v === SCHEMA_AUTO ? '' : v },
+})
 
 // Keyword presence check for focus keyword across title, description, slug, and body.
 const keywordLower = computed(() => local.focusKeyword.trim().toLowerCase())
@@ -235,6 +269,45 @@ const readabilityColor = computed(() => {
       <UFormField label="Robots" hint="Override the global robots setting for this page">
         <USelect v-model="metaRobotsSelectValue" :items="robotsOptions" />
       </UFormField>
+
+      <UFormField label="Schema type" hint="Structured data @type for search engines">
+        <USelect v-model="schemaSelectValue" :items="schemaOptions" />
+      </UFormField>
+
+      <div class="pt-3 border-t border-gray-100 dark:border-gray-800 space-y-3">
+        <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Social sharing (Facebook / X)</p>
+        <!-- Social card preview -->
+        <div class="rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden bg-gray-50 dark:bg-gray-950">
+          <div v-if="socialPreviewImage" class="aspect-[1.91/1] bg-gray-200 dark:bg-gray-800 overflow-hidden">
+            <img :src="socialPreviewImage" :alt="socialPreviewTitle" class="w-full h-full object-cover">
+          </div>
+          <div class="p-2.5 space-y-0.5">
+            <p class="text-[10px] uppercase tracking-wide text-gray-400 truncate">{{ siteHost }}</p>
+            <p class="text-xs font-semibold text-gray-900 dark:text-white line-clamp-1">{{ socialPreviewTitle }}</p>
+            <p class="text-[11px] text-gray-500 dark:text-gray-400 line-clamp-2">{{ socialPreviewDesc }}</p>
+          </div>
+        </div>
+
+        <UFormField label="Share title" hint="Optional — defaults to SEO title">
+          <UInput v-model="local.socialTitle" :placeholder="previewTitle" maxlength="200" size="sm" />
+        </UFormField>
+        <UFormField label="Share description" hint="Optional — defaults to meta description">
+          <UTextarea v-model="local.socialDescription" :placeholder="previewDesc" :rows="2" maxlength="500" size="sm" class="w-full" />
+        </UFormField>
+        <UFormField label="Share image" hint="Optional — overrides the featured image when shared on social media">
+          <div class="flex items-center gap-2">
+            <UInput v-model="local.socialImage" placeholder="Uses featured image if blank" size="sm" class="flex-1" />
+            <UButton size="xs" variant="outline" color="neutral" icon="i-lucide-image" @click="showShareImagePicker = true">Pick</UButton>
+            <UButton v-if="local.socialImage" size="xs" variant="ghost" color="neutral" icon="i-lucide-x" aria-label="Clear share image" @click="local.socialImage = ''" />
+          </div>
+        </UFormField>
+        <EditorMediaPicker
+          v-if="showShareImagePicker"
+          v-model:open="showShareImagePicker"
+          accept="image"
+          @select="(m: { url: string }) => { local.socialImage = m.url; showShareImagePicker = false }"
+        />
+      </div>
 
       <UFormField label="Content access" hint="Who can view this content">
         <USelect v-model="local.access" :items="accessOptions" />

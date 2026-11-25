@@ -110,6 +110,37 @@ describe('buildPageJsonLd', () => {
     expect(JSON.stringify(out)).not.toContain('undefined')
     expect(Object.keys(out[0]!)).not.toContain('description')
   })
+
+  it('honours explicit schemaType overrides and includes primary category in BreadcrumbList', () => {
+    const out = buildPageJsonLd({
+      title: 'Breaking Release',
+      description: 'Major update released today.',
+      url: 'https://example.com/breaking-release',
+      type: { slug: 'post', name: 'Post' },
+      schemaType: 'NewsArticle',
+      terms: [
+        { isHierarchical: true, termName: 'Announcements', path: '/category/announcements' },
+        { isHierarchical: false, termName: 'release' },
+      ],
+    }, { name: 'Example', base: 'https://example.com' })
+
+    expect(out[0]!['@type']).toBe('NewsArticle')
+    const crumbs = out.find(s => s['@type'] === 'BreadcrumbList') as { itemListElement: Array<{ position: number; name: string; item: string }> }
+    expect(crumbs.itemListElement).toEqual([
+      { '@type': 'ListItem', position: 1, name: 'Example', item: 'https://example.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Blog', item: 'https://example.com/blog' },
+      { '@type': 'ListItem', position: 3, name: 'Announcements', item: 'https://example.com/category/announcements' },
+      { '@type': 'ListItem', position: 4, name: 'Breaking Release', item: 'https://example.com/breaking-release' },
+    ])
+
+    const aboutOut = buildPageJsonLd({
+      title: 'About Us',
+      url: 'https://example.com/about',
+      type: { slug: 'page', name: 'Page' },
+      schemaType: 'AboutPage',
+    }, { name: 'Example', base: 'https://example.com' })
+    expect(aboutOut[0]!['@type']).toBe('AboutPage')
+  })
 })
 
 describe('SEO admin form mapping', () => {

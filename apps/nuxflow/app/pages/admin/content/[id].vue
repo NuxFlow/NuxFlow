@@ -76,6 +76,10 @@ const form = reactive({
   canonicalUrl: '',
   focusKeyword: '',
   metaRobots: '',
+  socialTitle: '',
+  socialDescription: '',
+  socialImage: '',
+  schemaType: '',
   excerpt: '',
   ogImage: '',
   access: 'public' as string,
@@ -201,6 +205,10 @@ watch(item, (val) => {
   form.canonicalUrl = val.canonicalUrl ?? ''
   form.focusKeyword = val.focusKeyword ?? ''
   form.metaRobots = val.metaRobots ?? ''
+  form.socialTitle = String((val.settings as Record<string, unknown> | null)?.socialTitle ?? '')
+  form.socialDescription = String((val.settings as Record<string, unknown> | null)?.socialDescription ?? '')
+  form.socialImage = String((val.settings as Record<string, unknown> | null)?.socialImage ?? '')
+  form.schemaType = String((val.settings as Record<string, unknown> | null)?.schemaType ?? '')
   form.excerpt = val.excerpt ?? ''
   form.ogImage = val.ogImage ?? ''
   form.access = (val.settings as Record<string, unknown> | null)?.access as string ?? 'public'
@@ -463,7 +471,15 @@ async function save(overrideStatus?: string) {
       excerpt: form.excerpt || null,
       ogImage: form.ogImage || null,
       // The whole settings object is replaced on save, so everything kept in it is sent.
-      settings: { access: form.access, ...(form.intakeFormId ? { intakeFormId: form.intakeFormId } : {}), ...(form.podcast.audioUrl ? { podcast: { ...form.podcast } } : {}) },
+      settings: {
+        access: form.access,
+        ...(form.intakeFormId ? { intakeFormId: form.intakeFormId } : {}),
+        ...(form.podcast.audioUrl ? { podcast: { ...form.podcast } } : {}),
+        ...(form.socialTitle.trim() ? { socialTitle: form.socialTitle.trim() } : {}),
+        ...(form.socialDescription.trim() ? { socialDescription: form.socialDescription.trim() } : {}),
+        ...(form.socialImage.trim() ? { socialImage: form.socialImage.trim() } : {}),
+        ...(form.schemaType.trim() ? { schemaType: form.schemaType.trim() } : {}),
+      },
       allowComments: form.allowComments,
       eventStartAt: eventDateForSave(form.eventStartAt, form.eventAllDay),
       eventEndAt: eventDateForSave(form.eventEndAt, form.eventAllDay),
@@ -801,9 +817,14 @@ onUnmounted(() => {
             canonicalUrl: form.canonicalUrl,
             focusKeyword: form.focusKeyword,
             metaRobots: form.metaRobots,
+            socialTitle: form.socialTitle,
+            socialDescription: form.socialDescription,
+            socialImage: form.socialImage,
+            schemaType: form.schemaType,
           }"
           :title="form.title"
           :slug="form.slug"
+          :featured-image="form.ogImage"
           :public-path="item?.slug === form.slug ? item?.publicPath : undefined"
           :content-id="isNew ? undefined : id"
           :body-html="bodyHtml"
@@ -815,6 +836,10 @@ onUnmounted(() => {
             form.canonicalUrl = v.canonicalUrl ?? ''
             form.focusKeyword = v.focusKeyword ?? ''
             form.metaRobots = v.metaRobots ?? ''
+            form.socialTitle = v.socialTitle ?? ''
+            form.socialDescription = v.socialDescription ?? ''
+            form.socialImage = v.socialImage ?? ''
+            form.schemaType = v.schemaType ?? ''
           }"
         />
 
