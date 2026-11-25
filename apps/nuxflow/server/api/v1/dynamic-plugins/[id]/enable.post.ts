@@ -4,11 +4,14 @@ import { requireRole } from '../../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../../utils/audit'
 import { getDynamicPluginByIdOrThrow } from '../../../../utils/resource-queries'
 import { parseCapabilitiesText } from '../../../../utils/plugin-package'
+import { missingRequiredPluginSettings } from '../../../../utils/plugin-settings'
 import { samePermissions } from '../../../../../shared/lib/plugin-permissions'
 import { dynamicPlugins } from '@nuxflow/db/schema'
 import { scopedById } from '../../../../utils/db-helpers'
 import { purgeEdgeCache } from '../../../../utils/edge-cache'
 import { requireSiteId } from '../../../../utils/site-context'
+import { notifySiteRole } from '../../../../utils/notify'
+import { waitUntil } from '../../../../utils/cf-env'
 
 const bodySchema = z.object({
   // The exact permissions the admin was shown and approved. Must equal what the plugin
@@ -28,10 +31,18 @@ export default defineEventHandler(async (event) => {
   const body = await parseBody(event, bodySchema)
 
   const plugin = await getDynamicPluginByIdOrThrow(db, siteId, id)
-  const requested = parseCapabilitiesText(plugin.capabilities).permissions
+  const { permissions: requested, settings } = parseCapabilitiesText(plugin.capabilities)
   const approved = [...new Set(body?.approvedPermissions ?? [])].sort()
   if (!samePermissions(requested, approved)) {
     throw conflict('Review this plugin’s permissions before enabling it — the approved list must match what the plugin asks for.', { code: 'permissions_mismatch', requested })
+  }
+
+  const missing = missingRequiredPluginSettings(settings, plugin.settingsValues ?? null)
+  if (missing.length > 0) {
+    throw validationError(
+      `Configure required settings before enabling this plugin: ${missing.map(f => f.label).join(', ')}`,
+      { code: 'missing_required_settings', missing: missing.map(f => ({ key: f.key, label: f.label })) },
+    )
   }
 
   const update = db.update(dynamicPlugins)
@@ -40,6 +51,21 @@ export default defineEventHandler(async (event) => {
 
   const auditInsert = buildAuditLogInsert(event, userId, { action: 'enable', resource: 'dynamic_plugin', resourceId: id, after: { grantedPermissions: requested } })
   await batchWithAudit(db, [update], auditInsert)
+
+  // Tell the other site admins that a plugin was switched on (and what it can access).
+  waitUntil(event, notifySiteRole(event, {
+    siteId,
+    minRole: 'admin',
+    excludeUserId: userId,
+    type: 'system.plugin_installed',
+    title: `Plugin enabled: ${plugin.name}`,
+    body: requested.length
+      ? `${plugin.name} (${plugin.version}) was enabled with permissions: ${requested.join(', ')}.`
+      : `${plugin.name} (${plugin.version}) was enabled.`,
+    data: { pluginId: id, version: plugin.version, permissions: requested },
+    pushUrl: '/admin/plugins',
+    actionLabel: 'View plugins',
+  }).catch(err => console.error('[plugins] Enable notification failed:', err)))
 
   // GET /api/public/site's cached `hasPlugins` flag may now be a stale `false` if this
   // was the site's first active client plugin — dynamic-plugins.client.ts uses that flag

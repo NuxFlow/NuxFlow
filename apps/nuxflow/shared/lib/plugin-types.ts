@@ -12,14 +12,29 @@ export interface AdminDynamicPlugin {
   hasServer: boolean
   hasClient: boolean
   installedAt: string
+  updatedAt: string | null
+  /** Short SHA-256 fingerprint of the pinned Ed25519 publisher key, or null when unsigned. */
+  keyFingerprint: string | null
+  /** Total bytes and key count stored in plugin_storage for this plugin on this site. */
+  storageBytes: number
+  storageKeys: number
   /** What the plugin asks for (shared/lib/plugin-permissions.ts). */
   permissions: string[]
   /** What an admin approved when switching it on. */
   grantedPermissions: string[]
   /** The plugin has a settings form. */
   hasSettings: boolean
+  /** Labels of required settings that still need a value before enabling. */
+  missingRequiredSettings: string[]
   /** Asks for permissions that haven't been approved: enabling shows the review. */
   needsApproval: boolean
+}
+
+export interface PluginStorageItem {
+  key: string
+  size: number
+  updatedAt: string
+  expiresAt: string | null
 }
 
 export interface AdminDynamicPluginsResponse {

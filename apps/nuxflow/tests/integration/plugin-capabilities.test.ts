@@ -216,13 +216,62 @@ describe('enabling requires approving the exact permissions', () => {
     expect(r?.grantedPermissions).toEqual(['content:read', 'storage'])
   })
 
-  it('lists permissions and approval state, never the stored settings', async () => {
+  it('lists permissions, key fingerprint, storage summary, and approval state — never stored settings', async () => {
     const { plugins } = await (listHandler as Handler)(adminEvent()) as { plugins: Record<string, unknown>[] }
     const p = plugins.find(x => x.id === 'cap.basic')!
     expect(p.permissions).toEqual(['content:read', 'storage'])
     expect(p.needsApproval).toBe(false)
     expect(p.hasSettings).toBe(true)
+    expect(p.missingRequiredSettings).toEqual([])
+    expect(typeof p.keyFingerprint).toBe('string')
+    expect(p.storageBytes).toBe(0)
+    expect(p.storageKeys).toBe(0)
     expect(p).not.toHaveProperty('settingsValues')
+  })
+})
+
+describe('enabling checks required settings and allows inspecting/clearing storage', () => {
+  it('refuses enabling until required settings are configured, then succeeds once set', async () => {
+    await install({
+      id: 'cap.required',
+      permissions: ['storage'],
+      settings: [{ key: 'webhook_secret', label: 'Webhook secret', type: 'secret', required: true }],
+      key: keyA,
+    })
+
+    const listedBefore = await (listHandler as Handler)(adminEvent()) as { plugins: { id: string; missingRequiredSettings: string[] }[] }
+    expect(listedBefore.plugins.find(p => p.id === 'cap.required')?.missingRequiredSettings).toEqual(['Webhook secret'])
+
+    await expect(
+      (enableHandler as Handler)(adminEvent({ approvedPermissions: ['storage'] }, { id: 'cap.required' })),
+    ).rejects.toMatchObject({ statusCode: 422 })
+
+    await (settingsPatchHandler as Handler)(adminEvent({ values: { webhook_secret: 'whsec_test' } }, { id: 'cap.required' }))
+    await (enableHandler as Handler)(adminEvent({ approvedPermissions: ['storage'] }, { id: 'cap.required' }))
+    expect((await row('cap.required'))?.isActive).toBe(true)
+  })
+
+  it('lists and clears plugin KV storage via the settings route', async () => {
+    await api.storagePut(apiCtx('cap.basic', ['storage']), 'k1', 'hello')
+    await api.storagePut(apiCtx('cap.basic', ['storage']), 'k2', 'world')
+
+    const withStorage = await (settingsGetHandler as Handler)(
+      createMockEvent({
+        siteId: SITE,
+        session: { user: { id: adminId, name: 'Admin', email: 'admin@caps.test' } },
+        params: { id: 'cap.basic' },
+        query: { include: 'storage' },
+      }) as unknown as H3Event,
+    ) as { storage: { key: string; size: number }[] }
+    expect(withStorage.storage.map(s => s.key).sort()).toEqual(['k1', 'k2'])
+
+    await (settingsPatchHandler as Handler)(adminEvent({ action: 'clear-storage', key: 'k1' }, { id: 'cap.basic' }))
+    const afterOne = await (listHandler as Handler)(adminEvent()) as { plugins: { id: string; storageKeys: number; storageBytes: number }[] }
+    expect(afterOne.plugins.find(p => p.id === 'cap.basic')?.storageKeys).toBe(1)
+
+    await (settingsPatchHandler as Handler)(adminEvent({ action: 'clear-storage' }, { id: 'cap.basic' }))
+    const afterAll = await (listHandler as Handler)(adminEvent()) as { plugins: { id: string; storageKeys: number; storageBytes: number }[] }
+    expect(afterAll.plugins.find(p => p.id === 'cap.basic')?.storageKeys).toBe(0)
   })
 })
 
