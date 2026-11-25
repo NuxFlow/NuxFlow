@@ -7,6 +7,8 @@ import { describePermission, type PluginPermissionRisk } from '#shared/lib/plugi
 const props = defineProps<{
   pluginName: string
   permissions: string[]
+  /** Previously approved permissions (on an update review, anything not in this list is highlighted as New). */
+  grantedPermissions?: string[]
   loading?: boolean
 }>()
 const emit = defineEmits<{ approve: [permissions: string[]] }>()
@@ -18,7 +20,12 @@ const RISK: Record<PluginPermissionRisk, { label: string, color: 'success' | 'wa
   high: { label: 'Can share data', color: 'error', icon: 'i-lucide-shield-alert' },
 }
 
-const rows = computed(() => props.permissions.map(p => ({ permission: p, ...describePermission(p) })))
+const isUpdateReview = computed(() => (props.grantedPermissions?.length ?? 0) > 0)
+const rows = computed(() => props.permissions.map(p => ({
+  permission: p,
+  isNew: isUpdateReview.value && !(props.grantedPermissions ?? []).includes(p),
+  ...describePermission(p),
+})))
 const hasHighRisk = computed(() => rows.value.some(r => r.risk === 'high'))
 </script>
 
@@ -36,6 +43,7 @@ const hasHighRisk = computed(() => rows.value.some(r => r.risk === 'high'))
             <div class="min-w-0 flex-1 space-y-0.5">
               <div class="flex flex-wrap items-center gap-2">
                 <p class="text-sm font-medium text-gray-900 dark:text-white">{{ row.title }}</p>
+                <UBadge v-if="row.isNew" color="warning" variant="solid" size="xs">New</UBadge>
                 <UBadge :color="RISK[row.risk].color" variant="soft" size="xs">{{ RISK[row.risk].label }}</UBadge>
               </div>
               <p class="text-xs text-gray-500 dark:text-gray-400">{{ row.description }}</p>
