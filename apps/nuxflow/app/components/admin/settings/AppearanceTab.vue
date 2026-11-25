@@ -14,6 +14,7 @@ const logoSizeOptions = [
 ]
 
 const { loading: uploadingLogo, run: runLogoUpload } = useAdminAction()
+const { loading: uploadingDarkLogo, run: runDarkLogoUpload } = useAdminAction()
 const { loading: uploadingFavicon, run: runFaviconUpload } = useAdminAction()
 
 async function uploadLogo(e: Event) {
@@ -31,6 +32,24 @@ async function uploadLogo(e: Event) {
 
 async function removeLogo() {
   appearance.value.logoUrl = ''
+  await props.onSave()
+}
+
+async function uploadDarkLogo(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  await runDarkLogoUpload(async () => {
+    const fd = new FormData()
+    fd.append('file', file)
+    const result = await $fetch<{ url: string }>('/api/v1/media/upload', { method: 'POST', body: fd })
+    appearance.value.logoDarkUrl = result.url
+    await props.onSave()
+  }, { errorTitle: "Couldn't upload dark-mode logo" })
+  ;(e.target as HTMLInputElement).value = ''
+}
+
+async function removeDarkLogo() {
+  appearance.value.logoDarkUrl = ''
   await props.onSave()
 }
 
@@ -73,30 +92,69 @@ async function removeFavicon() {
       <p class="text-sm font-semibold text-gray-900 dark:text-white">Site logo</p>
       <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Shown in the header instead of the site name. Upload an SVG or PNG with a transparent background — max height 40 px looks best.</p>
     </template>
-    <div class="flex items-center gap-4">
-      <div class="w-32 h-14 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 flex items-center justify-center overflow-hidden shrink-0 px-2">
-        <img v-if="appearance.logoUrl" :src="appearance.logoUrl" alt="Current logo" class="max-h-10 max-w-full object-contain">
-        <span v-else class="text-xs text-gray-400 dark:text-gray-500">No logo set</span>
-      </div>
-      <div class="space-y-2">
-        <label class="cursor-pointer">
-          <UButton as="span" variant="outline" icon="i-lucide-upload" :loading="uploadingLogo" size="sm">
-            {{ appearance.logoUrl ? 'Replace logo' : 'Upload logo' }}
+    <div class="space-y-4">
+      <div class="flex items-center gap-4">
+        <div class="w-32 h-14 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 flex items-center justify-center overflow-hidden shrink-0 px-2">
+          <img v-if="appearance.logoUrl" :src="appearance.logoUrl" :alt="appearance.logoAlt || 'Current logo'" class="max-h-10 max-w-full object-contain">
+          <span v-else class="text-xs text-gray-400 dark:text-gray-500">No logo set</span>
+        </div>
+        <div class="space-y-2">
+          <label class="cursor-pointer">
+            <UButton as="span" variant="outline" icon="i-lucide-upload" :loading="uploadingLogo" size="sm">
+              {{ appearance.logoUrl ? 'Replace logo' : 'Upload logo' }}
+            </UButton>
+            <input type="file" accept=".png,.svg,.jpg,.jpeg,.webp" class="sr-only" @change="uploadLogo">
+          </label>
+          <UButton
+            v-if="appearance.logoUrl"
+            variant="ghost"
+            color="error"
+            icon="i-lucide-trash-2"
+            size="sm"
+            @click="removeLogo"
+          >
+            Remove logo
           </UButton>
-          <input type="file" accept=".png,.svg,.jpg,.jpeg,.webp" class="sr-only" @change="uploadLogo">
-        </label>
-        <UButton
-          v-if="appearance.logoUrl"
-          variant="ghost"
-          color="error"
-          icon="i-lucide-trash-2"
-          size="sm"
-          @click="removeLogo"
-        >
-          Remove logo
-        </UButton>
+        </div>
       </div>
+
+      <div class="flex items-center gap-4 pt-3 border-t border-gray-200 dark:border-gray-800">
+        <div class="w-32 h-14 rounded-lg border border-gray-700 bg-gray-900 flex items-center justify-center overflow-hidden shrink-0 px-2">
+          <img v-if="appearance.logoDarkUrl" :src="appearance.logoDarkUrl" :alt="appearance.logoAlt || 'Dark mode logo'" class="max-h-10 max-w-full object-contain">
+          <span v-else class="text-xs text-gray-400">Dark mode</span>
+        </div>
+        <div class="space-y-1.5">
+          <p class="text-xs text-gray-500 dark:text-gray-400">Optional dark-mode logo (falls back to the main logo when empty).</p>
+          <div class="flex items-center gap-2">
+            <label class="cursor-pointer">
+              <UButton as="span" variant="outline" icon="i-lucide-moon" :loading="uploadingDarkLogo" size="sm">
+                {{ appearance.logoDarkUrl ? 'Replace dark logo' : 'Upload dark logo' }}
+              </UButton>
+              <input type="file" accept=".png,.svg,.jpg,.jpeg,.webp" class="sr-only" @change="uploadDarkLogo">
+            </label>
+            <UButton
+              v-if="appearance.logoDarkUrl"
+              variant="ghost"
+              color="error"
+              icon="i-lucide-trash-2"
+              size="sm"
+              @click="removeDarkLogo"
+            >
+              Remove
+            </UButton>
+          </div>
+        </div>
+      </div>
+
+      <UFormField label="Logo alt text" hint="Describes the logo for screen readers (defaults to your site name).">
+        <UInput v-model="appearance.logoAlt" maxlength="200" placeholder="My Site logo" class="w-full max-w-md" />
+      </UFormField>
     </div>
+    <template #footer>
+      <div class="flex justify-end">
+        <UButton :loading="saving" @click="onSave">Save changes</UButton>
+      </div>
+    </template>
   </UCard>
 
   <UCard>
@@ -206,6 +264,27 @@ async function removeFavicon() {
           <p class="mt-0.5 text-xs text-gray-400">Height of the logo image in the header. Has no effect when no logo is uploaded.</p>
         </div>
         <USelect v-model="appearance.logoSize" :items="logoSizeOptions" class="w-40" />
+      </div>
+    </div>
+    <template #footer>
+      <div class="flex justify-end">
+        <UButton :loading="saving" @click="onSave">Save changes</UButton>
+      </div>
+    </template>
+  </UCard>
+
+  <UCard>
+    <template #header><p class="text-sm font-semibold text-gray-900 dark:text-white">Frontend footer</p></template>
+    <div class="space-y-4">
+      <UFormField label="Footer text / copyright line" hint="Leave blank for “© [Year] [Site name]”.">
+        <UInput v-model="appearance.footerText" maxlength="300" placeholder="© 2026 My Site. All rights reserved." class="w-full" />
+      </UFormField>
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <p class="text-sm font-medium text-gray-900 dark:text-white">Show social links in footer</p>
+          <p class="mt-0.5 text-xs text-gray-400">Displays the social profile links configured under Admin → SEO → Social &amp; verification.</p>
+        </div>
+        <USwitch v-model="appearance.showFooterSocial" />
       </div>
     </div>
     <template #footer>

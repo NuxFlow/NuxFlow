@@ -59,9 +59,14 @@ let savedBody: ReturnType<typeof buildSaveBody> | null = null
 // tab component) never loses an edit: the data lives here, not in the child.
 const general = reactive<GeneralState>({
   name: '',
+  tagline: '',
   domain: '',
   locale: 'en',
   timezone: 'UTC',
+  dateFormat: 'medium',
+  weekStartsOn: 1,
+  blogTitle: '',
+  postsPerPage: 10,
   status: 'active',
   notificationEmail: '',
   allowPublicRegistration: false,
@@ -79,6 +84,10 @@ const appearance = reactive<AppearanceState>({
   logoSize: 'md',
   faviconUrl: '',
   logoUrl: '',
+  logoDarkUrl: '',
+  logoAlt: '',
+  footerText: '',
+  showFooterSocial: true,
   customHeadHtml: '',
   customBodyHtml: '',
 })
@@ -173,6 +182,13 @@ watch(data, (d) => {
     status: d.site.status,
   })
   const s = d.settings
+  general.tagline = (s['site.tagline'] as string) ?? ''
+  general.blogTitle = (s['blog.title'] as string) ?? ''
+  const rawPerPage = Number(s['blog.posts_per_page'])
+  general.postsPerPage = Number.isInteger(rawPerPage) && rawPerPage >= 1 && rawPerPage <= 50 ? rawPerPage : 10
+  const rawDf = s['site.date_format']
+  general.dateFormat = rawDf === 'short' || rawDf === 'long' || rawDf === 'iso' ? rawDf : 'medium'
+  general.weekStartsOn = s['site.week_starts_on'] === 0 || s['site.week_starts_on'] === '0' ? 0 : 1
   general.notificationEmail = (s['notificationEmail'] as string) ?? ''
   general.allowPublicRegistration = s['auth.allow_public_registration'] === 'true'
   const rawStale = s['content.stale_days']
@@ -201,6 +217,10 @@ watch(data, (d) => {
   appearance.logoSize = ((s['frontend.logo_size'] as string | undefined) ?? 'md') as 'sm' | 'md' | 'lg'
   appearance.faviconUrl = (s['appearance.favicon_url'] as string) ?? ''
   appearance.logoUrl = (s['appearance.logo_url'] as string) ?? ''
+  appearance.logoDarkUrl = (s['appearance.logo_dark_url'] as string) ?? ''
+  appearance.logoAlt = (s['appearance.logo_alt'] as string) ?? ''
+  appearance.footerText = (s['appearance.footer_text'] as string) ?? ''
+  appearance.showFooterSocial = (s['appearance.show_footer_social'] as boolean | undefined) !== false
   appearance.customHeadHtml = (s['appearance.custom_head_html'] as string) ?? ''
   appearance.customBodyHtml = (s['appearance.custom_body_html'] as string) ?? ''
 
@@ -274,8 +294,17 @@ function buildSaveBody() {
     'frontend.logo_size': appearance.logoSize,
     'appearance.favicon_url': appearance.faviconUrl || null,
     'appearance.logo_url': appearance.logoUrl || null,
+    'appearance.logo_dark_url': appearance.logoDarkUrl || null,
+    'appearance.logo_alt': appearance.logoAlt.trim() || null,
+    'appearance.footer_text': appearance.footerText.trim() || null,
+    'appearance.show_footer_social': appearance.showFooterSocial,
     'appearance.custom_head_html': appearance.customHeadHtml || null,
     'appearance.custom_body_html': appearance.customBodyHtml || null,
+    'site.tagline': general.tagline.trim() || null,
+    'blog.title': general.blogTitle.trim() || null,
+    'blog.posts_per_page': general.postsPerPage,
+    'site.date_format': general.dateFormat,
+    'site.week_starts_on': general.weekStartsOn,
     'notificationEmail': general.notificationEmail || null,
     'auth.allow_public_registration': general.allowPublicRegistration ? 'true' : 'false',
     'content.stale_days': general.staleContentDays,

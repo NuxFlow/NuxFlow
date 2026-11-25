@@ -22,7 +22,18 @@ import type { PublicSite } from '../../../shared/lib/public-site-types'
 import { parseColorMode } from '../../../shared/lib/theme-customizer'
 import { CHATBOT_SETTING_KEY, parseChatbotSettings, publicChatbotSettings } from '../../../shared/lib/chatbot'
 
-const FRONTEND_KEYS = ['frontend.show_header', 'frontend.show_color_toggle', 'theme.dark_mode', 'frontend.show_search', 'frontend.show_sticky_header', 'frontend.show_reading_time', 'frontend.show_toc', 'frontend.show_listen', 'frontend.show_share_buttons', 'frontend.logo_size', 'auth.allow_public_registration', 'appearance.favicon_url', 'appearance.logo_url', 'integrations.turnstile_site_key', 'layout.header_block', 'layout.footer_block', 'media.enable_image_transformations', SIGNUP_SETTING_KEY, SHOP_ENABLED_KEY, SHOP_CONFIG_KEY, BUSINESS_SETTING_KEY, PODCAST_SETTING_KEY, CHATBOT_SETTING_KEY, COOKIE_BANNER_KEY] as const
+const FRONTEND_KEYS = [
+  'site.tagline', 'blog.title', 'blog.posts_per_page', 'site.date_format', 'site.week_starts_on',
+  'frontend.show_header', 'frontend.show_color_toggle', 'theme.dark_mode', 'frontend.show_search',
+  'frontend.show_sticky_header', 'frontend.show_reading_time', 'frontend.show_toc',
+  'frontend.show_listen', 'frontend.show_share_buttons', 'frontend.logo_size',
+  'auth.allow_public_registration', 'appearance.favicon_url', 'appearance.logo_url',
+  'appearance.logo_dark_url', 'appearance.logo_alt', 'appearance.footer_text',
+  'appearance.show_footer_social', 'integrations.turnstile_site_key',
+  'layout.header_block', 'layout.footer_block', 'media.enable_image_transformations',
+  SIGNUP_SETTING_KEY, SHOP_ENABLED_KEY, SHOP_CONFIG_KEY, BUSINESS_SETTING_KEY,
+  PODCAST_SETTING_KEY, CHATBOT_SETTING_KEY, COOKIE_BANNER_KEY,
+] as const
 
 const CACHE_MAX_AGE = 300
 
@@ -65,8 +76,19 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
   const shopConfig = parseShopConfig(kvMap[SHOP_CONFIG_KEY])
   const canonicalBase = siteBaseUrl(seo, site.domain)
 
+  const rawPerPage = Number(kvMap['blog.posts_per_page'])
+  const postsPerPage = Number.isInteger(rawPerPage) && rawPerPage >= 1 && rawPerPage <= 50 ? rawPerPage : 10
+  const rawDateFormat = kvMap['site.date_format']
+  const dateFormat: PublicSite['dateFormat'] = rawDateFormat === 'short' || rawDateFormat === 'long' || rawDateFormat === 'iso' ? rawDateFormat : 'medium'
+  const weekStartsOn: 0 | 1 = kvMap['site.week_starts_on'] === 0 || kvMap['site.week_starts_on'] === '0' ? 0 : 1
+
   return {
     ...site,
+    tagline: (typeof kvMap['site.tagline'] === 'string' && kvMap['site.tagline'].trim()) ? kvMap['site.tagline'].trim() : null,
+    blogTitle: (typeof kvMap['blog.title'] === 'string' && kvMap['blog.title'].trim()) ? kvMap['blog.title'].trim() : null,
+    postsPerPage,
+    dateFormat,
+    weekStartsOn,
     showHeader: (kvMap['frontend.show_header'] as boolean | undefined) !== false,
     // A site that forces light or dark (Settings → Appearance) has nothing to toggle.
     showColorToggle: (kvMap['frontend.show_color_toggle'] as boolean | undefined) !== false && parseColorMode(kvMap['theme.dark_mode']) === 'auto',
@@ -84,6 +106,10 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
     logoSize: (kvMap['frontend.logo_size'] as string | undefined) ?? 'md',
     faviconUrl: (kvMap['appearance.favicon_url'] as string | undefined) ?? null,
     logoUrl: (kvMap['appearance.logo_url'] as string | undefined) ?? null,
+    logoDarkUrl: (kvMap['appearance.logo_dark_url'] as string | undefined) || null,
+    logoAlt: (typeof kvMap['appearance.logo_alt'] === 'string' && kvMap['appearance.logo_alt'].trim()) ? kvMap['appearance.logo_alt'].trim() : null,
+    footerText: (typeof kvMap['appearance.footer_text'] === 'string' && kvMap['appearance.footer_text'].trim()) ? kvMap['appearance.footer_text'].trim() : null,
+    showFooterSocial: (kvMap['appearance.show_footer_social'] as boolean | undefined) !== false,
     canonicalBase,
     turnstileSiteKey: (kvMap['integrations.turnstile_site_key'] as string | undefined) || null,
     // Block id (from the block registry — see useBlockRegistry.ts) that a

@@ -25,41 +25,68 @@ onMounted(() => {
   showCookieLink.value = cookieBannerApplies(site.value?.cookieBanner, document.documentElement)
 })
 const year = new Date().getFullYear()
+const socialLinks = computed(() => {
+  if (site.value?.showFooterSocial === false) return []
+  return (site.value?.seo?.socialProfiles ?? [])
+    .filter(u => /^https?:\/\//i.test(u))
+    .map((url) => {
+      try {
+        const host = new URL(url).hostname.replace(/^www\./, '')
+        return { url, label: host }
+      } catch {
+        return { url, label: url }
+      }
+    })
+})
 </script>
 
 <template>
   <footer class="border-t border-gray-200 dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-wrap items-center justify-between gap-4">
       <p class="text-sm text-gray-500 dark:text-gray-400">
-        &copy; {{ year }} {{ site?.name || '' }}
+        {{ site?.footerText || `© ${year} ${site?.name || ''}`.trim() }}
       </p>
-      <nav v-if="navItems.length || showCookieLink" class="flex flex-wrap gap-x-6 gap-y-2">
-        <template v-for="item in navItems" :key="item.id">
-          <NuxtLink
-            :to="href(item)"
-            :target="item.target"
+      <div v-if="navItems.length || socialLinks.length || showCookieLink" class="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <nav v-if="navItems.length || showCookieLink" class="flex flex-wrap gap-x-6 gap-y-2">
+          <template v-for="item in navItems" :key="item.id">
+            <NuxtLink
+              :to="href(item)"
+              :target="item.target"
+              class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
+            >
+              {{ item.label }}
+              <UIcon v-if="item.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 inline ml-0.5 align-middle" />
+            </NuxtLink>
+            <NuxtLink
+              v-for="child in item.children"
+              :key="child.id"
+              :to="href(child)"
+              :target="child.target"
+              class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
+            >
+              {{ child.label }}
+              <UIcon v-if="child.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 inline ml-0.5 align-middle" />
+            </NuxtLink>
+          </template>
+          <a
+            v-if="showCookieLink"
+            :href="COOKIE_SETTINGS_HASH"
+            class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
+          >Cookie settings</a>
+        </nav>
+        <div v-if="socialLinks.length" class="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <a
+            v-for="link in socialLinks"
+            :key="link.url"
+            :href="link.url"
+            target="_blank"
+            rel="noopener noreferrer"
             class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
           >
-            {{ item.label }}
-            <UIcon v-if="item.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 inline ml-0.5 align-middle" />
-          </NuxtLink>
-          <NuxtLink
-            v-for="child in item.children"
-            :key="child.id"
-            :to="href(child)"
-            :target="child.target"
-            class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
-          >
-            {{ child.label }}
-            <UIcon v-if="child.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 inline ml-0.5 align-middle" />
-          </NuxtLink>
-        </template>
-        <a
-          v-if="showCookieLink"
-          :href="COOKIE_SETTINGS_HASH"
-          class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
-        >Cookie settings</a>
-      </nav>
+            {{ link.label }}
+          </a>
+        </div>
+      </div>
     </div>
   </footer>
 </template>

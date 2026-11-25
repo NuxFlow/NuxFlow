@@ -4,9 +4,14 @@
 
 export interface GeneralState {
   name: string
+  tagline: string
   domain: string
   locale: string
   timezone: string
+  dateFormat: 'short' | 'medium' | 'long' | 'iso'
+  weekStartsOn: 0 | 1
+  blogTitle: string
+  postsPerPage: number
   status: 'active' | 'maintenance'
   notificationEmail: string
   allowPublicRegistration: boolean
@@ -24,6 +29,10 @@ export interface AppearanceState {
   logoSize: 'sm' | 'md' | 'lg'
   faviconUrl: string
   logoUrl: string
+  logoDarkUrl: string
+  logoAlt: string
+  footerText: string
+  showFooterSocial: boolean
   customHeadHtml: string
   customBodyHtml: string
 }
