@@ -13,10 +13,24 @@ export interface SearchResult {
   excerptSegments: SearchExcerptSegment[]
   /** The item's public address; null if it couldn't be worked out. */
   path: string | null
+  typeSlug?: string
+  typeName?: string
+  locale?: string | null
+}
+
+export interface SearchFilterType {
+  slug: string
+  name: string
 }
 
 export interface SearchResponse {
   results: SearchResult[]
+  total: number
+  page: number
+  limit: number
+  hasMore: boolean
+  types?: SearchFilterType[]
+  locales?: string[]
 }
 
 export interface SemanticResult {

@@ -12,6 +12,7 @@ import { makePageVideosPrivate } from '../../../utils/stream'
 import { indexablePathsForItems, submitToIndexNow } from '../../../utils/indexnow'
 import { waitUntil } from '../../../utils/cf-env'
 import { upsertContentEmbedding } from '../../../utils/embeddings'
+import { syncSearchIndex } from '../../../utils/search'
 import { assertContentSlugAvailable, getTermRefsWithAncestors, replaceContentTermsStatements, validateSiteTermIds } from '../../../utils/taxonomy'
 import { queueContentHook } from '../../../utils/plugin-hooks'
 import { queueContentPublishedPush } from '../../../utils/push-content'
@@ -159,6 +160,20 @@ export default defineEventHandler(async (event) => {
 
   // A password or members-only page makes its library videos private (signed links only).
   await makePageVideosPrivate(event, siteId, { content: body.content, visibility: deriveVisibilityFromSettings(body.settings) })
+
+  // Index full TipTap/Canvas page text in FTS5 (triggers only have excerpt/SEO description).
+  if (body.status === 'published' && deriveVisibilityFromSettings(body.settings) === 'public' && body.content) {
+    await syncSearchIndex(db, {
+      id,
+      siteId,
+      title: body.title,
+      content: body.content,
+      excerpt: body.excerpt,
+      seoDescription: body.seoDescription,
+      status: body.status,
+      visibility: deriveVisibilityFromSettings(body.settings),
+    })
+  }
 
   waitUntil(event, upsertContentEmbedding(event, {
     contentItemId: id,

@@ -1,15 +1,22 @@
 import { z } from 'zod'
 import { useReplicaDb } from '../../utils/db'
-import { contentItems } from '@nuxflow/db/schema'
-import { and, eq, inArray } from 'drizzle-orm'
+import { contentItems, contentTypes } from '@nuxflow/db/schema'
+import { and, asc, eq, inArray } from 'drizzle-orm'
 import { rateLimit } from '../../utils/rate-limit'
 import { parseQuery } from '../../utils/validate'
+import { parsePagination } from '../../utils/pagination'
 import { withPublicPaths } from '../../utils/seo'
 import { requireSiteId } from '../../utils/site-context'
-import { searchIndex } from '../../utils/search'
+import { searchIndexPaged } from '../../utils/search'
 import type { SearchExcerptSegment, SearchResponse } from '../../../shared/lib/search-types'
 
-const querySchema = z.object({ q: z.string().optional() })
+const querySchema = z.object({
+  q: z.string().optional(),
+  type: z.string().max(100).optional(),
+  locale: z.string().max(10).optional(),
+  page: z.coerce.number().optional(),
+  limit: z.coerce.number().optional(),
+})
 
 // Splits an FTS5 snippet() result on the literal <mark>/</mark> delimiters we
 // asked it to insert, so the frontend can render each piece as plain text
@@ -35,16 +42,35 @@ export default defineEventHandler(async (event) => {
   await rateLimit(event, { limit: 60, windowMs: 60_000, keyPrefix: 'search' })
 
   const siteId = requireSiteId(event)
-  const q = parseQuery(event, querySchema).q?.trim()
-
-  if (!q || q.length < 2 || q.length > 200) return { results: [] }
+  const parsed = parseQuery(event, querySchema)
+  const q = parsed.q?.trim()
+  const typeSlug = parsed.type?.trim() || undefined
+  const locale = parsed.locale?.trim() || undefined
+  const { page, limit, offset } = parsePagination(parsed, 20, 50)
 
   // Unauthenticated, read-only and uncached — the ideal case for a D1 read replica when
   // one is enabled (see useReplicaDb in server/utils/db.ts).
   const db = useReplicaDb(event)
 
-  const hits = await searchIndex(db, siteId, q, 20)
-  if (!hits.length) return { results: [] }
+  const [siteTypes, localeRows] = await Promise.all([
+    db.select({ slug: contentTypes.slug, name: contentTypes.name })
+      .from(contentTypes)
+      .where(eq(contentTypes.siteId, siteId))
+      .orderBy(asc(contentTypes.name)),
+    db.selectDistinct({ locale: contentItems.locale })
+      .from(contentItems)
+      .where(and(eq(contentItems.siteId, siteId), eq(contentItems.status, 'published'), eq(contentItems.visibility, 'public'))),
+  ])
+  const locales = localeRows.map(r => r.locale).filter((l): l is string => Boolean(l)).sort()
+
+  if (!q || q.length < 2 || q.length > 200) {
+    return { results: [], total: 0, page, limit, hasMore: false, types: siteTypes, locales } satisfies SearchResponse
+  }
+
+  const { hits, total } = await searchIndexPaged(db, siteId, q, { limit, offset, typeSlug, locale })
+  if (!hits.length) {
+    return { results: [], total, page, limit, hasMore: false, types: siteTypes, locales } satisfies SearchResponse
+  }
 
   const ids = hits.map(h => h.contentItemId)
   const items = await db
@@ -58,7 +84,18 @@ export default defineEventHandler(async (event) => {
     title: h.title,
     excerptSegments: parseSnippet(h.excerpt),
     path: pathById.get(h.contentItemId) ?? null,
+    typeSlug: h.typeSlug,
+    typeName: h.typeName,
+    locale: h.locale,
   }))
 
-  return { results } satisfies SearchResponse
+  return {
+    results,
+    total,
+    page,
+    limit,
+    hasMore: offset + results.length < total,
+    types: siteTypes,
+    locales,
+  } satisfies SearchResponse
 })

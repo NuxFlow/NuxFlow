@@ -18,6 +18,7 @@ import { makePageVideosPrivate } from '../../../utils/stream'
 import { assertContentSlugAvailable, getContentTermIds, getTermRefsWithAncestors, replaceContentTermsStatements, validateSiteTermIds } from '../../../utils/taxonomy'
 import { waitUntil } from '../../../utils/cf-env'
 import { upsertContentEmbedding } from '../../../utils/embeddings'
+import { syncSearchIndex } from '../../../utils/search'
 import { contentUrlMoves, notifyIndexNow, redirectContentMoves } from '../../../utils/content-url-moves'
 import { queueContentHook } from '../../../utils/plugin-hooks'
 import { PAGE_PASSWORD_MAX_LENGTH, resolvePageSettings } from '../../../utils/page-password'
@@ -240,6 +241,20 @@ export default defineEventHandler(async (event) => {
     visibility: nextVisibility,
     metaRobots: updateFields.metaRobots !== undefined ? updateFields.metaRobots : existing.metaRobots,
   }, { newPath, moves })
+
+  // Keep full TipTap/Canvas body text synced in FTS5 whenever any searchable field changes.
+  if (contentChanged || titleChanged || visibilityChanged || changedFields.has('status') || changedFields.has('excerpt') || changedFields.has('seoDescription')) {
+    await syncSearchIndex(db, {
+      id,
+      siteId,
+      title: updateFields.title ?? existing.title,
+      content: updateFields.content !== undefined ? updateFields.content : existing.content,
+      excerpt: updateFields.excerpt !== undefined ? updateFields.excerpt : existing.excerpt,
+      seoDescription: updateFields.seoDescription ?? existing.seoDescription,
+      status: nextStatus,
+      visibility: nextVisibility,
+    })
+  }
 
   // Re-embed with the fully-merged state (fields not touched by this PATCH keep their
   // existing value) — not just updateFields, which would otherwise treat every untouched
