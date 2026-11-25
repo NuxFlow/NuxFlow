@@ -1,0 +1,130 @@
+import { sql } from 'drizzle-orm'
+import type { Db } from './db'
+import { rawRows } from './search'
+import type { NotFoundEntry } from '../../shared/lib/seo-types'
+
+const MAX_LOG_PATH_LEN = 300
+const MAX_SITE_ENTRIES = 500
+
+function normalizeNotFoundPath(raw: string): string {
+  const noQuery = raw.trim().split('?')[0]!.split('#')[0]!
+  const withSlash = noQuery.startsWith('/') ? noQuery : `/${noQuery}`
+  const trimmed = withSlash.length > 1 ? withSlash.replace(/\/+$/, '') : withSlash
+  return trimmed.toLowerCase()
+}
+
+// Common vulnerability-scanner / asset paths that create noise rather than actionable 404s.
+const IGNORED_PATH_RE = /^\/(?:api|admin|_nuxt|_nuxflow|cdn-cgi|wp-admin|wp-content|wp-includes|wp-login|xmlrpc|phpmyadmin|\.well-known|\.git|\.env)|\.(?:php|asp|aspx|jsp|env|git|sql|bak|map|ico|png|jpg|jpeg|gif|webp|svg|css|js|woff2?|ttf|eot)$/i
+
+const ENSURED_DBS = new WeakSet<object>()
+
+async function ensureNotFoundTable(db: Db): Promise<void> {
+  if (ENSURED_DBS.has(db as unknown as object)) return
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS not_found_logs (
+      site_id TEXT NOT NULL,
+      path TEXT NOT NULL,
+      hits INTEGER NOT NULL DEFAULT 1,
+      last_referer TEXT,
+      first_seen_at TEXT NOT NULL DEFAULT (datetime('now')),
+      last_seen_at TEXT NOT NULL DEFAULT (datetime('now')),
+      PRIMARY KEY (site_id, path)
+    )
+  `)
+  ENSURED_DBS.add(db as unknown as object)
+}
+
+/** Whether a missing path is worth recording for a site admin to redirect. */
+export function isLoggableNotFoundPath(rawPath: string): boolean {
+  const path = normalizeNotFoundPath(rawPath)
+  if (!path || path === '/' || path.length > MAX_LOG_PATH_LEN) return false
+  if (IGNORED_PATH_RE.test(path)) return false
+  return true
+}
+
+/**
+ * Records a 404 hit for a site (atomic upsert). Best-effort — never throws into a public
+ * response. Keeps at most MAX_SITE_ENTRIES paths per site.
+ */
+export async function recordNotFoundHit(
+  db: Db,
+  siteId: string,
+  rawPath: string,
+  referer?: string | null,
+): Promise<void> {
+  if (!isLoggableNotFoundPath(rawPath)) return
+  const path = normalizeNotFoundPath(rawPath)
+  const cleanReferer = referer?.trim() ? referer.trim().slice(0, 500) : null
+  try {
+    await ensureNotFoundTable(db)
+    await db.run(sql`
+      INSERT INTO not_found_logs (site_id, path, hits, last_referer)
+      VALUES (${siteId}, ${path}, 1, ${cleanReferer})
+      ON CONFLICT(site_id, path) DO UPDATE SET
+        hits = hits + 1,
+        last_referer = COALESCE(excluded.last_referer, not_found_logs.last_referer),
+        last_seen_at = datetime('now')
+    `)
+    // Keep the table bounded per site so a crawl storm can't grow D1 unbounded.
+    await db.run(sql`
+      DELETE FROM not_found_logs
+      WHERE site_id = ${siteId}
+        AND path NOT IN (
+          SELECT path FROM not_found_logs
+          WHERE site_id = ${siteId}
+          ORDER BY hits DESC, last_seen_at DESC
+          LIMIT ${MAX_SITE_ENTRIES}
+        )
+    `)
+  }
+  catch (err) {
+    console.error('[404-log] Failed to record 404 hit:', err)
+  }
+}
+
+/** Lists a site's logged 404s, most-hit first. */
+export async function listNotFoundLogs(db: Db, siteId: string, limit = 100): Promise<NotFoundEntry[]> {
+  try {
+    await ensureNotFoundTable(db)
+    const res = await db.run(sql`
+      SELECT path, hits, last_referer, first_seen_at, last_seen_at
+      FROM not_found_logs
+      WHERE site_id = ${siteId}
+      ORDER BY hits DESC, last_seen_at DESC
+      LIMIT ${limit}
+    `)
+    return rawRows(res).map(r => ({
+      path: String(r.path ?? ''),
+      hits: Number(r.hits ?? 0),
+      lastReferer: r.last_referer ? String(r.last_referer) : null,
+      firstSeenAt: String(r.first_seen_at ?? ''),
+      lastSeenAt: String(r.last_seen_at ?? ''),
+    }))
+  }
+  catch {
+    return []
+  }
+}
+
+/** Removes one path from the 404 log (e.g. dismissed or redirected). */
+export async function dismissNotFoundPath(db: Db, siteId: string, rawPath: string): Promise<void> {
+  const path = normalizeNotFoundPath(rawPath)
+  try {
+    await ensureNotFoundTable(db)
+    await db.run(sql`DELETE FROM not_found_logs WHERE site_id = ${siteId} AND path = ${path}`)
+  }
+  catch {
+    // Best-effort.
+  }
+}
+
+/** Clears all logged 404s for a site. */
+export async function clearNotFoundLogs(db: Db, siteId: string): Promise<void> {
+  try {
+    await ensureNotFoundTable(db)
+    await db.run(sql`DELETE FROM not_found_logs WHERE site_id = ${siteId}`)
+  }
+  catch {
+    // Best-effort.
+  }
+}

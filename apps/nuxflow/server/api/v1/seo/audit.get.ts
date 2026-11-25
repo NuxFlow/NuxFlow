@@ -1,26 +1,27 @@
-import { contentItems, contentTypes } from '@nuxflow/db/schema'
-import { and, desc, eq } from 'drizzle-orm'
+import { contentItems, contentTypes, menus, redirects, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
 import { getSeoSettings, publicPathForItem, robotsSaysNoindex } from '../../../utils/seo'
-import { buildSeoAudit, type AuditItemInput } from '../../../utils/seo-audit'
+import { buildSeoAudit, extractInternalLinks, isBuiltinPublicPath, normalizeInternalLinkPath, type AuditItemInput, type BrokenMenuLink } from '../../../utils/seo-audit'
 import { requireSiteId } from '../../../utils/site-context'
 import { getSiteInfo } from '../../../utils/site-info'
 
 // Newest published items checked per run — enough for any realistic editorial backlog
-// while keeping one request's D1 read bounded (content bodies are never selected).
+// while keeping one request's D1 read bounded.
 const AUDIT_ITEM_CAP = 2000
 
 /**
  * Admin → SEO → Audit: per-page problems (missing/too-long/duplicate titles and
- * descriptions, no share image, noindexed) plus site-level configuration gaps.
+ * descriptions, no share image, noindexed, broken internal links) plus site-level
+ * configuration and navigation menu link checks.
  */
 export default defineEventHandler(async (event) => {
   await requireRole(event, 'editor')
   const db = useDb(event)
   const siteId = requireSiteId(event)
 
-  const [seo, site, types, rows] = await Promise.all([
+  const [seo, site, types, rows, siteMenus, siteRedirects, siteTaxonomies] = await Promise.all([
     getSeoSettings(db, siteId),
     getSiteInfo(event, siteId),
     db.query.contentTypes.findMany({ where: eq(contentTypes.siteId, siteId), columns: { id: true, slug: true, singularName: true } }),
@@ -28,22 +29,47 @@ export default defineEventHandler(async (event) => {
       where: and(eq(contentItems.siteId, siteId), eq(contentItems.status, 'published')),
       columns: {
         id: true, title: true, slug: true, locale: true, sourceItemId: true, typeId: true, visibility: true,
-        seoTitle: true, seoDescription: true, excerpt: true, ogImage: true, metaRobots: true, canonicalUrl: true,
+        content: true, seoTitle: true, seoDescription: true, excerpt: true, ogImage: true, metaRobots: true, canonicalUrl: true,
       },
       orderBy: [desc(contentItems.publishedAt)],
       limit: AUDIT_ITEM_CAP,
     }),
+    db.query.menus.findMany({ where: eq(menus.siteId, siteId), columns: { name: true, items: true } }),
+    db.query.redirects.findMany({ where: eq(redirects.siteId, siteId), columns: { from: true, statusCode: true } }),
+    db.query.taxonomies.findMany({ where: eq(taxonomies.siteId, siteId), columns: { id: true, slug: true } }),
   ])
+  const siteTerms = siteTaxonomies.length
+    ? await db.query.taxonomyTerms.findMany({
+        where: inArray(taxonomyTerms.taxonomyId, siteTaxonomies.map(t => t.id)),
+        columns: { taxonomyId: true, slug: true },
+      })
+    : []
   const typeById = new Map(types.map(t => [t.id, t]))
   const slugById = new Map(rows.map(r => [r.id, r.slug]))
+  const taxSlugById = new Map(siteTaxonomies.map(t => [t.id, t.slug]))
   const defaultLocale = site?.locale || 'en'
+
+  const validPaths = new Set<string>(['/'])
+  for (const t of siteTaxonomies) validPaths.add(`/${t.slug.toLowerCase()}`)
+  for (const term of siteTerms) {
+    const taxSlug = taxSlugById.get(term.taxonomyId)
+    if (taxSlug) validPaths.add(`/${taxSlug.toLowerCase()}/${term.slug.toLowerCase()}`)
+  }
+  for (const redir of siteRedirects) {
+    if (redir.statusCode !== 410) {
+      const p = normalizeInternalLinkPath(redir.from)
+      if (p) validPaths.add(p)
+    }
+  }
 
   const items: AuditItemInput[] = rows.map((r) => {
     const type = r.typeId ? typeById.get(r.typeId) : undefined
+    const path = publicPathForItem({ slug: r.slug, locale: r.locale, sourceSlug: r.sourceItemId ? slugById.get(r.sourceItemId) ?? null : null }, defaultLocale)
+    validPaths.add(path.toLowerCase())
     return {
       id: r.id,
       title: r.title,
-      path: publicPathForItem({ slug: r.slug, locale: r.locale, sourceSlug: r.sourceItemId ? slugById.get(r.sourceItemId) ?? null : null }, defaultLocale),
+      path,
       typeName: type?.singularName ?? null,
       isPublic: r.visibility === 'public',
       seoTitle: r.seoTitle,
@@ -52,8 +78,28 @@ export default defineEventHandler(async (event) => {
       ogImage: r.ogImage,
       noindex: robotsSaysNoindex(r.metaRobots) || Boolean(type && !r.metaRobots && seo.noindexContentTypes.includes(type.slug)),
       canonicalUrl: r.canonicalUrl,
+      internalLinks: extractInternalLinks(r.content),
     }
   })
 
-  return buildSeoAudit(items, seo, { truncated: rows.length >= AUDIT_ITEM_CAP })
+  // Only flag broken links when we saw the whole site (not truncated at AUDIT_ITEM_CAP).
+  const checkLinks = rows.length < AUDIT_ITEM_CAP
+  const brokenMenuLinks: BrokenMenuLink[] = []
+  if (checkLinks) {
+    for (const menu of siteMenus) {
+      const list = Array.isArray(menu.items) ? menu.items as Array<{ label?: string; url?: string }> : []
+      for (const item of list) {
+        if (!item?.url) continue
+        const norm = normalizeInternalLinkPath(item.url)
+        if (norm && !isBuiltinPublicPath(norm) && !validPaths.has(norm)) {
+          brokenMenuLinks.push({ menuName: menu.name, label: item.label || item.url, url: item.url })
+        }
+      }
+    }
+  }
+
+  return buildSeoAudit(items, seo, {
+    truncated: !checkLinks,
+    ...(checkLinks ? { validPaths, brokenMenuLinks } : {}),
+  })
 })
