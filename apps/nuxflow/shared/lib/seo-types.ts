@@ -33,6 +33,8 @@ export type AuditIssueCode =
   | 'title_too_long' | 'duplicate_title' | 'duplicate_description'
   | 'missing_image' | 'inline_image' | 'noindex' | 'external_canonical'
   | 'broken_internal_link'
+  | 'missing_alt_text' | 'missing_h1' | 'multiple_h1' | 'thin_content'
+  | 'slug_issue' | 'orphan_page' | 'oversized_image' | 'focus_keyword_missing'
 
 export interface AuditIssue { code: AuditIssueCode; severity: 'error' | 'warning' | 'info'; message: string }
 
