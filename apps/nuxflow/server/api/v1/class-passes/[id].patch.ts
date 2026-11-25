@@ -21,6 +21,13 @@ const bodySchema = z.discriminatedUnion('action', [
   }),
   // On someone's pass (`id` is the holding's): money back for the credits they haven't used.
   z.object({ action: z.literal('refund-holding') }),
+  // Adjust a holder's session allowance or expiry date (e.g. extending a pass after illness).
+  z.object({
+    action: z.literal('update-holding'),
+    creditsTotal: z.number().int().min(1).max(10_000).optional(),
+    creditsUsed: z.number().int().min(0).max(10_000).optional(),
+    expiresAt: z.string().datetime({ offset: true }).nullable().optional(),
+  }),
 ])
 
 export default defineEventHandler(async (event) => {
@@ -36,6 +43,31 @@ export default defineEventHandler(async (event) => {
     const result = await refundUnusedCredits(event, holding)
     await writeAuditLog(event, userId, { action: 'update', resource: 'class_pass_holding', resourceId: id, after: { status: 'refunded', ...result } })
     return result
+  }
+
+  if (body.action === 'update-holding') {
+    const holding = await db.query.classPassHoldings.findFirst({ where: and(eq(classPassHoldings.id, id), eq(classPassHoldings.siteId, siteId)) })
+    if (!holding) notFound('That pass was not found.')
+    const nextTotal = body.creditsTotal ?? holding.creditsTotal
+    const nextUsed = body.creditsUsed ?? holding.creditsUsed
+    if (nextUsed > nextTotal) validationError('Used sessions cannot exceed total sessions.')
+    const nextExpiresAt = body.expiresAt === undefined ? holding.expiresAt : body.expiresAt
+    await db.update(classPassHoldings)
+      .set({
+        creditsTotal: nextTotal,
+        creditsUsed: nextUsed,
+        expiresAt: nextExpiresAt,
+        updatedAt: new Date().toISOString(),
+      })
+      .where(and(eq(classPassHoldings.id, id), eq(classPassHoldings.siteId, siteId)))
+    await writeAuditLog(event, userId, {
+      action: 'update',
+      resource: 'class_pass_holding',
+      resourceId: id,
+      before: { creditsTotal: holding.creditsTotal, creditsUsed: holding.creditsUsed, expiresAt: holding.expiresAt },
+      after: { creditsTotal: nextTotal, creditsUsed: nextUsed, expiresAt: nextExpiresAt },
+    })
+    return { id, creditsTotal: nextTotal, creditsUsed: nextUsed, expiresAt: nextExpiresAt }
   }
 
   const { action: _action, ...fields } = body

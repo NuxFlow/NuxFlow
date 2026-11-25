@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { and, eq, inArray } from 'drizzle-orm'
+import { eventRsvps } from '@nuxflow/db/schema'
 import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
 import { requireSiteId } from '../../../utils/site-context'
@@ -6,6 +8,8 @@ import { writeAuditLog } from '../../../utils/audit'
 import { created } from '../../../utils/response'
 import { purgeContentCache } from '../../../utils/edge-cache'
 import { addRsvpByOrganiser, cancelEventDate, getRsvpEvent, slotOf } from '../../../utils/event-rsvp'
+import { sendTemplatedEmail } from '../../../utils/email-template'
+import { siteNotificationEmail } from '../../../utils/notify'
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
 
@@ -27,16 +31,26 @@ const bodySchema = z.discriminatedUnion('action', [
     event: z.string().min(1).max(64),
     date,
   }),
+  // Emails everyone booked on this event (or on one occurrence date of a repeating event).
+  z.object({
+    action: z.literal('email-attendees'),
+    event: z.string().min(1).max(64),
+    date,
+    subject: z.string().trim().min(1).max(200),
+    message: z.string().trim().min(1).max(10_000),
+    includeWaitlist: z.boolean().optional(),
+  }),
 ])
 
 // One address rather than two: the route count is what tips `nuxt typecheck` over its depth
 // limit (see CLAUDE.md, Events system).
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'editor')
+  const db = useDb(event)
   const siteId = requireSiteId(event)
   const body = await parseBody(event, bodySchema)
 
-  const item = await getRsvpEvent(useDb(event), siteId, body.event)
+  const item = await getRsvpEvent(db, siteId, body.event)
   if (!item) notFound('This event was not found.')
 
   if (body.action === 'cancel-date') {
@@ -45,6 +59,51 @@ export default defineEventHandler(async (event) => {
     await purgeContentCache(event, { published: true, slugs: [item.slug] })
     await writeAuditLog(event, userId, { action: 'update', resource: 'event_rsvp', resourceId: item.id, after: { cancelledDate: body.date ?? 'event', ...result } })
     return result
+  }
+
+  if (body.action === 'email-attendees') {
+    const statuses: ('confirmed' | 'waitlist')[] = body.includeWaitlist ? ['confirmed', 'waitlist'] : ['confirmed']
+    const rows = await db.select({ email: eventRsvps.email })
+      .from(eventRsvps)
+      .where(and(
+        eq(eventRsvps.siteId, siteId),
+        eq(eventRsvps.contentItemId, item.id),
+        inArray(eventRsvps.status, statuses),
+        body.date ? eq(eventRsvps.occurrenceDate, body.date) : undefined,
+      ))
+    const recipients = [...new Set(rows.map(r => r.email.trim().toLowerCase()).filter(Boolean))]
+    const replyTo = await siteNotificationEmail(event, siteId) || undefined
+    const paragraphs = body.message.split(/\r?\n[ \t]*\r?\n/).map(p => p.trim()).filter(Boolean)
+
+    let sent = 0
+    let failed = 0
+    for (const to of recipients) {
+      try {
+        await sendTemplatedEmail(event, {
+          to,
+          subject: body.subject,
+          category: 'event_rsvp',
+          ...(replyTo ? { replyTo } : {}),
+          template: {
+            heading: body.subject,
+            paragraphs,
+            footnote: `Sent regarding ${item.title}${body.date ? ` (${body.date})` : ''}.`,
+          },
+        })
+        sent++
+      } catch (err) {
+        console.error('[rsvps] Attendee email failed:', err)
+        failed++
+      }
+    }
+
+    await writeAuditLog(event, userId, {
+      action: 'email',
+      resource: 'event_rsvp',
+      resourceId: item.id,
+      after: { date: body.date ?? 'all', subject: body.subject, total: recipients.length, sent, failed },
+    })
+    return { total: recipients.length, sent, failed }
   }
 
   const slot = slotOf(item, body.date)

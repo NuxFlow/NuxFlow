@@ -160,8 +160,85 @@ async function confirmErase() {
   await refresh()
 }
 
+const holdersCsvUrl = computed(() => {
+  const params = new URLSearchParams({ format: 'csv' })
+  if (search.value.trim()) params.set('search', search.value.trim())
+  return `/api/v1/class-passes?${params.toString()}`
+})
+
+// ── Adjust a holder's sessions / expiry ────────────────────────────────────
+const editHoldingTarget = ref<ClassPassHolding | null>(null)
+const editHoldingOpen = computed({
+  get: () => Boolean(editHoldingTarget.value),
+  set: (open) => {
+    if (!open) editHoldingTarget.value = null
+  },
+})
+const editHoldingForm = reactive({ creditsTotal: 10, creditsUsed: 0, expiresDate: '' })
+
+function openEditHolding(h: ClassPassHolding) {
+  editHoldingTarget.value = h
+  editHoldingForm.creditsTotal = h.creditsTotal
+  editHoldingForm.creditsUsed = h.creditsUsed
+  editHoldingForm.expiresDate = h.expiresAt ? h.expiresAt.slice(0, 10) : ''
+}
+
+async function saveHolding() {
+  const h = editHoldingTarget.value
+  if (!h) return
+  const url: string = `/api/v1/class-passes/${h.id}`
+  await run(async () => {
+    await $fetch<unknown, string>(url, {
+      method: 'PATCH',
+      body: {
+        action: 'update-holding',
+        creditsTotal: Number(editHoldingForm.creditsTotal),
+        creditsUsed: Number(editHoldingForm.creditsUsed),
+        expiresAt: editHoldingForm.expiresDate ? `${editHoldingForm.expiresDate}T23:59:59.000Z` : null,
+      },
+    })
+    editHoldingTarget.value = null
+    await refresh()
+  }, { key: 'save-holding', successTitle: 'Pass updated', errorTitle: 'Couldn\'t update the pass' })
+}
+
+// ── View a holder's session usage ──────────────────────────────────────────
+interface HoldingUsageItem {
+  rsvpId: string
+  eventId: string
+  eventTitle: string | null
+  occurrenceDate: string | null
+  seats: number
+  creditsSpent: number
+  status: string
+  createdAt: string
+}
+const usageHolding = ref<ClassPassHolding | null>(null)
+const usageOpen = computed({
+  get: () => Boolean(usageHolding.value),
+  set: (open) => {
+    if (!open) usageHolding.value = null
+  },
+})
+const usageRows = ref<HoldingUsageItem[]>([])
+const usageLoading = ref(false)
+
+async function openUsage(h: ClassPassHolding) {
+  usageHolding.value = h
+  usageRows.value = []
+  usageLoading.value = true
+  try {
+    const res = await $fetch<{ usage: HoldingUsageItem[] }>('/api/v1/class-passes', { query: { holdingId: h.id } })
+    usageRows.value = res.usage
+  } finally {
+    usageLoading.value = false
+  }
+}
+
 function holdingActions(h: ClassPassHolding) {
   const actions = []
+  actions.push({ label: 'Adjust sessions / expiry', icon: 'i-lucide-sliders-horizontal', onSelect: () => openEditHolding(h) })
+  actions.push({ label: 'View usage', icon: 'i-lucide-history', onSelect: () => { void openUsage(h) } })
   if (h.status === 'active' && left(h) > 0) {
     actions.push({ label: h.stripePaymentIntentId ? 'Refund unused sessions' : 'Close this pass', icon: 'i-lucide-undo-2', onSelect: () => { refundHolding.value = h } })
   }
@@ -219,6 +296,7 @@ const holdingColumns = [
             <UInput v-model="search" size="sm" placeholder="Name or email" aria-label="Search holders" />
             <UButton type="submit" size="sm" variant="outline" color="neutral">Search</UButton>
           </form>
+          <UButton :href="holdersCsvUrl" external size="sm" variant="outline" color="neutral" icon="i-lucide-download">Export CSV</UButton>
           <UButton size="sm" variant="outline" icon="i-lucide-user-plus" :disabled="!data?.passes.length" @click="openGrant">Add for someone</UButton>
         </div>
       </div>
@@ -295,6 +373,57 @@ const holdingColumns = [
       <template #footer>
         <UButton variant="outline" color="neutral" @click="deleteOpen = false">Keep</UButton>
         <UButton color="error" :loading="isRunning('delete-pass')" @click="confirmDeletePass">Delete</UButton>
+      </template>
+    </UModal>
+
+    <UModal
+      v-model:open="editHoldingOpen"
+      title="Adjust pass"
+      :description="editHoldingTarget ? `${editHoldingTarget.name || editHoldingTarget.email} · ${editHoldingTarget.passName}` : ''"
+    >
+      <template #body>
+        <form id="edit-holding-form" class="space-y-3" @submit.prevent="saveHolding">
+          <div class="grid grid-cols-2 gap-3">
+            <UFormField label="Total sessions" required>
+              <UInput v-model.number="editHoldingForm.creditsTotal" type="number" min="1" max="10000" required class="w-full" />
+            </UFormField>
+            <UFormField label="Sessions used" required>
+              <UInput v-model.number="editHoldingForm.creditsUsed" type="number" min="0" :max="editHoldingForm.creditsTotal" required class="w-full" />
+            </UFormField>
+          </div>
+          <UFormField label="Expiry date" hint="Leave blank so this pass never expires.">
+            <UInput v-model="editHoldingForm.expiresDate" type="date" class="w-full" />
+          </UFormField>
+        </form>
+      </template>
+      <template #footer>
+        <UButton variant="outline" color="neutral" @click="editHoldingTarget = null">Cancel</UButton>
+        <UButton type="submit" form="edit-holding-form" :loading="isRunning('save-holding')">Save</UButton>
+      </template>
+    </UModal>
+
+    <UModal
+      v-model:open="usageOpen"
+      title="Pass usage"
+      :description="usageHolding ? `${usageHolding.name || usageHolding.email} · ${left(usageHolding)} of ${usageHolding.creditsTotal} sessions left` : ''"
+    >
+      <template #body>
+        <p v-if="usageLoading" class="text-sm text-gray-500 py-4 text-center">Loading usage…</p>
+        <p v-else-if="usageRows.length === 0" class="text-sm text-gray-500 py-4 text-center">No bookings have used this pass yet.</p>
+        <ul v-else class="divide-y divide-gray-100 dark:divide-gray-800">
+          <li v-for="u in usageRows" :key="u.rsvpId" class="py-2 flex items-center justify-between gap-3 text-sm">
+            <div class="min-w-0">
+              <p class="font-medium truncate">{{ u.eventTitle || 'Event' }}</p>
+              <p class="text-xs text-gray-400">
+                {{ u.occurrenceDate || formatLocalDate(u.createdAt) }} · {{ u.creditsSpent }} {{ u.creditsSpent === 1 ? 'session' : 'sessions' }}
+              </p>
+            </div>
+            <UBadge :color="u.status === 'confirmed' ? 'success' : 'neutral'" variant="soft" size="xs" class="capitalize">{{ u.status }}</UBadge>
+          </li>
+        </ul>
+      </template>
+      <template #footer>
+        <UButton variant="outline" color="neutral" @click="usageHolding = null">Close</UButton>
       </template>
     </UModal>
 
