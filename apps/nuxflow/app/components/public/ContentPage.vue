@@ -395,8 +395,12 @@ onMounted(async () => {
           </div>
         </div>
 
-        <!-- Social share -->
-        <PublicShareButtons :title="page.title" class="mt-10 pt-8 border-t border-gray-100 dark:border-gray-800" />
+        <!-- Social share (hidden on utility legal pages or when disabled in Settings → Appearance) -->
+        <PublicShareButtons
+          v-if="site?.showShareButtons !== false && !['privacy', 'terms', 'cookies'].includes(page.slug)"
+          :title="page.title"
+          class="mt-10 pt-8 border-t border-gray-100 dark:border-gray-800"
+        />
 
         <!-- About the author: shown when they've written a bio or given a website (/account) -->
         <aside v-if="isArticle && page.author && (page.author.bio || page.author.website)" class="mt-8 flex gap-4 rounded-xl border border-gray-100 dark:border-gray-800 p-5" aria-label="About the author">

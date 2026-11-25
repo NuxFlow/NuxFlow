@@ -4,6 +4,11 @@ const props = defineProps<{ title: string }>()
 
 const route = useRoute()
 const copied = ref(false)
+const canNativeShare = ref(false)
+
+onMounted(() => {
+  canNativeShare.value = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
+})
 
 const pageUrl = computed(() => {
   if (import.meta.server) return ''
@@ -17,6 +22,25 @@ const twitterUrl = computed(() =>
 const linkedInUrl = computed(() =>
   `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(pageUrl.value)}`,
 )
+
+const facebookUrl = computed(() =>
+  `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(pageUrl.value)}`,
+)
+
+const whatsappUrl = computed(() =>
+  `https://wa.me/?text=${encodeURIComponent(`${props.title} ${pageUrl.value}`)}`,
+)
+
+const emailUrl = computed(() =>
+  `mailto:?subject=${encodeURIComponent(props.title)}&body=${encodeURIComponent(pageUrl.value)}`,
+)
+
+async function nativeShare() {
+  try {
+    await navigator.share({ title: props.title, url: pageUrl.value })
+  }
+  catch { /* user cancelled or share sheet unavailable */ }
+}
 
 async function copyLink() {
   try {
@@ -33,13 +57,21 @@ async function copyLink() {
     <div class="flex items-center gap-2 flex-wrap">
       <span class="text-sm text-gray-500 mr-1">{{ t('share') }}</span>
       <UButton
+        v-if="canNativeShare"
+        variant="outline"
+        size="sm"
+        icon="i-lucide-share-2"
+        :label="t('share')"
+        @click="nativeShare"
+      />
+      <UButton
         :to="twitterUrl"
         target="_blank"
         rel="noopener noreferrer"
         variant="outline"
         size="sm"
         icon="i-lucide-twitter"
-        label="X / Twitter"
+        label="X"
         external
       />
       <UButton
@@ -50,6 +82,34 @@ async function copyLink() {
         size="sm"
         icon="i-lucide-linkedin"
         label="LinkedIn"
+        external
+      />
+      <UButton
+        :to="facebookUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        variant="outline"
+        size="sm"
+        icon="i-lucide-facebook"
+        label="Facebook"
+        external
+      />
+      <UButton
+        :to="whatsappUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        variant="outline"
+        size="sm"
+        icon="i-lucide-message-circle"
+        label="WhatsApp"
+        external
+      />
+      <UButton
+        :to="emailUrl"
+        variant="outline"
+        size="sm"
+        icon="i-lucide-mail"
+        label="Email"
         external
       />
       <UButton

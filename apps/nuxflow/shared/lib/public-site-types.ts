@@ -32,10 +32,13 @@ export interface PublicSite {
   showColorToggle: boolean
   showSearch: boolean
   showStickyHeader: boolean
-  /** Settings → Appearance → Posts: "5 min read" on posts, "On this page" on long pages, "Listen" button. */
+  /** Settings → Appearance → Posts: "5 min read" on posts, "On this page" on long pages, "Listen" button, share buttons. */
   showReadingTime: boolean
   showToc: boolean
   showListen: boolean
+  showShareButtons: boolean
+  /** Settings → General: whether visitors can self-register (shows Sign in link in header). */
+  allowPublicRegistration: boolean
   logoSize: string
   logoUrl: string | null
   faviconUrl: string | null

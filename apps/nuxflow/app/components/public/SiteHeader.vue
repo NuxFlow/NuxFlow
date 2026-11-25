@@ -21,6 +21,7 @@ const { data: menu } = await useFetch<{ items: unknown[] } | null>('/api/public/
 })
 
 const cart = useCart()
+const { loggedIn } = useUserSession()
 
 const navItems = computed<MenuItem[]>(() => (menu.value?.items ?? []) as MenuItem[])
 
@@ -276,6 +277,16 @@ onUnmounted(() => {
         >
           <UIcon name="i-lucide-search" class="w-4 h-4" />
         </NuxtLink>
+        <ClientOnly>
+          <NuxtLink
+            v-if="loggedIn || site?.allowPublicRegistration"
+            :to="loggedIn ? '/account' : '/login'"
+            class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition-colors"
+          >
+            <UIcon :name="loggedIn ? 'i-lucide-user' : 'i-lucide-log-in'" class="w-3.5 h-3.5" />
+            <span>{{ loggedIn ? 'My account' : 'Sign in' }}</span>
+          </NuxtLink>
+        </ClientOnly>
         <!-- Mobile hamburger -->
         <button
           v-if="navItems.length"
@@ -318,6 +329,16 @@ onUnmounted(() => {
             <UIcon v-if="child.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 text-gray-400 ml-auto" />
           </NuxtLink>
         </template>
+        <ClientOnly>
+          <NuxtLink
+            v-if="loggedIn || site?.allowPublicRegistration"
+            :to="loggedIn ? '/account' : '/login'"
+            class="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+          >
+            <UIcon :name="loggedIn ? 'i-lucide-user' : 'i-lucide-log-in'" class="w-4 h-4" />
+            {{ loggedIn ? 'My account' : 'Sign in' }}
+          </NuxtLink>
+        </ClientOnly>
       </nav>
     </Transition>
   </header>

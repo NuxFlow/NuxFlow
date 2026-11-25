@@ -4,12 +4,13 @@ import { getContentTypeBySlugOrThrow } from '../../../utils/content-queries'
 import { parsePagination } from '../../../utils/pagination'
 import { hasApiKeyScope, isSiteTeamMember } from '../../../utils/permissions'
 import { paginate, countRows } from '@nuxflow/db/queries'
-import { contentItems, contentTaxonomyTerms, taxonomies, taxonomyTerms, users } from '@nuxflow/db/schema'
+import { contentItems, contentTaxonomyTerms, productVariants, taxonomies, taxonomyTerms, users } from '@nuxflow/db/schema'
 import { and, asc, eq, desc, gt, inArray, or, sql } from 'drizzle-orm'
 import { chunk } from '../../../../shared/lib/array'
 import { IN_LIST_CHUNK } from '../../../utils/db-helpers'
 import { requireSiteId } from '../../../utils/site-context'
 import { parseQuery } from '../../../utils/validate'
+import { getShopSettings } from '../../../utils/shop'
 import type { ContentListResponse } from '../../../../shared/lib/content-list-types'
 
 // updatedAfter round-trips contentItems.updatedAt, which is always written as SQLite's
@@ -141,6 +142,41 @@ export default defineEventHandler(async (event) => {
     for (const u of await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids))) names.set(u.id, u.name)
   }
   const withAuthors = items.map(i => ({ ...i, authorName: i.authorId ? (names.get(i.authorId) ?? null) : null }))
+
+  // For the team's Products list, include variant price range and stock summary at a glance.
+  if (isTeam && typeSlug === 'product' && withAuthors.length > 0) {
+    const shop = await getShopSettings(event)
+    const productIds = withAuthors.map(i => i.sourceItemId ?? i.id)
+    const variantsByProduct = new Map<string, Array<{ priceMinor: number; stock: number | null }>>()
+    for (const ids of chunk([...new Set(productIds)], IN_LIST_CHUNK)) {
+      const rows = await db
+        .select({ contentItemId: productVariants.contentItemId, priceMinor: productVariants.priceMinor, stock: productVariants.stock })
+        .from(productVariants)
+        .where(and(eq(productVariants.siteId, siteId), eq(productVariants.isActive, true), inArray(productVariants.contentItemId, ids)))
+      for (const v of rows) {
+        const list = variantsByProduct.get(v.contentItemId) ?? []
+        list.push({ priceMinor: v.priceMinor, stock: v.stock })
+        variantsByProduct.set(v.contentItemId, list)
+      }
+    }
+    const withProducts = withAuthors.map((item) => {
+      const variants = variantsByProduct.get(item.sourceItemId ?? item.id) ?? []
+      if (variants.length === 0) return { ...item, priceMinMinor: null, priceMaxMinor: null, currency: shop.currency, stockTotal: null, lowStock: false }
+      const prices = variants.map(v => v.priceMinor)
+      const tracked = variants.filter(v => v.stock !== null)
+      const stockTotal = tracked.length > 0 ? tracked.reduce((sum, v) => sum + (v.stock ?? 0), 0) : null
+      const lowStock = tracked.some(v => (v.stock ?? 0) <= 5)
+      return {
+        ...item,
+        priceMinMinor: Math.min(...prices),
+        priceMaxMinor: Math.max(...prices),
+        currency: shop.currency,
+        stockTotal,
+        lowStock,
+      }
+    })
+    return { items: withProducts, type, page, limit, total } satisfies ContentListResponse
+  }
 
   return { items: withAuthors, type, page, limit, total } satisfies ContentListResponse
 })
