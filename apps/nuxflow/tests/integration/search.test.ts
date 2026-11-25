@@ -12,6 +12,7 @@ import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedContentType, seedContentItem } from '../helpers/seed'
 import handler from '../../server/api/v1/search.get'
+import { extractContentSearchText, syncSearchIndex } from '../../server/utils/search'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
@@ -200,5 +201,56 @@ describe('GET /api/v1/search', () => {
       'Diario del huerto orchard': '/es/orchard',
       'Welcome orchard': '/',
     })
+  })
+
+  it('indexes full TipTap and Canvas body text, supports pagination, and filters by type and language', async () => {
+    const db = getCurrentTestDb()
+    const postTypeId = await seedContentType(db, SITE, { slug: 'post', name: 'Post' })
+
+    const tipTapDoc = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Deep composting with biochar and kelp meal.' }] }],
+    }
+    const canvasDoc = {
+      type: 'canvas',
+      blocks: [
+        { id: 'b1', type: 'canvas-hero', props: { heading: 'Biochar Workshop', subtitle: 'Hands-on soil health', backgroundImage: 'https://example.com/bg.jpg' } },
+      ],
+    }
+
+    expect(extractContentSearchText(canvasDoc)).toContain('Biochar Workshop')
+    expect(extractContentSearchText(canvasDoc)).not.toContain('https://example.com/bg.jpg')
+
+    const p1 = await seedContentItem(db, SITE, postTypeId, { title: 'Post One', slug: 'biochar-post', locale: 'en', excerpt: '' })
+    await syncSearchIndex(db, { id: p1, siteId: SITE, title: 'Post One', content: tipTapDoc, status: 'published', visibility: 'public' })
+
+    const p2 = await seedContentItem(db, SITE, typeId, { title: 'Page Two', slug: 'biochar-page', locale: 'fr', excerpt: '' })
+    await syncSearchIndex(db, { id: p2, siteId: SITE, title: 'Page Two', content: canvasDoc, status: 'published', visibility: 'public' })
+
+    const all = await (handler as HandlerFn)(createMockEvent({ siteId: SITE, query: { q: 'biochar', limit: '1', page: '1' } }) as unknown as H3Event) as {
+      results: { id: string }[]; total: number; hasMore: boolean; page: number
+    }
+    expect(all.total).toBe(2)
+    expect(all.results).toHaveLength(1)
+    expect(all.hasMore).toBe(true)
+
+    const page2 = await (handler as HandlerFn)(createMockEvent({ siteId: SITE, query: { q: 'biochar', limit: '1', page: '2' } }) as unknown as H3Event) as {
+      results: { id: string }[]; hasMore: boolean
+    }
+    expect(page2.results).toHaveLength(1)
+    expect(page2.results[0]!.id).not.toBe(all.results[0]!.id)
+    expect(page2.hasMore).toBe(false)
+
+    const postsOnly = await (handler as HandlerFn)(createMockEvent({ siteId: SITE, query: { q: 'biochar', type: 'post' } }) as unknown as H3Event) as {
+      results: { id: string; typeSlug: string }[]; total: number
+    }
+    expect(postsOnly.total).toBe(1)
+    expect(postsOnly.results[0]).toMatchObject({ id: p1, typeSlug: 'post' })
+
+    const frenchOnly = await (handler as HandlerFn)(createMockEvent({ siteId: SITE, query: { q: 'biochar', locale: 'fr' } }) as unknown as H3Event) as {
+      results: { id: string; locale: string }[]; total: number
+    }
+    expect(frenchOnly.total).toBe(1)
+    expect(frenchOnly.results[0]).toMatchObject({ id: p2, locale: 'fr' })
   })
 })
