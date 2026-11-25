@@ -38,7 +38,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   text: 'We use cookies to improve your experience and analyze site traffic.',
   acceptLabel: 'Accept All',
-  declineLabel: 'Decline Essential Only',
+  declineLabel: 'Essential only',
   policyLabel: 'Privacy Policy',
   policyUrl: '/privacy',
   bgColor: '#0f172a',

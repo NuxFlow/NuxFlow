@@ -21,7 +21,7 @@ const props = withDefaults(defineProps<{
   headline: 'Ready to get started?',
   subtext: 'Join thousands of happy customers.',
   btnLabel: 'Sign up free',
-  btnUrl: '/signup',
+  btnUrl: '/contact',
   bgColor: '',
   textColor: '',
   btnColor: '#0f172a',
