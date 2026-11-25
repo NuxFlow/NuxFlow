@@ -154,6 +154,13 @@ async function removeFavicon() {
         </div>
         <USwitch v-model="appearance.showToc" />
       </div>
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <p class="text-sm font-medium text-gray-900 dark:text-white">Show "Listen to this article" button</p>
+          <p class="mt-0.5 text-xs text-gray-400">Offers AI text-to-speech on English prose pages (requires Workers AI; uses visitor AI credits when enabled).</p>
+        </div>
+        <USwitch v-model="appearance.showListen" />
+      </div>
     </div>
     <template #footer>
       <div class="flex justify-end">

@@ -218,7 +218,7 @@ function playEpisode() {
 // click costs a real Workers AI TTS call.
 // The voice (Deepgram Aura-2 English) reads every language as English, so the button is
 // only offered on English pages — the listen route refuses the rest too.
-const canListen = computed(() => /^en(?:-|$)/i.test(page.value?.locale || site.value?.locale || 'en'))
+const canListen = computed(() => site.value?.showListen === true && /^en(?:-|$)/i.test(page.value?.locale || site.value?.locale || 'en'))
 const listenAudioUrl = ref<string | null>(null)
 const listenLoading = ref(false)
 const listenError = ref(false)

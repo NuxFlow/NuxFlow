@@ -7,7 +7,7 @@ import { resolveStringSetting } from '../../utils/settings'
 import { getTurnstileSecret } from '../../utils/turnstile'
 import { chatbotIncluded, getChatbotSettings } from '../../utils/chatbot'
 import { chatIndexStatus } from '../../utils/chatbot-index'
-import { chatInsights, getTranscript, listConversations, listKnowledge } from '../../utils/chatbot-admin'
+import { chatInsights, exportConversationsCsv, getTranscript, listConversations, listKnowledge } from '../../utils/chatbot-admin'
 import type { ChatbotStatusResponse } from '../../../shared/lib/chatbot'
 
 // Admin → Chatbot. Not under /api: one more typed API address trips TS2589.
@@ -20,6 +20,8 @@ const querySchema = z.object({
   view: z.enum(['status', 'knowledge', 'conversations', 'conversation', 'insights']).default('status'),
   id: z.string().max(40).optional(),
   leads: z.enum(['0', '1']).optional(),
+  q: z.string().trim().max(200).optional(),
+  format: z.enum(['json', 'csv']).optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
 })
 
@@ -36,7 +38,12 @@ export default defineEventHandler(async (event) => {
     case 'knowledge':
       return { entries: await listKnowledge(db, siteId) }
     case 'conversations':
-      return { ...await listConversations(db, siteId, { leadsOnly: q.leads === '1', limit: PAGE_SIZE, offset: (q.page - 1) * PAGE_SIZE }), page: q.page, pageSize: PAGE_SIZE }
+      if (q.format === 'csv') {
+        setHeader(event, 'Content-Type', 'text/csv; charset=utf-8')
+        setHeader(event, 'Content-Disposition', 'attachment; filename="chatbot-conversations.csv"')
+        return exportConversationsCsv(db, siteId, { leadsOnly: q.leads === '1', q: q.q || undefined })
+      }
+      return { ...await listConversations(db, siteId, { leadsOnly: q.leads === '1', q: q.q || undefined, limit: PAGE_SIZE, offset: (q.page - 1) * PAGE_SIZE }), page: q.page, pageSize: PAGE_SIZE }
     case 'conversation':
       return getTranscript(db, siteId, q.id ?? '')
     case 'insights':

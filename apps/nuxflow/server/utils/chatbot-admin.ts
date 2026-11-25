@@ -76,13 +76,24 @@ export async function deleteKnowledge(db: Db, siteId: string, id: string): Promi
   if (!row) notFound('That entry no longer exists')
 }
 
+/** Escapes a single CSV field and neutralizes spreadsheet formula prefixes (=, +, -, @, tab, CR). */
+function csvCell(value: string | number | null | undefined): string {
+  let text = value === null || value === undefined ? '' : String(value)
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
 /** Recent visitor conversations, newest first (tests from the admin's "Try it" left out). */
-export async function listConversations(db: Db, siteId: string, opts: { leadsOnly: boolean; limit: number; offset: number }): Promise<{ conversations: ChatConversationSummary[]; total: number }> {
+export async function listConversations(db: Db, siteId: string, opts: { leadsOnly: boolean; q?: string; limit: number; offset: number }): Promise<{ conversations: ChatConversationSummary[]; total: number }> {
+  const searchPattern = opts.q ? `%${opts.q.replace(/[\\%_]/g, ch => `\\${ch}`)}%` : null
   const where = and(
     eq(chatConversations.siteId, siteId),
     eq(chatConversations.isTest, false),
     sql`(${chatConversations.messageCount} > 0 OR ${chatConversations.leadAt} IS NOT NULL)`,
     opts.leadsOnly ? sql`${chatConversations.leadAt} IS NOT NULL` : undefined,
+    searchPattern
+      ? sql`(${chatConversations.leadName} LIKE ${searchPattern} ESCAPE '\\' OR ${chatConversations.leadEmail} LIKE ${searchPattern} ESCAPE '\\' OR ${chatConversations.pagePath} LIKE ${searchPattern} ESCAPE '\\' OR EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id = ${chatConversations.id} AND m.text LIKE ${searchPattern} ESCAPE '\\'))`
+      : undefined,
   )
   const first = db.select({ text: chatMessages.text }).from(chatMessages)
     .where(and(eq(chatMessages.conversationId, chatConversations.id), eq(chatMessages.role, 'user')))
@@ -108,6 +119,22 @@ export async function listConversations(db: Db, siteId: string, opts: { leadsOnl
     db.select({ n: count() }).from(chatConversations).where(where),
   ])
   return { conversations: rows.map(r => ({ ...r, firstMessage: r.firstMessage ?? '' })), total: total?.n ?? 0 }
+}
+
+/** CSV download of recent matching conversations (capped at 2,000 rows). */
+export async function exportConversationsCsv(db: Db, siteId: string, opts: { leadsOnly: boolean; q?: string }): Promise<string> {
+  const { conversations } = await listConversations(db, siteId, { ...opts, limit: 2000, offset: 0 })
+  const header = ['Started', 'Last message', 'Page', 'Questions', 'Lead name', 'Lead email', 'First message'].join(',')
+  const lines = conversations.map(c => [
+    csvCell(c.createdAt),
+    csvCell(c.lastMessageAt),
+    csvCell(c.pagePath),
+    csvCell(c.messageCount),
+    csvCell(c.leadName ?? ''),
+    csvCell(c.leadEmail ?? ''),
+    csvCell(c.firstMessage),
+  ].join(','))
+  return [header, ...lines].join('\r\n')
 }
 
 export async function getTranscript(db: Db, siteId: string, conversationId: string): Promise<{ conversation: ChatConversationSummary; messages: ChatTranscriptMessage[] }> {

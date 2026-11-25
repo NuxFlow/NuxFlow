@@ -18,6 +18,7 @@ export interface AppearanceState {
   showStickyHeader: boolean
   showReadingTime: boolean
   showToc: boolean
+  showListen: boolean
   logoSize: 'sm' | 'md' | 'lg'
   faviconUrl: string
   logoUrl: string

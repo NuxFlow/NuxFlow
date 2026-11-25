@@ -7,6 +7,9 @@ import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedContentType, seedContentItem } from '../helpers/seed'
+import { siteSettings } from '@nuxflow/db/schema'
+import { and, eq } from 'drizzle-orm'
+import { ulid } from 'ulid'
 import type * as CfEnv from '../../server/utils/cf-env'
 
 vi.mock('../../server/utils/db', () => ({
@@ -114,5 +117,16 @@ describe('POST /api/public/listen/:slug', () => {
     expect(result).toBe(audioBytes)
     const [callArgs] = mockGenerateSpeech.mock.calls.at(-1) as [{ text: string }]
     expect(callArgs.text).toContain('This is the article body.')
+  })
+
+  it('returns 403 when frontend.show_listen is switched off for the site', async () => {
+    const db = getCurrentTestDb()
+    mockGetWorkersAiBinding.mockReturnValue({ run: vi.fn() })
+    await db.insert(siteSettings).values({ id: ulid(), siteId: SITE, key: 'frontend.show_listen', value: false })
+    try {
+      await expect((listenHandler as HandlerFn)(mkEvent('real-article'))).rejects.toMatchObject({ statusCode: 403 })
+    } finally {
+      await db.delete(siteSettings).where(and(eq(siteSettings.siteId, SITE), eq(siteSettings.key, 'frontend.show_listen')))
+    }
   })
 })
