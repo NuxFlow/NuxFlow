@@ -242,6 +242,8 @@ export interface CanvasHost {
   videoPlaybackUrl?(request: { streamId: string; blockId: string; path: string }): Promise<string | null>
   /** The site's theme and appearance, so the editor shows a page as it looks live. */
   siteStyles?(): Promise<CanvasSiteStyles>
+  /** Optional site features used by BlockPicker to hide unused blocks (shop, class passes). */
+  pickerFeatures?(): Promise<{ shop: boolean; classPasses: boolean }>
   /** Media library picker dialog — emits `select(PickedMedia)` / `selectMany(PickedMedia[])`. */
   mediaPicker?: Component
   /** The Appointment block's time picker and booking form (props: `block`, `askPhone`). */

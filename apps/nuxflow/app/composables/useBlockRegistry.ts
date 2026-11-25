@@ -5,6 +5,7 @@ interface BlockRegistryEntry {
   name: string
   description?: string
   icon?: string
+  category?: string
   component: Component
   // Full CanvasBlockDefinition for the settings panel field editor.
   // Typed as unknown to avoid coupling this composable to @nuxflow/canvas.

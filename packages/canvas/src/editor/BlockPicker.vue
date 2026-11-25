@@ -2,6 +2,7 @@
 import { inject, computed, ref, onMounted, onUnmounted } from 'vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import { CANVAS_BLOCKS, getDynamicBlockDefinitions } from '../blocks/definitions'
+import { canvasHostKey, type CanvasHost } from '../host'
 import type { CanvasBlockRegistry } from '../types'
 
 const emit = defineEmits<{ pick: [typeId: string]; close: [] }>()
@@ -52,16 +53,41 @@ const CATEGORY_LABELS: Record<string, string> = {
 const CATEGORY_ORDER = Object.keys(CATEGORY_LABELS)
 
 const registry = inject<Pick<CanvasBlockRegistry, 'all' | 'dynamicBlocks'> | null>('nuxflow:blockRegistry', null)
+const host = inject<CanvasHost | null>(canvasHostKey, null)
+const siteFeatures = ref<{ shop: boolean; classPasses: boolean } | null>(null)
+
+onMounted(() => {
+  if (!host?.pickerFeatures) return
+  void host.pickerFeatures().then((f) => { siteFeatures.value = f }).catch(() => {})
+})
+
+const SHOP_BLOCK_IDS = new Set(['canvas-products', 'canvas-product'])
+
+function resolveExtensionCategory(raw: unknown): string {
+  return typeof raw === 'string' && Object.prototype.hasOwnProperty.call(CATEGORY_LABELS, raw) ? raw : 'extensions'
+}
 
 const allBlocks = computed<PickerBlock[]>(() => {
-  const builtIn = CANVAS_BLOCKS.map(b => ({ id: b.id, name: b.name, description: b.description, icon: b.icon, category: b.category as string }))
+  const builtIn = CANVAS_BLOCKS
+    .filter((b) => {
+      if (siteFeatures.value?.shop === false && SHOP_BLOCK_IDS.has(b.id)) return false
+      if (siteFeatures.value?.classPasses === false && b.id === 'canvas-class-passes') return false
+      return true
+    })
+    .map(b => ({ id: b.id, name: b.name, description: b.description, icon: b.icon, category: b.category as string }))
   // Blocks from installed dynamic plugins: full definitions first, then registry-only entries.
   const dynamicDefs = getDynamicBlockDefinitions()
   const defIds = new Set(dynamicDefs.map(b => b.id))
   const extensions = [
     ...dynamicDefs,
     ...(registry?.dynamicBlocks() ?? []).filter(b => !defIds.has(b.id)),
-  ].map(b => ({ id: b.id, name: b.name, description: b.description, icon: b.icon, category: 'extensions' }))
+  ].map(b => ({
+    id: b.id,
+    name: b.name,
+    description: b.description,
+    icon: b.icon,
+    category: resolveExtensionCategory('category' in b ? b.category : undefined),
+  }))
   return [...builtIn, ...extensions]
 })
 

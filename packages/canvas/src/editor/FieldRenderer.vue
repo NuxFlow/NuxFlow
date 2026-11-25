@@ -5,6 +5,7 @@ import type { FieldSchema, SpacingValue } from '../types'
 import RichTextInput from './RichTextInput.vue'
 import FieldImages from './FieldImages.vue'
 import FieldList from './FieldList.vue'
+import FieldIconPicker from './FieldIconPicker.vue'
 import FieldSourceSelect from './FieldSourceSelect.vue'
 import AiAlternativesPicker from './AiAlternativesPicker.vue'
 import MediaLibraryPickerButton from './MediaLibraryPickerButton.vue'
@@ -51,6 +52,44 @@ function updateSpacing(key: keyof SpacingValue, raw: unknown) {
   const val = key === 'unit' ? raw : Number(raw)
   update({ ...spacing.value, [key]: val })
 }
+
+// ── Color + transparency ─────────────────────────────────────────────────────
+function parseColorWithAlpha(raw: unknown): { hex: string; alpha: number } {
+  const s = String(raw ?? '').trim()
+  const hex6 = /^#([0-9a-f]{6})$/i.exec(s)
+  if (hex6) return { hex: `#${hex6[1]!.toLowerCase()}`, alpha: 100 }
+  const hex8 = /^#([0-9a-f]{6})([0-9a-f]{2})$/i.exec(s)
+  if (hex8) return { hex: `#${hex8[1]!.toLowerCase()}`, alpha: Math.round((Number.parseInt(hex8[2]!, 16) / 255) * 100) }
+  const rgba = /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*([0-9.]+))?\s*\)$/i.exec(s)
+  if (rgba) {
+    const toHex = (n: string) => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0')
+    const a = rgba[4] !== undefined ? Math.max(0, Math.min(1, Number(rgba[4]))) : 1
+    return { hex: `#${toHex(rgba[1]!)}${toHex(rgba[2]!)}${toHex(rgba[3]!)}`, alpha: Math.round(a * 100) }
+  }
+  return { hex: '#ffffff', alpha: 100 }
+}
+
+function formatColorWithAlpha(hex: string, alpha: number): string {
+  const clamped = Math.max(0, Math.min(100, Math.round(alpha)))
+  if (clamped >= 100) return hex
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
+  if (!m) return hex
+  const r = Number.parseInt(m[1]!, 16)
+  const g = Number.parseInt(m[2]!, 16)
+  const b = Number.parseInt(m[3]!, 16)
+  return `rgba(${r}, ${g}, ${b}, ${+(clamped / 100).toFixed(2)})`
+}
+
+const colorState = computed(() => parseColorWithAlpha(props.modelValue))
+
+// ── Select placeholder when unset ────────────────────────────────────────────
+const selectValue = computed(() => {
+  const raw = props.modelValue
+  if (raw !== undefined && raw !== null && raw !== '') return String(raw)
+  if (props.field.default !== undefined && props.field.default !== null && props.field.default !== '') return String(props.field.default)
+  return ''
+})
+const selectHasEmptyOption = computed(() => (props.field.options ?? []).some(o => o.value === ''))
 
 // ── AI text improvement ───────────────────────────────────────────────────────
 
@@ -176,41 +215,67 @@ function applyAlternative(alt: string) {
   </div>
 
   <!-- Color: blank = the theme's colour (blocks fall back to the site's accent) -->
-  <div v-else-if="field.type === 'color'" class="flex items-center gap-2">
-    <input
-      type="color"
-      :value="/^#[0-9a-f]{6}$/i.test(String(modelValue ?? '')) ? (modelValue as string) : '#ffffff'"
-      class="h-8 w-10 cursor-pointer rounded border border-gray-200 dark:border-gray-700 p-0.5 bg-white"
-      :aria-label="`${field.label}: pick a colour`"
-      @input="update(($event.target as HTMLInputElement).value)"
-    >
-    <input
-      type="text"
-      :value="(modelValue as string) ?? ''"
-      maxlength="100"
-      placeholder="Theme colour"
-      :aria-label="field.label"
-      class="flex-1 min-w-0 px-3 py-1.5 text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500 font-mono"
-      @change="update(($event.target as HTMLInputElement).value.trim())"
-    >
-    <button
-      v-if="modelValue"
-      type="button"
-      class="text-xs text-gray-500 hover:text-primary-600 shrink-0"
-      title="Use the theme's colour"
-      @click="update('')"
-    >
-      Reset
-    </button>
+  <div v-else-if="field.type === 'color'" class="space-y-1.5">
+    <div class="flex items-center gap-2">
+      <input
+        type="color"
+        :value="colorState.hex"
+        class="h-8 w-10 cursor-pointer rounded border border-gray-200 dark:border-gray-700 p-0.5 bg-white"
+        :aria-label="`${field.label}: pick a colour`"
+        @input="update(formatColorWithAlpha(($event.target as HTMLInputElement).value, colorState.alpha))"
+      >
+      <input
+        type="text"
+        :value="(modelValue as string) ?? ''"
+        maxlength="100"
+        placeholder="Theme colour"
+        :aria-label="field.label"
+        class="flex-1 min-w-0 px-3 py-1.5 text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500 font-mono"
+        @change="update(($event.target as HTMLInputElement).value.trim())"
+      >
+      <button
+        v-if="modelValue"
+        type="button"
+        class="text-xs text-gray-500 hover:text-primary-600 shrink-0"
+        title="Use the theme's colour"
+        @click="update('')"
+      >
+        Reset
+      </button>
+    </div>
+    <div v-if="modelValue" class="flex items-center gap-2 text-xs text-gray-500">
+      <span class="shrink-0">Opacity</span>
+      <input
+        type="range"
+        min="0"
+        max="100"
+        step="5"
+        :value="colorState.alpha"
+        :aria-label="`${field.label} opacity`"
+        class="flex-1 accent-primary-600"
+        @input="update(formatColorWithAlpha(colorState.hex, Number(($event.target as HTMLInputElement).value)))"
+      >
+      <span class="w-8 text-right tabular-nums">{{ colorState.alpha }}%</span>
+    </div>
   </div>
+
+  <!-- Icon picker -->
+  <FieldIconPicker
+    v-else-if="field.type === 'icon'"
+    :model-value="modelValue"
+    :label="field.label"
+    :placeholder="field.placeholder"
+    @update:model-value="update"
+  />
 
   <!-- Select -->
   <div v-else-if="field.type === 'select'">
     <select
-      :value="(modelValue as string) ?? ''"
+      :value="selectValue"
       class="w-full px-3 py-1.5 text-sm rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
       @change="update(($event.target as HTMLSelectElement).value)"
     >
+      <option v-if="!selectHasEmptyOption && selectValue === ''" value="" disabled>Choose…</option>
       <option
         v-for="opt in field.options"
         :key="opt.value"
