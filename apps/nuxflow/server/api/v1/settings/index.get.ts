@@ -3,7 +3,7 @@ import { requireRole } from '../../../utils/permissions'
 import { sites, siteSettings } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { SENSITIVE_SETTING_KEYS, SECRET_MASK, isEnvFallbackWithheld, isOllamaAvailable } from '../../../utils/settings'
-import { getSitePlan, planIncludes } from '../../../utils/hosting-plans'
+import { getSitePlan, monthlyUsage, planIncludes } from '../../../utils/hosting-plans'
 import { requireSiteId } from '../../../utils/site-context'
 import { defaultFromAddresses, loadEmailConfig } from '../../../utils/email'
 import type { SiteSettingsResponse } from '../../../../shared/lib/site-settings-types'
@@ -93,7 +93,13 @@ export default defineEventHandler(async (event) => {
   }
 
   // Ollama is offered exactly where the site is not a hosted customer (settings.ts).
-  const ollamaAvailable = await isOllamaAvailable(event)
+  const [ollamaAvailable, monthCalls, monthCredits, monthVisitorCredits, monthChatCredits] = await Promise.all([
+    isOllamaAvailable(event),
+    monthlyUsage(db, siteId, 'ai_calls'),
+    monthlyUsage(db, siteId, 'ai_credits'),
+    monthlyUsage(db, siteId, 'ai_visitor_credits'),
+    monthlyUsage(db, siteId, 'ai_chat_credits'),
+  ])
   return {
     site,
     settings,
@@ -106,5 +112,6 @@ export default defineEventHandler(async (event) => {
       provider: (await loadEmailConfig(event)).emailProvider,
       fromAddress: await defaultFromAddresses(event, siteId, site.domain),
     },
+    aiUsage: { monthCalls, monthCredits, monthVisitorCredits, monthChatCredits },
   } satisfies SiteSettingsResponse
 })

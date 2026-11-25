@@ -167,14 +167,44 @@ function onTileClick(file: MediaItem) {
   if (props.multiple) toggle(file)
   else emit('select', toPicked(file))
 }
+
+// ── AI image generation ──────────────────────────────────────────────────────
+const canGenerateAiImage = computed(() => props.kind === 'image' || props.kind === 'any')
+const showAiGenerator = ref(false)
+
+async function onAiImageGenerated(url: string, mediaId?: string) {
+  showAiGenerator.value = false
+  if (!props.multiple) {
+    emit('select', { url, altText: '', caption: '' })
+    return
+  }
+  sort.value = 'newest'
+  await loadPage(true)
+  if (mediaId && !selectedSet.value.has(mediaId)) {
+    selectedIds.value = [...selectedIds.value, mediaId]
+  }
+}
 </script>
 
 <template>
-  <div class="space-y-3">
+  <div v-if="showAiGenerator" class="space-y-3">
+    <div class="flex items-center justify-between">
+      <UButton variant="ghost" color="neutral" size="xs" icon="i-lucide-arrow-left" @click="showAiGenerator = false">
+        Back to media library
+      </UButton>
+    </div>
+    <MediaAiGenerateImageModal
+      @generated="onAiImageGenerated"
+      @close="showAiGenerator = false"
+    />
+  </div>
+
+  <div v-else class="space-y-3">
     <div class="flex flex-wrap gap-2">
       <UInput v-model="search" placeholder="Search by name, alt text or caption…" icon="i-lucide-search" class="flex-1 min-w-40" />
       <USelect v-model="folderId" :items="folderItems" class="w-52" aria-label="Folder" />
       <USelect v-model="sort" :items="sortItems" class="w-40" aria-label="Sort order" />
+      <UButton v-if="canGenerateAiImage" icon="i-lucide-image-plus" variant="outline" @click="showAiGenerator = true">AI Image</UButton>
       <UButton icon="i-lucide-upload" variant="outline" :loading="uploading" @click="uploadInput?.click()">Upload</UButton>
       <input ref="uploadInput" type="file" class="hidden" :accept="acceptTypes" :multiple="multiple" aria-label="Upload files" @change="uploadPicked">
     </div>

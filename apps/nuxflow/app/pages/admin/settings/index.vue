@@ -65,6 +65,7 @@ const general = reactive<GeneralState>({
   status: 'active',
   notificationEmail: '',
   allowPublicRegistration: false,
+  staleContentDays: 180,
 })
 
 const appearance = reactive<AppearanceState>({
@@ -171,6 +172,10 @@ watch(data, (d) => {
   const s = d.settings
   general.notificationEmail = (s['notificationEmail'] as string) ?? ''
   general.allowPublicRegistration = s['auth.allow_public_registration'] === 'true'
+  const rawStale = s['content.stale_days']
+  general.staleContentDays = rawStale === 0 || rawStale === '0'
+    ? 0
+    : (Number.isInteger(Number(rawStale)) && Number(rawStale) >= 30 ? Number(rawStale) : 180)
   email.provider = (s['email.provider'] as string) ?? d.emailDefaults?.provider ?? 'console'
   email.fromAddress = (s['email.from_address'] as string) ?? ''
   email.fromName = (s['email.from_name'] as string) ?? ''
@@ -267,6 +272,7 @@ function buildSaveBody() {
     'appearance.custom_body_html': appearance.customBodyHtml || null,
     'notificationEmail': general.notificationEmail || null,
     'auth.allow_public_registration': general.allowPublicRegistration ? 'true' : 'false',
+    'content.stale_days': general.staleContentDays,
     'push.events.content_published': push.eventsContentPublished ? 'true' : 'false',
     'push.events.payment_confirmation': push.eventsPaymentConfirmation ? 'true' : 'false',
     'push.events.form_submission': push.eventsFormSubmission ? 'true' : 'false',
@@ -394,7 +400,7 @@ async function save() {
         <AdminSettingsPaymentsTab v-if="active === 'Payments'" v-model:payments="payments" :domain="general.domain" :saving="saving" :on-save="save" />
         <AdminSettingsMediaTab v-if="active === 'Media'" v-model:cloudflare="cloudflare" v-model:r2="r2" :saving="saving" :on-save="save" :image-transformations-available="data?.imageTransformationsAvailable !== false" />
         <AdminSettingsIntegrationsTab v-if="active === 'Integrations'" v-model:integrations="integrations" v-model:social="social" :domain="general.domain" :is-primary="isPrimarySite" :saving="saving" :on-save="save" />
-        <AdminSettingsAiTab v-if="active === 'AI Settings'" v-model:ai="ai" v-model:cloudflare="cloudflare" :ollama-available="data?.ollamaAvailable !== false" :hosted-ai="data?.hostedAi ?? null" />
+        <AdminSettingsAiTab v-if="active === 'AI Settings'" v-model:ai="ai" v-model:cloudflare="cloudflare" :ollama-available="data?.ollamaAvailable !== false" :hosted-ai="data?.hostedAi ?? null" :ai-usage="data?.aiUsage ?? null" />
         <AdminSettingsPushTab v-if="active === 'Push'" v-model:push="push" :saving="saving" :on-save="save" />
         <AdminSettingsSecurityTab v-if="active === 'Security'" v-model:security="security" />
         <AdminSettingsDangerZoneTab

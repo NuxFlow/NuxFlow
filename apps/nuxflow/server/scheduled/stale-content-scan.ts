@@ -1,8 +1,12 @@
 import { useDb } from '../utils/db'
-import { contentItems, notifications } from '@nuxflow/db/schema'
+import { contentItems, notifications, siteSettings } from '@nuxflow/db/schema'
 import { and, eq, lt, sql } from 'drizzle-orm'
 import { sendNotification } from '../utils/notify'
 import { createSystemEvent } from '../utils/system-event'
+
+export const STALE_CONTENT_DAYS_KEY = 'content.stale_days'
+export const MIN_STALE_CONTENT_DAYS = 30
+export const MAX_STALE_CONTENT_DAYS = 3650
 
 // Bounds how many stale items get flagged per run — same reasoning as
 // MAX_OVERFLOW_ITEMS_PER_RUN in prune-old-data.ts (D1's per-invocation query ceiling).
@@ -26,16 +30,42 @@ const RENOTIFY_COOLDOWN_DAYS = 30
 export const scanStaleContent = async () => {
   const db = useDb()
   const config = useRuntimeConfig()
-  const staleDays = Math.max(30, Number(config.staleContentDays) || 180)
+  const defaultStaleDays = Math.max(MIN_STALE_CONTENT_DAYS, Number(config.staleContentDays) || 180)
 
-  const cutoff = new Date(Date.now() - staleDays * 86_400_000).toISOString().replace('T', ' ').slice(0, 19)
-  const cooldownCutoff = new Date(Date.now() - RENOTIFY_COOLDOWN_DAYS * 86_400_000).toISOString().replace('T', ' ').slice(0, 19)
+  // Per-site override from Admin → Settings → General (`content.stale_days`): 0 disables
+  // stale-content reminders for that site; 30–3650 overrides the global default.
+  const siteOverrides = await db.select({ siteId: siteSettings.siteId, value: siteSettings.value })
+    .from(siteSettings)
+    .where(eq(siteSettings.key, STALE_CONTENT_DAYS_KEY))
+  const staleDaysBySite = new Map<string, number>()
+  let minThreshold = defaultStaleDays
+  for (const row of siteOverrides) {
+    const n = Number(row.value)
+    if (n === 0) {
+      staleDaysBySite.set(row.siteId, 0)
+    } else if (Number.isInteger(n) && n >= MIN_STALE_CONTENT_DAYS && n <= MAX_STALE_CONTENT_DAYS) {
+      staleDaysBySite.set(row.siteId, n)
+      if (n < minThreshold) minThreshold = n
+    }
+  }
 
-  const staleItems = await db.query.contentItems.findMany({
-    where: and(eq(contentItems.status, 'published'), lt(contentItems.updatedAt, cutoff)),
-    columns: { id: true, siteId: true, authorId: true, title: true, slug: true },
+  const nowMs = Date.now()
+  const earliestCutoff = new Date(nowMs - minThreshold * 86_400_000).toISOString().replace('T', ' ').slice(0, 19)
+  const cooldownCutoff = new Date(nowMs - RENOTIFY_COOLDOWN_DAYS * 86_400_000).toISOString().replace('T', ' ').slice(0, 19)
+
+  const candidateItems = await db.query.contentItems.findMany({
+    where: and(eq(contentItems.status, 'published'), lt(contentItems.updatedAt, earliestCutoff)),
+    columns: { id: true, siteId: true, authorId: true, title: true, slug: true, updatedAt: true },
     limit: MAX_ITEMS_PER_RUN,
   })
+
+  const staleItems = candidateItems
+    .map(item => ({ item, staleDays: staleDaysBySite.get(item.siteId) ?? defaultStaleDays }))
+    .filter(({ item, staleDays }) => {
+      if (staleDays <= 0) return false
+      const siteCutoff = new Date(nowMs - staleDays * 86_400_000).toISOString().replace('T', ' ').slice(0, 19)
+      return item.updatedAt < siteCutoff
+    })
 
   if (!staleItems.length) return { flagged: 0, notified: 0 }
 
@@ -56,13 +86,13 @@ export const scanStaleContent = async () => {
 
   // authorId is nullable (author account may have been deleted since — see users.ts's
   // ON DELETE SET NULL) — nothing to notify in that case.
-  const toNotify = staleItems.filter(item => item.authorId && !alreadyNotifiedIds.has(item.id))
+  const toNotify = staleItems.filter(({ item }) => item.authorId && !alreadyNotifiedIds.has(item.id))
   if (!toNotify.length) return { flagged: staleItems.length, notified: 0 }
 
   // Through sendNotification, so the author's email/push preferences for this type apply and
   // the bell links to the item. Tasks have no request: each site gets a system event.
   const env = globalThis.__env__
-  for (const item of toNotify) {
+  for (const { item, staleDays } of toNotify) {
     await sendNotification({
       siteId: item.siteId,
       userId: item.authorId!,

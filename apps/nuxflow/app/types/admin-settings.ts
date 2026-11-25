@@ -10,6 +10,7 @@ export interface GeneralState {
   status: 'active' | 'maintenance'
   notificationEmail: string
   allowPublicRegistration: boolean
+  staleContentDays: number
 }
 
 export interface AppearanceState {

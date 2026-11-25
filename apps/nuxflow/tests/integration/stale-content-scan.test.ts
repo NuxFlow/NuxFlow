@@ -7,7 +7,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { eq, and } from 'drizzle-orm'
 import { notifications } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
-import { seedSite, seedUser, seedContentType, seedContentItem } from '../helpers/seed'
+import { seedSite, seedUser, seedContentType, seedContentItem, seedSetting } from '../helpers/seed'
 import { scanStaleContent } from '../../server/scheduled/stale-content-scan'
 
 vi.mock('../../server/utils/db', () => ({
@@ -133,5 +133,40 @@ describe('scanStaleContent', () => {
     // (result reflects the whole instance, not just this site, since prior tests already
     // seeded stale items elsewhere — this assertion only needs the call to succeed cleanly)
     expect(typeof result.flagged).toBe('number')
+  })
+
+  it('honours per-site content.stale_days override and disables scanning when set to 0', async () => {
+    const db = getCurrentTestDb()
+    const customSite = 'site-stale-custom'
+    await seedSite(db, { id: customSite, domain: 'stale-custom.localhost' })
+    const customType = await seedContentType(db, customSite)
+    await seedSetting(db, customSite, 'content.stale_days', 45)
+    const itemCustom = await seedContentItem(db, customSite, customType, {
+      title: 'Custom Age Post',
+      slug: 'custom-age-post',
+      status: 'published',
+      authorId,
+      updatedAt: sqliteDate(60),
+    })
+
+    const offSite = 'site-stale-off'
+    await seedSite(db, { id: offSite, domain: 'stale-off.localhost' })
+    const offType = await seedContentType(db, offSite)
+    await seedSetting(db, offSite, 'content.stale_days', 0)
+    await seedContentItem(db, offSite, offType, {
+      title: 'Disabled Scan Post',
+      slug: 'disabled-scan-post',
+      status: 'published',
+      authorId,
+      updatedAt: sqliteDate(400),
+    })
+
+    await scanStaleContent()
+
+    const all = await db.query.notifications.findMany({ where: eq(notifications.type, 'stale_content') })
+    const customNote = all.find(n => (n.data as { contentItemId?: string })?.contentItemId === itemCustom)
+    expect(customNote).toBeDefined()
+    expect(customNote?.body).toContain('45 days')
+    expect(all.some(n => (n.data as { slug?: string })?.slug === 'disabled-scan-post')).toBe(false)
   })
 })
