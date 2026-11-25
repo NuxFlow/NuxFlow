@@ -3,7 +3,7 @@ import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole, seedContentType, seedContentItem } from '../helpers/seed'
-import { comments, auditLogs } from '@nuxflow/db/schema'
+import { comments, auditLogs, siteSettings } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -367,6 +367,33 @@ describe('POST /api/v1/content/:id/comments', () => {
     const openId = await seedContentItem(getCurrentTestDb(), SITE, noCommentsType, { allowComments: true })
     const result = await (postHandler as Handler)(guestPost(openId)) as { status: string }
     expect(result.status).toBe('pending')
+  })
+
+  it('rejects new comments site-wide when comments.enabled is false', async () => {
+    const db = getCurrentTestDb()
+    await db.insert(siteSettings).values({ id: ulid(), siteId: SITE, key: 'comments.enabled', value: false })
+    try {
+      await expect((postHandler as Handler)(guestPost(itemId))).rejects.toMatchObject({ statusCode: 403 })
+    } finally {
+      await db.delete(siteSettings).where(and(eq(siteSettings.siteId, SITE), eq(siteSettings.key, 'comments.enabled')))
+    }
+  })
+
+  it('rejects new comments on old posts when comments.auto_close_days is set, while allowing recent ones', async () => {
+    const db = getCurrentTestDb()
+    const oldDate = new Date(Date.now() - 40 * 86_400_000).toISOString()
+    const recentDate = new Date(Date.now() - 5 * 86_400_000).toISOString()
+    const oldItemId = await seedContentItem(db, SITE, typeId, { publishedAt: oldDate })
+    const recentItemId = await seedContentItem(db, SITE, typeId, { publishedAt: recentDate })
+
+    await db.insert(siteSettings).values({ id: ulid(), siteId: SITE, key: 'comments.auto_close_days', value: 30 })
+    try {
+      await expect((postHandler as Handler)(guestPost(oldItemId))).rejects.toMatchObject({ statusCode: 403 })
+      const ok = await (postHandler as Handler)(guestPost(recentItemId)) as { status: string }
+      expect(ok.status).toBe('pending')
+    } finally {
+      await db.delete(siteSettings).where(and(eq(siteSettings.siteId, SITE), eq(siteSettings.key, 'comments.auto_close_days')))
+    }
   })
 })
 

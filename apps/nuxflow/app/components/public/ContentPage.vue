@@ -290,7 +290,7 @@ onMounted(async () => {
         <div v-if="page.details?.length" class="max-w-4xl mx-auto px-6 pb-12">
           <PublicItemDetails :details="page.details" />
         </div>
-        <CommentSection v-if="page.hasComments" :item-id="page.id" class="max-w-4xl mx-auto px-6 py-12" />
+        <CommentSection v-if="page.hasComments" :item-id="page.id" :closed="Boolean(page.commentsClosed)" class="max-w-4xl mx-auto px-6 py-12" />
       </template>
 
       <!-- Rich-text / other content: contained with title -->
@@ -411,7 +411,7 @@ onMounted(async () => {
           </div>
         </aside>
 
-        <CommentSection v-if="page.hasComments" :item-id="page.id" />
+        <CommentSection v-if="page.hasComments" :item-id="page.id" :closed="Boolean(page.commentsClosed)" />
       </div>
     </template>
 

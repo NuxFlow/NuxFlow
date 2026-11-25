@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PublicComment } from '#shared/lib/comment-types'
-const props = defineProps<{ itemId: string }>()
+const props = defineProps<{ itemId: string; closed?: boolean }>()
 
 const { loggedIn, user } = useUserSession()
 
@@ -111,6 +111,7 @@ async function submitComment(form: FormState, parentId: string | null = null) {
             </div>
             <p class="text-sm text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-line">{{ root.body }}</p>
             <button
+              v-if="!closed"
               class="mt-2 text-xs text-gray-400 hover:text-primary-500 transition-colors"
               @click="replyingTo === root.id ? cancelReply(root.id) : startReply(root.id)"
             >
@@ -135,7 +136,7 @@ async function submitComment(form: FormState, parentId: string | null = null) {
             </div>
 
             <!-- Inline reply form -->
-            <div v-if="replyingTo === root.id" class="mt-4 pl-4 border-l-2 border-primary-200 dark:border-primary-800">
+            <div v-if="!closed && replyingTo === root.id" class="mt-4 pl-4 border-l-2 border-primary-200 dark:border-primary-800">
               <template v-if="getReplyForm(root.id).result === 'pending'">
                 <p class="text-sm text-yellow-600 dark:text-yellow-400 py-2">
                   Your reply has been submitted and is awaiting moderation.
@@ -187,11 +188,14 @@ async function submitComment(form: FormState, parentId: string | null = null) {
     </div>
 
     <div v-else class="text-sm text-gray-400 mb-10">
-      No comments yet. Be the first to leave one.
+      {{ closed ? 'No comments.' : 'No comments yet. Be the first to leave one.' }}
     </div>
 
     <!-- New comment form -->
-    <div class="bg-gray-50 dark:bg-gray-900 rounded-xl p-5 space-y-4">
+    <div v-if="closed" class="bg-gray-50 dark:bg-gray-900 rounded-xl p-5 text-sm text-gray-500 dark:text-gray-400">
+      Comments are closed on this post.
+    </div>
+    <div v-else class="bg-gray-50 dark:bg-gray-900 rounded-xl p-5 space-y-4">
       <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
         {{ loggedIn ? `Leave a comment as ${(user as { name?: string })?.name ?? 'yourself'}` : 'Leave a comment' }}
       </h3>

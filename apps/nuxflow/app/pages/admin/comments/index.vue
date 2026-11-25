@@ -31,6 +31,53 @@ const pageCount = computed(() => Math.max(1, Math.ceil((data.value.total || 0) /
 
 const { run, isRunning, loading: anyBusy } = useAdminAction()
 const { confirm } = useConfirm()
+const toast = useToast()
+const access = useAdminAccessState()
+const canManageSettings = computed(() => access.value?.role === 'admin' || access.value?.role === 'super_admin' || Boolean(access.value?.isSuperAdmin))
+
+// Site-wide comment settings (saved via PATCH /api/v1/settings, admin-only).
+const commentsEnabled = ref(true)
+const autoCloseDays = ref(0)
+const settingsLoaded = ref(false)
+const savingSettings = ref(false)
+
+async function loadCommentSettings() {
+  if (!canManageSettings.value) return
+  try {
+    const res = await $fetch<{ settings?: Record<string, unknown> }>('/api/v1/settings')
+    const s = res.settings ?? {}
+    commentsEnabled.value = s['comments.enabled'] !== false && s['comments.enabled'] !== 'false'
+    const rawDays = Number(s['comments.auto_close_days'] ?? 0)
+    autoCloseDays.value = Number.isFinite(rawDays) && rawDays > 0 ? Math.floor(rawDays) : 0
+    settingsLoaded.value = true
+  } catch {
+    // Non-admin or transient error — keep moderation list working
+  }
+}
+
+onMounted(() => { void loadCommentSettings() })
+
+async function saveCommentSettings() {
+  savingSettings.value = true
+  try {
+    const days = Math.max(0, Math.min(3650, Math.floor(Number(autoCloseDays.value) || 0)))
+    autoCloseDays.value = days
+    await $fetch('/api/v1/settings', {
+      method: 'PATCH',
+      body: {
+        settings: {
+          'comments.enabled': commentsEnabled.value,
+          'comments.auto_close_days': days,
+        },
+      },
+    })
+    toast.add({ title: 'Comment settings saved', color: 'success' })
+  } catch (e: unknown) {
+    toast.add({ title: "Couldn't save comment settings", description: getErrorMessage(e, 'Please try again'), color: 'error' })
+  } finally {
+    savingSettings.value = false
+  }
+}
 
 async function setStatus(id: string, status: AdminComment['status']) {
   await run(async () => {
@@ -74,6 +121,35 @@ const statusColors: Record<string, UColor> = {
       <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Comments</h1>
       <p class="text-sm text-gray-500 mt-0.5">Review and moderate reader comments</p>
     </div>
+
+    <!-- Site-wide comment settings (admins only) -->
+    <UCard v-if="canManageSettings && settingsLoaded">
+      <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div class="space-y-4 flex-1">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <p class="text-sm font-medium text-gray-900 dark:text-white">Allow comments on this site</p>
+              <p class="text-xs text-gray-400 mt-0.5">Switch off to disable comments across every page and post at once.</p>
+            </div>
+            <USwitch v-model="commentsEnabled" aria-label="Allow comments on this site" />
+          </div>
+          <div class="flex flex-wrap items-center gap-3">
+            <UFormField label="Automatically close comments after (days)" hint="0 keeps comments open indefinitely. Existing comments stay visible.">
+              <UInput
+                v-model.number="autoCloseDays"
+                type="number"
+                min="0"
+                max="3650"
+                step="1"
+                class="w-32"
+                :disabled="!commentsEnabled"
+              />
+            </UFormField>
+          </div>
+        </div>
+        <UButton size="sm" :loading="savingSettings" @click="saveCommentSettings">Save settings</UButton>
+      </div>
+    </UCard>
 
     <!-- Status tabs -->
     <div class="flex gap-1 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl w-fit">
