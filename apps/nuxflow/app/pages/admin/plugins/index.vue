@@ -6,13 +6,19 @@ definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Plugins' })
 
 const { run, isRunning, toast } = useAdminAction()
+const access = await fetchAdminAccess()
+const isSuperAdmin = computed(() => !!access?.isSuperAdmin)
 
 // Dynamic plugins
 const { data: dynData, refresh: refreshDyn } = await useFetch<AdminDynamicPluginsResponse>('/api/v1/dynamic-plugins')
 const dynItems = computed(() => dynData.value?.plugins ?? [])
 
 const installModal = ref(false)
-const installForm = reactive({
+const updatingPlugin = ref<AdminDynamicPlugin | null>(null)
+const packageFileInput = ref<HTMLInputElement | null>(null)
+const jsonParseError = ref('')
+
+const emptyForm = () => ({
   id: '',
   name: '',
   version: '',
@@ -29,80 +35,162 @@ const installForm = reactive({
   signature: '',
 })
 
+const installForm = reactive(emptyForm())
 const jsonPayloadText = ref('')
 
-function handlePasteJson() {
+const matchedInstalledPlugin = computed(() =>
+  updatingPlugin.value ?? dynItems.value.find(p => p.id === installForm.id.trim()) ?? null,
+)
+const isUpdateMode = computed(() => Boolean(matchedInstalledPlugin.value))
+
+function openInstallModal() {
+  updatingPlugin.value = null
+  Object.assign(installForm, emptyForm())
+  jsonPayloadText.value = ''
+  jsonParseError.value = ''
+  installModal.value = true
+}
+
+function openUpdateModal(plugin: AdminDynamicPlugin) {
+  updatingPlugin.value = plugin
+  Object.assign(installForm, emptyForm(), {
+    id: plugin.id,
+    name: plugin.name,
+    description: plugin.description ?? '',
+  })
+  jsonPayloadText.value = ''
+  jsonParseError.value = ''
+  installModal.value = true
+}
+
+function applyJsonPayload(raw: string, showSuccessToast = true) {
+  const trimmed = raw.trim()
+  if (!trimmed) {
+    jsonParseError.value = ''
+    return
+  }
   try {
-    const parsed = JSON.parse(jsonPayloadText.value)
-    if (!parsed.id) {
-      toast.add({ title: 'Invalid JSON: id is required', color: 'error' })
+    const parsed = JSON.parse(trimmed) as Record<string, unknown>
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.id !== 'string' || !parsed.id.trim()) {
+      jsonParseError.value = 'Invalid plugin package: "id" is required.'
       return
     }
-    installForm.id = parsed.id || ''
-    installForm.name = parsed.name || ''
-    installForm.version = parsed.version || ''
-    installForm.description = parsed.description || ''
-    installForm.serverModule = parsed.serverModule || ''
-    installForm.serverChecksum = parsed.serverChecksum || ''
-    installForm.clientBundle = parsed.clientBundle || ''
-    installForm.clientChecksum = parsed.clientChecksum || ''
-    installForm.blockDefinitions = parsed.blockDefinitions || ''
-    installForm.definitionsChecksum = parsed.definitionsChecksum || ''
-    installForm.capabilities = parsed.capabilities || ''
-    installForm.capabilitiesChecksum = parsed.capabilitiesChecksum || ''
-    installForm.publisherPublicKey = parsed.publisherPublicKey || ''
-    installForm.signature = parsed.signature || ''
-    toast.add({ title: 'Plugin payload parsed successfully!', color: 'success' })
-  } catch (e: unknown) {
-    toast.add({
-      title: 'Invalid JSON: could not parse plugin payload',
-      description: e instanceof Error ? e.message : undefined,
-      color: 'error',
-    })
+    if (updatingPlugin.value && parsed.id !== updatingPlugin.value.id) {
+      jsonParseError.value = `This package is for "${parsed.id}", not "${updatingPlugin.value.id}".`
+      return
+    }
+    jsonParseError.value = ''
+    const str = (v: unknown) => (typeof v === 'string' ? v : '')
+    installForm.id = str(parsed.id)
+    installForm.name = str(parsed.name)
+    installForm.version = str(parsed.version)
+    installForm.description = str(parsed.description)
+    installForm.serverModule = str(parsed.serverModule)
+    installForm.serverChecksum = str(parsed.serverChecksum)
+    installForm.clientBundle = str(parsed.clientBundle)
+    installForm.clientChecksum = str(parsed.clientChecksum)
+    installForm.blockDefinitions = str(parsed.blockDefinitions)
+    installForm.definitionsChecksum = str(parsed.definitionsChecksum)
+    installForm.capabilities = str(parsed.capabilities)
+    installForm.capabilitiesChecksum = str(parsed.capabilitiesChecksum)
+    installForm.publisherPublicKey = str(parsed.publisherPublicKey)
+    installForm.signature = str(parsed.signature)
+    if (showSuccessToast) {
+      toast.add({ title: 'Plugin package loaded', color: 'success' })
+    }
+  }
+  catch (e: unknown) {
+    jsonParseError.value = e instanceof Error ? `Invalid JSON: ${e.message}` : 'Invalid JSON payload'
   }
 }
 
-async function dynInstall() {
-  await run(async () => {
-    await $fetch<unknown>('/api/v1/dynamic-plugins', {
-      method: 'POST',
-      body: {
-        id: installForm.id,
-        name: installForm.name,
-        version: installForm.version,
-        description: installForm.description,
-        serverModule: installForm.serverModule || undefined,
-        serverChecksum: installForm.serverChecksum || undefined,
-        clientBundle: installForm.clientBundle || undefined,
-        clientChecksum: installForm.clientChecksum || undefined,
-        blockDefinitions: installForm.blockDefinitions || undefined,
-        definitionsChecksum: installForm.definitionsChecksum || undefined,
-        capabilities: installForm.capabilities || undefined,
-        capabilitiesChecksum: installForm.capabilitiesChecksum || undefined,
-        publisherPublicKey: installForm.publisherPublicKey || undefined,
-        signature: installForm.signature || undefined,
-      },
+async function onPackageFilePicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  try {
+    const text = await file.text()
+    jsonPayloadText.value = text
+    applyJsonPayload(text, true)
+  }
+  catch {
+    jsonParseError.value = 'Could not read the selected file.'
+  }
+}
+
+async function dynSubmit() {
+  const target = matchedInstalledPlugin.value
+  const payload = {
+    id: installForm.id.trim(),
+    name: installForm.name,
+    version: installForm.version,
+    description: installForm.description,
+    serverModule: installForm.serverModule || undefined,
+    serverChecksum: installForm.serverChecksum || undefined,
+    clientBundle: installForm.clientBundle || undefined,
+    clientChecksum: installForm.clientChecksum || undefined,
+    blockDefinitions: installForm.blockDefinitions || undefined,
+    definitionsChecksum: installForm.definitionsChecksum || undefined,
+    capabilities: installForm.capabilities || undefined,
+    capabilitiesChecksum: installForm.capabilitiesChecksum || undefined,
+    publisherPublicKey: installForm.publisherPublicKey || undefined,
+    signature: installForm.signature || undefined,
+  }
+
+  if (target) {
+    const url: string = `/api/v1/dynamic-plugins/${target.id}`
+    const res = await run(async () => {
+      const out = await $fetch<{ success: boolean; isActive: boolean; needsApproval?: boolean }>(url, {
+        method: 'PUT',
+        body: payload,
+      })
+      await refreshDyn()
+      installModal.value = false
+      updatingPlugin.value = null
+      Object.assign(installForm, emptyForm())
+      jsonPayloadText.value = ''
+      jsonParseError.value = ''
+      return out
+    }, {
+      successTitle: r => (r.needsApproval ? 'Plugin updated — review new permissions to re-enable' : 'Plugin updated'),
+      errorTitle: "Couldn't update plugin",
+      key: 'install',
     })
+    if (res?.needsApproval) {
+      const updated = dynItems.value.find(p => p.id === target.id)
+      if (updated) {
+        reviewPlugin.value = updated
+        reviewOpen.value = true
+      }
+    }
+    return
+  }
+
+  await run(async () => {
+    const url: string = '/api/v1/dynamic-plugins'
+    await $fetch<unknown>(url, { method: 'POST', body: payload })
     await refreshDyn()
     installModal.value = false
-    Object.assign(installForm, {
-      id: '',
-      name: '',
-      version: '',
-      description: '',
-      serverModule: '',
-      serverChecksum: '',
-      clientBundle: '',
-      clientChecksum: '',
-      blockDefinitions: '',
-      definitionsChecksum: '',
-      capabilities: '',
-      capabilitiesChecksum: '',
-      publisherPublicKey: '',
-      signature: '',
-    })
+    Object.assign(installForm, emptyForm())
     jsonPayloadText.value = ''
+    jsonParseError.value = ''
   }, { successTitle: 'Plugin installed', errorTitle: "Couldn't install plugin", key: 'install' })
+}
+
+async function dynResetTrust(plugin: AdminDynamicPlugin) {
+  const ok = await useConfirm().confirm({
+    title: `Reset publisher trust for "${plugin.name}"?`,
+    description: 'This unpins the current publisher key so a future install can register a rotated key. Only do this if the publisher legitimately rotated their signing key.',
+    confirmLabel: 'Reset trust',
+    color: 'warning',
+  })
+  if (!ok) return
+  const url: string = `/api/v1/dynamic-plugins/${plugin.id}/trust`
+  await run(async () => {
+    await $fetch<unknown>(url, { method: 'DELETE' })
+    await refreshDyn()
+  }, { successTitle: 'Publisher trust reset', errorTitle: "Couldn't reset publisher trust", key: `trust:${plugin.id}` })
 }
 
 // Enabling a plugin that asks for permissions goes through the review modal first; the
@@ -165,7 +253,7 @@ async function dynUninstall(id: string, name: string) {
     <div class="space-y-3">
       <div class="flex items-center justify-between">
         <h2 class="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Dynamic plugins</h2>
-        <UButton size="xs" icon="i-lucide-upload" @click="installModal = true">Upload plugin</UButton>
+        <UButton size="xs" icon="i-lucide-upload" @click="openInstallModal">Upload plugin</UButton>
       </div>
 
       <div v-if="dynItems.length > 0" class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -206,7 +294,7 @@ async function dynUninstall(id: string, name: string) {
               <p v-else-if="plugin.hasServer" class="text-xs text-gray-400 dark:text-gray-500 mt-2">No permissions — runs fully sandboxed.</p>
             </div>
 
-            <div class="flex items-center gap-2 shrink-0">
+            <div class="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
               <UButton
                 v-if="plugin.hasSettings"
                 size="xs"
@@ -215,6 +303,26 @@ async function dynUninstall(id: string, name: string) {
                 icon="i-lucide-settings"
                 :aria-label="`${plugin.name} settings`"
                 @click="openSettings(plugin)"
+              />
+              <UButton
+                size="xs"
+                color="neutral"
+                variant="ghost"
+                icon="i-lucide-refresh-cw"
+                title="Update plugin"
+                :aria-label="`Update ${plugin.name}`"
+                @click="openUpdateModal(plugin)"
+              />
+              <UButton
+                v-if="isSuperAdmin"
+                size="xs"
+                color="warning"
+                variant="ghost"
+                icon="i-lucide-key-round"
+                title="Reset publisher trust"
+                :aria-label="`Reset publisher trust for ${plugin.name}`"
+                :loading="isRunning(`trust:${plugin.id}`)"
+                @click="dynResetTrust(plugin)"
               />
               <UButton
                 size="xs"
@@ -230,6 +338,7 @@ async function dynUninstall(id: string, name: string) {
                 color="error"
                 variant="ghost"
                 icon="i-lucide-trash-2"
+                :aria-label="`Uninstall ${plugin.name}`"
                 @click="dynUninstall(plugin.id, plugin.name)"
               />
             </div>
@@ -284,6 +393,7 @@ async function dynUninstall(id: string, name: string) {
       v-model:open="reviewOpen"
       :plugin-name="reviewPlugin.name"
       :permissions="reviewPlugin.permissions"
+      :granted-permissions="reviewPlugin.grantedPermissions"
       :loading="isRunning('enable')"
       @approve="enablePlugin(reviewPlugin!, $event)"
     />
@@ -295,35 +405,52 @@ async function dynUninstall(id: string, name: string) {
       :plugin-name="settingsPlugin.name"
     />
 
-    <!-- Dynamic plugin install modal -->
-    <UModal v-model:open="installModal" title="Upload dynamic plugin">
+    <!-- Dynamic plugin install / update modal -->
+    <UModal v-model:open="installModal" :title="isUpdateMode ? `Update ${matchedInstalledPlugin?.name ?? installForm.id}` : 'Upload dynamic plugin'">
       <template #body>
         <div class="space-y-4 p-1 max-h-[80vh] overflow-y-auto pr-2">
           <UAlert
+            v-if="isUpdateMode"
+            icon="i-lucide-refresh-cw"
+            color="info"
+            variant="soft"
+            title="In-place update"
+            :description="`Updating ${matchedInstalledPlugin?.name} (${matchedInstalledPlugin?.version}) keeps its settings, stored data and approved permissions. If the new version asks for additional permissions, it will pause until you approve them.`"
+          />
+          <UAlert
+            v-else
             icon="i-lucide-shield-alert"
             color="warning"
             variant="soft"
             title="Cryptographic Signature Required"
-            description="Dynamic plugins must be signed with an Ed25519 publisher key. Paste the signed JSON bundle from your build output to auto-fill, or manually fill all fields."
+            description="Dynamic plugins must be signed with an Ed25519 publisher key. Choose a signed JSON package file or paste its contents below."
           />
 
-          <!-- JSON Paste Shortcut -->
-          <div class="border border-gray-200 dark:border-gray-800 rounded-xl p-3 bg-gray-50/50 dark:bg-gray-900/30 space-y-2">
-            <span class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider flex items-center gap-1">
-              <UIcon name="i-lucide-paste" class="w-3.5 h-3.5" /> Auto-fill from signed plugin JSON
-            </span>
+          <!-- File picker + JSON Paste Shortcut -->
+          <div class="border border-gray-200 dark:border-gray-800 rounded-xl p-3 bg-gray-50/50 dark:bg-gray-900/30 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider flex items-center gap-1">
+                <UIcon name="i-lucide-file-json" class="w-3.5 h-3.5" /> Load signed plugin package (.json)
+              </span>
+              <div class="flex items-center gap-1.5">
+                <input ref="packageFileInput" type="file" accept=".json,application/json" class="hidden" @change="onPackageFilePicked">
+                <UButton size="xs" variant="outline" icon="i-lucide-folder-open" @click="packageFileInput?.click()">Choose file</UButton>
+                <UButton size="xs" variant="soft" :disabled="!jsonPayloadText.trim()" @click="applyJsonPayload(jsonPayloadText, true)">Apply JSON</UButton>
+              </div>
+            </div>
             <UTextarea
               v-model="jsonPayloadText"
               :rows="3"
-              placeholder='Paste fully signed plugin JSON payload here...'
+              placeholder='Paste signed plugin JSON payload here, then click Apply JSON…'
               class="font-mono text-xs w-full"
-              @input="handlePasteJson"
+              @blur="jsonPayloadText.trim() && applyJsonPayload(jsonPayloadText, false)"
             />
+            <p v-if="jsonParseError" class="text-xs text-red-500">{{ jsonParseError }}</p>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
             <UFormField label="Plugin ID" required>
-              <UInput v-model="installForm.id" placeholder="my-plugin" class="font-mono" />
+              <UInput v-model="installForm.id" placeholder="my-plugin" class="font-mono" :disabled="Boolean(updatingPlugin)" />
             </UFormField>
             <UFormField label="Version" required>
               <UInput v-model="installForm.version" placeholder="1.0.0" class="font-mono" />
@@ -356,9 +483,14 @@ async function dynUninstall(id: string, name: string) {
             </UFormField>
           </div>
 
-          <UFormField label="Block Definitions Checksum (SHA-256)">
-            <UInput v-model="installForm.definitionsChecksum" placeholder="definitions checksum..." class="font-mono text-xs" />
-          </UFormField>
+          <div class="grid grid-cols-2 gap-3">
+            <UFormField label="Block Definitions Checksum (SHA-256)">
+              <UInput v-model="installForm.definitionsChecksum" placeholder="definitions checksum..." class="font-mono text-xs" />
+            </UFormField>
+            <UFormField label="Capabilities Checksum (SHA-256)">
+              <UInput v-model="installForm.capabilitiesChecksum" placeholder="capabilities checksum..." class="font-mono text-xs" />
+            </UFormField>
+          </div>
 
           <UFormField label="Server module (base64)" hint="Self-contained ES module exporting a fetch handler">
             <UTextarea v-model="installForm.serverModule" :rows="3" placeholder="base64-encoded server module..." class="font-mono text-xs w-full" />
@@ -372,9 +504,15 @@ async function dynUninstall(id: string, name: string) {
             <UTextarea v-model="installForm.blockDefinitions" :rows="3" placeholder="base64-encoded blocks.json..." class="font-mono text-xs w-full" />
           </UFormField>
 
+          <UFormField label="Capabilities / permissions (base64)" hint="Raw text of capabilities.json — permissions and settings schema">
+            <UTextarea v-model="installForm.capabilities" :rows="3" placeholder="base64-encoded capabilities.json..." class="font-mono text-xs w-full" />
+          </UFormField>
+
           <div class="flex justify-end gap-2 border-t border-gray-100 dark:border-gray-800 pt-3">
             <UButton color="neutral" variant="ghost" @click="installModal = false">Cancel</UButton>
-            <UButton :loading="isRunning('install')" icon="i-lucide-upload" @click="dynInstall">Install plugin</UButton>
+            <UButton :loading="isRunning('install')" :icon="isUpdateMode ? 'i-lucide-refresh-cw' : 'i-lucide-upload'" :disabled="Boolean(jsonParseError)" @click="dynSubmit">
+              {{ isUpdateMode ? 'Update plugin' : 'Install plugin' }}
+            </UButton>
           </div>
         </div>
       </template>
