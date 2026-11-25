@@ -34,7 +34,7 @@ const props = withDefaults(defineProps<{
   col1Links: '[{"label":"Home","url":"/"},{"label":"About","url":"/about"}]',
   col2Title: 'Support',
   col2Links: '[{"label":"Contact","url":"/contact"},{"label":"Privacy","url":"/privacy"}]',
-  copyrightText: '© 2026 My Site. All rights reserved.',
+  copyrightText: '',
   bgColor: '#0f172a',
   textColor: '#9ca3af',
   padding: undefined,

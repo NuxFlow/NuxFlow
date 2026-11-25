@@ -34,6 +34,9 @@ onBeforeUnmount(() => {
 
 const boldActive = computed(() => editor.value?.isActive('bold') ?? false)
 const italicActive = computed(() => editor.value?.isActive('italic') ?? false)
+const h2Active = computed(() => editor.value?.isActive('heading', { level: 2 }) ?? false)
+const h3Active = computed(() => editor.value?.isActive('heading', { level: 3 }) ?? false)
+const blockquoteActive = computed(() => editor.value?.isActive('blockquote') ?? false)
 const bulletListActive = computed(() => editor.value?.isActive('bulletList') ?? false)
 const orderedListActive = computed(() => editor.value?.isActive('orderedList') ?? false)
 const linkActive = computed(() => editor.value?.isActive('link') ?? false)
@@ -148,6 +151,35 @@ function applyAiAlternative(alt: string) {
         :class="italicActive ? 'bg-primary-100 text-primary-700 dark:bg-primary-900 dark:text-primary-300' : 'text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700'"
         @mousedown.prevent="editor?.chain().focus().toggleItalic().run()"
       >I</button>
+
+      <div class="w-px h-3.5 bg-gray-300 dark:bg-gray-600 mx-0.5" />
+
+      <button
+        type="button"
+        aria-label="Heading 2"
+        title="Heading 2"
+        class="w-6 h-6 flex items-center justify-center rounded text-[11px] font-bold transition-colors"
+        :class="h2Active ? 'bg-primary-100 text-primary-700 dark:bg-primary-900 dark:text-primary-300' : 'text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700'"
+        @mousedown.prevent="editor?.chain().focus().toggleHeading({ level: 2 }).run()"
+      >H2</button>
+
+      <button
+        type="button"
+        aria-label="Heading 3"
+        title="Heading 3"
+        class="w-6 h-6 flex items-center justify-center rounded text-[11px] font-bold transition-colors"
+        :class="h3Active ? 'bg-primary-100 text-primary-700 dark:bg-primary-900 dark:text-primary-300' : 'text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700'"
+        @mousedown.prevent="editor?.chain().focus().toggleHeading({ level: 3 }).run()"
+      >H3</button>
+
+      <button
+        type="button"
+        aria-label="Blockquote"
+        title="Blockquote"
+        class="w-6 h-6 flex items-center justify-center rounded text-sm font-serif font-bold transition-colors"
+        :class="blockquoteActive ? 'bg-primary-100 text-primary-700 dark:bg-primary-900 dark:text-primary-300' : 'text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700'"
+        @mousedown.prevent="editor?.chain().focus().toggleBlockquote().run()"
+      >&ldquo;</button>
 
       <div class="w-px h-3.5 bg-gray-300 dark:bg-gray-600 mx-0.5" />
 
@@ -316,6 +348,9 @@ function applyAiAlternative(alt: string) {
   color: #f3f4f6;
 }
 .nuxflow-richtext-input-content :deep(a) { color: #3b82f6; text-decoration: underline; }
+.nuxflow-richtext-input-content :deep(h2) { font-size: 1.125rem; font-weight: 700; margin: 0.5rem 0 0.25rem; }
+.nuxflow-richtext-input-content :deep(h3) { font-size: 1rem; font-weight: 600; margin: 0.4rem 0 0.2rem; }
+.nuxflow-richtext-input-content :deep(blockquote) { border-left: 3px solid #d1d5db; padding-left: 0.75rem; color: #6b7280; margin: 0.4rem 0; }
 .nuxflow-richtext-input-content :deep(ul) { list-style: disc; padding-left: 1.25rem; }
 .nuxflow-richtext-input-content :deep(ol) { list-style: decimal; padding-left: 1.25rem; }
 .nuxflow-richtext-input-content :deep(p.is-editor-empty:first-child::before) {
