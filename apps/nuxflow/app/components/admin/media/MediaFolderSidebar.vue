@@ -23,10 +23,44 @@ const emit = defineEmits<{
   'cancel-create': []
   delete: [id: string]
   edit: [id: string]
+  'drop-files': [ids: string[], folderId: string | null]
 }>()
 
 // Folders inside folders are indented under them.
 const rows = computed(() => folderTree(props.folders))
+
+// Drag-and-drop: highlight a folder (or "Unorganised") when media items are dragged over it.
+const DRAG_MIME = 'application/x-nuxflow-media-ids'
+const dragOverTarget = ref<string | null | undefined>(undefined)
+
+function isMediaDrag(e: DragEvent): boolean {
+  return Boolean(props.canManage && e.dataTransfer?.types?.includes(DRAG_MIME))
+}
+
+function onFolderDragOver(e: DragEvent, target: string | null) {
+  if (!isMediaDrag(e)) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+  dragOverTarget.value = target
+}
+
+function onFolderDragLeave(target: string | null) {
+  if (dragOverTarget.value === target) dragOverTarget.value = undefined
+}
+
+function onFolderDrop(e: DragEvent, target: string | null) {
+  dragOverTarget.value = undefined
+  if (!props.canManage) return
+  const raw = e.dataTransfer?.getData(DRAG_MIME)
+  if (!raw) return
+  e.preventDefault()
+  try {
+    const ids = JSON.parse(raw)
+    if (Array.isArray(ids) && ids.length > 0 && ids.every(id => typeof id === 'string')) {
+      emit('drop-files', ids, target)
+    }
+  } catch { /* ignore malformed drag payload */ }
+}
 
 // UInput's exposed instance shape is enough here — only its root element is needed
 // to reach the underlying native <input> for the manual focus() call below.
@@ -55,8 +89,14 @@ defineExpose({
 
     <button
       class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm transition-colors"
-      :class="selectedFolderId === null ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'"
+      :class="[
+        selectedFolderId === null ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800',
+        dragOverTarget === null ? 'ring-2 ring-primary-500 bg-primary-50/70 dark:bg-primary-900/40' : '',
+      ]"
       @click="emit('select', null)"
+      @dragover="onFolderDragOver($event, null)"
+      @dragleave="onFolderDragLeave(null)"
+      @drop="onFolderDrop($event, null)"
     >
       <span class="flex items-center gap-2">
         <UIcon name="i-lucide-inbox" class="w-4 h-4" />
@@ -71,9 +111,15 @@ defineExpose({
       v-for="{ folder, depth } in rows"
       :key="folder.id"
       class="group w-full flex items-center justify-between py-2 pr-3 rounded-lg text-sm transition-colors cursor-pointer"
-      :class="selectedFolderId === folder.id ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'"
+      :class="[
+        selectedFolderId === folder.id ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800',
+        dragOverTarget === folder.id ? 'ring-2 ring-primary-500 bg-primary-50/70 dark:bg-primary-900/40' : '',
+      ]"
       :style="{ paddingLeft: `${0.75 + depth * 0.75}rem` }"
       @click="emit('select', folder.id)"
+      @dragover="onFolderDragOver($event, folder.id)"
+      @dragleave="onFolderDragLeave(folder.id)"
+      @drop="onFolderDrop($event, folder.id)"
     >
       <span class="flex items-center gap-2 truncate min-w-0">
         <UIcon name="i-lucide-folder" class="w-4 h-4 shrink-0" />

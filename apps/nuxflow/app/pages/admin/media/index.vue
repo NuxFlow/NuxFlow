@@ -16,9 +16,14 @@ const allFilesCount = computed(() => unfolderedCount.value + folders.value.reduc
 
 const MEDIA_PAGE_SIZE = 60
 const mediaPage = ref(1)
-const files = ref<MediaItem[]>([])
-const hasMoreMedia = ref(false)
-const loadingMoreMedia = ref(false)
+const viewMode = ref<'grid' | 'list'>('grid')
+onMounted(() => {
+  const saved = window.localStorage.getItem('nuxflow.media.viewMode')
+  if (saved === 'list' || saved === 'grid') viewMode.value = saved
+})
+watch(viewMode, (v) => {
+  if (import.meta.client) window.localStorage.setItem('nuxflow.media.viewMode', v)
+})
 
 // Find (file name, alt text, caption), kind of file and order (GET /api/v1/media).
 const search = ref('')
@@ -44,41 +49,31 @@ const sortOptions = [
   { label: 'Largest first', value: 'largest' },
 ]
 
+watch([selectedFolderId, searchTerm, kind, sort], () => {
+  mediaPage.value = 1
+})
+
 function folderQuery(): Record<string, string> {
-  const q: Record<string, string> = { limit: String(MEDIA_PAGE_SIZE), sort: sort.value }
+  const q: Record<string, string> = { limit: String(MEDIA_PAGE_SIZE), page: String(mediaPage.value), sort: sort.value }
   if (selectedFolderId.value !== undefined) q.folderId = selectedFolderId.value === null ? 'null' : selectedFolderId.value
   if (searchTerm.value) q.q = searchTerm.value
   if (kind.value !== 'all') q.kind = kind.value
   return q
 }
 
-const { data, error: mediaError, refresh: refreshMedia } = await useFetch<{ files: MediaItem[] }>('/api/v1/media', {
+const { data, error: mediaError, refresh: refreshMedia } = await useFetch<{ files: MediaItem[]; page: number; limit: number; total: number }>('/api/v1/media', {
   query: computed(() => folderQuery()),
-  watch: [selectedFolderId, searchTerm, kind, sort],
+  watch: [selectedFolderId, searchTerm, kind, sort, mediaPage],
 })
 
-watch(data, (val) => {
-  files.value = val?.files ?? []
-  mediaPage.value = 1
-  hasMoreMedia.value = (val?.files?.length ?? 0) === MEDIA_PAGE_SIZE
-}, { immediate: true })
-
-async function loadMoreMedia() {
-  loadingMoreMedia.value = true
-  try {
-    await run(async () => {
-      const next = mediaPage.value + 1
-      const res = await $fetch<{ files: MediaItem[] }>('/api/v1/media', {
-        query: { ...folderQuery(), page: String(next) },
-      })
-      files.value = [...files.value, ...res.files]
-      mediaPage.value = next
-      hasMoreMedia.value = res.files.length === MEDIA_PAGE_SIZE
-    }, { errorTitle: "Couldn't load more files" })
-  } finally {
-    loadingMoreMedia.value = false
-  }
-}
+const files = computed<MediaItem[]>(() => data.value?.files ?? [])
+const totalFiles = computed(() => data.value?.total ?? files.value.length)
+const pageRangeText = computed(() => {
+  if (!totalFiles.value) return ''
+  const start = (mediaPage.value - 1) * MEDIA_PAGE_SIZE + 1
+  const end = Math.min(totalFiles.value, start + files.value.length - 1)
+  return `${start}–${end} of ${totalFiles.value}`
+})
 
 async function refresh() {
   await Promise.all([refreshFolders(), refreshMedia()])
@@ -378,16 +373,29 @@ function toggleFile(id: string) {
 }
 const bulkFolder = ref<string | null>(null)
 
-async function bulkMove() {
-  const ids = [...selectedIds.value]
+async function moveFilesToFolder(ids: string[], folderId: string | null) {
+  if (!ids.length) return
   await run(async () => {
     for (const id of ids) {
       const url: string = `/api/v1/media/${id}`
-      await $fetch<unknown>(url, { method: 'PATCH', body: { folderId: bulkFolder.value } })
+      await $fetch<unknown>(url, { method: 'PATCH', body: { folderId } })
     }
+    selectedIds.value = new Set()
     await refresh()
     return ids.length
   }, { key: 'bulk', successTitle: n => `Moved ${n} file${n === 1 ? '' : 's'}`, errorTitle: "Couldn't move every file" })
+}
+
+async function bulkMove() {
+  await moveFilesToFolder([...selectedIds.value], bulkFolder.value)
+}
+
+function onMediaDragStart(e: DragEvent, file: MediaItem) {
+  if (!can('editor') || !e.dataTransfer) return
+  // Dragging a selected file moves the whole selection; otherwise just that file.
+  const ids = selectedIds.value.has(file.id) ? [...selectedIds.value] : [file.id]
+  e.dataTransfer.setData('application/x-nuxflow-media-ids', JSON.stringify(ids))
+  e.dataTransfer.effectAllowed = 'move'
 }
 
 // Never forced: a file still used on a page or in the settings is kept, and said so —
@@ -498,6 +506,7 @@ async function copyUrl(url: string) {
         @cancel-create="cancelCreatingFolder"
         @delete="deleteFolder"
         @edit="startEditFolder"
+        @drop-files="moveFilesToFolder"
       />
 
       <!-- Main content -->
@@ -518,6 +527,29 @@ async function copyUrl(url: string) {
           <UInput v-model="search" icon="i-lucide-search" placeholder="Find by name, alt text or caption…" size="sm" class="w-64" aria-label="Find files" />
           <USelect v-model="kind" :items="kindOptions" size="sm" class="w-36" aria-label="Kind of file" />
           <USelect v-model="sort" :items="sortOptions" size="sm" class="w-40" aria-label="Sort" />
+          <div class="ml-auto flex items-center gap-2">
+            <span v-if="pageRangeText" class="text-xs text-gray-500 tabular-nums">{{ pageRangeText }}</span>
+            <div class="inline-flex rounded-lg border border-gray-200 dark:border-gray-700 p-0.5" role="group" aria-label="Library view">
+              <UButton
+                size="xs"
+                :variant="viewMode === 'grid' ? 'soft' : 'ghost'"
+                :color="viewMode === 'grid' ? 'primary' : 'neutral'"
+                icon="i-lucide-layout-grid"
+                aria-label="Grid view"
+                :aria-pressed="viewMode === 'grid'"
+                @click="viewMode = 'grid'"
+              />
+              <UButton
+                size="xs"
+                :variant="viewMode === 'list' ? 'soft' : 'ghost'"
+                :color="viewMode === 'list' ? 'primary' : 'neutral'"
+                icon="i-lucide-list"
+                aria-label="List view"
+                :aria-pressed="viewMode === 'list'"
+                @click="viewMode = 'list'"
+              />
+            </div>
+          </div>
         </div>
 
         <div v-if="selectedIds.size" class="flex flex-wrap items-center gap-2 rounded-lg border border-primary-200 dark:border-primary-900 bg-primary-50/60 dark:bg-primary-950/30 px-3 py-2">
@@ -529,13 +561,15 @@ async function copyUrl(url: string) {
         </div>
 
         <!-- Grid -->
-        <div v-if="files.length" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
+        <div v-if="files.length && viewMode === 'grid'" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
           <div
             v-for="file in files"
             :key="file.id"
+            :draggable="can('editor')"
             class="group relative aspect-square rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 border cursor-pointer"
             :class="selectedIds.has(file.id) ? 'border-primary-500 ring-2 ring-primary-500' : 'border-gray-200 dark:border-gray-700'"
             @click="openDetail(file)"
+            @dragstart="onMediaDragStart($event, file)"
           >
             <label
               v-if="can('editor')"
@@ -572,10 +606,67 @@ async function copyUrl(url: string) {
           </div>
         </div>
 
-        <div v-if="hasMoreMedia" class="flex justify-center pt-2">
-          <UButton variant="outline" color="neutral" size="sm" :loading="loadingMoreMedia" @click="loadMoreMedia">
-            Load more
-          </UButton>
+        <!-- List -->
+        <div v-else-if="files.length && viewMode === 'list'" class="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 overflow-x-auto">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b border-gray-100 dark:border-gray-800 text-left text-xs text-gray-500">
+                <th v-if="can('editor')" class="w-8 py-2.5 pl-3" />
+                <th class="py-2.5 px-3 font-medium">File</th>
+                <th class="py-2.5 px-3 font-medium">Type</th>
+                <th class="py-2.5 px-3 font-medium">Dimensions</th>
+                <th class="py-2.5 px-3 font-medium">Size</th>
+                <th class="py-2.5 px-3 font-medium">Added</th>
+                <th class="py-2.5 pr-3 text-right font-medium">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-100 dark:divide-gray-800">
+              <tr
+                v-for="file in files"
+                :key="file.id"
+                :draggable="can('editor')"
+                class="cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                :class="selectedIds.has(file.id) ? 'bg-primary-50/40 dark:bg-primary-950/20' : ''"
+                @click="openDetail(file)"
+                @dragstart="onMediaDragStart($event, file)"
+              >
+                <td v-if="can('editor')" class="py-2 pl-3" @click.stop>
+                  <input type="checkbox" class="rounded" :checked="selectedIds.has(file.id)" :aria-label="`Select ${file.originalName}`" @change="toggleFile(file.id)">
+                </td>
+                <td class="py-2 px-3">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 rounded bg-gray-100 dark:bg-gray-800 overflow-hidden shrink-0 flex items-center justify-center">
+                      <img v-if="isImage(file.mimeType)" :src="file.url" :alt="file.altText || file.originalName" class="w-full h-full object-cover">
+                      <UIcon v-else name="i-lucide-file" class="w-4 h-4 text-gray-400" />
+                    </div>
+                    <div class="min-w-0">
+                      <p class="font-medium text-gray-900 dark:text-white truncate max-w-xs">{{ file.originalName }}</p>
+                      <p v-if="file.altText" class="text-xs text-gray-400 truncate max-w-xs">{{ file.altText }}</p>
+                    </div>
+                  </div>
+                </td>
+                <td class="py-2 px-3 text-xs text-gray-500 whitespace-nowrap">{{ file.mimeType }}</td>
+                <td class="py-2 px-3 text-xs text-gray-500 tabular-nums whitespace-nowrap">{{ file.width && file.height ? `${file.width} × ${file.height}` : '—' }}</td>
+                <td class="py-2 px-3 text-xs text-gray-500 tabular-nums whitespace-nowrap">{{ formatBytes(file.size) }}</td>
+                <td class="py-2 px-3 text-xs text-gray-400 whitespace-nowrap">{{ formatLocalDate(file.createdAt) }}</td>
+                <td class="py-2 pr-3 text-right whitespace-nowrap" @click.stop>
+                  <UButton
+                    size="xs"
+                    variant="ghost"
+                    color="neutral"
+                    icon="i-lucide-copy"
+                    :aria-label="`Copy the link to ${file.originalName}`"
+                    title="Copy link"
+                    @click="copyUrl(file.url)"
+                  />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div v-if="totalFiles > MEDIA_PAGE_SIZE" class="flex justify-center pt-2">
+          <UPagination v-model:page="mediaPage" :total="totalFiles" :items-per-page="MEDIA_PAGE_SIZE" />
         </div>
 
         <div v-else-if="!files.length && !mediaError" class="text-center py-12 text-gray-400">

@@ -25,8 +25,12 @@ export const MAX_MEDIA_UPLOAD_BYTES = 20 * 1024 * 1024
 // on this list can't run script when served with its own declared content-type.
 const ALLOWED_MIME_PREFIXES = ['image/', 'video/', 'audio/']
 const ALLOWED_MIME_EXACT = new Set(['application/pdf'])
+// Browsers can't display HEIC/HEIF images — reject early with a clear message instead of
+// storing a file that renders as a broken image everywhere.
+const UNSUPPORTED_BROWSER_IMAGES = new Set(['image/heic', 'image/heif', 'image/heic-sequence', 'image/heif-sequence'])
 
 export function isAllowedMediaMimeType(mime: string): boolean {
+  if (UNSUPPORTED_BROWSER_IMAGES.has(mime)) return false
   return ALLOWED_MIME_PREFIXES.some(p => mime.startsWith(p)) || ALLOWED_MIME_EXACT.has(mime)
 }
 
@@ -54,6 +58,9 @@ export async function storeMediaFile(
   // `file.type === 'image/svg+xml'` exactly, so `image/svg+xml;x=1` passed the `image/`
   // allowlist, skipped sanitization, and was stored/served as a live SVG.
   const mimeType = bareMimeType(file.type)
+  if (UNSUPPORTED_BROWSER_IMAGES.has(mimeType)) {
+    throw httpError({ status: 415, message: 'HEIC/HEIF images cannot be displayed in web browsers. Please convert to JPEG, PNG, or WebP before uploading.' })
+  }
   if (!isAllowedMediaMimeType(mimeType)) {
     throw httpError({ status: 415, message: `Unsupported file type: ${mimeType || 'unknown'}` })
   }
@@ -97,7 +104,7 @@ export async function storeMediaFile(
   // run in Workers, so there's no decode fallback). Both best-effort: never fail an upload.
   let metadata: Record<string, unknown> | undefined
   let dimensions: { width: number; height: number } | null = null
-  const needsBytes = mimeType === 'image/jpeg' || mimeType === 'image/tiff' || mimeType === 'image/png' || mimeType === 'image/gif' || mimeType === 'image/webp'
+  const needsBytes = mimeType === 'image/jpeg' || mimeType === 'image/tiff' || mimeType === 'image/png' || mimeType === 'image/gif' || mimeType === 'image/webp' || mimeType === 'image/avif' || mimeType === 'image/svg+xml'
   if (needsBytes) {
     try {
       const buf = await file.arrayBuffer()
@@ -107,9 +114,7 @@ export async function storeMediaFile(
           if (exif) metadata = { exif }
         } catch { /* best-effort */ }
       }
-      if (mimeType !== 'image/tiff') {
-        try { dimensions = extractImageDimensions(buf, mimeType) } catch { /* best-effort */ }
-      }
+      try { dimensions = extractImageDimensions(buf, mimeType) } catch { /* best-effort */ }
     } catch { /* best-effort */ }
   }
 
