@@ -22,7 +22,7 @@ import type { PublicSite } from '../../../shared/lib/public-site-types'
 import { parseColorMode } from '../../../shared/lib/theme-customizer'
 import { CHATBOT_SETTING_KEY, parseChatbotSettings, publicChatbotSettings } from '../../../shared/lib/chatbot'
 
-const FRONTEND_KEYS = ['frontend.show_header', 'frontend.show_color_toggle', 'theme.dark_mode', 'frontend.show_search', 'frontend.show_sticky_header', 'frontend.show_reading_time', 'frontend.show_toc', 'frontend.show_listen', 'frontend.logo_size', 'appearance.favicon_url', 'appearance.logo_url', 'integrations.turnstile_site_key', 'layout.header_block', 'layout.footer_block', 'media.enable_image_transformations', SIGNUP_SETTING_KEY, SHOP_ENABLED_KEY, SHOP_CONFIG_KEY, BUSINESS_SETTING_KEY, PODCAST_SETTING_KEY, CHATBOT_SETTING_KEY, COOKIE_BANNER_KEY] as const
+const FRONTEND_KEYS = ['frontend.show_header', 'frontend.show_color_toggle', 'theme.dark_mode', 'frontend.show_search', 'frontend.show_sticky_header', 'frontend.show_reading_time', 'frontend.show_toc', 'frontend.show_listen', 'frontend.show_share_buttons', 'frontend.logo_size', 'auth.allow_public_registration', 'appearance.favicon_url', 'appearance.logo_url', 'integrations.turnstile_site_key', 'layout.header_block', 'layout.footer_block', 'media.enable_image_transformations', SIGNUP_SETTING_KEY, SHOP_ENABLED_KEY, SHOP_CONFIG_KEY, BUSINESS_SETTING_KEY, PODCAST_SETTING_KEY, CHATBOT_SETTING_KEY, COOKIE_BANNER_KEY] as const
 
 const CACHE_MAX_AGE = 300
 
@@ -79,6 +79,8 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
     showReadingTime: (kvMap['frontend.show_reading_time'] as boolean | undefined) !== false,
     showToc: (kvMap['frontend.show_toc'] as boolean | undefined) !== false,
     showListen: (kvMap['frontend.show_listen'] as boolean | undefined) !== false && getWorkersAiBinding(event) !== null,
+    showShareButtons: (kvMap['frontend.show_share_buttons'] as boolean | undefined) !== false,
+    allowPublicRegistration: settingToBoolean(kvMap['auth.allow_public_registration']),
     logoSize: (kvMap['frontend.logo_size'] as string | undefined) ?? 'md',
     faviconUrl: (kvMap['appearance.favicon_url'] as string | undefined) ?? null,
     logoUrl: (kvMap['appearance.logo_url'] as string | undefined) ?? null,

@@ -23,7 +23,7 @@ const canAdd = computed(() => {
 const limitNote = computed(() => {
   const d = data.value
   if (!d) return ''
-  if (!d.available) return 'Connecting your own domain is coming soon.'
+  if (!d.available) return 'Custom domains are not enabled on this platform yet. Contact your host if you need one.'
   if (d.allowed === 0) return "Your plan doesn't include your own domain. You can change plan under Billing."
   if (d.allowed !== null && d.used >= d.allowed) return `Your plan includes ${d.allowed} of your own ${d.allowed === 1 ? 'domain' : 'domains'}, and you're using ${d.used === 1 ? 'it' : 'them all'}.`
   return ''

@@ -161,6 +161,13 @@ async function removeFavicon() {
         </div>
         <USwitch v-model="appearance.showListen" />
       </div>
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <p class="text-sm font-medium text-gray-900 dark:text-white">Show share buttons</p>
+          <p class="mt-0.5 text-xs text-gray-400">Adds share links at the bottom of posts and pages (automatically hidden on legal pages like Privacy).</p>
+        </div>
+        <USwitch v-model="appearance.showShareButtons" />
+      </div>
     </div>
     <template #footer>
       <div class="flex justify-end">

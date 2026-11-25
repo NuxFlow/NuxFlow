@@ -2,6 +2,7 @@
 import { SITE_LANGUAGES } from '#shared/lib/site-locale'
 import type { ContentTypesResponse } from '#shared/lib/content-type-types'
 import type { ContentListItem, ContentListResponse } from '#shared/lib/content-list-types'
+import { formatMoney } from '#shared/lib/money'
 import { formatEventWhen } from '@nuxflow/canvas/events'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
@@ -126,11 +127,22 @@ const columns = computed(() => [
   ...(canBulk.value ? [{ id: 'select', header: 'Select' }] : []),
   { accessorKey: 'title', header: 'Title' },
   ...(typeSlug.value === 'event' ? [{ accessorKey: 'eventStartAt', header: 'When' }] : []),
+  ...(typeSlug.value === 'product' ? [{ id: 'price', header: 'Price' }, { id: 'stock', header: 'Stock' }] : []),
   { accessorKey: 'authorName', header: 'Author' },
   { accessorKey: 'status', header: 'Status' },
   { accessorKey: 'updatedAt', header: 'Updated' },
   { id: 'actions', header: actionsHeader },
 ])
+
+function productPriceLabel(row: ContentListItem): string {
+  if (row.priceMinMinor === null || row.priceMinMinor === undefined) return '—'
+  const currency = row.currency || 'GBP'
+  const min = formatMoney(row.priceMinMinor, currency)
+  if (row.priceMaxMinor != null && row.priceMaxMinor !== row.priceMinMinor) {
+    return `${min} – ${formatMoney(row.priceMaxMinor, currency)}`
+  }
+  return min
+}
 
 const { run, isRunning } = useAdminAction()
 const { confirm } = useConfirm()
@@ -316,6 +328,31 @@ async function doDelete() {
 
         <template #eventStartAt-cell="{ row }">
           <span class="text-sm text-gray-600 dark:text-gray-300 whitespace-nowrap">{{ eventWhen(row.original) }}</span>
+        </template>
+
+        <template #price-cell="{ row }">
+          <span class="text-sm text-gray-700 dark:text-gray-200 whitespace-nowrap">{{ productPriceLabel(row.original) }}</span>
+        </template>
+
+        <template #stock-cell="{ row }">
+          <span v-if="row.original.stockTotal === null || row.original.stockTotal === undefined" class="text-xs text-gray-400">Unlimited</span>
+          <UBadge
+            v-else-if="row.original.stockTotal === 0"
+            color="error"
+            variant="soft"
+            size="xs"
+          >
+            Out of stock
+          </UBadge>
+          <UBadge
+            v-else-if="row.original.lowStock"
+            color="warning"
+            variant="soft"
+            size="xs"
+          >
+            {{ row.original.stockTotal }} left
+          </UBadge>
+          <span v-else class="text-sm text-gray-700 dark:text-gray-200">{{ row.original.stockTotal }}</span>
         </template>
 
         <template #status-cell="{ row }">

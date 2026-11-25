@@ -21,6 +21,12 @@ export interface ContentListItem {
   eventAllDay: boolean | null
   /** The author's name, for the team's list; absent for a delta sync. */
   authorName?: string | null
+  /** Product summary for the team's Products list (min/max variant price in minor units, stock total). */
+  priceMinMinor?: number | null
+  priceMaxMinor?: number | null
+  currency?: string | null
+  stockTotal?: number | null
+  lowStock?: boolean
 }
 
 export interface ContentListResponse {

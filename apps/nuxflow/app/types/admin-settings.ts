@@ -19,6 +19,7 @@ export interface AppearanceState {
   showReadingTime: boolean
   showToc: boolean
   showListen: boolean
+  showShareButtons: boolean
   logoSize: 'sm' | 'md' | 'lg'
   faviconUrl: string
   logoUrl: string
