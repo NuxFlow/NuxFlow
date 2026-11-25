@@ -56,6 +56,37 @@ const registryByCategory = computed(() => {
 
 const totalHits = computed(() => (activity.value?.bots ?? []).reduce((n, b) => n + b.hits, 0))
 
+const CATEGORY_COLORS: Record<string, string> = {
+  'ai-training': 'bg-amber-500',
+  'ai-search': 'bg-primary-500',
+  'ai-user': 'bg-emerald-500',
+  'search': 'bg-sky-500',
+}
+
+const dailyChart = computed(() => {
+  const rows = activity.value?.daily ?? []
+  if (!rows.length) return []
+  const byDay = new Map<string, { day: string; total: number; segments: Record<string, number> }>()
+  for (const r of rows) {
+    const entry = byDay.get(r.day) ?? { day: r.day, total: 0, segments: {} }
+    entry.total += r.hits
+    entry.segments[r.category] = (entry.segments[r.category] ?? 0) + r.hits
+    byDay.set(r.day, entry)
+  }
+  const sorted = [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day))
+  const max = Math.max(1, ...sorted.map(d => d.total))
+  return sorted.map(d => ({
+    ...d,
+    heightPct: Math.max(4, Math.round((d.total / max) * 100)),
+    bars: Object.entries(d.segments).map(([category, hits]) => ({
+      category,
+      hits,
+      pct: Math.round((hits / d.total) * 100),
+      color: CATEGORY_COLORS[category] ?? 'bg-gray-400',
+    })),
+  }))
+})
+
 </script>
 
 <template>
@@ -151,7 +182,42 @@ const totalHits = computed(() => (activity.value?.bots ?? []).reduce((n, b) => n
       <UIcon name="i-lucide-bot" class="w-8 h-8 mx-auto mb-2 opacity-40" />
       <p class="text-sm">No crawler visits recorded yet</p>
     </div>
-    <div v-else class="overflow-x-auto">
+    <div v-else class="space-y-5">
+      <!-- Daily stacked bar chart -->
+      <div v-if="dailyChart.length" class="space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500">
+          <span>Daily requests</span>
+          <div class="flex flex-wrap items-center gap-3">
+            <span v-for="(label, cat) in CATEGORY_LABELS" :key="cat" class="inline-flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-sm inline-block" :class="CATEGORY_COLORS[cat]" />
+              {{ label }}
+            </span>
+          </div>
+        </div>
+        <div class="h-28 flex items-end gap-1 pt-2 border-b border-gray-100 dark:border-gray-800">
+          <div
+            v-for="d in dailyChart"
+            :key="d.day"
+            class="flex-1 min-w-[4px] h-full flex flex-col justify-end group"
+            :title="`${d.day}: ${d.total.toLocaleString()} requests`"
+          >
+            <div class="w-full rounded-t overflow-hidden flex flex-col-reverse" :style="{ height: `${d.heightPct}%` }">
+              <div
+                v-for="bar in d.bars"
+                :key="bar.category"
+                :class="bar.color"
+                :style="{ height: `${bar.pct}%` }"
+              />
+            </div>
+          </div>
+        </div>
+        <div class="flex justify-between text-[11px] text-gray-400">
+          <span>{{ dailyChart[0]?.day }}</span>
+          <span>{{ dailyChart.at(-1)?.day }}</span>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
       <table class="w-full text-sm">
         <thead>
           <tr class="text-left text-xs text-gray-400 border-b border-gray-100 dark:border-gray-800">
@@ -176,6 +242,7 @@ const totalHits = computed(() => (activity.value?.bots ?? []).reduce((n, b) => n
         </tbody>
       </table>
       <p class="mt-3 text-xs text-gray-400">A blocked crawler that honors robots.txt only fetches <code>/robots.txt</code> — continued page requests from one suggests it's ignoring the rule (or is a scraper using its name). Block those at the edge with Cloudflare's AI Crawl Control.</p>
+      </div>
     </div>
   </UCard>
 </template>
