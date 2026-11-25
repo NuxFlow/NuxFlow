@@ -7,6 +7,7 @@ const restoreConflict = ref<'skip' | 'overwrite' | 'archive'>('skip')
 const settingsMode = ref<'replace' | 'keep'>('replace')
 const settingsGroups = ref<string[]>(SETTING_GROUPS.filter(g => g.defaultOn).map(g => g.id))
 const restoring = ref(false)
+const { confirm } = useConfirm()
 const restoreResult = ref<{
   result: {
     site: { updated: boolean }
@@ -57,6 +58,21 @@ function onRestoreFile(e: Event) {
 
 async function runRestore() {
   if (!restoreFile.value) return
+  const conflictSummary = restoreConflict.value === 'overwrite'
+    ? 'Existing items with matching slugs will be overwritten.'
+    : restoreConflict.value === 'archive'
+      ? 'Existing items with matching slugs will be archived as drafts and kept alongside restored items.'
+      : 'Existing items with matching slugs will be skipped.'
+  const settingsNote = restoreWhat.value.includes('settings') && settingsMode.value === 'replace'
+    ? ' Selected site settings will be replaced with values from the backup.'
+    : ''
+  const ok = await confirm({
+    title: `Restore from ${restoreFile.value.name}?`,
+    description: `Restoring ${restoreWhat.value.length} section${restoreWhat.value.length === 1 ? '' : 's'}. ${conflictSummary}${settingsNote}`,
+    confirmLabel: 'Restore backup',
+    color: restoreConflict.value === 'overwrite' ? 'warning' : 'primary',
+  })
+  if (!ok) return
   restoring.value = true
   restoreError.value = ''
   restoreResult.value = null

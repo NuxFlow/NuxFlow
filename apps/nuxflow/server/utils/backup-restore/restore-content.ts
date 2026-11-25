@@ -10,6 +10,7 @@ import type { NuxFlowBackup, RestoreOptions, RestoreResult } from '../backup-typ
 import { archiveSuffix, freeArchiveSlug } from './shared'
 import { IN_LIST_CHUNK } from '../db-helpers'
 import { chunk } from '../../../shared/lib/array'
+import { syncSearchIndex } from '../search'
 
 const META_ROBOTS_VALUES = new Set(['index,follow', 'noindex,follow', 'noindex,nofollow', 'index,nofollow'])
 const STATUSES = new Set(['draft', 'review', 'scheduled', 'published', 'archived'])
@@ -165,16 +166,18 @@ export async function restoreContent(
         }).where(and(eq(contentItems.id, existing.id), eq(contentItems.siteId, siteId)))
         // Proceed to insert the new page cleanly!
       } else if (opts.conflictMode === 'overwrite') {
+        const schedule = restoredSchedule(backupItem)
+        const visibility = (backupItem.visibility === 'public' || backupItem.visibility === 'private' || backupItem.visibility === 'members' || backupItem.visibility === 'password')
+          ? backupItem.visibility
+          : 'members'
         await db.update(contentItems).set({
           title: backupItem.title,
-          ...restoredSchedule(backupItem),
+          ...schedule,
           // An editor open on this item must notice it changed underneath it.
           version: sql`${contentItems.version} + 1`,
           // 'password' is a password-protected page (its hash travels in settings, so the
           // same password works after restore). Anything unknown falls back to 'members'.
-          visibility: (backupItem.visibility === 'public' || backupItem.visibility === 'private' || backupItem.visibility === 'members' || backupItem.visibility === 'password')
-            ? backupItem.visibility
-            : 'members',
+          visibility,
           content: backupItem.content,
           excerpt: backupItem.excerpt,
           seoTitle: backupItem.seoTitle,
@@ -189,6 +192,16 @@ export async function restoreContent(
         // existing item would update its fields but silently keep whatever
         // categories/tags it already had (or lacked), ignoring backupItem.termSlugs.
         await replaceContentTerms(db, existing.id, backupItem.termSlugs, termIdBySlugPath)
+        await syncSearchIndex(db, {
+          id: existing.id,
+          siteId,
+          title: backupItem.title,
+          content: backupItem.content,
+          excerpt: backupItem.excerpt,
+          seoDescription: backupItem.seoDescription,
+          status: schedule.status,
+          visibility,
+        })
         written.set(backupItem.slug, { id: existing.id, created: false })
         result.content.updated++
         continue
@@ -205,17 +218,19 @@ export async function restoreContent(
     }
     const id = ulid()
     idBySlug.set(backupItem.slug, id)
+    const schedule = restoredSchedule(backupItem)
+    const visibility = (backupItem.visibility === 'public' || backupItem.visibility === 'private' || backupItem.visibility === 'members' || backupItem.visibility === 'password')
+      ? backupItem.visibility
+      : 'members'
     await db.insert(contentItems).values({
       id, siteId, typeId,
       // Set to the backup's author by email once users are restored (restore-authors.ts).
       authorId: opts.authorId ?? null,
       slug: backupItem.slug,
       title: backupItem.title,
-      ...restoredSchedule(backupItem),
+      ...schedule,
       ...(restorableDate(backupItem.createdAt) ? { createdAt: backupItem.createdAt! } : {}),
-      visibility: (backupItem.visibility === 'public' || backupItem.visibility === 'private' || backupItem.visibility === 'members' || backupItem.visibility === 'password')
-        ? backupItem.visibility
-        : 'members',
+      visibility,
       content: backupItem.content,
       excerpt: backupItem.excerpt,
       seoTitle: backupItem.seoTitle,
@@ -228,6 +243,16 @@ export async function restoreContent(
     })
 
     await replaceContentTerms(db, id, backupItem.termSlugs, termIdBySlugPath)
+    await syncSearchIndex(db, {
+      id,
+      siteId,
+      title: backupItem.title,
+      content: backupItem.content,
+      excerpt: backupItem.excerpt,
+      seoDescription: backupItem.seoDescription,
+      status: schedule.status,
+      visibility,
+    })
     written.set(backupItem.slug, { id, created: true })
 
     result.content.created++

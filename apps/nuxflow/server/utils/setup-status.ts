@@ -5,6 +5,8 @@ export type SetupStatus = {
   hasAdmin: boolean
   setupCompleted: boolean
   needsSetup: boolean
+  /** True when this is a secondary site awaiting setup via a tokenized setup link (?token=...). */
+  requiresToken?: boolean
   site: { name: string; domain: string; locale: string; timezone: string } | null
   /**
    * Whether the MEDIA_BUCKET R2 binding is present — shown in the setup wizard as a plain
