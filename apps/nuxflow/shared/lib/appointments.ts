@@ -31,12 +31,24 @@ export interface DayOff {
   note?: string
 }
 
+export interface BlockedTime {
+  /** YYYY-MM-DD */
+  date: string
+  /** HH:MM */
+  start: string
+  /** HH:MM (must be after start) */
+  end: string
+  note?: string
+}
+
 export interface AppointmentSettings {
   /** Take appointments during the opening hours in Settings → Business. */
   useOpeningHours: boolean
   /** Otherwise, these hours. */
   hours: Record<Weekday, TimeRange[]>
   daysOff: DayOff[]
+  /** Specific hours blocked out on a single date (e.g. lunch, dentist, school run). */
+  blockedTimes: BlockedTime[]
 }
 
 export interface AppointmentService {
@@ -83,7 +95,20 @@ export function parseAppointmentSettings(value: unknown): AppointmentSettings {
     .filter((d): d is DayOff => Boolean(d) && typeof d === 'object' && DATE.test(String((d as DayOff).from)) && DATE.test(String((d as DayOff).to)))
     .slice(0, 200)
     .map(d => ({ from: d.from, to: d.to < d.from ? d.from : d.to, ...(typeof d.note === 'string' && d.note.trim() ? { note: d.note.trim().slice(0, 100) } : {}) }))
-  return { useOpeningHours: v.useOpeningHours !== false, hours, daysOff }
+  const blockedTimes = (Array.isArray(v.blockedTimes) ? v.blockedTimes : [])
+    .filter((b): b is BlockedTime => {
+      if (!b || typeof b !== 'object') return false
+      const item = b as BlockedTime
+      return DATE.test(String(item.date)) && TIME.test(String(item.start)) && TIME.test(String(item.end)) && item.end > item.start
+    })
+    .slice(0, 200)
+    .map(b => ({
+      date: b.date,
+      start: b.start,
+      end: b.end,
+      ...(typeof b.note === 'string' && b.note.trim() ? { note: b.note.trim().slice(0, 100) } : {}),
+    }))
+  return { useOpeningHours: v.useOpeningHours !== false, hours, daysOff, blockedTimes }
 }
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -126,6 +151,37 @@ export function weekdayOf(date: string): Weekday {
 
 export function isDayOff(settings: AppointmentSettings, date: string): boolean {
   return settings.daysOff.some(d => d.from <= date && date <= d.to)
+}
+
+/** Splits working-hour ranges around any blocked-out windows on the same date. */
+export function subtractBlockedTimes(hours: TimeRange[], blocked: Pick<BlockedTime, 'start' | 'end'>[]): TimeRange[] {
+  if (!hours.length || !blocked.length) return hours
+  let intervals = hours.map((r) => {
+    const open = minutes(r.open)
+    let close = minutes(r.close)
+    if (close <= open) close = 24 * 60
+    return { open, close }
+  })
+  for (const b of blocked) {
+    const bStart = minutes(b.start)
+    const bEnd = minutes(b.end)
+    if (bEnd <= bStart) continue
+    const next: Array<{ open: number; close: number }> = []
+    for (const seg of intervals) {
+      if (bEnd <= seg.open || bStart >= seg.close) {
+        next.push(seg)
+      }
+      else {
+        if (bStart > seg.open) next.push({ open: seg.open, close: bStart })
+        if (bEnd < seg.close) next.push({ open: bEnd, close: seg.close })
+      }
+    }
+    intervals = next
+  }
+  return intervals.map(seg => ({
+    open: hhmm(seg.open),
+    close: seg.close >= 24 * 60 ? '00:00' : hhmm(seg.close),
+  }))
 }
 
 export interface Busy {

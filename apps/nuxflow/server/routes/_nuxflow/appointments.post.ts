@@ -6,7 +6,7 @@ import { requireSiteId } from '../../utils/site-context'
 import { rateLimit } from '../../utils/rate-limit'
 import { verifyTurnstile } from '../../utils/turnstile'
 import { getClientIp } from '../../utils/client-ip'
-import { bookAppointment, cancelAppointmentByLink, cancelAppointmentByTeam, confirmAppointment, resolveService } from '../../utils/appointments'
+import { bookAppointment, bookAppointmentByTeam, cancelAppointmentByLink, cancelAppointmentByTeam, confirmAppointment, confirmAppointmentByTeam, resolveService } from '../../utils/appointments'
 import { getIntakeForm, intakeFields } from '../../utils/booking-intake'
 import { checkFormAnswers, saveFormSubmission } from '../../utils/form-submission'
 import { isDemoMode } from '../../utils/demo-mode'
@@ -35,6 +35,20 @@ const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('confirm'), ...link }),
   z.object({ action: z.literal('cancel'), ...link }),
   z.object({ action: z.literal('team-cancel'), id: z.string().max(40) }),
+  z.object({ action: z.literal('team-confirm'), id: z.string().max(40) }),
+  z.object({
+    action: z.literal('team-book'),
+    serviceName: z.string().trim().min(1, 'Please enter a service name').max(120),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Please choose a date'),
+    time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Please choose a start time'),
+    duration: z.coerce.number().int().min(5).max(480),
+    buffer: z.coerce.number().int().min(0).max(240).optional(),
+    name: z.string().trim().min(1, 'Please enter the customer\'s name').max(100),
+    email: z.union([z.literal(''), z.string().trim().max(254).email()]).optional(),
+    phone: z.string().trim().max(40).optional(),
+    note: z.string().trim().max(1000).optional(),
+    sendEmail: z.boolean().optional(),
+  }),
 ])
 
 // One-to-one appointments (server/utils/appointments.ts). Not under /api — see
@@ -49,6 +63,20 @@ export default defineEventHandler(async (event) => {
     const { userId } = await requireRole(event, 'editor')
     const result = await cancelAppointmentByTeam(event, body.id)
     await writeAuditLog(event, userId, { action: 'update', resource: 'appointments', resourceId: body.id, after: { status: 'cancelled', refunded: result.refunded } })
+    return result
+  }
+
+  if (body.action === 'team-confirm') {
+    const { userId } = await requireRole(event, 'editor')
+    const result = await confirmAppointmentByTeam(event, body.id)
+    await writeAuditLog(event, userId, { action: 'update', resource: 'appointments', resourceId: body.id, after: { status: result.status } })
+    return result
+  }
+
+  if (body.action === 'team-book') {
+    const { userId } = await requireRole(event, 'editor')
+    const result = await bookAppointmentByTeam(event, body)
+    await writeAuditLog(event, userId, { action: 'create', resource: 'appointments', resourceId: result.id, after: { serviceName: body.serviceName, date: body.date, time: body.time, name: body.name } })
     return result
   }
 
