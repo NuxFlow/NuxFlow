@@ -205,6 +205,28 @@ body {
 
 .nux-content img { max-width: 100%; height: auto; border-radius: .5rem; margin: 1.25rem 0; display: block; }
 
+.nux-content .nux-image { margin: 1.5rem 0; max-width: 100%; }
+.nux-content .nux-image img { margin: 0; width: 100%; }
+.nux-content .nux-image figcaption { margin-top: .5rem; font-size: .875rem; color: #6b7280; text-align: center; }
+.dark .nux-content .nux-image figcaption { color: #9ca3af; }
+.nux-content .nux-image--size-sm { max-width: 280px; }
+.nux-content .nux-image--size-md { max-width: 480px; }
+.nux-content .nux-image--size-lg { max-width: 720px; }
+.nux-content .nux-image--size-full { max-width: 100%; }
+.nux-content .nux-image--align-left { margin-right: auto; margin-left: 0; }
+.nux-content .nux-image--align-center { margin-left: auto; margin-right: auto; }
+.nux-content .nux-image--align-right { margin-left: auto; margin-right: 0; }
+
+.nux-content .nux-audio { margin: 1.5rem 0; padding: .875rem 1rem; border-radius: .75rem; border: 1px solid rgba(0,0,0,.1); background: rgba(0,0,0,.02); }
+.dark .nux-content .nux-audio { border-color: rgba(255,255,255,.12); background: rgba(255,255,255,.03); }
+.nux-content .nux-audio-title { font-size: .875rem; font-weight: 600; margin-bottom: .5rem; }
+.nux-content .nux-audio audio { width: 100%; display: block; }
+.nux-content .nux-audio figcaption,
+.nux-content .nux-embed figcaption { margin-top: .5rem; font-size: .875rem; color: #6b7280; text-align: center; }
+.dark .nux-content .nux-audio figcaption,
+.dark .nux-content .nux-embed figcaption { color: #9ca3af; }
+.nux-content .nux-embed { margin: 1.5rem 0; }
+
 .nux-content table { width: 100%; border-collapse: collapse; margin: 1.25rem 0; font-size: .9375rem; }
 .nux-content th, .nux-content td { padding: .625rem 1rem; text-align: left; border: 1px solid rgba(0,0,0,.12); }
 .dark .nux-content th, .dark .nux-content td { border-color: rgba(255,255,255,.12); }

@@ -2,7 +2,9 @@
 // (NuxBlock.vue), the editor's readability input, and the RSS/Atom feeds all use it, so
 // they can't drift apart on what's escaped or which nodes render.
 
-import { parseVideoUrl, videoEmbedUrl, videoWatchUrl } from '@nuxflow/canvas/video'
+import { parseDirectVideoUrl, parseVideoUrl, videoEmbedUrl, videoWatchUrl } from '@nuxflow/canvas/video'
+import { clampEmbedHeight, isSafeEmbedUrl, VALID_IMAGE_ALIGNS, VALID_IMAGE_SIZES, VALID_TEXT_ALIGNMENTS } from './editor-helpers'
+import type { ImageAlign, ImageSize, TextAlignment } from './editor-helpers'
 import { escapeHtml } from './html-text'
 import { headingId, nodeText } from './post-outline'
 
@@ -97,19 +99,25 @@ function withMarks(text: string, marks: TipTapMark[]): string {
   }, text)
 }
 
+function textAlignAttr(node: TipTapNode): string {
+  const align = String(node.attrs?.textAlign ?? '') as TextAlignment
+  if (!align || align === 'left' || !VALID_TEXT_ALIGNMENTS.has(align)) return ''
+  return ` style="text-align:${align}"`
+}
+
 function renderNode(node: TipTapNode): string {
   switch (node.type) {
     case 'doc':
       return children(node)
 
     case 'paragraph':
-      return `<p>${children(node) || '<br>'}</p>`
+      return `<p${textAlignAttr(node)}>${children(node) || '<br>'}</p>`
 
     case 'heading': {
       const l = Math.min(Math.max(Number(node.attrs?.level ?? 1), 1), 6)
       // Same ids, in the same order, as postOutline() gives the table of contents.
       const id = headingIds ? ` id="${esc(headingId(nodeText(node).trim(), headingIds))}"` : ''
-      return `<h${l}${id}>${children(node)}</h${l}>`
+      return `<h${l}${id}${textAlignAttr(node)}>${children(node)}</h${l}>`
     }
 
     case 'text': {
@@ -152,11 +160,27 @@ function renderNode(node: TipTapNode): string {
       const title = node.attrs?.title ? ` title="${esc(String(node.attrs.title))}"` : ''
       const width = node.attrs?.width ? ` width="${esc(String(node.attrs.width))}"` : ''
       const height = node.attrs?.height ? ` height="${esc(String(node.attrs.height))}"` : ''
-      return `<img src="${src}"${alt}${title}${width}${height} loading="lazy">`
+      const img = `<img src="${src}"${alt}${title}${width}${height} loading="lazy">`
+      const caption = typeof node.attrs?.caption === 'string' ? node.attrs.caption.trim() : ''
+      const rawSize = String(node.attrs?.size ?? '') as ImageSize
+      const size: ImageSize = VALID_IMAGE_SIZES.has(rawSize) ? rawSize : 'full'
+      const rawAlign = String(node.attrs?.align ?? '') as ImageAlign
+      const align: ImageAlign = VALID_IMAGE_ALIGNS.has(rawAlign) ? rawAlign : 'center'
+      if (!caption && size === 'full' && (!rawAlign || align === 'center')) {
+        return img
+      }
+      const capHtml = caption ? `<figcaption>${esc(caption)}</figcaption>` : ''
+      return `<figure class="nux-image nux-image--size-${size} nux-image--align-${align}">${img}${capHtml}</figure>`
     }
 
     case 'video':
       return renderVideo(node)
+
+    case 'audio':
+      return renderAudio(node)
+
+    case 'embed':
+      return renderEmbed(node)
 
     case 'table':
       return `<table>${children(node)}</table>`
@@ -199,16 +223,42 @@ const VIDEO_RATIO: Record<string, string> = { '16:9': '56.25%', '4:3': '75%', '1
  */
 function renderVideo(node: TipTapNode): string {
   const ref = parseVideoUrl(node.attrs?.url)
-  if (!ref) return ''
+  const direct = !ref ? parseDirectVideoUrl(node.attrs?.url) : null
+  if (!ref && !direct) return ''
   const ratio = VIDEO_RATIO[String(node.attrs?.aspectRatio ?? '16:9')] ?? VIDEO_RATIO['16:9']
   const caption = typeof node.attrs?.caption === 'string' && node.attrs.caption.trim()
     ? `<figcaption>${esc(node.attrs.caption.trim())}</figcaption>`
     : ''
   const frame = `position:relative;padding-bottom:${ratio};height:0;overflow:hidden;border-radius:8px;background:#000`
-  const inner = ref.provider === 'stream' && node.attrs?.privateVideo !== false
-    ? `<div class="nux-video-frame" style="${frame}" data-nuxflow-video="${ref.id}"><a href="${esc(videoWatchUrl(ref))}" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff">Watch the video</a></div>`
-    : `<div class="nux-video-frame" style="${frame}"><iframe src="${esc(videoEmbedUrl(ref))}" title="${esc(String(node.attrs?.caption || 'Video'))}" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>`
+  if (direct) {
+    const inner = `<div class="nux-video-frame" style="${frame}"><video src="${esc(direct)}" controls preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain"></video></div>`
+    return `<figure class="nux-video">${inner}${caption}</figure>`
+  }
+  const inner = ref!.provider === 'stream' && node.attrs?.privateVideo !== false
+    ? `<div class="nux-video-frame" style="${frame}" data-nuxflow-video="${ref!.id}"><a href="${esc(videoWatchUrl(ref!))}" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff">Watch the video</a></div>`
+    : `<div class="nux-video-frame" style="${frame}"><iframe src="${esc(videoEmbedUrl(ref!))}" title="${esc(String(node.attrs?.caption || 'Video'))}" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>`
   return `<figure class="nux-video">${inner}${caption}</figure>`
+}
+
+function renderAudio(node: TipTapNode): string {
+  const src = escUrl(String(node.attrs?.src ?? '').trim())
+  if (!src) return ''
+  const title = typeof node.attrs?.title === 'string' && node.attrs.title.trim()
+    ? `<div class="nux-audio-title">${esc(node.attrs.title.trim())}</div>`
+    : ''
+  const caption = typeof node.attrs?.caption === 'string' && node.attrs.caption.trim()
+    ? `<figcaption>${esc(node.attrs.caption.trim())}</figcaption>`
+    : ''
+  return `<figure class="nux-audio">${title}<audio controls preload="metadata" src="${src}"></audio>${caption}</figure>`
+}
+
+function renderEmbed(node: TipTapNode): string {
+  const url = String(node.attrs?.url ?? '').trim()
+  if (!isSafeEmbedUrl(url)) return ''
+  const height = clampEmbedHeight(node.attrs?.height)
+  const title = typeof node.attrs?.title === 'string' && node.attrs.title.trim() ? node.attrs.title.trim() : ''
+  const caption = title ? `<figcaption>${esc(title)}</figcaption>` : ''
+  return `<figure class="nux-embed"><iframe src="${esc(url)}" title="${esc(title || 'Embedded content')}" style="width:100%;height:${height}px;border:0;border-radius:8px" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" loading="lazy"></iframe>${caption}</figure>`
 }
 
 // Heading ids already given out in the document being rendered (one renderTipTap() call is

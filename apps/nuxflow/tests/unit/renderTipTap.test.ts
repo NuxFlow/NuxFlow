@@ -287,4 +287,84 @@ describe('renderTipTap', () => {
       expect(renderTipTap(node)).toBe('<p>inner</p>')
     })
   })
+
+  describe('text alignment', () => {
+    it('adds text-align style for centered or right-aligned paragraphs and headings', () => {
+      expect(renderTipTap({ type: 'paragraph', attrs: { textAlign: 'center' }, content: [text('Centered')] }))
+        .toBe('<p style="text-align:center">Centered</p>')
+      expect(renderTipTap({ type: 'heading', attrs: { level: 2, textAlign: 'right' }, content: [text('Right')] }))
+        .toBe('<h2 id="right" style="text-align:right">Right</h2>')
+    })
+
+    it('ignores invalid or default left alignment values', () => {
+      expect(renderTipTap({ type: 'paragraph', attrs: { textAlign: 'left' }, content: [text('Left')] }))
+        .toBe('<p>Left</p>')
+      expect(renderTipTap({ type: 'paragraph', attrs: { textAlign: 'center;color:red' }, content: [text('Safe')] }))
+        .toBe('<p>Safe</p>')
+    })
+  })
+
+  describe('image caption, size and alignment', () => {
+    it('wraps image in figure when caption, size, or non-center alignment is set', () => {
+      const html = renderTipTap({
+        type: 'image',
+        attrs: { src: '/photo.jpg', alt: 'Studio', caption: 'Our studio', size: 'md', align: 'left' },
+      })
+      expect(html).toContain('<figure class="nux-image nux-image--size-md nux-image--align-left">')
+      expect(html).toContain('<img src="/photo.jpg" alt="Studio" loading="lazy">')
+      expect(html).toContain('<figcaption>Our studio</figcaption></figure>')
+    })
+
+    it('escapes HTML in image captions', () => {
+      const html = renderTipTap({
+        type: 'image',
+        attrs: { src: '/photo.jpg', caption: '<script>x</script>' },
+      })
+      expect(html).toContain('<figcaption>&lt;script&gt;x&lt;/script&gt;</figcaption>')
+      expect(html).not.toContain('<script>')
+    })
+  })
+
+  describe('audio, direct video, and embed nodes', () => {
+    it('renders self-hosted direct video files with <video>', () => {
+      const html = renderTipTap({
+        type: 'video',
+        attrs: { url: '/_nuxflow/media/clip.mp4', caption: 'Demo clip', aspectRatio: '16:9' },
+      })
+      expect(html).toContain('<video src="/_nuxflow/media/clip.mp4" controls preload="metadata"')
+      expect(html).toContain('<figcaption>Demo clip</figcaption>')
+    })
+
+    it('renders audio node with title and caption', () => {
+      const html = renderTipTap({
+        type: 'audio',
+        attrs: { src: '/_nuxflow/media/ep1.mp3', title: 'Episode 1', caption: 'Intro' },
+      })
+      expect(html).toContain('<figure class="nux-audio">')
+      expect(html).toContain('<div class="nux-audio-title">Episode 1</div>')
+      expect(html).toContain('<audio controls preload="metadata" src="/_nuxflow/media/ep1.mp3"></audio>')
+      expect(html).toContain('<figcaption>Intro</figcaption>')
+    })
+
+    it('drops audio node with unsafe javascript: src', () => {
+      expect(renderTipTap({ type: 'audio', attrs: { src: 'javascript:alert(1)' } })).toBe('')
+    })
+
+    it('renders safe https embed node with sandboxed iframe', () => {
+      const html = renderTipTap({
+        type: 'embed',
+        attrs: { url: 'https://open.spotify.com/embed/track/abc', title: 'Track', height: 352 },
+      })
+      expect(html).toContain('<figure class="nux-embed">')
+      expect(html).toContain('src="https://open.spotify.com/embed/track/abc"')
+      expect(html).toContain('height:352px')
+      expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"')
+      expect(html).toContain('<figcaption>Track</figcaption>')
+    })
+
+    it('drops embed node with non-https or private URL', () => {
+      expect(renderTipTap({ type: 'embed', attrs: { url: 'http://example.com/x' } })).toBe('')
+      expect(renderTipTap({ type: 'embed', attrs: { url: 'https://localhost/x' } })).toBe('')
+    })
+  })
 })

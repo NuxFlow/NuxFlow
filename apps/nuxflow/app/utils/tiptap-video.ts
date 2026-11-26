@@ -1,11 +1,10 @@
 import { Node } from '@tiptap/vue-3'
-import { parseVideoUrl, videoEmbedUrl } from '@nuxflow/canvas/video'
+import { parseDirectVideoUrl, parseVideoUrl, videoEmbedUrl } from '@nuxflow/canvas/video'
 
 /**
- * A video in a post: YouTube, Vimeo or a Cloudflare Stream video, stored as a `video` node
- * (`url`, `caption`, `aspectRatio`) and rendered on the public page by render-tiptap.ts.
- * In the editor YouTube and Vimeo show their player; a Stream video shows a labelled box,
- * since a private one only plays through a signed link on the published page.
+ * A video in a post: YouTube, Vimeo, Cloudflare Stream, or a direct/self-hosted video file
+ * (`.mp4`, `.webm`, `.ogg`, `.mov`), stored as a `video` node (`url`, `caption`, `aspectRatio`)
+ * and rendered on the public page by render-tiptap.ts.
  */
 export const VideoNode = Node.create({
   name: 'video',
@@ -37,10 +36,18 @@ export const VideoNode = Node.create({
     const caption = String(node.attrs.caption ?? '')
     const ratio = String(node.attrs.aspectRatio ?? '16:9')
     const ref = parseVideoUrl(url)
+    const direct = !ref ? parseDirectVideoUrl(url) : null
     const box = { class: 'nux-editor-video-frame', style: `aspect-ratio:${ratio.replace(':', '/')}` }
-    const player = ref && ref.provider !== 'stream'
-      ? ['div', box, ['iframe', { src: videoEmbedUrl(ref), allowfullscreen: 'true', loading: 'lazy' }]]
-      : ['div', { ...box, class: `${box.class} nux-editor-video-placeholder` }, ref ? 'Cloudflare Stream video — plays on the published page' : 'Not a recognised video link']
+    let player: unknown[]
+    if (ref && ref.provider !== 'stream') {
+      player = ['div', box, ['iframe', { src: videoEmbedUrl(ref), allowfullscreen: 'true', loading: 'lazy' }]]
+    }
+    else if (direct) {
+      player = ['div', box, ['video', { src: direct, controls: 'true', preload: 'metadata', style: 'width:100%;height:100%' }]]
+    }
+    else {
+      player = ['div', { ...box, class: `${box.class} nux-editor-video-placeholder` }, ref ? 'Cloudflare Stream video — plays on the published page' : 'Not a recognised video link']
+    }
     return [
       'figure',
       { 'class': 'nux-editor-video', 'data-video-url': url, 'data-caption': caption, 'data-aspect-ratio': ratio },
