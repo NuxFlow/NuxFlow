@@ -29,6 +29,7 @@ watch(() => route.path, () => { sidebarOpen.value = false })
 // allowance, which viewers (read-only) can't otherwise spend. Off in the public demo.
 const assistant = useAssistantState()
 const showAssistant = computed(() => roleAtLeast(adminAccess.value?.role, 'author') && !adminAccess.value?.demo)
+const commandPaletteOpen = ref(false)
 </script>
 
 <template>
@@ -104,6 +105,19 @@ const showAssistant = computed(() => roleAtLeast(adminAccess.value?.role, 'autho
         <div class="flex items-center gap-3">
           <slot name="actions" />
           <UButton
+            size="sm"
+            variant="outline"
+            color="neutral"
+            icon="i-lucide-search"
+            aria-label="Search admin"
+            data-testid="admin-search-open"
+            @click="commandPaletteOpen = true"
+          >
+            <span class="hidden sm:inline text-gray-500 dark:text-gray-400">Search…</span>
+            <UKbd value="meta" size="sm" class="hidden md:inline-flex" />
+            <UKbd value="K" size="sm" class="hidden md:inline-flex" />
+          </UButton>
+          <UButton
             v-if="showAssistant"
             size="sm"
             variant="soft"
@@ -136,6 +150,7 @@ const showAssistant = computed(() => roleAtLeast(adminAccess.value?.role, 'autho
         <slot />
       </main>
       <ClientOnly>
+        <AdminCommandPalette v-model:open="commandPaletteOpen" />
         <AdminAssistantPanel v-if="showAssistant" />
       </ClientOnly>
     </div>
