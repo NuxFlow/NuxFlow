@@ -4,10 +4,24 @@ import type { CanvasBlockData } from '@nuxflow/canvas'
 defineProps<{ blocks: CanvasBlockData[] }>()
 
 const { resolve } = useBlockRegistry()
+
+// Intercept same-origin page links inside Canvas blocks (including rich-text HTML and
+// CTA buttons) so navigating between pages uses Nuxt's client router instead of a full
+// page reload, while leaving external URLs, new-tab clicks, downloads and feeds native.
+function onLinkClick(e: MouseEvent) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  const anchor = (e.target as HTMLElement | null)?.closest('a')
+  if (!anchor || anchor.hasAttribute('download')) return
+  if (anchor.target && anchor.target !== '_self') return
+  const to = resolveInternalLink(anchor.getAttribute('href'), window.location.origin)
+  if (!to) return
+  e.preventDefault()
+  void navigateTo(to)
+}
 </script>
 
 <template>
-  <div class="nux-blocks">
+  <div class="nux-blocks" @click="onLinkClick">
     <template v-for="block in blocks" :key="block.id">
       <!--
         Bundled blocks: resolve() returns a component on both server and client —

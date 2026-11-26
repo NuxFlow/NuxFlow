@@ -1,4 +1,12 @@
 import type { CanvasBlockDefinition, CanvasBlockRegistry } from '../types'
+import { normalizeImageValue } from '../utils/json'
+
+const hasBgImage = (p: Record<string, unknown>) => Boolean(normalizeImageValue(p.bgImage).url)
+const BG_POSITION_OPTIONS = [
+  { label: 'Center', value: 'center' },
+  { label: 'Top', value: 'top' },
+  { label: 'Bottom', value: 'bottom' },
+]
 
 export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   // ── Hero ──────────────────────────────────────────────────────────────────
@@ -34,6 +42,9 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
       { key: 'showDecorations', label: 'Show glow & grid overlay', type: 'toggle' },
       { key: 'bgGradient', translatable: false, label: 'Background gradient (CSS)', type: 'text', placeholder: 'linear-gradient(to bottom right, #030712, #111827, #030712)' },
       { key: 'bgColor', label: 'Background colour (fallback)', type: 'color' },
+      { key: 'bgImage', ai: false, label: 'Background image (optional)', type: 'image' },
+      { key: 'bgOverlay', ai: false, label: 'Darken the image (%)', type: 'number', min: 0, max: 90, condition: hasBgImage },
+      { key: 'bgPosition', ai: false, label: 'Image position', type: 'select', options: BG_POSITION_OPTIONS, condition: hasBgImage },
       { key: 'bgVideo', ai: false, label: 'Background video (optional)', type: 'url', placeholder: 'YouTube, Vimeo or Cloudflare Stream link — plays muted on a loop' },
       { key: 'bgVideoDim', ai: false, label: 'Darken the video (%)', type: 'number', min: 0, max: 90, condition: p => Boolean(p.bgVideo) },
       { key: 'textColor', label: 'Text colour', type: 'color' },
@@ -302,6 +313,9 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
     slots: [{ id: 'default', label: 'Content' }],
     fields: [
       { key: 'bgColor', label: 'Background colour', type: 'color' },
+      { key: 'bgImage', ai: false, label: 'Background image (optional)', type: 'image' },
+      { key: 'bgOverlay', ai: false, label: 'Darken the image (%)', type: 'number', min: 0, max: 90, condition: hasBgImage },
+      { key: 'bgPosition', ai: false, label: 'Image position', type: 'select', options: BG_POSITION_OPTIONS, condition: hasBgImage },
       {
         key: 'maxWidth',
         label: 'Max width',
@@ -845,6 +859,9 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
       { key: 'btnUrl', label: 'Button URL', type: 'url', placeholder: '/contact' },
       { key: 'btnNewTab', label: 'Open in a new tab', type: 'toggle', ai: false },
       { key: 'bgColor', label: 'Background colour', type: 'color' },
+      { key: 'bgImage', ai: false, label: 'Background image (optional)', type: 'image' },
+      { key: 'bgOverlay', ai: false, label: 'Darken the image (%)', type: 'number', min: 0, max: 90, condition: hasBgImage },
+      { key: 'bgPosition', ai: false, label: 'Image position', type: 'select', options: BG_POSITION_OPTIONS, condition: hasBgImage },
       { key: 'textColor', label: 'Text colour', type: 'color' },
       { key: 'btnColor', label: 'Button colour', type: 'color' },
       { key: 'padding', label: 'Padding', type: 'spacing' },

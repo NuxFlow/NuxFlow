@@ -61,12 +61,17 @@ function openAddPicker(slotId: string) {
   <div
     class="relative group/block transition-all"
     :class="[
-      editing ? 'cursor-pointer' : '',
+      editing ? 'cursor-pointer focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:-outline-offset-2' : '',
       selected ? 'ring-2 ring-primary-500 ring-inset' : '',
       aiChanged && !selected ? 'outline-2 outline-dashed outline-amber-400 -outline-offset-2' : '',
     ]"
+    :tabindex="editing ? 0 : undefined"
+    :role="editing ? 'region' : undefined"
+    :aria-label="editing ? `${definition?.name ?? registry?.meta?.(block.type)?.name ?? block.type} block` : undefined"
     :data-ai-changed="aiChanged || undefined"
     @click.stop="editing && api?.selectBlock(block.id)"
+    @keydown.enter.self.prevent="editing && api?.selectBlock(block.id)"
+    @keydown.space.self.prevent="editing && api?.selectBlock(block.id)"
   >
     <span
       v-if="aiChanged"

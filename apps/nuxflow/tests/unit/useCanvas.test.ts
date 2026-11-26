@@ -335,6 +335,25 @@ describe('useCanvas — misc', () => {
     c.updateBlockProp(c.canvas.value.blocks[0]!.id, 'text', 'mutated after snapshot')
     expect((snap.blocks[0] as CanvasBlockData).props.text).toBeUndefined()
   })
+
+  it('insertBlockClone pastes a deep clone with fresh ids after the selected block and is undoable', () => {
+    const c = useCanvas()
+    c.addBlock('canvas-text')
+    c.addBlock('canvas-hero')
+    const first = c.canvas.value.blocks[0]!
+    const second = c.canvas.value.blocks[1]!
+
+    c.insertBlockClone(first, first.id)
+    expect(c.canvas.value.blocks).toHaveLength(3)
+    const pasted = c.canvas.value.blocks[1]!
+    expect(pasted.type).toBe('canvas-text')
+    expect(pasted.id).not.toBe(first.id)
+    expect(c.canvas.value.blocks[2]!.id).toBe(second.id)
+    expect(c.selectedId.value).toBe(pasted.id)
+
+    c.undo()
+    expect(c.canvas.value.blocks).toHaveLength(2)
+  })
 })
 
 beforeEach(() => {

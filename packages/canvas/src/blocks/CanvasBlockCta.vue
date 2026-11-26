@@ -5,6 +5,8 @@ import type { SpacingValue } from '../types'
 import { safeHref } from '../utils/sanitize-html'
 import { newTabAttrs } from '../utils/links'
 import { spacingToCss } from '../utils/spacing'
+import { normalizeImageValue, type ImageFieldValue } from '../utils/json'
+import NuxImage from './NuxImage.vue'
 
 const props = withDefaults(defineProps<{
   /** Open the button's link in a new tab. */
@@ -14,6 +16,9 @@ const props = withDefaults(defineProps<{
   btnLabel?: string
   btnUrl?: string
   bgColor?: string
+  bgImage?: string | ImageFieldValue
+  bgOverlay?: number
+  bgPosition?: 'center' | 'top' | 'bottom'
   textColor?: string
   btnColor?: string
   padding?: SpacingValue
@@ -23,10 +28,21 @@ const props = withDefaults(defineProps<{
   btnLabel: 'Sign up free',
   btnUrl: '/contact',
   bgColor: '',
+  bgImage: '',
+  bgOverlay: 40,
+  bgPosition: 'center',
   textColor: '',
   btnColor: '#0f172a',
   padding: undefined,
 })
+
+const bgImageUrl = computed(() => normalizeImageValue(props.bgImage).url)
+const bgOverlayAlpha = computed(() => Math.min(90, Math.max(0, Number(props.bgOverlay ?? 40))) / 100)
+const bgPositionClass = computed(() => ({
+  center: 'object-center',
+  top: 'object-top',
+  bottom: 'object-bottom',
+}[props.bgPosition ?? 'center']))
 
 const containerStyle = computed(() => {
   const p = props.padding
@@ -39,8 +55,12 @@ const containerStyle = computed(() => {
 </script>
 
 <template>
-  <section class="canvas-cta" :style="containerStyle">
-    <div class="mx-auto max-w-2xl text-center">
+  <section class="canvas-cta relative overflow-hidden" :style="containerStyle">
+    <div v-if="bgImageUrl" class="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+      <NuxImage :src="bgImageUrl" alt="" class="w-full h-full object-cover" :class="bgPositionClass" />
+      <div v-if="bgOverlayAlpha > 0" class="absolute inset-0" :style="{ background: `rgba(0, 0, 0, ${bgOverlayAlpha})` }" />
+    </div>
+    <div class="relative mx-auto max-w-2xl text-center">
       <h2 class="text-3xl font-bold mb-3">{{ headline }}</h2>
       <p v-if="subtext" class="text-base opacity-80 mb-6">{{ subtext }}</p>
       <a

@@ -141,13 +141,13 @@ async function suggestFocalPoint() {
       </button>
       <button
         class="flex items-center gap-1 px-2 py-1 text-xs rounded hover:bg-gray-100 dark:hover:bg-gray-800 text-gray-500 dark:text-gray-400 transition-colors"
-        title="Duplicate block"
+        title="Duplicate block (Ctrl+D)"
         @click="emit('duplicate')"
       >
         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <rect x="9" y="9" width="13" height="13" rx="2" stroke-width="2" /><rect x="2" y="2" width="13" height="13" rx="2" stroke-width="2" />
         </svg>
-        Copy
+        Duplicate
       </button>
       <button
         class="ml-auto flex items-center gap-1 px-2 py-1 text-xs rounded hover:bg-red-50 dark:hover:bg-red-950 text-red-500 transition-colors"

@@ -24,6 +24,8 @@ const emit = defineEmits<{
   'ai-review': [active: boolean]
   /** The person kept an AI draft — the host records that the next save was AI-assisted. */
   'ai-kept': [info: { kind: 'generate' | 'edit'; instruction: string; summary: string }]
+  /** Ctrl/Cmd+S pressed while focus is inside the Canvas preview frame. */
+  'save': []
 }>()
 
 const initial = isCanvasContent(props.modelValue) ? props.modelValue : emptyCanvas()
@@ -38,6 +40,7 @@ const {
   updateBlockProp,
   moveBlock,
   duplicateBlock,
+  insertBlockClone,
   selectBlock,
   reset,
   replaceContent,
@@ -191,31 +194,126 @@ const api: CanvasApi = {
 }
 provide(canvasApiKey, api)
 
-// ── Undo/redo keyboard shortcuts ─────────────────────────────────────────────
+// ── Keyboard shortcuts & block clipboard ─────────────────────────────────────
 // Skipped while a text input/textarea/contenteditable has focus, so canvas-level
-// undo never fights a field's own native undo while the user is typing in it.
+// shortcuts never fight a field's own native editing while the user is typing.
+
+const CLIPBOARD_KEY = 'nuxflow:canvas-clipboard'
+const copiedBlock = ref<CanvasBlockData | null>(null)
+
+function readClipboardBlock(): CanvasBlockData | null {
+  if (copiedBlock.value) return copiedBlock.value
+  try {
+    const raw = sessionStorage.getItem(CLIPBOARD_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as { __nuxflowBlock?: number; block?: CanvasBlockData }
+    if (parsed?.__nuxflowBlock === 1 && parsed.block && typeof parsed.block.type === 'string') {
+      copiedBlock.value = parsed.block
+      return parsed.block
+    }
+  }
+  catch { /* storage unavailable or malformed */ }
+  return null
+}
+
+function copySelectedBlock() {
+  if (!selectedBlock.value) return
+  flushPendingProps()
+  const snap = JSON.parse(JSON.stringify(selectedBlock.value)) as CanvasBlockData
+  copiedBlock.value = snap
+  try {
+    sessionStorage.setItem(CLIPBOARD_KEY, JSON.stringify({ __nuxflowBlock: 1, block: snap }))
+  }
+  catch { /* storage unavailable */ }
+}
+
+function pasteBlock() {
+  const block = readClipboardBlock()
+  if (!block) return
+  insertBlockClone(block, selectedId.value)
+}
+
+onMounted(() => { readClipboardBlock() })
 
 // Duck-typed, not `instanceof HTMLElement`: keys pressed inside the editor's frame come
 // from elements of the frame's own window, which another window's HTMLElement rejects.
 function isTextEditingTarget(el: EventTarget | null): boolean {
   const node = el as Partial<HTMLElement> | null
   if (!node || typeof node.tagName !== 'string') return false
-  return node.tagName === 'INPUT' || node.tagName === 'TEXTAREA' || node.isContentEditable === true
+  return node.tagName === 'INPUT' || node.tagName === 'TEXTAREA' || node.tagName === 'SELECT' || node.isContentEditable === true
+}
+
+function hasTextSelection(e: KeyboardEvent): boolean {
+  const win = e.view ?? window
+  return Boolean(win.getSelection?.()?.toString())
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (!(e.ctrlKey || e.metaKey)) return
-  if (isTextEditingTarget(e.target)) return
   const key = e.key.toLowerCase()
-  if (key === 'z' && e.shiftKey) {
+  const mod = e.ctrlKey || e.metaKey
+
+  // Ctrl/Cmd+S works even inside text inputs when focus is in the preview frame
+  // (the host page's window listener handles keydowns outside the frame).
+  if (mod && key === 's') {
+    if (e.view && e.view !== window) {
+      e.preventDefault()
+      emit('save')
+    }
+    return
+  }
+
+  if (e.key === 'Escape') {
+    if (showPicker.value) {
+      showPicker.value = false
+      return
+    }
+    if (selectedId.value && !isTextEditingTarget(e.target)) {
+      selectBlock(null)
+    }
+    return
+  }
+
+  if (isTextEditingTarget(e.target)) return
+
+  if (mod) {
+    if (key === 'z' && e.shiftKey) {
+      e.preventDefault()
+      redo()
+    }
+    else if (key === 'z') {
+      e.preventDefault()
+      undo()
+    }
+    else if (key === 'y') {
+      e.preventDefault()
+      redo()
+    }
+    else if (key === 'd' && selectedId.value) {
+      e.preventDefault()
+      duplicateBlock(selectedId.value)
+    }
+    else if (key === 'c' && selectedBlock.value && !hasTextSelection(e)) {
+      e.preventDefault()
+      copySelectedBlock()
+    }
+    else if (key === 'v' && readClipboardBlock()) {
+      e.preventDefault()
+      pasteBlock()
+    }
+    return
+  }
+
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId.value) {
     e.preventDefault()
-    redo()
-  } else if (key === 'z') {
+    removeBlock(selectedId.value)
+  }
+  else if (e.altKey && e.key === 'ArrowUp' && selectedId.value) {
     e.preventDefault()
-    undo()
-  } else if (key === 'y') {
+    moveBlock(selectedId.value, 'up')
+  }
+  else if (e.altKey && e.key === 'ArrowDown' && selectedId.value) {
     e.preventDefault()
-    redo()
+    moveBlock(selectedId.value, 'down')
   }
 }
 
@@ -320,6 +418,18 @@ function onRootUpdate(list: CanvasBlockData[]) {
         </div>
       </div>
       <div class="flex items-center gap-2">
+        <button
+          v-if="copiedBlock"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium hover:border-primary-400 hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
+          title="Paste copied block (Ctrl+V)"
+          @click="pasteBlock()"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+          </svg>
+          Paste
+        </button>
         <button
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium hover:border-primary-400 hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
           title="Change or generate this page with AI"
