@@ -14,7 +14,7 @@ This guide covers setup and how each feature behaves. For the sending-provider o
 
 Cloudflare Email Service is for **transactional** email only: messages triggered by something a person did or something that happened to their account. Its terms exclude marketing and bulk mail. Don't use the Cloudflare provider for newsletters or announcements to a list. NuxFlow's own features only send transactional mail.
 
-Sending needs the Workers Paid plan, which NuxFlow already requires. Each Cloudflare account includes 3,000 emails a month, then $0.35 per 1,000. The quota and the daily sending limit belong to the **account**, so every site on your deployment shares them. New accounts start with a conservative daily limit that Cloudflare raises over time. **Admin → Super Admin → Email log** shows how much each site sends and which sends failed.
+Sending needs the Workers Paid plan, which NuxFlow already requires. Each Cloudflare account includes 3,000 emails a month, then $0.35 per 1,000. The quota and the daily sending limit belong to the **account**, so every site on your deployment shares them. New accounts start with a conservative daily limit that Cloudflare raises over time. Site admins can inspect their own site's deliveries under **Admin → Settings → Email log**, and platform operators can view and filter across all sites (including member pools) under **Admin → Super Admin → Email log**.
 
 Receiving through Email Routing is free and unlimited (on a hosting platform, a plan can limit how much each site keeps — see [Where messages are stored](#where-messages-are-stored) below).
 
@@ -55,13 +55,14 @@ Each address can also forward every message to a normal mailbox. Cloudflare only
 
 ## The inbox
 
-**Admin → Inbox** is open to editors and admins. It lists received mail newest first, with **Unread**, **Archived**, and **Spam** views, search, and a category filter.
+**Admin → Inbox** is open to editors and admins, with an unread count badge in the sidebar. It lists received mail newest first, with **Unread**, **Archived**, and **Spam** views, search, category filters, and bulk actions (mark read/unread, archive, spam, delete).
 
 - **AI triage**: when an AI provider is configured (Workers AI works with no setup), each message gets a category (lead, support, or other) and a one-line summary. Spam goes straight to the Spam view without notifying anyone, and you can mark it **Not spam**.
+- **Team workflow**: assign conversations to a team member and add internal team notes that are never sent to the customer.
 - **Notifications**: new mail notifies every editor and admin in the app, by email, and by push. Turn off **Notify team** on an address to stop that, or have each person adjust it under **My account → Email and push notifications**.
 - **Safe viewing**: HTML email is shown in a locked-down frame that can't run scripts or see your session. Remote images are blocked until you click **Load images**, because senders use them to track when a message is opened. Attachments always download instead of opening in the browser.
 - **Sender warnings**: a message that failed the sender's own SPF, DKIM, or DMARC checks shows a warning that its From address may be forged.
-- **Replying**: write a reply, or click **Draft with AI** to get a suggestion to edit. Nothing is sent until you click **Send reply**. Replies thread with the original in the customer's mail app, and their answer comes back into the same conversation.
+- **Composing & replying**: click **Compose** to start a new email from one of your site's addresses, or reply inside an existing thread (including **Reply all**, CC recipients, and file attachments), or click **Draft with AI** to get a suggestion to edit. Nothing is sent until you click **Send reply**. Replies thread with the original in the customer's mail app, and their answer comes back into the same conversation.
 - **Spam cleanup**: messages in Spam are deleted after 30 days, attachments included.
 
 ### Which address replies come from

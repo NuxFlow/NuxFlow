@@ -47,19 +47,24 @@ All MCP requests must be authenticated.
 
 | Tool | Scope | What it does |
 |---|---|---|
-| `list_content` | `read:content` | Lists pages or posts, filtered by type and status. |
-| `get_content` | `read:content` | Gets one item by `id` or `slug`, with its body and taxonomy terms. |
+| `list_content` | `read:content` | Lists pages, posts, events, products, or custom content types, with pagination (`limit`/`offset`) and optional `type`, `status`, and `locale` filters. |
+| `list_content_types` | `read:content` | Lists all built-in and custom content types configured on the site, including their custom field definitions. |
+| `get_content` | `read:content` | Gets one item by `id` or `slug`, with its body, SEO fields, custom fields, and taxonomy terms. |
 | `search_content` | `read:content` | Finds published content by topic or keyword (semantic search when Vectorize is set up, keyword search otherwise). |
+| `list_revisions` | `read:content` | Lists saved revisions (milestones and autosaves) for a content item, newest first. |
 | `list_taxonomies` | `read:content` | Lists the site's taxonomies and their terms as `taxonomy/term` paths. |
-| `create_content` | `write:content` | Creates a page, post or event, including an event's dates, repeat rule, price and booking settings. |
-| `update_content` | `write:content` | Changes an item's title, slug, content or status, or an event's details. Moving or removing dates tells the people booked, and refunds them if a date is gone. |
+| `create_content` | `write:content` | Creates a page, post, event, product, or custom content type item, including excerpt, SEO, featured/OG image, access, custom fields, locale, and event details. |
+| `update_content` | `write:content` | Changes an item's title, slug, content, status, excerpt, SEO, images, access, custom fields, language, product, or event details. Moving or removing dates tells the people booked, and refunds them if a date is gone. |
+| `create_translation` | `write:content` | Creates a translation of an existing content item in another language, linked to the source item. |
 | `set_content_terms` | `write:content` | Replaces an item's categories/tags, given as `taxonomy/term` paths. |
+| `create_term` / `update_term` / `delete_term` | `write:content` | Creates, edits (name, slug, description, parent), or deletes a taxonomy term. Editor or above. |
 | `delete_content` | `write:content` | Permanently deletes an item. Refused for an event with paid upcoming bookings. |
 | `get_site_settings` | `read:content` | Lists the settings an AI assistant may change (light/dark mode, accent colour, fonts, header options, homepage search title and description, site name), with their values and what's allowed. |
 | `update_site_settings` | `manage:settings` | Changes those settings, and only those. Needs an admin's key. Nothing is saved if any value is invalid. Recorded in **Settings → Audit log** as **AI-assisted**, with the request. |
 | `list_media` | `read:content` | Lists the media library, newest first, with each file's URL, size, alt text and focal point. Filters: name, kind (image/video/audio/pdf), folder, images missing alt text. |
 | `update_media` | `write:content` | Sets a file's alt text, caption or focal point. Author or above. |
 | `upload_media` | `write:content` | Adds a file from a public URL (up to 20 MB) or as base64 (up to 5 MB). Same file types, SVG cleaning and storage limit as uploading in the admin. Needs file storage (R2). Author or above. |
+| `delete_media` | `write:content` | Permanently deletes a file from the media library and storage. Refuses if the file is still referenced unless `force: true` is passed. Editor or above. |
 | `list_menus` | `read:content` | Lists menus, where each shows (header, footer, sidebar), and their links. |
 | `create_menu` / `update_menu` / `delete_menu` | `write:content` | Creates, renames, moves or deletes a menu, or replaces its links. Links point at a page by its slug or at a URL. Editor or above. |
 | `list_redirects` | `read:content` | Lists redirects. Editor or above. |
@@ -74,7 +79,7 @@ All MCP requests must be authenticated.
 | `moderate_comment` | `write:content` | Approves a comment, or moves it to spam, trash or back to pending. Editor or above. |
 | `list_products` | `read:content` | Shop products with each variant's SKU, price and stock; can list only those running low. |
 | `set_stock` | `write:content` | Sets a variant's stock, or changes it by an amount (never below 0, and sales made meanwhile aren't undone). By SKU or variant id. Editor or above. |
-| `get_analytics` | `read:content` | Visitors and page views for the last 7, 30 or 90 days: top pages, referrers, countries, devices. Editor or above. |
+| `get_analytics` | `read:content` | Visitors and page views for the last 7, 30 or 90 days in the site's time zone: live 5-minute count, top pages, entry pages, referrers, UTM campaigns, countries, browsers, and devices. Editor or above. |
 
 Anything about people is **read-only** over MCP: refunds, cancelling bookings or appointments, and replying to messages stay in the admin, where you see exactly what the customer will get.
 

@@ -6,7 +6,7 @@ This document tracks planned features and the preparatory groundwork already in 
 
 ## Visitor analytics: what's next
 
-Admin → Analytics (page views per day, top pages, referrers, countries and devices, on Cloudflare Analytics Engine — see `server/utils/analytics.ts` and the user guide's **Analytics** section) is built. Left for later:
+Admin → Analytics (page views per day in the site's time zone, live 5-minute count, top pages, entry pages, referrers, UTM campaigns, countries, browsers, devices, click-to-filter, CSV export, and per-page 30-day views in the content list and editor, on Cloudflare Analytics Engine — see `server/utils/analytics.ts` and the user guide's **Analytics** section) is built. Left for later:
 
 - **History beyond 3 months.** Analytics Engine keeps 90 days. A nightly task could copy each site's daily totals into D1, the way `site_usage_daily` works, for year-on-year charts.
 - **An estimate of visitors**, not just page views. Without cookies this has to be a daily-rotating hash of IP + user agent (the Plausible/Fathom method), which is approximate and needs a short privacy note.
@@ -25,11 +25,12 @@ The shop's first three stages are built (see `docs/shop.md`): one orders table f
 - Partial refunds of single lines, with stock put back.
 - Low-stock notifications, and a sales summary on the dashboard.
 - CSV export of orders, including courier formats (Royal Mail Click & Drop, ShipStation).
-- An outgoing order webhook, for Zapier, Make or n8n.
 - Orders in the per-site backup (products are in it).
 
+*(Built already: internal staff notes on orders, resending receipts, resetting digital download counts, the Customers tab, and outgoing `order.paid` webhooks in **Settings → Webhooks** for Zapier, Make, or n8n.)*
+
 **Growth**
-- Discount codes, gift cards and store credit.
+- Gift cards and store credit. *(Stripe promotion codes and membership free trials are built.)*
 - Order history on a customer's account.
 - Product import from CSV and from WooCommerce through the WordPress importer.
 - A Google Merchant product feed. (MCP tools for products and orders exist already: `list_products`, `set_stock`, `list_orders` and `get_order` — see docs/mcp.md. Tools for membership tiers and subscribers don't yet.)
@@ -158,11 +159,9 @@ The mailing list (Admin → Mailing list) collects email addresses through the s
 
 ## Push notifications: what's next
 
-Browser push works end to end (Settings → Push, My account, `server/utils/webpush.ts`). Left open after the October 2026 audit:
+Browser push works end to end (Settings → Push, My account, `server/utils/webpush.ts`), including anonymous visitor subscriptions (`visitor_push_subscriptions`), a per-site `/manifest.webmanifest` with iOS "Add to Home Screen" guidance, and cursor-paginated batch broadcasts across large subscriber lists. Left for later:
 
-- **Large broadcasts.** A broadcast sends to every subscriber inside one Worker invocation, which is fine for hundreds of subscribers but will hit Cloudflare's per-invocation limits in the thousands. The fix is to put each batch on a Cloudflare Queue.
-- **Readers who aren't signed in.** Subscribing needs a site login today, so "New content published" only reaches members and the team. Letting anonymous visitors subscribe needs a subscription row without a user, its own unsubscribe path, and the same abuse limits subscribing has now.
-- **iPhone/iPad.** iOS only allows push for a site added to the home screen, which needs a web app manifest (name, icons, theme colour — a per-site `manifest.webmanifest` route would do). No offline mode or install prompt needed for this.
+- **Queue-backed broadcasts.** Paginated batches currently run in bounded concurrent waves driven by the admin UI; moving delivery onto a Cloudflare Queue would allow unattended background broadcasts for lists in the tens of thousands.
 
 ---
 

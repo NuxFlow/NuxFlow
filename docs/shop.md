@@ -166,10 +166,10 @@ Payment is **by card only**. The stock is kept while someone pays, and slower me
 
 **Sales → Orders** (admins only) lists everything people have paid for on your site: shop orders, paid event bookings, class passes and memberships bought in one go.
 
-- **Sales**, the default view, shows paid orders, including refunded ones. **Everything** also shows checkouts people started and didn't finish. Unfinished ones are cleared away after 90 days; paid orders are always kept, as your record of the sale.
+- **Sales**, the default view, shows paid orders, including refunded ones. **Everything** also shows checkouts people started and didn't finish. **Customers** groups paid orders by customer email with order counts and total spend. Unfinished checkouts are cleared away after 90 days; paid orders are always kept, as your record of the sale.
 - Filter by what was bought, or search by name, email or order number (`1042` or `#1042`).
-- Open an order to see what was bought, the delivery address and phone number, delivery and tax, how often each download has been used, and every refund.
-- You get a **Shop orders** notification for each new order. Turn the email or push copy on or off in your account's notification settings.
+- Open an order to see what was bought, the delivery address and phone number, delivery and tax, how often each download has been used, and every refund. From an order's detail view you can also save an **internal staff note**, **Resend receipt** to the customer, or **Reset download counts** on digital items.
+- You get a **Shop orders** notification for each new order. Turn the email or push copy on or off in your account's notification settings, or forward `order.paid` events to Zapier, Make, or n8n via **Settings → Webhooks**.
 
 ### Refunds
 
@@ -227,6 +227,6 @@ These are planned (see the [Roadmap](./roadmap.md)) but not there yet:
 - Low-stock notifications and a sales summary on the dashboard
 - CSV export of orders, including courier formats
 - Orders in site backups
-- Discount codes and gift cards
+- Gift cards and store credit (Stripe promotion codes are supported at checkout)
 - Order history on a customer's account, and product import from WooCommerce
 - More than one currency, and payment providers other than Stripe

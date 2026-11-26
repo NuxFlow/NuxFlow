@@ -159,8 +159,8 @@ Each site's data is scoped by its internal site ID, so content, media, forms, an
 
 Usage and hosting plans (the next two sections) are for selling sites to other people. They're hidden until you turn them on: **Super Admin → Platform → Run this install as a hosting platform**.
 
-- **Off (the default):** every site is unlimited, plan limits and plan alerts don't run, and Super Admin has no Plans or Usage pages. Usage is still counted quietly in the background, so the numbers are there if you turn it on later.
-- **On:** Super Admin gets **Plans** and **Usage**, and each site's plan limits apply.
+- **Off (the default):** every site is unlimited, plan limits and plan alerts don't run, and Super Admin has no Plans, Customers, or Usage pages. Usage is still counted quietly in the background, so the numbers are there if you turn it on later.
+- **On:** Super Admin gets **Plans**, **Customers**, and **Usage**, **Super Admin → Sites** adds **Owner** and **Billing** columns (plus operator notes, custom domain visibility, one-time setup link regeneration, and **Sign in as customer**), and each site's plan limits apply.
 - Turning it off again doesn't forget anything: each site keeps its plan, and the limits come back when you turn it on.
 - Only a super admin can change it. It isn't part of a site backup, so restoring a site elsewhere never turns it on.
 
@@ -176,14 +176,14 @@ With the switch on, people can sign up, pay and get a site without you doing any
 2. They pick a plan (monthly or yearly), name the site, choose an address such as `cornercafe.example-sites.com` and a starting layout, and create an account if they don't have one.
 3. Stripe Checkout takes the payment (or the card, for a free trial).
 4. A few seconds later their site exists: on the chosen plan, with them as its admin, and a "your site is ready" email.
-5. **My hosting** (`/account/hosting` on the sign-in domain) lists their sites. **Billing** opens Stripe's Customer Portal: card, invoices, change plan, cancel.
+5. **My hosting** (`/account/hosting` on the sign-in domain) lists their sites. **Billing** opens Stripe's Customer Portal (card, invoices, change plan, cancel), and **Restart subscription** lets a customer reactivate a cancelled or paused site directly.
 
 **What happens when a payment fails ("grace, then pause")**
 
 - While Stripe retries the card, the site stays online. The customer and you are told once.
 - If Stripe gives up (it pauses the subscription), or the subscription ends, the site goes into **maintenance mode**: visitors see a "back soon" page, but the customer can still sign in, download a backup and pay. You're notified.
 - When it's paid again, the site reopens by itself (unless you've changed its status yourself).
-- **Nothing is ever deleted automatically.** You decide in Super Admin → Sites.
+- **Ended-site retention (optional):** by default nothing is deleted automatically — you decide in **Super Admin → Sites** or **Super Admin → Customers**. If you want ended/cancelled sites cleaned up automatically, set a retention window (in days) under **Super Admin → Platform → Ended-site retention**; a nightly task then prunes ended sites past that window.
 - Deleting a site that has a subscription cancels the subscription in Stripe first, so nobody is charged for a site that's gone.
 
 **Setting it up**
