@@ -1392,8 +1392,9 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
       },
       {
         key: 'filterTaxonomy',
-        label: 'Filter buttons from taxonomy (its slug, e.g. class-type)',
+        label: 'Filter buttons from taxonomy',
         type: 'text',
+        source: 'taxonomies',
         translatable: false,
         placeholder: 'No filter',
       },
@@ -1466,7 +1467,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
     fields: [
       { key: 'title', label: 'Title', type: 'text', placeholder: 'Shop' },
       { key: 'description', label: 'Description', type: 'textarea' },
-      { key: 'collection', translatable: false, label: 'Collection slug', type: 'text', placeholder: 'Leave empty for every product' },
+      { key: 'collection', translatable: false, label: 'Collection', type: 'text', source: 'collections', placeholder: 'Every product' },
       {
         key: 'columns',
         label: 'Columns',
@@ -1501,7 +1502,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
     ai: { exclude: true },
     thumbnailColor: '#fdf4ff',
     fields: [
-      { key: 'product', translatable: false, label: 'Product slug', type: 'text', placeholder: 'e.g. linen-tote' },
+      { key: 'product', translatable: false, label: 'Product', type: 'text', source: 'products', placeholder: 'Choose a product…' },
       { key: 'buttonText', label: 'Button text', type: 'text', placeholder: 'View product' },
       { key: 'addText', label: 'Add to basket text', type: 'text', placeholder: 'Add to basket' },
       { key: 'bgColor', label: 'Background colour', type: 'color' },
@@ -1529,9 +1530,9 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
     fields: [
       { key: 'title', label: 'Title', type: 'text', placeholder: 'Latest posts' },
       { key: 'description', label: 'Description', type: 'textarea' },
-      { key: 'contentType', translatable: false, ai: 'content type slug — usually "post"', label: 'Content type', type: 'text', placeholder: 'post (leave empty for every type)' },
-      { key: 'taxonomy', translatable: false, label: 'Taxonomy slug', type: 'text', placeholder: 'e.g. category' },
-      { key: 'term', translatable: false, label: 'Term slug', type: 'text', placeholder: 'e.g. news', condition: p => Boolean(String(p.taxonomy ?? '').trim()) },
+      { key: 'contentType', translatable: false, ai: 'content type slug — usually "post"', label: 'Content type', type: 'text', source: 'content-types', placeholder: 'Every content type' },
+      { key: 'taxonomy', translatable: false, label: 'Taxonomy', type: 'text', source: 'taxonomies', placeholder: 'All taxonomies' },
+      { key: 'term', translatable: false, label: 'Category / term', type: 'text', source: 'terms', placeholder: 'All terms', condition: p => Boolean(String(p.taxonomy ?? '').trim()) },
       {
         key: 'layout',
         label: 'Layout',
@@ -1689,7 +1690,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
       { key: 'title', label: 'Section title', type: 'text', placeholder: 'Membership Plans' },
       { key: 'subtitle', label: 'Subtitle', type: 'textarea', placeholder: 'Choose the plan that works for you' },
       { key: 'ctaLabel', label: 'Button label', type: 'text', placeholder: 'Get started' },
-      { key: 'highlightTierName', translatable: false, label: 'Highlight tier name (exact match, optional)', type: 'text', placeholder: 'Pro' },
+      { key: 'highlightTierName', translatable: false, label: 'Highlight tier (optional)', type: 'text', source: 'tiers', placeholder: 'None' },
       { key: 'showAccountLink', label: 'Show "Already a member?" link', type: 'toggle' },
       { key: 'bgColor', label: 'Background colour', type: 'color' },
       { key: 'textColor', label: 'Text colour', type: 'color' },

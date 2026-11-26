@@ -39,6 +39,8 @@ const {
   removeBlock,
   updateBlockProp,
   moveBlock,
+  moveBlockTo,
+  getMoveTargets,
   duplicateBlock,
   insertBlockClone,
   selectBlock,
@@ -581,12 +583,14 @@ function onRootUpdate(list: CanvasBlockData[]) {
         v-if="selectedBlock && selectedDefinition"
         :block="selectedBlock"
         :definition="selectedDefinition"
+        :move-targets="getMoveTargets(selectedBlock.id)"
         @update:prop="(key, val) => updateBlockProp(selectedBlock!.id, key, val)"
         @close="selectBlock(null)"
         @remove="removeBlock(selectedBlock!.id)"
         @duplicate="duplicateBlock(selectedBlock!.id)"
         @move-up="moveBlock(selectedBlock!.id, 'up')"
         @move-down="moveBlock(selectedBlock!.id, 'down')"
+        @move-to="(t) => moveBlockTo(selectedBlock!.id, t)"
       />
     </div>
 

@@ -24,7 +24,15 @@ export interface SelectOption {
  * Site data a field can be picked from instead of typed (CanvasHost.listFieldOptions): the
  * stored value is still the plain identifier (a form's address), so blocks don't change.
  */
-export type FieldOptionSource = 'forms'
+export type FieldOptionSource =
+  | 'forms'
+  | 'content-types'
+  | 'taxonomies'
+  | 'terms'
+  | 'collections'
+  | 'products'
+  | 'tiers'
+  | 'pages'
 
 export interface SpacingValue {
   top: number

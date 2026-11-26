@@ -8,9 +8,12 @@ import FieldRenderer from './FieldRenderer.vue'
 import { normalizeImageValue } from '../utils/json'
 import { useCanvasHost } from '../host'
 
+import type { CanvasMoveTarget } from './useCanvas'
+
 const props = defineProps<{
   block: CanvasBlockData
   definition: CanvasBlockDefinition
+  moveTargets?: CanvasMoveTarget[]
 }>()
 
 const emit = defineEmits<{
@@ -20,7 +23,16 @@ const emit = defineEmits<{
   duplicate: []
   moveUp: []
   moveDown: []
+  moveTo: [target: { parentId: string | null; slot: string | null }]
 }>()
+
+function onMoveToChange(e: Event) {
+  const select = e.target as HTMLSelectElement
+  const idx = Number(select.value)
+  select.value = ''
+  const target = props.moveTargets?.[idx]
+  if (target) emit('moveTo', { parentId: target.parentId, slot: target.slot })
+}
 
 // Only show fields whose condition (if any) passes against the current props
 const visibleFields = computed(() =>
@@ -161,6 +173,21 @@ async function suggestFocalPoint() {
       </button>
     </div>
 
+    <!-- Move to another column / container (works on touch devices & keyboards without dragging) -->
+    <div v-if="moveTargets?.length" class="px-3 py-2 border-b border-gray-100 dark:border-gray-800 flex items-center gap-2">
+      <label class="text-xs text-gray-500 dark:text-gray-400 shrink-0" for="canvas-move-to">Move to</label>
+      <select
+        id="canvas-move-to"
+        class="flex-1 min-w-0 px-2 py-1 text-xs rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500"
+        @change="onMoveToChange"
+      >
+        <option value="">Choose column or container…</option>
+        <option v-for="(t, idx) in moveTargets" :key="`${t.parentId ?? 'root'}:${t.slot ?? ''}`" :value="idx">
+          {{ t.label }}
+        </option>
+      </select>
+    </div>
+
     <!-- Fields -->
     <!-- Contained only in the drawer: from lg, a tall panel's end can be below the fold until the page scrolls too. -->
     <div class="flex-1 overflow-y-auto max-lg:overscroll-contain px-4 py-3 space-y-4">
@@ -183,6 +210,7 @@ async function suggestFocalPoint() {
               <FieldRenderer
                 :field="field"
                 :model-value="block.props[field.key]"
+                :context="block.props"
                 @update:model-value="emit('update:prop', field.key, $event)"
                 @picked="fillFromLibrary(field, $event)"
               />
@@ -199,6 +227,7 @@ async function suggestFocalPoint() {
           <FieldRenderer
             :field="field"
             :model-value="block.props[field.key]"
+            :context="block.props"
             @update:model-value="emit('update:prop', field.key, $event)"
             @picked="fillFromLibrary(field, $event)"
           />

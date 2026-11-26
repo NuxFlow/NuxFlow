@@ -62,7 +62,7 @@ export interface BackupContentItem {
   eventCancelHours?: number | null
   eventPassesAllowed?: boolean | null
   /** Values of the type's custom fields. Absent in older backups. */
-  fields?: Record<string, string | number | boolean | string[]> | null
+  fields?: Record<string, string | number | boolean | string[] | { id: string; title: string; path: string } | Array<Record<string, string | number>>> | null
   /**
    * Links to other records, by a name that survives a restore (ids don't: every restored
    * row gets a new one). `settings` still holds the original ids; restore swaps them.

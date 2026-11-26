@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ContentTypeInfo } from '#shared/lib/content-type-types'
-import { CUSTOM_FIELD_TYPES, fieldKeyFrom, type CustomFieldDef, type CustomFieldType } from '#shared/lib/custom-fields'
+import { CUSTOM_FIELD_TYPES, REPEATER_SUBFIELD_TYPES, fieldKeyFrom, type CustomFieldDef, type CustomFieldSubFieldDef, type CustomFieldType } from '#shared/lib/custom-fields'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Content types' })
@@ -10,8 +10,9 @@ useHead({ title: 'Content types' })
 // (server/api/v1/content-types/index.post.ts).
 
 /** A field being edited: choices as one per line, and whether its key was typed by hand. */
-interface FieldDraft extends Omit<CustomFieldDef, 'options'> {
+interface FieldDraft extends Omit<CustomFieldDef, 'options' | 'subFields'> {
   optionsText: string
+  subFields: CustomFieldSubFieldDef[]
   keyEdited: boolean
   isNew: boolean
 }
@@ -47,15 +48,30 @@ const drafts = ref<FieldDraft[]>([])
 // The type's own name and comments switch, edited along with its fields.
 const typeDraft = reactive({ name: '', singularName: '', hasComments: false })
 const typeItems = CUSTOM_FIELD_TYPES.map(t => ({ label: t.label, value: t.value }))
+const subFieldTypeItems = REPEATER_SUBFIELD_TYPES.map(t => ({ label: t.label, value: t.value }))
 
 function startEditing(type: ContentTypeInfo) {
   editingId.value = type.id
   Object.assign(typeDraft, { name: type.name, singularName: type.singularName, hasComments: type.hasComments })
-  drafts.value = type.fields.map(f => ({ ...f, optionsText: (f.options ?? []).join('\n'), keyEdited: true, isNew: false }))
+  drafts.value = type.fields.map(f => ({
+    ...f,
+    optionsText: (f.options ?? []).join('\n'),
+    subFields: (f.subFields ?? []).map(sf => ({ ...sf })),
+    keyEdited: true,
+    isNew: false,
+  }))
 }
 
 function addField() {
-  drafts.value.push({ key: '', label: '', type: 'text', optionsText: '', keyEdited: false, isNew: true, showOnPage: true })
+  drafts.value.push({ key: '', label: '', type: 'text', optionsText: '', subFields: [], keyEdited: false, isNew: true, showOnPage: true })
+}
+
+function addSubField(field: FieldDraft) {
+  field.subFields.push({ key: '', label: '', type: 'text' })
+}
+
+function onSubFieldLabel(sf: CustomFieldSubFieldDef) {
+  if (!sf.key) sf.key = fieldKeyFrom(sf.label)
 }
 
 function onLabel(field: FieldDraft) {
@@ -81,6 +97,13 @@ async function saveFields(type: ContentTypeInfo) {
     label: f.label.trim(),
     type: f.type,
     ...(hasChoices(f.type) ? { options: f.optionsText.split('\n').map(o => o.trim()).filter(Boolean) } : {}),
+    ...(f.type === 'repeater'
+      ? {
+          subFields: f.subFields
+            .filter(sf => sf.label.trim())
+            .map(sf => ({ key: (sf.key.trim() || fieldKeyFrom(sf.label)), label: sf.label.trim(), type: sf.type })),
+        }
+      : {}),
     ...(f.required ? { required: true } : {}),
     ...(f.type === 'number' && f.prefix?.trim() ? { prefix: f.prefix.trim() } : {}),
     ...(f.type === 'number' && f.suffix?.trim() ? { suffix: f.suffix.trim() } : {}),
@@ -212,6 +235,19 @@ async function deleteType(type: ContentTypeInfo) {
           <UFormField v-if="hasChoices(field.type)" label="Choices" hint="One per line">
             <UTextarea v-model="field.optionsText" :rows="3" class="w-full" placeholder="Parking&#10;Garden&#10;EV charger" />
           </UFormField>
+          <div v-if="field.type === 'repeater'" class="space-y-2 rounded-md bg-gray-50/70 dark:bg-gray-900/40 p-2.5 border border-gray-100 dark:border-gray-800">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-gray-600 dark:text-gray-300">Sub-fields in each row</span>
+              <UButton size="xs" variant="outline" icon="i-lucide-plus" @click="addSubField(field)">Add sub-field</UButton>
+            </div>
+            <p v-if="!field.subFields.length" class="text-xs text-gray-400">Add at least one sub-field (for example Label and Value).</p>
+            <div v-for="(sf, sIdx) in field.subFields" :key="sIdx" class="grid gap-2 sm:grid-cols-[1fr_8rem_8rem_auto] items-center">
+              <UInput v-model="sf.label" size="xs" placeholder="Label" @update:model-value="onSubFieldLabel(sf)" />
+              <USelect v-model="sf.type" :items="subFieldTypeItems" size="xs" />
+              <UInput v-model="sf.key" size="xs" placeholder="key" />
+              <UButton size="xs" variant="ghost" color="error" icon="i-lucide-x" aria-label="Remove sub-field" @click="field.subFields.splice(sIdx, 1)" />
+            </div>
+          </div>
           <div v-if="field.type === 'number'" class="grid gap-3 sm:grid-cols-2">
             <UFormField label="Before the number" hint="e.g. £">
               <UInput v-model="field.prefix" class="w-full" />

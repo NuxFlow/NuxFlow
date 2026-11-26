@@ -15,6 +15,12 @@ function uuid(): string {
 
 const PROP_COMMIT_DEBOUNCE_MS = 120
 
+export interface CanvasMoveTarget {
+  parentId: string | null
+  slot: string | null
+  label: string
+}
+
 export function useCanvas(initial?: CanvasContent) {
   const registry = inject<CanvasBlockRegistry | null>('nuxflow:blockRegistry', null)
 
@@ -199,6 +205,57 @@ export function useCanvas(initial?: CanvasContent) {
     list.splice(target, 0, block)
   }
 
+  /** Moves a block into another container slot (or back to the page root) — for touch/tablet and keyboard users. */
+  function moveBlockTo(id: string, target: { parentId: string | null; slot: string | null }) {
+    if (target.parentId && (target.parentId === id || isDescendant(canvas.value.blocks, id, target.parentId))) return
+    const found = findParentList(canvas.value.blocks, id)
+    if (!found) return
+    const destList = getListFor(target.parentId, target.slot)
+    if (!destList || destList === found.list) return
+
+    recordDiscrete()
+    const [block] = found.list.splice(found.index, 1)
+    if (!block) return
+    destList.push(block)
+    selectedId.value = block.id
+  }
+
+  /** Valid container slots (plus Page root) that `id` can be moved into. */
+  function getMoveTargets(id: string): CanvasMoveTarget[] {
+    const found = findParentList(canvas.value.blocks, id)
+    if (!found) return []
+    const targets: CanvasMoveTarget[] = []
+    if (found.list !== canvas.value.blocks) {
+      targets.push({ parentId: null, slot: null, label: 'Page root' })
+    }
+    const typeCounts = new Map<string, number>()
+    const walk = (list: CanvasBlockData[]) => {
+      for (const b of list) {
+        if (b.id === id) continue
+        const def = resolveDefinition(b.type, registry ?? undefined)
+        const activeSlots = (def?.slots ?? []).filter(s => !s.condition || s.condition(b.props))
+        if (activeSlots.length) {
+          const n = (typeCounts.get(b.type) ?? 0) + 1
+          typeCounts.set(b.type, n)
+          const containerName = `${def?.name ?? b.type}${n > 1 ? ` #${n}` : ''}`
+          for (const slot of activeSlots) {
+            const slotList = b.children?.[slot.id]
+            if (slotList !== found.list) {
+              targets.push({
+                parentId: b.id,
+                slot: slot.id,
+                label: activeSlots.length > 1 ? `${containerName} → ${slot.label}` : containerName,
+              })
+            }
+            if (slotList?.length) walk(slotList)
+          }
+        }
+      }
+    }
+    walk(canvas.value.blocks)
+    return targets
+  }
+
   function duplicateBlock(id: string) {
     const found = findParentList(canvas.value.blocks, id)
     if (!found) return
@@ -264,6 +321,8 @@ export function useCanvas(initial?: CanvasContent) {
     removeBlock,
     updateBlockProp,
     moveBlock,
+    moveBlockTo,
+    getMoveTargets,
     duplicateBlock,
     insertBlockClone,
     selectBlock,
