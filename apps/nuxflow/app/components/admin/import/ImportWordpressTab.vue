@@ -265,8 +265,8 @@ async function runWpImport() {
           <UIcon name="i-lucide-arrow-right-left" class="w-5 h-5 text-blue-600 dark:text-blue-400" />
         </div>
         <div>
-          <p class="font-semibold text-sm text-gray-900 dark:text-white">WordPress</p>
-          <p class="text-xs text-gray-400">Import posts, pages, custom post types, SEO, comments, menus, media, and 301 redirects from a WXR export</p>
+          <p class="font-semibold text-sm text-gray-900 dark:text-white">WordPress &amp; Squarespace</p>
+          <p class="text-xs text-gray-400">Import posts, pages, custom post types, SEO, comments, menus, media, and 301 redirects from a WordPress WXR export — Squarespace's WordPress-format XML export (Settings → Advanced → Import / Export → Export → WordPress) works here too.</p>
         </div>
       </div>
     </template>
