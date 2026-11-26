@@ -324,12 +324,26 @@ onMounted(async () => {
         <PublicEventDetails v-if="page.event" :event="page.event" :item-id="page.id" :locale="page.locale ?? undefined" class="mb-8" />
         <div v-else-if="!page.product && (page.author || formattedDate)" class="flex items-center gap-3 mb-8 text-sm text-gray-500">
           <template v-if="page.author">
-            <UAvatar
-              :src="page.author.image ?? undefined"
-              :alt="page.author.name"
-              size="sm"
-            />
-            <span class="font-medium text-gray-700 dark:text-gray-300">{{ page.author.name }}</span>
+            <NuxtLink
+              v-if="page.author.id && isArticle"
+              :to="`/author/${page.author.id}`"
+              class="inline-flex items-center gap-2 hover:text-primary-500 transition-colors"
+            >
+              <UAvatar
+                :src="page.author.image ?? undefined"
+                :alt="page.author.name"
+                size="sm"
+              />
+              <span class="font-medium text-gray-700 dark:text-gray-300 hover:text-primary-500">{{ page.author.name }}</span>
+            </NuxtLink>
+            <template v-else>
+              <UAvatar
+                :src="page.author.image ?? undefined"
+                :alt="page.author.name"
+                size="sm"
+              />
+              <span class="font-medium text-gray-700 dark:text-gray-300">{{ page.author.name }}</span>
+            </template>
           </template>
           <span v-if="page.author && formattedDate" class="text-gray-300 dark:text-gray-600">·</span>
           <time v-if="formattedDate" :datetime="toIsoDate(page.publishedAt)">{{ formattedDate }}</time>
@@ -409,7 +423,10 @@ onMounted(async () => {
         <aside v-if="isArticle && page.author && (page.author.bio || page.author.website)" class="mt-8 flex gap-4 rounded-xl border border-gray-100 dark:border-gray-800 p-5" aria-label="About the author">
           <UAvatar :src="page.author.image ?? undefined" :alt="page.author.name" size="lg" />
           <div class="min-w-0 space-y-1">
-            <p class="font-semibold text-gray-900 dark:text-white">{{ page.author.name }}</p>
+            <NuxtLink v-if="page.author.id" :to="`/author/${page.author.id}`" class="font-semibold text-gray-900 dark:text-white hover:text-primary-500 transition-colors">
+              {{ page.author.name }}
+            </NuxtLink>
+            <p v-else class="font-semibold text-gray-900 dark:text-white">{{ page.author.name }}</p>
             <p v-if="page.author.bio" class="text-sm text-gray-600 dark:text-gray-400 whitespace-pre-line">{{ page.author.bio }}</p>
             <a v-if="page.author.website" :href="page.author.website" target="_blank" rel="noopener nofollow ugc" class="inline-flex items-center gap-1 text-sm text-primary-600 dark:text-primary-400 hover:underline">
               <UIcon name="i-lucide-globe" class="w-3.5 h-3.5" />
@@ -417,6 +434,78 @@ onMounted(async () => {
             </a>
           </div>
         </aside>
+
+        <!-- Previous / next post navigation -->
+        <nav
+          v-if="isArticle && (page.prevPost || page.nextPost)"
+          data-no-print
+          aria-label="Post navigation"
+          class="mt-10 pt-8 border-t border-gray-100 dark:border-gray-800 grid grid-cols-1 sm:grid-cols-2 gap-4"
+        >
+          <NuxtLink
+            v-if="page.prevPost"
+            :to="page.prevPost.path"
+            class="group rounded-xl border border-gray-200 dark:border-gray-800 p-4 hover:border-primary-400 transition-colors"
+          >
+            <span class="text-xs text-gray-400 flex items-center gap-1">
+              <UIcon name="i-lucide-arrow-left" class="w-3.5 h-3.5" />
+              {{ t('previous') }}
+            </span>
+            <p class="mt-1 font-medium text-gray-900 dark:text-white group-hover:text-primary-500 transition-colors line-clamp-2">
+              {{ page.prevPost.title }}
+            </p>
+          </NuxtLink>
+          <div v-else />
+          <NuxtLink
+            v-if="page.nextPost"
+            :to="page.nextPost.path"
+            class="group rounded-xl border border-gray-200 dark:border-gray-800 p-4 hover:border-primary-400 transition-colors sm:text-right"
+          >
+            <span class="text-xs text-gray-400 inline-flex items-center gap-1 sm:justify-end">
+              {{ t('next') }}
+              <UIcon name="i-lucide-arrow-right" class="w-3.5 h-3.5" />
+            </span>
+            <p class="mt-1 font-medium text-gray-900 dark:text-white group-hover:text-primary-500 transition-colors line-clamp-2">
+              {{ page.nextPost.title }}
+            </p>
+          </NuxtLink>
+        </nav>
+
+        <!-- Related posts -->
+        <section
+          v-if="isArticle && page.relatedPosts?.length"
+          data-no-print
+          aria-label="Related posts"
+          class="mt-10 pt-8 border-t border-gray-100 dark:border-gray-800 space-y-4"
+        >
+          <h2 class="text-lg font-semibold text-gray-900 dark:text-white">Related posts</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <NuxtLink
+              v-for="rel in page.relatedPosts"
+              :key="rel.path"
+              :to="rel.path"
+              class="group rounded-xl border border-gray-200 dark:border-gray-800 overflow-hidden hover:border-primary-400 transition-colors bg-white dark:bg-gray-900"
+            >
+              <NuxImage
+                v-if="rel.ogImage"
+                :src="rel.ogImage"
+                :alt="rel.title"
+                :width="400"
+                :height="225"
+                fit="cover"
+                class="w-full aspect-video object-cover"
+              />
+              <div class="p-3 space-y-1">
+                <p class="font-medium text-sm text-gray-900 dark:text-white group-hover:text-primary-500 transition-colors line-clamp-2">
+                  {{ rel.title }}
+                </p>
+                <time v-if="rel.publishedAt" class="block text-xs text-gray-400">
+                  {{ formatDate(rel.publishedAt, '—', textLang) }}
+                </time>
+              </div>
+            </NuxtLink>
+          </div>
+        </section>
 
         <CommentSection v-if="page.hasComments" :item-id="page.id" :closed="Boolean(page.commentsClosed)" />
       </div>

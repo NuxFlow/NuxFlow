@@ -37,11 +37,21 @@ export interface PublicEventInfo {
 }
 
 export interface PageAuthor {
+  id?: string
   name: string
   image: string | null
   /** From the author's own profile (/account), for the "About the author" box on posts. */
   bio?: string | null
   website?: string | null
+}
+
+/** A neighbouring or related post shown beneath an article. */
+export interface PageNavLink {
+  title: string
+  path: string
+  publishedAt?: string | null
+  ogImage?: string | null
+  excerpt?: string | null
 }
 
 /** A taxonomy term the page is filed under, with its archive's address. */
@@ -96,4 +106,7 @@ export interface PublicPage {
   alternates?: Array<{ locale: string; path: string }> | null
   terms?: PublicTerm[] | null
   videos?: PageVideo[] | null
+  prevPost?: PageNavLink | null
+  nextPost?: PageNavLink | null
+  relatedPosts?: PageNavLink[] | null
 }

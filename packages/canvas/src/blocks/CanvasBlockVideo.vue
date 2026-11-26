@@ -4,7 +4,7 @@ import type { SpacingValue } from '../types'
 import { spacingToCss } from '../utils/spacing'
 import { blockIdKey } from '../utils/block-context'
 import { canvasHostKey } from '../host'
-import { isStreamPlayerUrl, parseVideoUrl, videoEmbedUrl } from '../utils/video-url'
+import { isStreamPlayerUrl, parseDirectVideoUrl, parseVideoUrl, videoEmbedUrl } from '../utils/video-url'
 
 const props = withDefaults(defineProps<{
   url?: string
@@ -46,6 +46,7 @@ const aspectMap: Record<string, number> = {
 const paddingBottom = computed(() => `${aspectMap[props.aspectRatio ?? '16:9'] ?? 56.25}%`)
 
 const video = computed(() => parseVideoUrl(props.url))
+const directVideoUrl = computed(() => (video.value ? null : parseDirectVideoUrl(props.url)))
 
 // ── Private Cloudflare Stream videos ─────────────────────────────────────────
 // A Stream video can require signed links (password and members-only pages make theirs
@@ -106,6 +107,20 @@ const embedUrl = computed(() => {
       />
     </div>
 
+    <!-- Self-hosted video file (e.g. R2 .mp4 / .webm) -->
+    <div v-else-if="directVideoUrl" class="relative overflow-hidden rounded-lg bg-black" :style="{ paddingBottom, height: 0 }">
+      <video
+        :src="directVideoUrl"
+        :title="title || caption || 'Video'"
+        :autoplay="autoplay"
+        :muted="muted || autoplay"
+        controls
+        playsinline
+        preload="metadata"
+        class="absolute inset-0 w-full h-full object-contain"
+      />
+    </div>
+
     <!-- A private video while its signed link loads, or when it can't be played here -->
     <div
       v-else-if="video"
@@ -125,7 +140,7 @@ const embedUrl = computed(() => {
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
       </svg>
-      <p class="text-sm">Paste a YouTube, Vimeo, or Cloudflare Stream URL</p>
+      <p class="text-sm">Paste a YouTube, Vimeo, Cloudflare Stream, or .mp4/.webm video URL</p>
     </div>
 
     <p v-if="caption" class="mt-2 text-sm text-gray-500 text-center">{{ caption }}</p>

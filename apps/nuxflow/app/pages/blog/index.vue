@@ -8,6 +8,29 @@ const { t, lang: textLang } = usePublicText()
 const route = useRoute()
 const router = useRouter()
 const page = computed(() => Math.max(1, Number(route.query.page) || 1))
+const archiveYear = computed(() => {
+  const n = Number(route.query.year)
+  return Number.isInteger(n) && n >= 1970 && n <= 2100 ? n : undefined
+})
+const archiveMonth = computed(() => {
+  if (!archiveYear.value) return undefined
+  const n = Number(route.query.month)
+  return Number.isInteger(n) && n >= 1 && n <= 12 ? n : undefined
+})
+const activeArchiveValue = computed({
+  get: () => {
+    if (!archiveYear.value) return 'all'
+    return archiveMonth.value ? `${archiveYear.value}-${String(archiveMonth.value).padStart(2, '0')}` : String(archiveYear.value)
+  },
+  set: (val: string) => {
+    if (!val || val === 'all') {
+      router.push({ query: {} })
+      return
+    }
+    const [y, m] = val.split('-')
+    router.push({ query: { year: y, ...(m ? { month: String(Number(m)) } : {}) } })
+  },
+})
 
 type BlogLayout = 'list' | 'grid'
 const layout = ref<BlogLayout>('list')
@@ -25,9 +48,41 @@ function setLayout(l: BlogLayout) {
 const { data: site } = await useFetch<PublicSite>('/api/public/site', { headers: useRequestHeaders(['host']) })
 const postsPerPage = computed(() => site.value?.postsPerPage ?? 10)
 
+const { data: archivesData } = await useFetch<{ months: Array<{ year: number; month: number; count: number }> }>('/api/public/archives', {
+  headers: useRequestHeaders(['host']),
+})
+
+function formatMonthLabel(year: number, month: number): string {
+  try {
+    return new Intl.DateTimeFormat(textLang.value || 'en', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)))
+  }
+  catch {
+    return `${year}-${String(month).padStart(2, '0')}`
+  }
+}
+
+const archiveOptions = computed(() => [
+  { label: 'All dates', value: 'all' },
+  ...(archivesData.value?.months ?? []).map(m => ({
+    label: `${formatMonthLabel(m.year, m.month)} (${m.count})`,
+    value: `${m.year}-${String(m.month).padStart(2, '0')}`,
+  })),
+])
+
+const archiveHeading = computed(() => {
+  if (!archiveYear.value) return ''
+  return archiveMonth.value ? formatMonthLabel(archiveYear.value, archiveMonth.value) : String(archiveYear.value)
+})
+
 const { data, error } = await useFetch<PostsResponse>('/api/public/posts', {
   // Posts only — without `type` the endpoint lists every public item, pages included.
-  query: computed(() => ({ type: 'post', page: page.value, limit: postsPerPage.value })),
+  query: computed(() => ({
+    type: 'post',
+    page: page.value,
+    limit: postsPerPage.value,
+    ...(archiveYear.value ? { year: archiveYear.value } : {}),
+    ...(archiveMonth.value ? { month: archiveMonth.value } : {}),
+  })),
   headers: useRequestHeaders(['host']),
 })
 
@@ -35,7 +90,10 @@ const canonicalBase = computed(() => site.value?.canonicalBase ?? '')
 const siteName = computed(() => site.value?.name ?? '')
 const blogHeading = computed(() => site.value?.blogTitle || t('blog'))
 
-const blogTitle = computed(() => (page.value > 1 ? `${blogHeading.value} — Page ${page.value}` : blogHeading.value))
+const blogTitle = computed(() => {
+  const base = archiveHeading.value ? `${blogHeading.value} — ${archiveHeading.value}` : blogHeading.value
+  return page.value > 1 ? `${base} — Page ${page.value}` : base
+})
 const blogDesc = computed(() => {
   const latest = data.value?.posts.slice(0, 3).map(p => p.title).join(', ')
   const who = siteName.value ? ` from ${siteName.value}` : ''
@@ -85,13 +143,26 @@ function goToPage(p: number) {
 <template>
   <div class="max-w-5xl mx-auto px-4 py-12 space-y-8">
     <!-- Header -->
-    <div class="flex items-end justify-between">
+    <div class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-3xl font-bold text-gray-900 dark:text-white">{{ blogHeading }}</h1>
-        <p v-if="data" class="mt-1 text-gray-500 text-sm">{{ data.total }} post{{ data.total !== 1 ? 's' : '' }}</p>
+        <div class="mt-1 flex flex-wrap items-center gap-2 text-gray-500 text-sm">
+          <span v-if="archiveHeading" class="font-medium text-gray-700 dark:text-gray-300">{{ archiveHeading }} ·</span>
+          <span v-if="data">{{ data.total }} post{{ data.total !== 1 ? 's' : '' }}</span>
+          <NuxtLink v-if="archiveHeading" to="/blog" class="text-xs text-primary-500 hover:underline">Show all</NuxtLink>
+        </div>
       </div>
-      <!-- Layout toggle -->
-      <div class="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-lg p-1">
+      <div class="flex items-center gap-2" data-no-print>
+        <USelect
+          v-if="archiveOptions.length > 1"
+          v-model="activeArchiveValue"
+          :items="archiveOptions"
+          size="sm"
+          class="w-48"
+          aria-label="Filter by archive month"
+        />
+        <!-- Layout toggle -->
+        <div class="flex items-center gap-1 bg-gray-100 dark:bg-gray-800 rounded-lg p-1">
         <button
           type="button"
           :class="layout === 'list' ? 'bg-white dark:bg-gray-700 shadow text-gray-900 dark:text-white' : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'"
@@ -110,6 +181,7 @@ function goToPage(p: number) {
         >
           <span class="i-lucide-layout-grid w-4 h-4 block" />
         </button>
+        </div>
       </div>
     </div>
 

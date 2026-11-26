@@ -164,18 +164,76 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
     },
   },
 
+  // ── Audio ─────────────────────────────────────────────────────────────────
+  {
+    id: 'canvas-audio',
+    name: 'Audio',
+    description: 'Embedded audio player for MP3, WAV, OGG or podcast clips',
+    icon: 'i-lucide-volume-2',
+    category: 'media',
+    component: 'CanvasBlockAudio',
+    ai: { hint: 'Only when the request includes a specific audio file URL.' },
+    thumbnailColor: '#f5f3ff',
+    fields: [
+      { key: 'url', label: 'Audio file URL', type: 'url', mediaKind: 'audio', placeholder: 'Choose from library or paste .mp3 / .ogg / .wav URL…' },
+      { key: 'title', label: 'Title', type: 'text', placeholder: 'Track or episode title' },
+      { key: 'description', label: 'Description', type: 'text', placeholder: 'Optional short description' },
+      { key: 'cover', ai: false, label: 'Cover image (optional)', type: 'image' },
+      { key: 'showDownload', ai: false, label: 'Show download link', type: 'toggle' },
+      { key: 'padding', label: 'Padding', type: 'spacing' },
+    ],
+    defaultProps: {
+      url: '',
+      title: '',
+      description: '',
+      cover: '',
+      showDownload: false,
+      padding: { top: 16, right: 24, bottom: 16, left: 24, unit: 'px' },
+    },
+  },
+
+  // ── File / Download ───────────────────────────────────────────────────────
+  {
+    id: 'canvas-file',
+    name: 'File & PDF',
+    description: 'Download card for PDFs, brochures, menus or other uploaded files',
+    icon: 'i-lucide-file-down',
+    category: 'media',
+    component: 'CanvasBlockFile',
+    ai: { hint: 'Only when the request includes a specific downloadable file or PDF URL.' },
+    thumbnailColor: '#eff6ff',
+    fields: [
+      { key: 'url', label: 'File URL', type: 'url', mediaKind: 'any', placeholder: 'Choose a PDF or file from library…' },
+      { key: 'title', label: 'Title', type: 'text', placeholder: 'e.g. Autumn Menu (PDF)' },
+      { key: 'description', label: 'Description', type: 'text', placeholder: 'Optional short description' },
+      { key: 'fileMeta', label: 'Details (optional)', type: 'text', placeholder: 'e.g. PDF · 2.4 MB' },
+      { key: 'buttonLabel', label: 'Button label', type: 'text', placeholder: 'Download' },
+      { key: 'embedPdf', ai: false, label: 'Show inline PDF preview', type: 'toggle', condition: p => /\.pdf(?:[?#]|$)/i.test(String(p.url ?? '')) },
+      { key: 'padding', label: 'Padding', type: 'spacing' },
+    ],
+    defaultProps: {
+      url: '',
+      title: '',
+      description: '',
+      fileMeta: '',
+      buttonLabel: 'Download',
+      embedPdf: false,
+      padding: { top: 16, right: 24, bottom: 16, left: 24, unit: 'px' },
+    },
+  },
+
   // ── Video ─────────────────────────────────────────────────────────────────
   {
     id: 'canvas-video',
     name: 'Video',
-    description: 'YouTube, Vimeo, or Cloudflare Stream video',
+    description: 'YouTube, Vimeo, Cloudflare Stream, or uploaded video file',
     icon: 'i-lucide-play-circle',
     category: 'media',
     component: 'CanvasBlockVideo',
-    ai: { hint: 'Only when the request includes a specific YouTube, Vimeo, or Cloudflare Stream URL.' },
+    ai: { hint: 'Only when the request includes a specific YouTube, Vimeo, Cloudflare Stream, or video file URL.' },
     thumbnailColor: '#1e1e2e',
     fields: [
-      { key: 'url', label: 'Video URL', type: 'url', placeholder: 'YouTube, Vimeo, or Cloudflare Stream URL...' },
+      { key: 'url', label: 'Video URL', type: 'url', mediaKind: 'video', placeholder: 'YouTube, Vimeo, Cloudflare Stream, or .mp4/.webm URL…' },
       {
         key: 'aspectRatio',
         label: 'Aspect ratio',

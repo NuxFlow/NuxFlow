@@ -1,6 +1,6 @@
 import { useDb, useReplicaDb, type Db } from '../../../utils/db'
-import { contentItems, contentTypes, media, sites, users } from '@nuxflow/db/schema'
-import { and, eq } from 'drizzle-orm'
+import { contentItems, contentTaxonomyTerms, contentTypes, media, sites, users } from '@nuxflow/db/schema'
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, sql } from 'drizzle-orm'
 import { describeRecurrence, upcomingOccurrences } from '@nuxflow/canvas/events'
 import { withEdgeCache } from '../../../utils/edge-cache'
 import { findRedirect } from '../../../utils/redirect-cache'
@@ -126,7 +126,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     page.authorId
       ? db.query.users.findFirst({
           where: eq(users.id, page.authorId),
-          columns: { name: true, image: true, bio: true, website: true },
+          columns: { id: true, name: true, image: true, bio: true, website: true },
         })
       : Promise.resolve(null),
     // Scoped to this site and to published items: this feeds the public language switcher,
@@ -181,7 +181,72 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
   const hasComments = commentSettings.enabled && itemHasComments
   const commentsClosed = hasComments && isCommentsAutoClosed(page.publishedAt, commentSettings.autoCloseDays)
 
-  const author: { name: string; image: string | null; bio: string | null; website: string | null } | null = authorUser ?? null
+  const author: { id: string; name: string; image: string | null; bio: string | null; website: string | null } | null = authorUser ?? null
+
+  // Previous / next and related posts for published public blog posts.
+  const isPublicOriginalPost = type?.slug === 'post' && !page.sourceItemId && page.visibility === 'public' && Boolean(page.typeId)
+  const navFields = { title: contentItems.title, slug: contentItems.slug, locale: contentItems.locale, publishedAt: contentItems.publishedAt, ogImage: contentItems.ogImage, excerpt: contentItems.excerpt }
+  const toNavLink = (r: { title: string; slug: string; locale: string; publishedAt: string | null; ogImage: string | null; excerpt: string | null }) => ({
+    title: r.title,
+    path: publicPathForItem({ slug: r.slug, locale: r.locale }, defaultLocale),
+    publishedAt: r.publishedAt,
+    ogImage: r.ogImage,
+    excerpt: r.excerpt,
+  })
+  const basePostWhere = isPublicOriginalPost
+    ? and(
+        eq(contentItems.siteId, siteId),
+        eq(contentItems.typeId, page.typeId!),
+        eq(contentItems.status, 'published'),
+        eq(contentItems.visibility, 'public'),
+        isNull(contentItems.sourceItemId),
+      )
+    : undefined
+
+  const [prevRow, nextRow, relatedRows] = isPublicOriginalPost && basePostWhere
+    ? await Promise.all([
+        page.publishedAt
+          ? db.select(navFields).from(contentItems)
+              .where(and(basePostWhere, lt(contentItems.publishedAt, page.publishedAt)))
+              .orderBy(desc(contentItems.publishedAt)).limit(1).then(r => r[0] ?? null)
+          : Promise.resolve(null),
+        page.publishedAt
+          ? db.select(navFields).from(contentItems)
+              .where(and(basePostWhere, gt(contentItems.publishedAt, page.publishedAt)))
+              .orderBy(asc(contentItems.publishedAt)).limit(1).then(r => r[0] ?? null)
+          : Promise.resolve(null),
+        (async () => {
+          const itemTermRows = await db.select({ termId: contentTaxonomyTerms.termId })
+            .from(contentTaxonomyTerms)
+            .where(eq(contentTaxonomyTerms.contentItemId, page.id))
+          const termIds = itemTermRows.map(r => r.termId)
+          const picked: Array<{ id: string; title: string; slug: string; locale: string; publishedAt: string | null; ogImage: string | null; excerpt: string | null }> = []
+          if (termIds.length) {
+            const shared = await db.select({ id: contentItems.id, ...navFields, shared: sql<number>`count(*)` })
+              .from(contentItems)
+              .innerJoin(contentTaxonomyTerms, eq(contentTaxonomyTerms.contentItemId, contentItems.id))
+              .where(and(basePostWhere, ne(contentItems.id, page.id), inArray(contentTaxonomyTerms.termId, termIds)))
+              .groupBy(contentItems.id)
+              .orderBy(desc(sql`count(*)`), desc(contentItems.publishedAt))
+              .limit(3)
+            picked.push(...shared)
+          }
+          if (picked.length < 3) {
+            const exclude = [page.id, ...picked.map(p => p.id)]
+            const recent = await db.select({ id: contentItems.id, ...navFields })
+              .from(contentItems)
+              .where(and(basePostWhere, sql`${contentItems.id} NOT IN (${sql.join(exclude.map(e => sql`${e}`), sql`, `)})`))
+              .orderBy(desc(contentItems.publishedAt))
+              .limit(3 - picked.length)
+            picked.push(...recent)
+          }
+          return picked
+        })(),
+      ])
+    : [null, null, []]
+  const prevPost = prevRow ? toNavLink(prevRow) : null
+  const nextPost = nextRow ? toNavLink(nextRow) : null
+  const relatedPosts = relatedRows.map(toNavLink)
 
   // Resolve available translations for the switcher
   const availableLocales: Array<{ locale: string; slug: string; rawSlug: string }> = []
@@ -312,5 +377,8 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     details: pageDetails(parseFieldDefs(type?.schema), page.fields ?? sourcePageResolved?.fields, page.locale || defaultLocale),
     availableLocales,
     alternates,
+    prevPost,
+    nextPost,
+    relatedPosts,
   }
 }

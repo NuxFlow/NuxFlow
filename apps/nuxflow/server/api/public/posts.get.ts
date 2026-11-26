@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { useReplicaDb } from '../../utils/db'
 import { contentItems, contentTypes } from '@nuxflow/db/schema'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, gte, inArray, lt } from 'drizzle-orm'
 import { withEdgeCache } from '../../utils/edge-cache'
 import { parsePagination } from '../../utils/pagination'
 import { getPublicItemsForTerms, listPublicItems, resolvePublicTermFilter } from '../../utils/taxonomy'
@@ -23,6 +23,9 @@ const querySchema = z.object({
   term: z.string().max(200).optional(),
   // A number field to sort by: `f.price` (low first) or `-f.price` (high first).
   sort: z.string().max(60).optional(),
+  // Date archive filters: year (e.g. 2026) and optional month (1-12).
+  year: z.coerce.number().int().min(1970).max(2100).optional(),
+  month: z.coerce.number().int().min(1).max(12).optional(),
 })
 
 // The `f.<key>…` custom-field filters (field-filters.ts), kept apart from the fixed parameters.
@@ -52,7 +55,17 @@ export default defineEventHandler(async (event) => {
     const defs = parseFieldDefs(type?.schema)
     const typeFilter = query.type ? inArray(contentItems.typeId, type ? [type.id] : []) : undefined
     const fieldFilter = defs.length ? and(...fieldFilterConditions(defs, filterParams)) : undefined
-    const extra = and(typeFilter, fieldFilter)
+    let dateFilter
+    if (query.year !== undefined) {
+      const y = query.year
+      const m = query.month
+      const start = m ? `${y}-${String(m).padStart(2, '0')}-01` : `${y}-01-01`
+      const end = m
+        ? (m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`)
+        : `${y + 1}-01-01`
+      dateFilter = and(gte(contentItems.publishedAt, start), lt(contentItems.publishedAt, end))
+    }
+    const extra = and(typeFilter, fieldFilter, dateFilter)
     const order = defs.length ? fieldSortOrder(defs, query.sort) : undefined
 
     let result
