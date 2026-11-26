@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import draggable from 'vuedraggable'
 import { SITE_LANGUAGES } from '#shared/lib/site-locale'
 import type { AdminMenu, MenuLink, MenuItem } from '#shared/lib/menu-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -157,6 +156,47 @@ function moveItem(index: number, direction: -1 | 1, parentId?: string) {
   ;[list[index], list[newIndex]] = [list[newIndex]!, list[index]!]
 }
 
+// ── Native HTML5 drag-and-drop reordering (SSR-safe, zero extra bundle) ──────
+const dragState = ref<{ kind: 'top'; index: number } | { kind: 'child'; parentId: string; index: number } | null>(null)
+const dragOverKey = ref<string | null>(null)
+
+function onTopDragStart(index: number, e: DragEvent) {
+  dragState.value = { kind: 'top', index }
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+}
+
+function onTopDrop(targetIndex: number) {
+  const state = dragState.value
+  dragState.value = null
+  dragOverKey.value = null
+  if (!state || state.kind !== 'top' || state.index === targetIndex) return
+  const [moved] = items.value.splice(state.index, 1)
+  if (moved) items.value.splice(targetIndex, 0, moved)
+}
+
+function onChildDragStart(parentId: string, index: number, e: DragEvent) {
+  dragState.value = { kind: 'child', parentId, index }
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+}
+
+function onChildDrop(targetParentId: string, targetIndex: number) {
+  const state = dragState.value
+  dragState.value = null
+  dragOverKey.value = null
+  if (!state || state.kind !== 'child') return
+  const srcParent = items.value.find(i => i.id === state.parentId)
+  const dstParent = items.value.find(i => i.id === targetParentId)
+  if (!srcParent || !dstParent) return
+  if (state.parentId === targetParentId && state.index === targetIndex) return
+  const [moved] = srcParent.children.splice(state.index, 1)
+  if (moved) dstParent.children.splice(targetIndex, 0, moved)
+}
+
+function onDragEnd() {
+  dragState.value = null
+  dragOverKey.value = null
+}
+
 // ── Save ──────────────────────────────────────────────────────────────────────
 const saving = computed(() => isRunning('save'))
 
@@ -202,72 +242,77 @@ function itemHref(item: MenuItem | MenuLink) {
         </div>
 
         <!-- Item rows (drag-and-drop + arrow buttons for keyboard/touch) -->
-        <draggable
-          v-else
-          v-model="items"
-          item-key="id"
-          handle=".menu-drag-handle"
-          class="space-y-2"
-        >
-          <template #item="{ element: item, index: i }">
-            <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl overflow-hidden">
-              <!-- Top-level item -->
-              <div class="flex items-center gap-3 px-4 py-3">
-                <span class="menu-drag-handle cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 dark:hover:text-gray-300 shrink-0" title="Drag to reorder">
-                  <UIcon name="i-lucide-grip-vertical" class="w-4 h-4" />
+        <div v-else class="space-y-2">
+          <div
+            v-for="(item, i) in items"
+            :key="item.id"
+            draggable="true"
+            class="bg-white dark:bg-gray-900 border rounded-xl overflow-hidden transition-colors"
+            :class="dragOverKey === `top:${item.id}` ? 'border-primary-500 ring-1 ring-primary-500' : 'border-gray-200 dark:border-gray-800'"
+            @dragstart="onTopDragStart(i, $event)"
+            @dragover.prevent="dragState?.kind === 'top' && (dragOverKey = `top:${item.id}`)"
+            @dragleave="dragOverKey === `top:${item.id}` && (dragOverKey = null)"
+            @drop.prevent="onTopDrop(i)"
+            @dragend="onDragEnd"
+          >
+            <!-- Top-level item -->
+            <div class="flex items-center gap-3 px-4 py-3">
+              <span class="cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 dark:hover:text-gray-300 shrink-0" title="Drag to reorder">
+                <UIcon name="i-lucide-grip-vertical" class="w-4 h-4" />
+              </span>
+              <UIcon
+                :name="item.type === 'url' ? 'i-lucide-link' : 'i-lucide-file-text'"
+                class="w-4 h-4 text-gray-400 shrink-0"
+              />
+              <div class="flex-1 min-w-0">
+                <span class="text-sm font-medium text-gray-900 dark:text-white">{{ item.label }}</span>
+                <span class="text-xs text-gray-400 ml-2">{{ itemHref(item) }}</span>
+                <span v-if="item.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <UButton variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${item.label}`" @click="startEdit(item, null)" />
+                <UButton variant="ghost" size="xs" icon="i-lucide-chevron-up" :disabled="i === 0" :aria-label="`Move ${item.label} up`" @click="moveItem(i, -1)" />
+                <UButton variant="ghost" size="xs" icon="i-lucide-chevron-down" :disabled="i === items.length - 1" :aria-label="`Move ${item.label} down`" @click="moveItem(i, 1)" />
+                <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" class="!text-red-500 dark:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-950/20" :aria-label="`Remove ${item.label}`" @click="removeItem(item.id)" />
+              </div>
+            </div>
+
+            <!-- Children (drag within or across parents) -->
+            <div v-if="item.children.length > 0" class="border-t border-gray-100 dark:border-gray-800">
+              <div
+                v-for="(child, ci) in item.children"
+                :key="child.id"
+                draggable="true"
+                class="flex items-center gap-3 pl-10 pr-4 py-2.5 border-b border-gray-50 dark:border-gray-800/50 last:border-0 transition-colors"
+                :class="dragOverKey === `child:${child.id}` ? 'bg-primary-50/50 dark:bg-primary-950/30' : ''"
+                @dragstart.stop="onChildDragStart(item.id, ci, $event)"
+                @dragover.prevent.stop="dragState?.kind === 'child' && (dragOverKey = `child:${child.id}`)"
+                @dragleave="dragOverKey === `child:${child.id}` && (dragOverKey = null)"
+                @drop.prevent.stop="onChildDrop(item.id, ci)"
+                @dragend="onDragEnd"
+              >
+                <span class="cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 dark:hover:text-gray-300 shrink-0" title="Drag to reorder">
+                  <UIcon name="i-lucide-grip-vertical" class="w-3.5 h-3.5" />
                 </span>
                 <UIcon
-                  :name="item.type === 'url' ? 'i-lucide-link' : 'i-lucide-file-text'"
-                  class="w-4 h-4 text-gray-400 shrink-0"
+                  :name="child.type === 'url' ? 'i-lucide-link' : 'i-lucide-file-text'"
+                  class="w-3.5 h-3.5 text-gray-300 shrink-0"
                 />
                 <div class="flex-1 min-w-0">
-                  <span class="text-sm font-medium text-gray-900 dark:text-white">{{ item.label }}</span>
-                  <span class="text-xs text-gray-400 ml-2">{{ itemHref(item) }}</span>
-                  <span v-if="item.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
+                  <span class="text-sm text-gray-700 dark:text-gray-300">{{ child.label }}</span>
+                  <span class="text-xs text-gray-400 ml-2">{{ itemHref(child) }}</span>
+                  <span v-if="child.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
-                  <UButton variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${item.label}`" @click="startEdit(item, null)" />
-                  <UButton variant="ghost" size="xs" icon="i-lucide-chevron-up" :disabled="i === 0" :aria-label="`Move ${item.label} up`" @click="moveItem(i, -1)" />
-                  <UButton variant="ghost" size="xs" icon="i-lucide-chevron-down" :disabled="i === items.length - 1" :aria-label="`Move ${item.label} down`" @click="moveItem(i, 1)" />
-                  <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" class="!text-red-500 dark:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-950/20" :aria-label="`Remove ${item.label}`" @click="removeItem(item.id)" />
+                  <UButton variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${child.label}`" @click="startEdit(child, item.id)" />
+                  <UButton variant="ghost" size="xs" icon="i-lucide-chevron-up" :disabled="ci === 0" :aria-label="`Move ${child.label} up`" @click="moveItem(ci, -1, item.id)" />
+                  <UButton variant="ghost" size="xs" icon="i-lucide-chevron-down" :disabled="ci === item.children.length - 1" :aria-label="`Move ${child.label} down`" @click="moveItem(ci, 1, item.id)" />
+                  <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" class="!text-red-500 dark:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-950/20" :aria-label="`Remove ${child.label}`" @click="removeItem(child.id, item.id)" />
                 </div>
               </div>
-
-              <!-- Children (drag within or across parents) -->
-              <draggable
-                v-if="item.children.length > 0"
-                v-model="item.children"
-                item-key="id"
-                group="menu-children"
-                handle=".menu-child-drag-handle"
-                class="border-t border-gray-100 dark:border-gray-800"
-              >
-                <template #item="{ element: child, index: ci }">
-                  <div class="flex items-center gap-3 pl-10 pr-4 py-2.5 border-b border-gray-50 dark:border-gray-800/50 last:border-0">
-                    <span class="menu-child-drag-handle cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 dark:hover:text-gray-300 shrink-0" title="Drag to reorder">
-                      <UIcon name="i-lucide-grip-vertical" class="w-3.5 h-3.5" />
-                    </span>
-                    <UIcon
-                      :name="child.type === 'url' ? 'i-lucide-link' : 'i-lucide-file-text'"
-                      class="w-3.5 h-3.5 text-gray-300 shrink-0"
-                    />
-                    <div class="flex-1 min-w-0">
-                      <span class="text-sm text-gray-700 dark:text-gray-300">{{ child.label }}</span>
-                      <span class="text-xs text-gray-400 ml-2">{{ itemHref(child) }}</span>
-                      <span v-if="child.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
-                    </div>
-                    <div class="flex items-center gap-1 shrink-0">
-                      <UButton variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${child.label}`" @click="startEdit(child, item.id)" />
-                      <UButton variant="ghost" size="xs" icon="i-lucide-chevron-up" :disabled="ci === 0" :aria-label="`Move ${child.label} up`" @click="moveItem(ci, -1, item.id)" />
-                      <UButton variant="ghost" size="xs" icon="i-lucide-chevron-down" :disabled="ci === item.children.length - 1" :aria-label="`Move ${child.label} down`" @click="moveItem(ci, 1, item.id)" />
-                      <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" class="!text-red-500 dark:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-950/20" :aria-label="`Remove ${child.label}`" @click="removeItem(child.id, item.id)" />
-                    </div>
-                  </div>
-                </template>
-              </draggable>
             </div>
-          </template>
-        </draggable>
+          </div>
+        </div>
 
         <!-- Add item form -->
         <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 space-y-3">
