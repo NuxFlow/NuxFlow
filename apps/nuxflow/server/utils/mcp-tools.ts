@@ -3,11 +3,11 @@ import { z } from 'zod'
 import { and, asc, eq, desc, inArray, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { checkPlanLimit, planLimitMessage } from './hosting-plans'
-import { contentItems, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
+import { contentItems, contentRevisions, contentTypes, taxonomies, taxonomyTerms, users } from '@nuxflow/db/schema'
 import { ASSISTANT_SETTINGS, type AssistantSettingDef } from '../../shared/lib/assistant'
 import { checkAssistantSettings, readAssistantSettings, saveAssistantSettings } from './assistant-settings'
 import { hasApiKeyScope, canEditContentItem, AUTHOR_SETTABLE_STATUSES, type Role } from './permissions'
-import { archiveReplacedTranslations, getContentItem, getContentTypeBySlug } from './content-queries'
+import { archiveReplacedTranslations, deriveVisibilityFromSettings, getContentItem, getContentTypeBySlug } from './content-queries'
 import { hasPaidUpcomingBookings, reconcileBookings } from './event-rsvp'
 import { scopedById } from './db-helpers'
 import { writeAuditLog } from './audit'
@@ -20,9 +20,12 @@ import { contentUrlMoves, notifyIndexNow, redirectContentMoves } from './content
 import { queueContentHook } from './plugin-hooks'
 import { queueContentPublishedPush } from './push-content'
 import { checkContentDates, contentDateFields } from './content-dates'
+import { contentPageFields } from './content-seo-fields'
+import { checkFieldValues, fieldDefsForType } from './content-type-fields'
+import { defaultProductInput, planProductSave, productInputSchema } from './products'
 import { inlineImageProblem } from './inline-images'
 import { getSiteInfo } from './site-info'
-import { settingsForEditor } from './page-password'
+import { PAGE_PASSWORD_MAX_LENGTH, resolvePageSettings, settingsForEditor } from './page-password'
 import { errorMessage, httpErrorStatus } from './errors'
 import { MCP_SITE_TOOLS, callSiteTool } from './mcp-site-tools'
 import { MCP_BUSINESS_TOOLS, callBusinessTool } from './mcp-business-tools'
@@ -46,10 +49,38 @@ const CONTENT_STATUS = z.enum(['draft', 'review', 'published', 'scheduled', 'arc
 // of maintaining both by hand. Until then: **when you change an argsSchema below, update
 // its sibling inputSchema in the same edit.**
 
+const customFieldsSchema = z.record(
+  z.string(),
+  z.union([
+    z.string(),
+    z.number(),
+    z.boolean(),
+    z.array(z.string()),
+    z.object({ id: z.string(), title: z.string(), path: z.string() }),
+    z.array(z.record(z.string(), z.union([z.string(), z.number()]))),
+  ]),
+).nullable().optional()
+
+const contentAccessAndMetaFields = {
+  seoTitle: z.string().max(200).nullish(),
+  seoDescription: z.string().max(500).nullish(),
+  ...contentPageFields,
+  featuredImage: z.string().max(2048).nullish(),
+  access: z.enum(['public', 'members', 'password']).optional(),
+  tierIds: z.array(z.string().min(1)).max(50).optional(),
+  pagePassword: z.string().max(PAGE_PASSWORD_MAX_LENGTH).optional(),
+  fields: customFieldsSchema,
+  locale: z.string().trim().min(2).max(10).optional(),
+  sourceItemId: z.string().min(1).nullish(),
+  product: productInputSchema.optional(),
+}
+
 const listContentArgsSchema = z.object({
   type: z.string().min(1).optional(),
   status: CONTENT_STATUS.optional(),
+  locale: z.string().trim().min(2).max(10).optional(),
   limit: z.coerce.number().int().positive().optional(),
+  offset: z.coerce.number().int().min(0).optional(),
 })
 
 const getContentArgsSchema = z.object({
@@ -61,8 +92,9 @@ const createContentArgsSchema = z.object({
   title: z.string().min(1).max(500),
   slug: z.string().min(1).max(500),
   content: z.unknown().optional(),
-  type: z.string().optional(),
+  type: z.string().min(1).optional(),
   status: CONTENT_STATUS.optional(),
+  ...contentAccessAndMetaFields,
   ...contentDateFields,
 })
 
@@ -72,7 +104,41 @@ const updateContentArgsSchema = z.object({
   slug: z.string().min(1).max(500).optional(),
   content: z.unknown().optional(),
   status: CONTENT_STATUS.optional(),
+  ...contentAccessAndMetaFields,
   ...contentDateFields,
+})
+
+const listContentTypesArgsSchema = z.object({})
+
+const listRevisionsArgsSchema = z.object({
+  id: z.string().min(1),
+  limit: z.coerce.number().int().positive().max(50).optional(),
+})
+
+const createTranslationArgsSchema = z.object({
+  sourceId: z.string().min(1),
+  locale: z.string().trim().min(2).max(10),
+  title: z.string().min(1).max(500),
+  slug: z.string().min(1).max(500),
+  content: z.unknown().optional(),
+  excerpt: z.string().max(2000).nullish(),
+  seoTitle: z.string().max(200).nullish(),
+  seoDescription: z.string().max(500).nullish(),
+  status: CONTENT_STATUS.optional(),
+})
+
+const updateTermArgsSchema = z.object({
+  taxonomy: z.string().min(1).max(100),
+  slug: z.string().trim().min(1).max(100),
+  name: z.string().trim().min(1).max(100).optional(),
+  newSlug: z.string().trim().min(1).max(100).optional(),
+  description: z.string().max(1000).nullable().optional(),
+  parent: z.string().trim().max(100).nullable().optional(),
+})
+
+const deleteTermArgsSchema = z.object({
+  taxonomy: z.string().min(1).max(100),
+  slug: z.string().trim().min(1).max(100),
 })
 
 const deleteContentArgsSchema = z.object({
@@ -107,6 +173,26 @@ const setContentTermsArgsSchema = z.object({
   id: z.string().min(1),
   terms: z.array(z.string().regex(/^[^/]+\/[^/]+$/, 'Each term must be "taxonomySlug/termSlug"')).max(200),
 })
+
+// Advertised on create_content and update_content alongside SEO, access, custom fields, language and product.
+const CONTENT_META_PROPERTIES = {
+  excerpt: { type: ['string', 'null'], description: 'Short summary shown on listings and feeds' },
+  seoTitle: { type: ['string', 'null'], description: 'Custom <title> for search engines (max 200 chars)' },
+  seoDescription: { type: ['string', 'null'], description: 'Meta description for search engines (max 500 chars)' },
+  ogImage: { type: ['string', 'null'], description: 'Social share image URL (Open Graph / Twitter card)' },
+  featuredImage: { type: ['string', 'null'], description: 'Featured / hero image URL stored on the item' },
+  canonicalUrl: { type: ['string', 'null'], description: 'Canonical http(s) URL if syndicated from elsewhere' },
+  focusKeyword: { type: ['string', 'null'], description: 'Primary SEO focus keyword' },
+  metaRobots: { type: ['string', 'null'], enum: ['index,follow', 'noindex,follow', 'noindex,nofollow', 'index,nofollow', null] },
+  allowComments: { type: ['boolean', 'null'], description: 'Override whether visitors may comment on this item' },
+  access: { type: 'string', enum: ['public', 'members', 'password'], description: 'Who can view this item (default: public)' },
+  tierIds: { type: 'array', items: { type: 'string' }, description: 'When access is "members", restrict to specific membership tier IDs (empty = any member)' },
+  pagePassword: { type: 'string', description: 'When access is "password", the password visitors enter to unlock the page' },
+  fields: { type: ['object', 'null'], description: 'Custom field values keyed by field key (see list_content_types)' },
+  locale: { type: 'string', description: 'Language code such as "en", "fr", "es" (defaults to site locale)' },
+  sourceItemId: { type: ['string', 'null'], description: 'ID of the original item when creating/linking a translation' },
+  product: { type: 'object', description: 'For type "product": product options, variants, price, SKU and stock' },
+}
 
 // Advertised on create_content and update_content, alongside contentDateFields above.
 const DATE_INPUT_PROPERTIES = {
@@ -143,19 +229,26 @@ const DATE_INPUT_PROPERTIES = {
 // comment above).
 export const MCP_TOOLS: Record<string, McpToolDefinition> = {
   list_content: {
-    description: 'List pages, posts or events in the NuxFlow CMS.',
+    description: 'List pages, posts, events, products, or custom content types in the NuxFlow CMS, with pagination and optional status/locale filters.',
     scope: 'read:content',
     inputSchema: {
       type: 'object',
       properties: {
-        type: { type: 'string', enum: ['page', 'post', 'event'], description: 'Filter by content type slug (default: page)' },
+        type: { type: 'string', description: 'Content type slug (e.g. "page", "post", "event", "product", any custom type from list_content_types, or "all" for every type; default: "page")' },
         status: { type: 'string', enum: ['draft', 'review', 'published', 'scheduled', 'archived'], description: 'Filter by publish status' },
-        limit: { type: 'number', description: 'Maximum number of items to return (default: 20)' },
+        locale: { type: 'string', description: 'Filter by language code (e.g. "en", "fr")' },
+        limit: { type: 'number', description: 'Maximum number of items to return (default: 20, max: 50)' },
+        offset: { type: 'number', description: 'Number of items to skip for pagination (default: 0)' },
       },
     },
   },
+  list_content_types: {
+    description: 'List all content types configured on this site (built-in and custom), including their custom field definitions.',
+    scope: 'read:content',
+    inputSchema: { type: 'object', properties: {} },
+  },
   get_content: {
-    description: 'Get full details of a specific page or post by its slug or ID.',
+    description: 'Get full details of a specific page, post, or custom content item by its slug or ID.',
     scope: 'read:content',
     inputSchema: {
       type: 'object',
@@ -166,23 +259,24 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
     },
   },
   create_content: {
-    description: 'Create a new page, post or event in NuxFlow.',
+    description: 'Create a new page, post, event, product, or custom content type item in NuxFlow.',
     scope: 'write:content',
     inputSchema: {
       type: 'object',
       properties: {
-        title: { type: 'string', description: 'The title of the page' },
-        slug: { type: 'string', description: 'The URL slug for the page' },
-        content: { type: 'string', description: 'The text or HTML content' },
-        type: { type: 'string', enum: ['page', 'post', 'event'], description: 'The content type slug (default: page)' },
-        status: { type: 'string', enum: ['draft', 'published', 'scheduled'], description: 'The status (default: draft)' },
+        title: { type: 'string', description: 'The title of the item' },
+        slug: { type: 'string', description: 'The URL slug for the item' },
+        content: { type: 'string', description: 'The text, HTML, or Canvas JSON content' },
+        type: { type: 'string', description: 'Content type slug (default: "page"; see list_content_types)' },
+        status: { type: 'string', enum: ['draft', 'review', 'published', 'scheduled', 'archived'], description: 'The status (default: draft)' },
+        ...CONTENT_META_PROPERTIES,
         ...DATE_INPUT_PROPERTIES,
       },
       required: ['title', 'slug'],
     },
   },
   update_content: {
-    description: 'Update the title, content, status or dates of an existing page, post or event.',
+    description: 'Update an existing content item: title, slug, content, status, excerpt, SEO, images, access, custom fields, language, product or dates.',
     scope: 'write:content',
     inputSchema: {
       type: 'object',
@@ -190,11 +284,43 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
         id: { type: 'string', description: 'The 26-character ULID of the content item to update' },
         title: { type: 'string', description: 'The new title' },
         slug: { type: 'string', description: 'The new slug' },
-        content: { type: 'string', description: 'The new content text or HTML' },
+        content: { type: 'string', description: 'The new content text, HTML, or Canvas JSON' },
         status: { type: 'string', enum: ['draft', 'review', 'published', 'scheduled', 'archived'], description: 'The new status' },
+        ...CONTENT_META_PROPERTIES,
         ...DATE_INPUT_PROPERTIES,
       },
       required: ['id'],
+    },
+  },
+  list_revisions: {
+    description: 'List saved revisions (milestones and autosaves) for a content item, newest first.',
+    scope: 'read:content',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The 26-character ULID of the content item' },
+        limit: { type: 'number', description: 'Maximum revisions to return (default: 20, max: 50)' },
+      },
+      required: ['id'],
+    },
+  },
+  create_translation: {
+    description: 'Create a translation of an existing content item in another language, linked to the source item.',
+    scope: 'write:content',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sourceId: { type: 'string', description: 'The ID of the source content item to translate' },
+        locale: { type: 'string', description: 'Target language code (e.g. "fr", "es", "de")' },
+        title: { type: 'string', description: 'Translated title' },
+        slug: { type: 'string', description: 'URL slug for the translation' },
+        content: { type: 'string', description: 'Translated content (defaults to copying source content)' },
+        excerpt: { type: ['string', 'null'] },
+        seoTitle: { type: ['string', 'null'] },
+        seoDescription: { type: ['string', 'null'] },
+        status: { type: 'string', enum: ['draft', 'review', 'published', 'scheduled', 'archived'], description: 'Status (default: draft)' },
+      },
+      required: ['sourceId', 'locale', 'title', 'slug'],
     },
   },
   delete_content: {
@@ -226,6 +352,34 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
         parent: { type: 'string', description: 'Optional parent term slug (for hierarchical taxonomies only)' },
       },
       required: ['taxonomy', 'name'],
+    },
+  },
+  update_term: {
+    description: 'Edit an existing taxonomy term\'s name, slug, description, or parent (editor+ role).',
+    scope: 'write:content',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        taxonomy: { type: 'string', description: 'The taxonomy slug (e.g. "category")' },
+        slug: { type: 'string', description: 'Current slug of the term to edit' },
+        name: { type: 'string', description: 'New display name' },
+        newSlug: { type: 'string', description: 'New URL slug' },
+        description: { type: ['string', 'null'], description: 'New description, or null to clear' },
+        parent: { type: ['string', 'null'], description: 'Parent term slug (hierarchical taxonomies only), or null for top-level' },
+      },
+      required: ['taxonomy', 'slug'],
+    },
+  },
+  delete_term: {
+    description: 'Delete a taxonomy term from this site (editor+ role). Child terms move up to top-level.',
+    scope: 'write:content',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        taxonomy: { type: 'string', description: 'The taxonomy slug (e.g. "category")' },
+        slug: { type: 'string', description: 'Slug of the term to delete' },
+      },
+      required: ['taxonomy', 'slug'],
     },
   },
   set_content_terms: {
@@ -289,25 +443,64 @@ async function listContent(args: unknown, ctx: McpToolContext): Promise<McpToolR
   }
   const typeSlug = parsed.data.type || 'page'
   const limit = Math.min(parsed.data.limit ?? 20, 50)
+  const offset = parsed.data.offset ?? 0
 
-  const type = await getContentTypeBySlug(ctx.db, ctx.siteId, typeSlug)
-  if (!type) {
-    return textResult(`Error: Content type "${typeSlug}" not found.`)
+  const conditions = [eq(contentItems.siteId, ctx.siteId)]
+  if (typeSlug !== 'all') {
+    const type = await getContentTypeBySlug(ctx.db, ctx.siteId, typeSlug)
+    if (!type) {
+      return textResult(`Error: Content type "${typeSlug}" not found. Use list_content_types to see available types.`)
+    }
+    conditions.push(eq(contentItems.typeId, type.id))
   }
-
-  const conditions = [eq(contentItems.siteId, ctx.siteId), eq(contentItems.typeId, type.id)]
   if (parsed.data.status) {
     conditions.push(eq(contentItems.status, parsed.data.status))
   }
+  if (parsed.data.locale) {
+    conditions.push(eq(contentItems.locale, parsed.data.locale))
+  }
 
-  const items = await ctx.db.query.contentItems.findMany({
-    where: and(...conditions),
-    limit,
-    orderBy: [desc(contentItems.updatedAt)],
-    columns: { id: true, title: true, slug: true, status: true, updatedAt: true },
-  })
+  const items = await ctx.db
+    .select({
+      id: contentItems.id,
+      title: contentItems.title,
+      slug: contentItems.slug,
+      status: contentItems.status,
+      locale: contentItems.locale,
+      typeSlug: contentTypes.slug,
+      updatedAt: contentItems.updatedAt,
+    })
+    .from(contentItems)
+    .innerJoin(contentTypes, eq(contentTypes.id, contentItems.typeId))
+    .where(and(...conditions))
+    .orderBy(desc(contentItems.updatedAt), desc(contentItems.id))
+    .limit(limit)
+    .offset(offset)
 
   return textResult(JSON.stringify(items, null, 2))
+}
+
+async function listContentTypes(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  const parsed = listContentTypesArgsSchema.safeParse(args ?? {})
+  if (!parsed.success) {
+    return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
+  }
+  const rows = await ctx.db.query.contentTypes.findMany({
+    where: eq(contentTypes.siteId, ctx.siteId),
+    orderBy: [asc(contentTypes.name)],
+    columns: { id: true, slug: true, name: true, singularName: true, isBuiltIn: true, schema: true },
+  })
+  const out = rows.map(t => ({
+    id: t.id,
+    slug: t.slug,
+    name: t.name,
+    singularName: t.singularName,
+    isBuiltIn: t.isBuiltIn,
+    fields: Array.isArray((t.schema as { fields?: unknown } | null)?.fields)
+      ? (t.schema as { fields: unknown[] }).fields
+      : [],
+  }))
+  return textResult(JSON.stringify(out, null, 2))
 }
 
 async function getContent(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -387,6 +580,22 @@ async function syncAfterContentWrite(
   queueContentPublishedPush(ctx.event, ctx.siteId, before, after, item)
 }
 
+function buildSettingsPatch(
+  existingSettings: Record<string, unknown> | null | undefined,
+  input: { featuredImage?: string | null; access?: 'public' | 'members' | 'password'; tierIds?: string[] },
+): Record<string, unknown> | undefined {
+  const hasChange = input.featuredImage !== undefined || input.access !== undefined || input.tierIds !== undefined
+  if (!hasChange) return undefined
+  const next: Record<string, unknown> = { ...(existingSettings ?? {}) }
+  if (input.featuredImage !== undefined) {
+    if (input.featuredImage === null || input.featuredImage === '') delete next.featuredImage
+    else next.featuredImage = input.featuredImage
+  }
+  if (input.access !== undefined) next.access = input.access
+  if (input.tierIds !== undefined) next.tierIds = input.tierIds
+  return next
+}
+
 async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
   if (!apiKeyRoleAtLeast(ctx.apiKeyRole, 'author')) {
     return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to create content.`)
@@ -405,23 +614,39 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
 
   const type = await getContentTypeBySlug(ctx.db, ctx.siteId, typeSlug)
   if (!type) {
-    return textResult(`Error: Content type "${typeSlug}" not found.`)
+    return textResult(`Error: Content type "${typeSlug}" not found. Use list_content_types to see available types.`)
+  }
+
+  if (parsed.data.sourceItemId) {
+    const source = await getContentItem(ctx.db, ctx.siteId, parsed.data.sourceItemId)
+    if (!source) return textResult(`Error: Source item "${parsed.data.sourceItemId}" not found.`)
   }
 
   const slugProblem = await contentSlugProblem(ctx.db, ctx.siteId, slugVal)
   if (slugProblem) return textResult(`Error: ${slugProblem}.`)
 
   const site = await getSiteInfo(ctx.event, ctx.siteId)
-  const dateCheck = await checkContentDates(ctx.db, ctx.siteId, { ...parsed.data, status: statusVal }, { existing: null, typeSlug, timeZone: site?.timezone || 'UTC' })
+  const dateCheck = await checkContentDates(ctx.db, ctx.siteId, { ...parsed.data, status: statusVal }, { existing: null, typeSlug, sourceItemId: parsed.data.sourceItemId ?? undefined, timeZone: site?.timezone || 'UTC' })
   if (dateCheck.problem !== undefined) return textResult(`Error: ${dateCheck.problem}`)
   const imageProblem = inlineImageProblem(parsed.data)
   if (imageProblem) return textResult(`Error: ${imageProblem}`)
+
+  const rawSettings = buildSettingsPatch(null, parsed.data)
+  const resolvedSettings = await resolvePageSettings(rawSettings, null, parsed.data.pagePassword)
+  const visibility = deriveVisibilityFromSettings(resolvedSettings)
+  const fieldValues = parsed.data.fields
+    ? checkFieldValues(await fieldDefsForType(ctx.db, ctx.siteId, type.id), parsed.data.fields, statusVal === 'published')
+    : null
 
   const room = await checkPlanLimit(ctx.db, ctx.siteId, 'content')
   if (!room.allowed) return textResult(`Error: ${planLimitMessage('content', room.max ?? 0)}`)
 
   const newId = ulid()
-  await ctx.db.insert(contentItems).values({
+  const productPlan = type.slug === 'product' && !parsed.data.sourceItemId
+    ? await planProductSave(ctx.event, ctx.db, ctx.siteId, newId, parsed.data.product ?? defaultProductInput(ulid()))
+    : null
+
+  const insertItem = ctx.db.insert(contentItems).values({
     id: newId,
     siteId: ctx.siteId,
     typeId: type.id,
@@ -429,7 +654,20 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     title,
     slug: slugVal,
     status: statusVal,
+    visibility,
     content: contentVal,
+    excerpt: parsed.data.excerpt ?? null,
+    seoTitle: parsed.data.seoTitle ?? null,
+    seoDescription: parsed.data.seoDescription ?? null,
+    ogImage: parsed.data.ogImage ?? null,
+    canonicalUrl: parsed.data.canonicalUrl ?? null,
+    focusKeyword: parsed.data.focusKeyword ?? null,
+    metaRobots: parsed.data.metaRobots ?? null,
+    allowComments: parsed.data.allowComments ?? null,
+    settings: resolvedSettings ?? null,
+    fields: fieldValues,
+    locale: parsed.data.locale || site?.locale || 'en',
+    sourceItemId: parsed.data.sourceItemId ?? null,
     publishedAt: statusVal === 'published' ? new Date().toISOString() : null,
     scheduledAt: parsed.data.scheduledAt ?? null,
     eventStartAt: dateCheck.dates.eventStartAt ?? null,
@@ -446,6 +684,13 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     eventCancelHours: parsed.data.eventCancelHours ?? null,
     eventPassesAllowed: parsed.data.eventPassesAllowed ?? null,
   })
+
+  if (productPlan?.statements.length) {
+    await ctx.db.batch([insertItem, ...productPlan.statements])
+  }
+  else {
+    await insertItem
+  }
 
   await writeAuditLog(ctx.event, ctx.apiKeyUserId, {
     action: 'create',
@@ -500,6 +745,41 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     }
   }
 
+  // Meta / SEO / language fields
+  if (parsedUpdate.data.excerpt !== undefined) updates.excerpt = parsedUpdate.data.excerpt
+  if (parsedUpdate.data.seoTitle !== undefined) updates.seoTitle = parsedUpdate.data.seoTitle
+  if (parsedUpdate.data.seoDescription !== undefined) updates.seoDescription = parsedUpdate.data.seoDescription
+  if (parsedUpdate.data.ogImage !== undefined) updates.ogImage = parsedUpdate.data.ogImage
+  if (parsedUpdate.data.canonicalUrl !== undefined) updates.canonicalUrl = parsedUpdate.data.canonicalUrl
+  if (parsedUpdate.data.focusKeyword !== undefined) updates.focusKeyword = parsedUpdate.data.focusKeyword
+  if (parsedUpdate.data.metaRobots !== undefined) updates.metaRobots = parsedUpdate.data.metaRobots
+  if (parsedUpdate.data.allowComments !== undefined) updates.allowComments = parsedUpdate.data.allowComments
+  if (parsedUpdate.data.locale !== undefined) updates.locale = parsedUpdate.data.locale
+  if (parsedUpdate.data.sourceItemId !== undefined) {
+    if (parsedUpdate.data.sourceItemId) {
+      if (parsedUpdate.data.sourceItemId === id) return textResult('Error: An item cannot be a translation of itself.')
+      const source = await getContentItem(ctx.db, ctx.siteId, parsedUpdate.data.sourceItemId)
+      if (!source) return textResult(`Error: Source item "${parsedUpdate.data.sourceItemId}" not found.`)
+    }
+    updates.sourceItemId = parsedUpdate.data.sourceItemId
+  }
+
+  // Settings (featuredImage + access/tierIds/pagePassword)
+  const settingsPatch = buildSettingsPatch(existing.settings as Record<string, unknown> | null, parsedUpdate.data)
+  if (settingsPatch !== undefined || parsedUpdate.data.pagePassword !== undefined) {
+    const resolved = await resolvePageSettings(settingsPatch ?? (existing.settings as Record<string, unknown> | undefined), existing.settings as Record<string, unknown> | null, parsedUpdate.data.pagePassword)
+    updates.settings = resolved ?? null
+    updates.visibility = deriveVisibilityFromSettings(resolved)
+  }
+
+  // Custom fields
+  if (parsedUpdate.data.fields !== undefined) {
+    const nextStatus = updates.status ?? existing.status
+    updates.fields = parsedUpdate.data.fields
+      ? checkFieldValues(await fieldDefsForType(ctx.db, ctx.siteId, existing.typeId), parsedUpdate.data.fields, nextStatus === 'published')
+      : null
+  }
+
   const site = await getSiteInfo(ctx.event, ctx.siteId)
   const dateCheck = await checkContentDates(ctx.db, ctx.siteId, parsedUpdate.data, { existing, timeZone: site?.timezone || 'UTC' })
   if (dateCheck.problem !== undefined) return textResult(`Error: ${dateCheck.problem}`)
@@ -511,9 +791,21 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     if (value !== undefined) Object.assign(updates, { [key]: value })
   }
 
-  await ctx.db.update(contentItems)
+  // Product options/variants update
+  const productPlan = parsedUpdate.data.product
+    ? await planProductSave(ctx.event, ctx.db, ctx.siteId, id, parsedUpdate.data.product)
+    : null
+
+  const updateStmt = ctx.db.update(contentItems)
     .set(updates)
     .where(scopedById(contentItems.id, id, contentItems.siteId, ctx.siteId))
+
+  if (productPlan?.statements.length) {
+    await ctx.db.batch([updateStmt, ...productPlan.statements])
+  }
+  else {
+    await updateStmt
+  }
 
   // Same as PATCH /api/v1/content/:id: bookings follow new dates or a new place.
   const timesChanged = dateCheck.dates.eventStartAt !== undefined || dateCheck.dates.eventEndAt !== undefined || eventAllDay !== undefined || eventRecurrence !== undefined
@@ -694,6 +986,150 @@ async function createTerm(args: unknown, ctx: McpToolContext): Promise<McpToolRe
   return textResult(JSON.stringify({ id, path: `${taxSlug}/${slug}`, name, slug }, null, 2))
 }
 
+async function updateTerm(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  const parsed = updateTermArgsSchema.safeParse(args)
+  if (!parsed.success) return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
+  if (!apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
+    return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to edit taxonomy terms (requires editor+).`)
+  }
+  const { taxonomy: taxSlug, slug: currentSlug, name, newSlug, description, parent } = parsed.data
+  const tax = await ctx.db.query.taxonomies.findFirst({
+    where: and(eq(taxonomies.siteId, ctx.siteId), eq(taxonomies.slug, taxSlug)),
+  })
+  if (!tax) return textResult(`Error: Taxonomy "${taxSlug}" not found.`)
+
+  const existing = await ctx.db.query.taxonomyTerms.findFirst({
+    where: and(eq(taxonomyTerms.taxonomyId, tax.id), eq(taxonomyTerms.slug, currentSlug)),
+  })
+  if (!existing) return textResult(`Error: Term "${taxSlug}/${currentSlug}" not found.`)
+
+  const updates: Partial<typeof taxonomyTerms.$inferInsert> = {}
+  if (name !== undefined) updates.name = name
+  if (description !== undefined) updates.description = description
+  if (newSlug !== undefined) {
+    const clean = slugify(newSlug)
+    if (!clean) return textResult('Error: Invalid newSlug.')
+    if (clean !== existing.slug) {
+      const dup = await ctx.db.query.taxonomyTerms.findFirst({
+        where: and(eq(taxonomyTerms.taxonomyId, tax.id), eq(taxonomyTerms.slug, clean)),
+        columns: { id: true },
+      })
+      if (dup) return textResult(`Error: A term with slug "${clean}" already exists in "${taxSlug}".`)
+      updates.slug = clean
+    }
+  }
+  if (parent !== undefined) {
+    if (parent === null || parent === '') {
+      updates.parentId = null
+    }
+    else {
+      if (!tax.isHierarchical) return textResult(`Error: Taxonomy "${taxSlug}" is flat and does not support parent terms.`)
+      const parentRow = await ctx.db.query.taxonomyTerms.findFirst({
+        where: and(eq(taxonomyTerms.taxonomyId, tax.id), eq(taxonomyTerms.slug, parent)),
+        columns: { id: true },
+      })
+      if (!parentRow) return textResult(`Error: Parent term "${parent}" not found in "${taxSlug}".`)
+      if (parentRow.id === existing.id) return textResult('Error: A term cannot be its own parent.')
+      updates.parentId = parentRow.id
+    }
+  }
+  if (!Object.keys(updates).length) return textResult('Error: Nothing to change — provide name, newSlug, description, or parent.')
+
+  await ctx.db.update(taxonomyTerms).set(updates).where(eq(taxonomyTerms.id, existing.id))
+  await writeAuditLog(ctx.event, ctx.apiKeyUserId, {
+    action: 'update',
+    resource: 'taxonomy_term',
+    resourceId: existing.id,
+    before: { name: existing.name, slug: existing.slug, description: existing.description, parentId: existing.parentId },
+    after: updates,
+  })
+  const finalSlug = updates.slug ?? existing.slug
+  return textResult(JSON.stringify({ id: existing.id, path: `${taxSlug}/${finalSlug}`, name: updates.name ?? existing.name, slug: finalSlug }, null, 2))
+}
+
+async function deleteTerm(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  const parsed = deleteTermArgsSchema.safeParse(args)
+  if (!parsed.success) return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
+  if (!apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
+    return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to delete taxonomy terms (requires editor+).`)
+  }
+  const { taxonomy: taxSlug, slug: termSlug } = parsed.data
+  const tax = await ctx.db.query.taxonomies.findFirst({
+    where: and(eq(taxonomies.siteId, ctx.siteId), eq(taxonomies.slug, taxSlug)),
+  })
+  if (!tax) return textResult(`Error: Taxonomy "${taxSlug}" not found.`)
+
+  const existing = await ctx.db.query.taxonomyTerms.findFirst({
+    where: and(eq(taxonomyTerms.taxonomyId, tax.id), eq(taxonomyTerms.slug, termSlug)),
+  })
+  if (!existing) return textResult(`Error: Term "${taxSlug}/${termSlug}" not found.`)
+
+  await ctx.db.batch([
+    ctx.db.update(taxonomyTerms).set({ parentId: null }).where(eq(taxonomyTerms.parentId, existing.id)),
+    ctx.db.delete(taxonomyTerms).where(eq(taxonomyTerms.id, existing.id)),
+  ])
+  await writeAuditLog(ctx.event, ctx.apiKeyUserId, {
+    action: 'delete',
+    resource: 'taxonomy_term',
+    resourceId: existing.id,
+    before: { taxonomy: taxSlug, name: existing.name, slug: existing.slug },
+  })
+  return textResult(`Success: Term "${taxSlug}/${termSlug}" deleted.`)
+}
+
+async function listRevisions(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  const parsed = listRevisionsArgsSchema.safeParse(args)
+  if (!parsed.success) return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
+  const item = await getContentItem(ctx.db, ctx.siteId, parsed.data.id)
+  if (!item) return textResult(`Error: Content item "${parsed.data.id}" not found.`)
+
+  const rows = await ctx.db
+    .select({
+      id: contentRevisions.id,
+      title: contentRevisions.title,
+      summary: contentRevisions.summary,
+      kind: contentRevisions.kind,
+      createdAt: contentRevisions.createdAt,
+      authorName: users.name,
+    })
+    .from(contentRevisions)
+    .leftJoin(users, eq(contentRevisions.authorId, users.id))
+    .where(eq(contentRevisions.itemId, item.id))
+    .orderBy(desc(contentRevisions.createdAt), desc(contentRevisions.id))
+    .limit(parsed.data.limit ?? 20)
+
+  return textResult(JSON.stringify(rows, null, 2))
+}
+
+async function createTranslation(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  if (!apiKeyRoleAtLeast(ctx.apiKeyRole, 'author')) {
+    return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to create translations.`)
+  }
+  const parsed = createTranslationArgsSchema.safeParse(args)
+  if (!parsed.success) return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
+
+  const source = await getContentItem(ctx.db, ctx.siteId, parsed.data.sourceId)
+  if (!source) return textResult(`Error: Source item "${parsed.data.sourceId}" not found.`)
+  const type = await ctx.db.query.contentTypes.findFirst({
+    where: and(eq(contentTypes.id, source.typeId), eq(contentTypes.siteId, ctx.siteId)),
+    columns: { slug: true },
+  })
+  if (!type) return textResult('Error: Source item content type not found.')
+
+  return createContent({
+    title: parsed.data.title,
+    slug: parsed.data.slug,
+    type: type.slug,
+    locale: parsed.data.locale,
+    sourceItemId: source.sourceItemId ?? source.id,
+    content: parsed.data.content !== undefined ? parsed.data.content : source.content,
+    excerpt: parsed.data.excerpt !== undefined ? parsed.data.excerpt : source.excerpt,
+    seoTitle: parsed.data.seoTitle !== undefined ? parsed.data.seoTitle : source.seoTitle,
+    seoDescription: parsed.data.seoDescription !== undefined ? parsed.data.seoDescription : source.seoDescription,
+    status: parsed.data.status ?? 'draft',
+  }, ctx)
+}
+
 async function setContentTerms(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
   const parsed = setContentTermsArgsSchema.safeParse(args)
   if (!parsed.success) {
@@ -795,13 +1231,18 @@ export async function callTool(name: string, args: unknown, ctx: McpToolContext)
 async function runTool(name: string, args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
   switch (name) {
     case 'list_content': return listContent(args, ctx)
+    case 'list_content_types': return listContentTypes(args, ctx)
     case 'get_content': return getContent(args, ctx)
     case 'create_content': return createContent(args, ctx)
     case 'update_content': return updateContent(args, ctx)
     case 'delete_content': return deleteContent(args, ctx)
+    case 'list_revisions': return listRevisions(args, ctx)
+    case 'create_translation': return createTranslation(args, ctx)
     case 'search_content': return searchContent(args, ctx)
     case 'list_taxonomies': return listTaxonomies(args, ctx)
     case 'create_term': return createTerm(args, ctx)
+    case 'update_term': return updateTerm(args, ctx)
+    case 'delete_term': return deleteTerm(args, ctx)
     case 'set_content_terms': return setContentTerms(args, ctx)
     case 'get_site_settings': return getSiteSettings(args, ctx)
     case 'update_site_settings': return updateSiteSettings(args, ctx)

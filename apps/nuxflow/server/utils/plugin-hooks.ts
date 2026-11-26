@@ -14,6 +14,7 @@ import { waitUntil } from './cf-env'
 import { itemPublicPath } from './public-page'
 import { invokePlugin, RESERVED_PLUGIN_PATH_PREFIX } from './plugin-runtime'
 import type { PluginHookEvent } from '../../shared/lib/plugin-permissions'
+import { dispatchOutgoingWebhooks } from './outgoing-webhooks'
 import { withTimeout } from './timeout'
 
 const HOOK_TIMEOUT_MS = 15_000
@@ -26,29 +27,46 @@ type HookData = Record<string, unknown> | (() => Promise<Record<string, unknown>
  * one indexed query and nothing else. Returns how many plugins it was sent to.
  */
 export async function dispatchPluginHook(event: H3Event, siteId: string, hook: PluginHookEvent, data: HookData): Promise<number> {
+  let cachedPayload: Record<string, unknown> | null = null
+  const resolvePayload = async (): Promise<Record<string, unknown>> => {
+    if (cachedPayload === null) cachedPayload = typeof data === 'function' ? await data() : data
+    return cachedPayload
+  }
+
   const rows = await useDb(event).query.dynamicPlugins.findMany({
     where: and(eq(dynamicPlugins.siteId, siteId), eq(dynamicPlugins.isActive, true), eq(dynamicPlugins.hasServer, true)),
     columns: { id: true, siteId: true, serverChecksum: true, grantedPermissions: true },
   })
   const targets = rows.filter(r => r.grantedPermissions?.includes(`hook:${hook}`))
-  if (targets.length === 0) return 0
 
-  const payload = typeof data === 'function' ? await data() : data
-  const body = JSON.stringify({ event: hook, occurredAt: new Date().toISOString(), data: payload })
-  const results = await Promise.allSettled(targets.map(async (plugin) => {
-    const request = new Request(`https://plugin.internal${RESERVED_PLUGIN_PATH_PREFIX}/hooks/${hook}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-nuxflow-hook': hook },
-      body,
+  let delivered = 0
+  if (targets.length > 0) {
+    const payload = await resolvePayload()
+    const body = JSON.stringify({ event: hook, occurredAt: new Date().toISOString(), data: payload })
+    const results = await Promise.allSettled(targets.map(async (plugin) => {
+      const request = new Request(`https://plugin.internal${RESERVED_PLUGIN_PATH_PREFIX}/hooks/${hook}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-nuxflow-hook': hook },
+        body,
+      })
+      const res = await withTimeout(invokePlugin(event, plugin, request), HOOK_TIMEOUT_MS, `timed out after ${HOOK_TIMEOUT_MS / 1000}s`)
+      if (!res.ok) throw new Error(`answered ${res.status}`)
+      await res.body?.cancel()
+    }))
+    results.forEach((r, i) => {
+      if (r.status === 'rejected') console.error(`[plugin-hooks] ${hook} → ${targets[i]!.id} on site ${siteId} failed:`, r.reason)
     })
-    const res = await withTimeout(invokePlugin(event, plugin, request), HOOK_TIMEOUT_MS, `timed out after ${HOOK_TIMEOUT_MS / 1000}s`)
-    if (!res.ok) throw new Error(`answered ${res.status}`)
-    await res.body?.cancel()
-  }))
-  results.forEach((r, i) => {
-    if (r.status === 'rejected') console.error(`[plugin-hooks] ${hook} → ${targets[i]!.id} on site ${siteId} failed:`, r.reason)
-  })
-  return targets.length
+    delivered += targets.length
+  }
+
+  // Also fan out to any configured Zapier/Make-style outgoing webhooks for this event.
+  const webhookCount = await dispatchOutgoingWebhooks(event, siteId, hook, resolvePayload)
+    .catch((err) => {
+      console.error(`[outgoing-webhooks] ${hook} dispatch failed:`, err)
+      return 0
+    })
+
+  return delivered + webhookCount
 }
 
 /** Fire-and-forget delivery that outlives the response (waitUntil). */
