@@ -13,7 +13,8 @@ import type { UserData } from './account-data'
 import type { HostingPlanRow, NewPoolSite, PoolPrepareResult, SiteSummary } from './pool-sites'
 import type { SitePeople } from './site-deletion'
 import type { MonthlySiteUsage } from './usage-report'
-import type { SiteUsageSeries } from '../../shared/lib/super-admin-types'
+import type { D1SizeStats, SiteUsageSeries } from '../../shared/lib/super-admin-types'
+import type { LocalEmailUsageQuery, LocalEmailUsageResult } from './email-usage'
 import type { SiteChanges } from './site-admin'
 import type { AccountProvisioningStatus } from './user-provisioning'
 import type { DomainOp, DomainOpResult, PendingDomain } from './hosting-domains'
@@ -73,6 +74,9 @@ export interface PoolAdminStub {
   pendingDomains(input: { protocol: number; limit: number }): Promise<PendingDomain[]>
   // Moving a site between pools (site-move.ts); the answer's shape depends on the operation.
   siteMove(input: { protocol: number; siteId: string; op: MoveOp }): Promise<unknown>
+  // Super Admin → Database & Email log across pools.
+  dbStats?(input: { protocol: number }): Promise<D1SizeStats>
+  emailUsage?(input: { protocol: number } & LocalEmailUsageQuery): Promise<LocalEmailUsageResult>
 }
 
 /** The admin stub of the pool with this id, if this Worker has a binding to it. */
