@@ -6,6 +6,8 @@ import { safeHref } from '../utils/sanitize-html'
 import { newTabAttrs } from '../utils/links'
 import { spacingToCss } from '../utils/spacing'
 import { parseVideoUrl, videoBackgroundUrl } from '../utils/video-url'
+import { normalizeImageValue, type ImageFieldValue } from '../utils/json'
+import NuxImage from './NuxImage.vue'
 
 const props = withDefaults(defineProps<{
   /** Open the button's link in a new tab. */
@@ -28,6 +30,12 @@ const props = withDefaults(defineProps<{
   bgVideo?: string
   /** How much the background video is darkened, 0–90 (%), so text stays readable. */
   bgVideoDim?: number
+  /** Optional background image (shown when no background video is set). */
+  bgImage?: string | ImageFieldValue
+  /** How much the background image is darkened, 0–90 (%), so text stays readable. */
+  bgOverlay?: number
+  /** Vertical focal position of the background image. */
+  bgPosition?: 'center' | 'top' | 'bottom'
 }>(), {
   headline: 'Welcome to our site',
   subtext: 'We help you build amazing things.',
@@ -44,6 +52,9 @@ const props = withDefaults(defineProps<{
   padding: undefined,
   bgVideo: '',
   bgVideoDim: 40,
+  bgImage: '',
+  bgOverlay: 40,
+  bgPosition: 'center',
 })
 
 const bgVideoUrl = computed(() => {
@@ -51,6 +62,13 @@ const bgVideoUrl = computed(() => {
   return ref ? videoBackgroundUrl(ref) : null
 })
 const bgVideoDimStyle = computed(() => ({ background: `rgba(0, 0, 0, ${Math.min(90, Math.max(0, Number(props.bgVideoDim ?? 40))) / 100})` }))
+const bgImageUrl = computed(() => normalizeImageValue(props.bgImage).url)
+const bgOverlayAlpha = computed(() => Math.min(90, Math.max(0, Number(props.bgOverlay ?? 40))) / 100)
+const bgPositionClass = computed(() => ({
+  center: 'object-center',
+  top: 'object-top',
+  bottom: 'object-bottom',
+}[props.bgPosition ?? 'center']))
 
 const containerStyle = computed(() => ({
   background: props.bgGradient || props.bgColor,
@@ -93,6 +111,11 @@ const logoStyle = computed(() => {
         class="canvas-hero-video-frame"
       />
       <div class="absolute inset-0" :style="bgVideoDimStyle" />
+    </div>
+    <!-- Background image (when no background video is set) -->
+    <div v-else-if="bgImageUrl" class="absolute inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+      <NuxImage :src="bgImageUrl" alt="" class="w-full h-full object-cover" :class="bgPositionClass" loading="eager" />
+      <div v-if="bgOverlayAlpha > 0" class="absolute inset-0" :style="{ background: `rgba(0, 0, 0, ${bgOverlayAlpha})` }" />
     </div>
     <!-- Grid overlay -->
     <div

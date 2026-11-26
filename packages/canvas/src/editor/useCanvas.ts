@@ -211,6 +211,20 @@ export function useCanvas(initial?: CanvasContent) {
     selectedId.value = clone.id
   }
 
+  /** Pastes a deep clone of `block` (with fresh ids) right after `afterId`, or at the end of root. */
+  function insertBlockClone(block: CanvasBlockData, afterId?: string | null) {
+    recordDiscrete()
+    const clone = cloneWithNewIds(block, uuid)
+    const found = afterId ? findParentList(canvas.value.blocks, afterId) : null
+    if (found) {
+      found.list.splice(found.index + 1, 0, clone)
+    }
+    else {
+      canvas.value.blocks.push(clone)
+    }
+    selectedId.value = clone.id
+  }
+
   function selectBlock(id: string | null) {
     selectedId.value = id
   }
@@ -251,6 +265,7 @@ export function useCanvas(initial?: CanvasContent) {
     updateBlockProp,
     moveBlock,
     duplicateBlock,
+    insertBlockClone,
     selectBlock,
     reset,
     replaceContent,

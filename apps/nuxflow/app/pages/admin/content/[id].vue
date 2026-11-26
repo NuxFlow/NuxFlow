@@ -762,6 +762,7 @@ onUnmounted(() => {
             :ai-instruction="aiInstruction"
             @ai-review="onAiReview"
             @ai-kept="onAiKept"
+            @save="canEdit && !saving && save()"
           />
         </div>
       </div>
