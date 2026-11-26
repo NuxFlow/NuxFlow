@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PublicSite } from '#shared/lib/public-site-types'
+import { localizeSiteName } from '#shared/lib/site-translations'
 import { menuLinkHref, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
 
 const logoHeightClass = computed(() => {
@@ -162,7 +163,7 @@ onUnmounted(() => {
           >
         </template>
         <span v-else class="font-bold text-lg text-gray-900 dark:text-white">
-          {{ site?.name ?? 'NuxFlow' }}
+          {{ localizeSiteName(site, menuLocaleQuery.locale) || 'NuxFlow' }}
         </span>
       </NuxtLink>
 

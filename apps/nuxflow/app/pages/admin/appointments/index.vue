@@ -10,8 +10,43 @@ useSeoMeta({ title: 'Appointments' })
 const scope = ref<'upcoming' | 'past'>('upcoming')
 const url = computed<string>(() => `/_nuxflow/appointments?team=${scope.value}`)
 const { data, error, refresh, pending } = useFetch<AdminAppointmentList>(url, { server: false })
-const { run, isRunning } = useAdminAction()
+const { run, isRunning, toast } = useAdminAction()
 const { confirm } = useConfirm()
+
+// ── Calendar sync (subscribe feed + import busy times) ───────────────────────
+const showCalendarSync = ref(false)
+const busyUrlDraft = ref('')
+watch(() => data.value?.busyCalendarUrl, (val) => {
+  if (val !== undefined && !busyUrlDraft.value) busyUrlDraft.value = val ?? ''
+}, { immediate: true })
+
+async function copyFeedUrl() {
+  const feedUrl = data.value?.calendarFeedUrl
+  if (!feedUrl) return
+  try {
+    await navigator.clipboard.writeText(feedUrl)
+    toast.add({ title: 'Calendar feed link copied', color: 'success' })
+  }
+  catch {
+    toast.add({ title: "Couldn't copy link", description: feedUrl, color: 'error' })
+  }
+}
+
+async function syncBusyCalendar(urlOverride?: string) {
+  const nextUrl = urlOverride !== undefined ? urlOverride : busyUrlDraft.value.trim()
+  const res = await run(() => $fetch<{ importedBusyCount: number; busyCalendarUrl: string | null }>('/_nuxflow/appointments', {
+    method: 'POST',
+    body: { action: 'team-sync-calendar', url: nextUrl },
+  }), {
+    successTitle: r => (r.busyCalendarUrl ? `Synced ${r.importedBusyCount} busy slot${r.importedBusyCount === 1 ? '' : 's'}` : 'External calendar disconnected'),
+    errorTitle: "Couldn't sync calendar",
+    key: 'sync-cal',
+  })
+  if (res) {
+    busyUrlDraft.value = res.busyCalendarUrl ?? ''
+    await refresh()
+  }
+}
 
 const STATUS: Record<AdminAppointment['status'], { label: string; color: 'success' | 'warning' | 'neutral' | 'info' }> = {
   confirmed: { label: 'Booked', color: 'success' },
@@ -115,11 +150,46 @@ async function cancel(a: AdminAppointment) {
       </div>
       <div class="flex flex-wrap gap-2">
         <UButton size="sm" icon="i-lucide-plus" @click="openAdd">New appointment</UButton>
+        <UButton size="sm" :variant="showCalendarSync ? 'soft' : 'outline'" color="neutral" icon="i-lucide-calendar-sync" @click="showCalendarSync = !showCalendarSync">
+          Calendar sync
+        </UButton>
         <UButton size="sm" :variant="scope === 'upcoming' ? 'solid' : 'outline'" @click="scope = 'upcoming'">Upcoming</UButton>
         <UButton size="sm" :variant="scope === 'past' ? 'solid' : 'outline'" @click="scope = 'past'">Past</UButton>
         <UButton size="sm" variant="ghost" icon="i-lucide-refresh-cw" :loading="pending" aria-label="Refresh appointments" @click="refresh()" />
       </div>
     </div>
+
+    <!-- Staff calendar subscribe + busy-time import -->
+    <UCard v-if="showCalendarSync">
+      <div class="space-y-4">
+        <div class="space-y-1.5">
+          <p class="text-sm font-semibold text-gray-900 dark:text-white">Subscribe to your diary</p>
+          <p class="text-xs text-gray-500">
+            Add this private iCal link to Apple Calendar, Google Calendar, or Outlook to see all confirmed and pending appointments automatically.
+          </p>
+          <div class="flex items-center gap-2">
+            <UInput :model-value="data?.calendarFeedUrl ?? ''" readonly class="flex-1 font-mono text-xs" aria-label="Calendar feed URL" />
+            <UButton size="sm" variant="outline" icon="i-lucide-copy" :disabled="!data?.calendarFeedUrl" @click="copyFeedUrl">Copy link</UButton>
+          </div>
+        </div>
+
+        <div class="border-t border-gray-100 dark:border-gray-800 pt-4 space-y-2">
+          <p class="text-sm font-semibold text-gray-900 dark:text-white">Import busy times from an external calendar</p>
+          <p class="text-xs text-gray-500">
+            Paste your Google Calendar, Apple iCloud, or Outlook private iCal (<code>https://</code> or <code>webcal://</code>) address. Busy events automatically block out booking slots.
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <UInput v-model="busyUrlDraft" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" class="flex-1 min-w-60" aria-label="External calendar URL" />
+            <UButton size="sm" icon="i-lucide-refresh-cw" :loading="isRunning('sync-cal')" @click="syncBusyCalendar()">Sync now</UButton>
+            <UButton v-if="data?.busyCalendarUrl" size="sm" variant="ghost" color="error" :disabled="isRunning('sync-cal')" @click="syncBusyCalendar('')">Disconnect</UButton>
+          </div>
+          <p v-if="data?.busyCalendarError" class="text-xs text-red-500">{{ data.busyCalendarError }}</p>
+          <p v-else-if="data?.busyCalendarSyncedAt" class="text-xs text-gray-500">
+            Last synced {{ formatLocalDate(data.busyCalendarSyncedAt) }} · {{ data.importedBusyCount ?? 0 }} busy slot{{ data.importedBusyCount === 1 ? '' : 's' }} active.
+          </p>
+        </div>
+      </div>
+    </UCard>
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load appointments')" />
 

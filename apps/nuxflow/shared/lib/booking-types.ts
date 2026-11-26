@@ -234,6 +234,13 @@ export interface AdminAppointment {
 export interface AdminAppointmentList {
   timeZone: string
   appointments: AdminAppointment[]
+  /** Subscribable iCal feed URL for staff (HMAC-signed). */
+  calendarFeedUrl?: string
+  /** External busy calendar URL imported to block appointment slots. */
+  busyCalendarUrl?: string | null
+  busyCalendarSyncedAt?: string | null
+  busyCalendarError?: string | null
+  importedBusyCount?: number
 }
 
 /** Someone's class pass, on Admin → Class passes (GET /api/v1/class-passes `holdings`). */

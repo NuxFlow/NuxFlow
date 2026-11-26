@@ -21,6 +21,7 @@ import { parsePodcastSettings } from '../../../shared/lib/podcast'
 import type { PublicSite } from '../../../shared/lib/public-site-types'
 import { parseColorMode } from '../../../shared/lib/theme-customizer'
 import { CHATBOT_SETTING_KEY, parseChatbotSettings, publicChatbotSettings } from '../../../shared/lib/chatbot'
+import { parseSiteTranslations, SITE_TRANSLATIONS_KEY } from '../../../shared/lib/site-translations'
 
 const FRONTEND_KEYS = [
   'site.tagline', 'blog.title', 'blog.posts_per_page', 'site.date_format', 'site.week_starts_on',
@@ -32,7 +33,7 @@ const FRONTEND_KEYS = [
   'appearance.show_footer_social', 'integrations.turnstile_site_key',
   'layout.header_block', 'layout.footer_block', 'media.enable_image_transformations',
   SIGNUP_SETTING_KEY, SHOP_ENABLED_KEY, SHOP_CONFIG_KEY, BUSINESS_SETTING_KEY,
-  PODCAST_SETTING_KEY, CHATBOT_SETTING_KEY, COOKIE_BANNER_KEY,
+  PODCAST_SETTING_KEY, CHATBOT_SETTING_KEY, COOKIE_BANNER_KEY, SITE_TRANSLATIONS_KEY,
 ] as const
 
 const CACHE_MAX_AGE = 300
@@ -156,6 +157,10 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
       noindexTaxonomies: seo.noindexTaxonomies,
       markdownEnabled: seo.markdownEnabled && seo.aiCrawlers !== 'disallow',
     },
+    translations: (() => {
+      const t = parseSiteTranslations(kvMap[SITE_TRANSLATIONS_KEY])
+      return Object.keys(t).length ? t : undefined
+    })(),
   }
 }
 

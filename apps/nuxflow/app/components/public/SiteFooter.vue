@@ -2,6 +2,7 @@
 import { menuLinkHref, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
 import { COOKIE_SETTINGS_HASH, cookieBannerApplies } from '#shared/lib/cookie-banner'
 import type { PublicSite } from '#shared/lib/public-site-types'
+import { localizeSiteName } from '#shared/lib/site-translations'
 
 // The page's language's own menu when it has one (or the site's, with links to that
 // language's translations) — see /api/public/menus/[location].
@@ -44,7 +45,7 @@ const socialLinks = computed(() => {
   <footer class="border-t border-gray-200 dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 flex flex-wrap items-center justify-between gap-4">
       <p class="text-sm text-gray-500 dark:text-gray-400">
-        {{ site?.footerText || `© ${year} ${site?.name || ''}`.trim() }}
+        {{ site?.footerText || `© ${year} ${localizeSiteName(site, menuLocaleQuery.locale)}`.trim() }}
       </p>
       <div v-if="navItems.length || socialLinks.length || showCookieLink" class="flex flex-wrap items-center gap-x-6 gap-y-2">
         <nav v-if="navItems.length || showCookieLink" class="flex flex-wrap gap-x-6 gap-y-2">
