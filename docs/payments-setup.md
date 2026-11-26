@@ -28,6 +28,8 @@ Fill in:
 - **Price** — set to `0` for a free tier (no provider needed)
 - **Currency** — ISO 4217 code, e.g. `USD`, `EUR`, `GBP`
 - **Interval** — `Monthly`, `Yearly`, or `One-time` (Stripe only; it gives access with no end date)
+- **Free trial (days)** — optional trial period for Stripe subscriptions before the first charge
+- **Allow promotion codes** — enables Stripe's promotion-code box on Checkout for Stripe tiers
 - **Features** — bullet points shown to visitors on the paywall
 
 If Stripe is configured when you save, NuxFlow automatically creates the matching product and price. The tier card will show a **Synced** badge when this succeeds.

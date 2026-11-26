@@ -19,17 +19,22 @@ The dashboard provides a high-level overview of your site's health and activity:
 
 The menu on the left is grouped into **Content**, **Media**, **Audience**, **Sales**, **Site** and **Administration**. Select a group to open or close it, and your browser remembers which are open. You only see the sections your role can use.
 
+**Command Palette (`Cmd+K` / `Ctrl+K`)**: Press `Cmd+K` on Mac or `Ctrl+K` on Windows/Linux (or click the search button in the top bar) from anywhere in the admin to jump straight to pages, posts, media, forms, products, or settings screens.
+
 ---
 
 ## Analytics
 
-**Admin → Analytics** shows how many people visit your site and what they read. Editors and admins can open it. It covers the last 7, 30 or 90 days:
+**Admin → Analytics** shows how many people visit your site and what they read. Editors and admins can open it. It covers the last 7, 30 or 90 days in your site's configured time zone:
 
+- **Live count**: a badge at the top showing views in the last 5 minutes.
 - **Page views**: the total, the average per day, your busiest day, and the change since the period before.
-- **Page views per day**: a bar chart. Point at a bar to see that day's number.
-- **Top pages**: the 10 most-viewed pages.
-- **Where visitors came from**: the websites that linked to you, such as `google.com`. **Direct, or not shared** means the visitor typed the address, used a bookmark or an app, or their browser didn't say.
-- **Countries** and **Devices** (phone, tablet or desktop).
+- **Page views per day**: a bar chart grouped by day in your site's time zone. Point at a bar to see that day's number.
+- **Top pages & Entry pages**: your most-viewed pages and the landing pages where visitors start their visit.
+- **Where visitors came from & UTM campaigns**: referring domains (such as `google.com`, with **Direct, or not shared** for typed addresses and bookmarks) plus `utm_source`, `utm_medium`, and `utm_campaign` breakdowns.
+- **Countries**, **Browsers**, and **Devices** (phone, tablet or desktop).
+- **Click-to-filter & CSV export**: click any row in a breakdown table to filter the whole report by that page, referrer, campaign, country, browser, or device (active filters appear as removable chips at the top), or click **Export CSV** to download the current view.
+- **Per-page views in Content**: the content list (**Admin → Content**) and each item's editor show its 30-day view count when analytics are configured.
 
 ### What is and isn't counted
 
@@ -38,7 +43,7 @@ NuxFlow's analytics don't use cookies and don't store anything about individual 
 - A view is counted when a page finishes loading in the visitor's browser, including pages served from the cache and pages opened from your menus.
 - Not counted: search engines and other bots, the admin and sign-in pages, pages that don't exist, and visitors whose browser blocks scripts.
 - New visits show within a few minutes. The page refreshes its numbers at most every 5 minutes.
-- Cloudflare keeps the data for **3 months**. Days are counted in UTC.
+- Cloudflare keeps the data for **3 months**. Days are grouped in your site's time zone (**Settings → General**).
 - Analytics show **page views**, not separate people: someone who reads three pages counts three times.
 - On very busy sites Cloudflare records a sample, so large numbers are close estimates rather than exact counts.
 
@@ -107,13 +112,15 @@ Click a block to edit it. To add one, use **Add block** in the editor's toolbar 
 
 **Tip**: You can drag blocks by their handle to reorder them. On a touch screen, use the up and down arrows on the block instead.
 
-### Workflow States
+### Workflow States & Revision History
 Content follows a simple workflow:
 1.  **Draft**: Not on the public site. Everyone on the site's team can open it in the admin; only its author and editors can change it.
 2.  **Pending Review**: (Optional) Ready for an Admin to approve.
 3.  **Scheduled**: Will go live automatically at a future date.
 4.  **Published**: Live on your website.
 5.  **Archived**: Hidden from the site but preserved in the database.
+
+In the editor sidebar you can also change an item's **Author** and **Publish date**, save named **Revision milestones**, compare revisions with a side-by-side **Diff preview**, and restore any earlier snapshot. From **Admin → Content**, use **Export** to download content as Markdown or JSON, or apply **Bulk tag** actions to selected items.
 
 ---
 
@@ -140,7 +147,9 @@ Manage all your assets in one place.
 ### Standard Media Library
 - **Upload**: Drag and drop images, PDFs, audio or video files into the library (up to 20 MB each). Word and other office documents aren't accepted here; they can be sent through a form's file upload.
 - **Where files are stored**: with an R2 bucket, everything goes there. When Cloudflare Images is also set up (Settings → Media), images up to 10 MB go to Cloudflare Images and everything else stays in R2.
-- **Editing**: Add Alt Text and Captions to improve SEO and accessibility.
+- **Responsive WebP variants**: uploaded images automatically generate responsive WebP sizes and `srcset` attributes so visitors download the right size for their screen.
+- **Grid & list views**: toggle between thumbnail grid and detail list views in **Admin → Media**, showing image dimensions, file size, and usage.
+- **Editing & detail panel**: open any file's detail panel to edit Alt Text and Captions, inspect dimensions, or rewrite R2 URLs after changing your media domain.
 - **Folders**: **New folder** makes a folder; while you're looking inside a folder it says **New folder here** and makes one inside it. The pencil next to a folder renames it or moves it into another folder (**Inside**). Two folders in the same place can't share a name. Deleting a folder moves its files and folders up into the folder it was in.
 - **Uploading while you pick**: the media picker (choosing a featured image, or an image in a block) has an **Upload** button. In a single-image picker the uploaded image is chosen straight away; when adding several, the uploads are added to your selection. Files go into the folder the picker is showing.
 - **Used on**: a file's detail panel lists the pages, posts and site settings (such as the logo) that use it. Deleting a file that's still in use asks you to confirm first, because those places would show a broken image or link.
@@ -189,7 +198,8 @@ In **Settings → General**, you can update:
 ### Per-Page SEO
 Every Page and Post has an **SEO & Access** panel in the editor sidebar where you can:
 - **SEO Title & Meta Description** — with live character-count progress bars (50–60 and 150–160 are the target ranges). **AI suggest** writes both from the page's saved content.
-- **Google Snippet Preview** — see exactly how your title, URL slug, and description will appear in a search result card before publishing.
+- **Google & Social Share Previews** — see how your title, URL slug, description, and share image will appear in Google search results and on social cards before publishing.
+- **Schema.org Type Picker** — choose the structured data type for a page (such as `Article`, `BlogPosting`, `WebPage`, `HowTo`, `Service`, or `Product`) instead of relying only on the default.
 - **Focus Keyword** — enter the primary keyword for the page; NuxFlow checks whether it appears in both the title and description and shows a ✓/✗ indicator for each.
 - **Canonical URL** — override the canonical link for this specific page (useful for syndicated content or content that lives under multiple URLs).
 - **Robots Override** — set `noindex`, `nofollow`, or combinations per-page. This overrides the content type's default (Admin → SEO → Indexing); the site-wide "hide from search engines" switch still wins.
@@ -214,8 +224,8 @@ Admins configure site-wide SEO in **Admin → SEO**. Editors can open the same p
 - **Social & verification** — your X (Twitter) handle (sent as `twitter:site`), links to your social profiles (published as schema.org `sameAs` so search engines and AI assistants connect them to your site), and verification codes for Google Search Console, Bing Webmaster Tools, Yandex, and Pinterest. You can paste either the code or the whole `<meta>` tag.
 - **AI & crawlers** — see below.
 - **Indexing** — hide whole content types (for example, events) or category/tag archives from search engines, add custom `robots.txt` rules, turn on IndexNow, and handle duplicate hostnames.
-- **Redirects** — see below.
-- **Audit** — lists every published page with missing, short, long, or duplicate titles and descriptions, missing share images, and noindexed pages, plus site-level gaps. Each row links straight to the editor.
+- **Redirects & 404 log** — see below.
+- **Audit** — lists every published page with missing, short, long, or duplicate titles and descriptions, focus-keyword gaps, missing share images, broken internal/menu links, and noindexed pages, plus site-level gaps. Each row links straight to the editor.
 
 > Hiding the site from search engines sends a `noindex` header on every page but keeps crawling allowed. A crawler that isn't allowed to fetch a page never sees its `noindex`, so a page that is already indexed could otherwise stay in search results.
 
@@ -257,7 +267,9 @@ In **Admin → SEO → Redirects** you can create, edit, and delete redirects of
 - **302 / 307**: temporary.
 - **410 Gone**: tells search engines a page was removed for good. It needs no destination.
 
-Rules match regardless of letter case, trailing slashes, and query strings, and the visitor's query string (such as `?utm_source=…`) is passed on to the destination. Chains are collapsed automatically: if A→B exists and you add B→C, A is updated to point straight to C. Use **Import CSV** to bulk-load `from,to[,status]` lines, for example when migrating from another CMS.
+Rules match regardless of letter case, trailing slashes, and query strings, and the visitor's query string (such as `?utm_source=…`) is passed on to the destination. Wildcard prefixes (such as `/old-blog/*` → `/blog/$1`) are supported, and each rule tracks how many times it has been hit. Chains are collapsed automatically: if A→B exists and you add B→C, A is updated to point straight to C. Use **Import CSV** or **Export CSV** to bulk-manage `from,to[,status]` lines, for example when migrating from another CMS.
+
+**404 log**: **Admin → SEO → 404 log** records missing URLs visitors hit, with one-click **Create redirect** to fix broken links as they appear.
 
 **Renaming a published page creates its redirect for you.** Changing a published page's URL slug automatically adds a 301 from the old URL to the new one, including the URLs of its translations.
 
@@ -363,7 +375,7 @@ Visitors can see their bookings and passes at `/booking/my`: they enter their em
 
 Pass holders are personal data your site holds. They, and the attendee lists, aren't in site backups yet (the passes you sell are), and Stripe's tax features aren't switched on, so check what you need to charge. Mention both lists in your privacy policy.
 
-To see who is coming, open the event and select **View attendees** (editors and above). From there you can export a CSV, add someone by hand, move or cancel a booking (the person is emailed), and erase someone's details if they ask you to. Attendee lists are personal data that your site holds: mention them in your privacy policy. They aren't included in site backups yet.
+To see who is coming, open the event and select **View attendees** (editors and above). From there you can export a CSV, email all confirmed attendees, add someone by hand (including pay-at-the-door bookings), move or cancel a booking (the person is emailed), and erase someone's details if they ask you to. Attendee lists are personal data that your site holds: mention them in your privacy policy. They aren't included in site backups yet.
 
 ### 2. Events Calendar Block
 To display events on your website:
@@ -442,7 +454,7 @@ Orders hold names and email addresses, so mention them in your privacy policy. E
 
 ## AI Features
 
-NuxFlow includes AI-powered tools throughout the editor and admin, plus a couple of AI features visitors interact with directly. Every feature below runs on Cloudflare Workers AI with no third-party API key or account needed — just one binding to uncomment before your first deploy (see [Installation → AI Providers](./installation.md#ai-providers) for that one step, and for using OpenAI/Anthropic/Gemini/DeepSeek/a self-hosted Ollama instead, or adding response caching via AI Gateway).
+NuxFlow includes AI-powered tools throughout the editor and admin, plus a couple of AI features visitors interact with directly. Every feature below runs on Cloudflare Workers AI with no third-party API key or account needed — just one binding to uncomment before your first deploy (see [Installation → AI Providers](./installation.md#ai-providers) for that one step, and for using OpenAI/Anthropic/Gemini/DeepSeek/a self-hosted Ollama instead, or adding response caching via AI Gateway). In **Settings → AI**, admins can also switch AI features on or off for the site and override the default fast/smart model per provider.
 
 ### Writing Assistant
 Available inline while editing a page or post:
@@ -803,7 +815,13 @@ To accept payments, configure at least one payment provider in **Admin → Setti
 
 Canvas is a visual drag-and-drop page builder built into NuxFlow. It adds a **Canvas** editor mode to any page or post, letting you build layouts from blocks without writing code.
 
-Available blocks include Hero sections, Text, Image, **Gallery**, **Carousel**, Video (supporting YouTube, Vimeo, and Cloudflare Stream), **Video gallery**, Columns, **Container**, Feature grids, Testimonials, CTA banners, Buttons, Spacers, Accordions, Pricing Tables (static, for arbitrary marketing copy), **Membership Pricing** (live tier grid wired to the checkout flow), **Posts**, **Events Calendar**, **Class Passes**, Contact Form, Form, **Signup box**, **Before & After**, **Logo Strip**, **Map**, **Opening Hours**, **Menu**, **Google Reviews**, **Availability Calendar**, **Book an Appointment**, **Products**, **Product**, **Chat** (the website chatbot on the page), **GDPR Banner**, **Footer**, and **HTML**. Each block has a settings panel for configuring its content and appearance.
+Available blocks include Hero sections, Text, Image, **Gallery**, **Carousel**, Video (supporting YouTube, Vimeo, and Cloudflare Stream), **Video gallery**, **Audio**, **File**, **Search**, Columns, **Container**, Feature grids, Testimonials, CTA banners, Buttons, Spacers, Accordions, Pricing Tables (static, for arbitrary marketing copy), **Membership Pricing** (live tier grid wired to the checkout flow), **Posts**, **Events Calendar**, **Class Passes**, Contact Form, Form, **Signup box**, **Before & After**, **Logo Strip**, **Map**, **Opening Hours**, **Menu**, **Google Reviews**, **Availability Calendar**, **Book an Appointment**, **Products**, **Product**, **Chat** (the website chatbot on the page), **GDPR Banner**, **Footer**, and **HTML**. Each block has a settings panel for configuring its content, appearance, and **per-device visibility** (hide or show on desktop, tablet, or mobile).
+
+#### Reusing layouts: Saved sections, Global blocks, and Templates
+
+- **Saved sections**: save any block or nested container to your site's library so you can insert it on other pages as an independent copy.
+- **Global blocks**: turn a block into a synced global block so editing it in one place updates every page that uses it.
+- **Templates & Duplicate**: save a whole Canvas page as a reusable template, duplicate any block or page in one click, or copy/paste blocks between pages with standard keyboard shortcuts.
 
 The **HTML** block takes your own HTML, including `<iframe>` embeds such as a map or a booking widget that gives you an iframe code. Scripts and `<style>` tags are removed, so embeds that need a `<script>` (many Calendly and Typeform snippets, for example) won't work there: put the script in **Settings → Appearance → Custom code** instead, or use the provider's iframe version.
 
@@ -862,7 +880,7 @@ How a booking goes through:
 - **Paid:** the visitor pays straight away. The time is kept while they're paying; if a payment arrives after the time has gone to someone else, it's refunded automatically.
 - Once booked they get an email with an **Add to my calendar** link and a link to cancel, plus a reminder the day before. Their appointments also show on **My bookings** (`/booking/my`).
 
-You see every booking in **Admin → Appointments**, and get a notification for each new one. Cancelling one there always refunds what was paid and emails the customer. To ask questions before a booking (a health questionnaire, a waiver), choose a form under **Form to fill in when booking** in the page's **Appointments** panel in the editor; answers go to that form's Submissions.
+You see every booking in **Admin → Appointments**, and get a notification for each new one. From there you can also add a manual booking for a customer, confirm pending bookings, block specific hours or days off, or copy your private staff calendar `.ics` feed to sync appointments into Apple Calendar, Google Calendar, or Outlook. Cancelling a booking there always refunds what was paid and emails the customer. To ask questions before a booking (a health questionnaire, a waiver), choose a form under **Form to fill in when booking** in the page's **Appointments** panel in the editor; answers go to that form's Submissions.
 
 #### Availability Calendar block (holiday lets)
 
@@ -967,6 +985,7 @@ Under the questions in the form builder:
 - **Form address**: the short name, such as `quote-request`, that a **Form block** uses to show this form. It's also shown, with a copy button, in the Forms list. Each form on a site has its own.
 - **Message after submitting**: what visitors see once they've sent the form. Leave it empty for "Thank you! Your submission has been received."
 - **Or send people to a page**: a page on your site (such as `/thanks`) or a full https:// address to go to instead of the message.
+- **Autoresponder email**: optionally send an automatic confirmation email back to the visitor (when the form includes an email field) with your own subject and message.
 
 Answers are checked when they're sent: an email field must hold an email address, a number field a number, a date field a date, and a choice must be one of the listed answers.
 
@@ -1013,7 +1032,7 @@ Build your site's menus at **Admin → Navigation**. A menu goes in one of three
   Items can open in a new tab.
 - **Edit an item**: the pencil next to it changes its link, label, tab and where it sits.
 - **Nesting**: choose **Where** to put an item in another item's drop-down, one level deep. An item with its own drop-down stays at the top level.
-- **Order**: use the arrows next to each item.
+- **Order**: drag items to reorder them, or use the arrow buttons next to each item.
 - On your site, the menu link for the page a visitor is on is highlighted.
 - **Languages**: on a page in another language, links go to that language's translation automatically. To translate the labels too, make a menu for that language (see [Multilingual Support](#multilingual-support-i18n)).
 - **Cookie settings**: a link to `#cookie-settings` reopens the cookie banner, if you'd like it in your footer.
@@ -1024,7 +1043,7 @@ The footer only appears when it has a menu.
 
 ## Comments
 
-Visitors can comment on posts; switch comments off for one item in its editor's settings.
+Visitors can comment on posts; switch comments off site-wide or set them to **auto-close after N days** in **Settings → General**, or switch them off for one item in its editor's settings.
 
 - **Who can comment**: signed-in people, or guests who give a name and email address. A page that's for members only keeps its comments for members too.
 - **Approval**: comments from your team are published at once; everyone else's wait in **Admin → Comments → Pending**, and editors get a notification. **Approve**, **Spam** or **Trash** each one; **Delete** removes it for good.
@@ -1049,17 +1068,23 @@ Password resets, invitations, receipts and notifications are sent through the em
 
 ### Browser notifications (push)
 
-**Settings → Push** creates the keys browsers need, then visitors and team members can allow notifications (on their account page) for things like new posts. Pages published in bulk (a WordPress import, a restored backup, a starter site) don't send "new post" notifications, so subscribers aren't sent one for every imported post. **Regenerate keys** only if they leaked: everyone has to allow notifications again.
+**Settings → Push** creates the VAPID keys browsers need, then both signed-in members (on their account page) and anonymous visitors (via the site's push banner) can allow notifications for things like new posts and broadcasts.
+
+- **iOS (iPhone & iPad)**: NuxFlow serves a per-site `/manifest.webmanifest` so visitors can add your site to their Home Screen; the push banner shows a quick "Share → Add to Home Screen" tip on iOS Safari.
+- **Large broadcasts**: sending a broadcast from **Settings → Push** delivers in bounded concurrent waves and automatically paginates across both signed-in and visitor subscribers, showing separate counts for each.
+- Pages published in bulk (a WordPress import, a restored backup, a starter site) don't send "new post" notifications, so subscribers aren't sent one for every imported post. **Regenerate keys** only if they leaked: everyone has to allow notifications again.
 
 ---
 
-## Backup, restore and WordPress import
+## Backup, restore and content importers
 
-All three are at **Admin → Import** (admins).
+All backup and import tools live at **Admin → Import** (admins).
 
-- **Download backup**: one .zip of your site: pages and posts with their authors and comments, categories, menus, forms, redirects, settings, media files and folders, themes, plugins, team roles, memberships and products. People's own records (orders, bookings, form entries, subscribers, inbox messages) and page history stay out. Tick **Include passwords and API keys** only when moving the site to another install, and keep that file safe.
-- **Restore**: upload a backup .zip (or the .json inside it). Choose what to restore and what to do when something already exists (keep it, replace it, or keep both with the old one renamed). Restored pages keep their authors when those people are on this site's team.
-- **WordPress import**: export from WordPress (**Tools → Export → All content**) and upload the .xml. Posts, pages, categories, tags and images come across in batches, safe to run again; media needs file storage set up first.
+- **Download backup**: one `.zip` of your site: pages and posts with their authors and comments, categories, menus, forms, redirects, settings, media files and folders, themes, plugins, team roles, memberships and products. People's own records (orders, bookings, form entries, subscribers, inbox messages) and page history stay out. Tick **Include passwords and API keys** only when moving the site to another install, and keep that file safe.
+- **Automatic scheduled backups**: enable daily or weekly backups to your site's R2 bucket with a configurable retention count, run an on-demand snapshot at any time, and download or delete past backups from the history list.
+- **Restore**: upload a backup `.zip` (or the `.json` inside it). Choose what to restore and what to do when something already exists (keep it, replace it, or keep both with the old one renamed). Restored pages keep their authors when those people are on this site's team.
+- **WordPress & Squarespace import**: export from WordPress (**Tools → Export → All content**) or Squarespace (WordPress `.xml`) and upload the WXR file. Posts, pages, categories, tags, comments, menus, redirects, and images come across in batches, safe to run again; media needs file storage set up first.
+- **Ghost, Medium/Substack, Markdown & CSV importers**: import directly from a Ghost JSON export, a Medium/Substack `.zip` archive, a folder/zip of `.md` files (with YAML frontmatter), or a `.csv` spreadsheet mapped to any built-in or custom content type.
 
 ---
 

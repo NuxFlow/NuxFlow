@@ -214,7 +214,13 @@ Add `hook:<event>` to your permissions to be told when something happens. NuxFlo
 | `content.unpublished` | A public item is unpublished, archived, made members-only or deleted | same as above, plus `deleted: true` when deleted |
 | `form.submitted` | A form (including the contact form) is submitted and passes the spam check | `submissionId`, `formId`, `formSlug`, `formName`, `data` (what the visitor typed) |
 | `comment.created` | A comment that isn't spam is posted on a public page | `commentId`, `itemId`, `parentId`, `status`, `body`, `authorName`, `isGuest` |
+| `comment.approved` | A comment is approved and published | `commentId`, `itemId`, `authorName` |
 | `chat.lead` | A visitor leaves their details in the website chat | `conversationId`, `name`, `email`, `phone`, `message`, `pagePath`, `transcript` (`[{ role, text }]`) |
+| `order.paid` | An order is paid (shop, booking, pass, or one-time membership) | `orderId`, `number`, `email`, `name`, `totalMinor`, `currency` |
+| `booking.created` | An event booking is confirmed | `rsvpId`, `eventId`, `eventTitle`, `name`, `email`, `places`, `occurrenceDate` |
+| `member.registered` | A new member registers on the site | `userId`, `name`, `email` |
+| `mailing_list.subscribed` | Someone subscribes to the mailing list | `subscriberId`, `email`, `source` |
+| `media.uploaded` | A file is uploaded to the media library | `mediaId`, `filename`, `mimeType`, `size`, `url` |
 
 Members-only and draft content never produce hooks. Nor do bulk changes: a WordPress import, restoring a backup, and applying a starter site or a theme's demo content publish many pages at once without sending a `content.*` hook for each one (a plugin that mirrors pages elsewhere would otherwise get hundreds at once). If your plugin keeps its own copy of the site's pages, re-read them with `listContent` after an admin tells you about an import. Visitors can't reach `/__nuxflow/…` paths: NuxFlow answers `404` there, so only NuxFlow can deliver a hook. Hooks are sent in the background after the triggering action completes. A plugin that is slow (15-second limit) or returns an error doesn't affect the save or submission, and a failed delivery is logged but not retried.
 
@@ -273,7 +279,7 @@ Because the block picker has to list your blocks — name, icon, category — be
 ]
 ```
 
-Every block id must be `{pluginId}/{blockName}`: a package with any other block id is refused on install, update and restore, so a plugin can't take a built-in block's id or another plugin's. The `icon` accepts any [Iconify](https://icon-sets.iconify.design/) icon string (e.g. `i-lucide-box`). `category` is kept but not used yet: the block picker lists every plugin block under **Extensions**. `fields` uses the same shape documented in `packages/canvas/src/types.ts`'s `FieldSchema` (`type` is one of `text`, `textarea`, `richtext`, `number`, `color`, `select`, `toggle`, `image`, `images`, `list`, `url`, `spacing`; a `list` field takes its own `fields` for each item, and stores a JSON string).
+Every block id must be `{pluginId}/{blockName}`: a package with any other block id is refused on install, update and restore, so a plugin can't take a built-in block's id or another plugin's. The `icon` accepts any [Iconify](https://icon-sets.iconify.design/) icon string (e.g. `i-lucide-box`). `category` places your block into that category in the block picker (defaulting to **Extensions** if omitted). `fields` uses the same shape documented in `packages/canvas/src/types.ts`'s `FieldSchema` (`type` is one of `text`, `textarea`, `richtext`, `number`, `color`, `select`, `toggle`, `image`, `images`, `list`, `url`, `spacing`, `icon`, with optional `group` labels and alpha-channel support on `color` fields; a `list` field takes its own `fields` for each item, and stores a JSON string).
 
 ## Writing the Client Bundle (`src/client.ts`)
 
@@ -393,12 +399,12 @@ To prevent unauthorized or arbitrary code execution on your Cloudflare Workers e
 2. **WebCrypto API Validation**: Verification runs entirely on Cloudflare Workers using the native **Web Crypto API** (`globalThis.crypto.subtle`), ensuring high-speed validation without heavy external libraries.
 3. **KV Code Integrity Checks**: When proxying requests to dynamic plugins, `assertCodeIntegrity()` compares the raw KV source code SHA-256 checksum against the signed D1 database checksum. Any mismatch throws a hard 500 error, blocking tampered KV entries immediately.
 
-#### Installing fully signed bundles via the Admin UI
+#### Installing and updating signed bundles via the Admin UI
 
-While the CLI `nuxflow plugin deploy` handles signatures automatically, you can also install signed plugin packages directly from the browser:
-- Navigate to **Admin → Plugins** and click **Upload plugin**.
-- Paste the complete, signed JSON package outputted by the CLI (which contains the code, checksums, public key, and signature) into the **"Auto-fill from signed plugin JSON"** textarea.
-- The UI will automatically parse the package and populate all required fields, including the public key and signature, letting you securely deploy plugins via the dashboard.
+While the CLI `nuxflow plugin deploy` and `nuxflow plugin update` handle signatures automatically, you can also install or update signed plugin packages directly from the browser:
+- Navigate to **Admin → Plugins** and click **Upload plugin** (or **Update** on an existing plugin to replace its bundle in place).
+- Choose a `.json` bundle with the file picker, or paste the complete signed JSON package outputted by the CLI into the **"Auto-fill from signed plugin JSON"** textarea.
+- Click a plugin's **Details** button to inspect its version, publisher key fingerprint, registered blocks, permissions, and storage usage, or reset its trusted publisher key if needed.
 
 ---
 
@@ -406,7 +412,8 @@ While the CLI `nuxflow plugin deploy` handles signatures automatically, you can 
 
 After deploying, go to **Admin → Plugins**. Your plugin appears in the list with a status of **Inactive** and its permissions listed. Click **Enable** to activate it.
 
-If the plugin asks for permissions, enabling shows a review screen listing each one in plain words, marked by how much it could affect the site. **Approve and enable** grants exactly that list. Only a signed-in admin can do this: an API key can install and update plugins but never enable them. A plugin with no permissions is enabled straight away. If it declares settings, the ⚙ button opens its settings form.
+- **Required settings check**: If your plugin declares settings marked `"required": true` that haven't been filled in yet, NuxFlow prompts the admin to configure them before enabling.
+- **Permission approval**: If the plugin asks for permissions (or an update requests new permissions, highlighted with a **New** badge), enabling shows a review screen listing each one in plain words, marked by how much it could affect the site. **Approve and enable** grants exactly that list. Only a signed-in admin can do this: an API key can install and update plugins but never enable them. A plugin with no permissions is enabled straight away. If it declares settings, the ⚙ button opens its settings form.
 
 - The server module is immediately available at `/_nuxflow/ext/{pluginId}/*`.
 - The client bundle is served to the browser on the next page load and registers its Canvas blocks automatically. Open any page in the Canvas editor and your block will appear in the block picker.
@@ -467,12 +474,17 @@ Note that `wrangler dev` uses a local KV simulation — you will need to deploy 
 
 ---
 
-## Environment Variables for the CLI
+## Environment Variables & CLI Commands
 
 | Variable | Flag equivalent | Purpose |
 |---|---|---|
 | `NUXFLOW_SITE` | `--site` | Base URL of your NuxFlow site |
 | `NUXFLOW_API_KEY` | `--api-key` | API key with the "Install and remove plugins" or "Upload and update themes" permission |
+
+### Plugin & Theme CLI commands
+
+- **Plugins**: `nuxflow plugin create`, `keygen`, `build`, `deploy`, `update`, `list`, `remove`
+- **Themes**: `nuxflow theme create`, `deploy`, `update`, `activate`, `remove`
 
 ---
 

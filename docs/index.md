@@ -29,7 +29,8 @@ If you are new to NuxFlow, start with these guides:
 - **Edge-First**: Built for Cloudflare Workers for maximum performance.
 - **Modern Stack**: Powered by Nuxt 4, Vue 3, and Tailwind CSS.
 - **Block-Based Editor**: Create rich content without coding.
-- **Canvas Page Builder**: Visual drag-and-drop layout editor built into core, with nestable blocks (Columns, Container), undo/redo, and AI page generation.
+- **Canvas Page Builder**: Visual drag-and-drop layout editor built into core, with nestable blocks (Columns, Container), saved sections, global blocks, reusable templates, per-device visibility, undo/redo, and AI page generation.
+- **Admin Command Palette**: Press `Cmd+K` (`Ctrl+K`) anywhere in the admin to jump to pages, posts, media, forms, products, or settings.
 - **Visual Customizer**: No-code style editor with a live site preview — change fonts, colours, backgrounds, spacing density, content width, and corner shapes without touching CSS. Site logo and custom `<head>`/`<body>` code injection are also available from Settings → Appearance.
 - **Forms**: A built-in contact form plus a form builder (dates, choices, file uploads, signatures, steps, and questions that only show when they apply), all spam-protected, with a submissions inbox for every form.
 - **Content Types & Custom Fields**: Your own kinds of content (properties, treatments, team members) with their own fields — prices, numbers, choices, links — shown on each page and used to filter and sort listings.
@@ -46,8 +47,10 @@ If you are new to NuxFlow, start with these guides:
 - **Video & Vlogging Ready**: Canvas Video block embeds YouTube (including Shorts), Vimeo (including unlisted videos), and Cloudflare Stream. Resumable uploads of films up to 30 GB, private videos on password and members-only pages, cookie-free players, and a Google Video Sitemap at `/sitemap-video.xml`.
 - **Podcasting**: A podcast feed for Apple Podcasts and Spotify, and an audio player that keeps playing as visitors move between pages.
 - **Multi-Site**: Manage multiple sites from a single installation.
-- **Privacy-Friendly Analytics**: Page views, top pages, referrers, countries and devices for every site, on Cloudflare Analytics Engine — no cookies, no consent banner, no third-party script.
-- **SEO & GEO Built In**: Sitemaps, structured data, hreflang, redirects (with automatic redirects when a page is renamed), IndexNow, an SEO audit, and AI-crawler controls, plus `llms.txt` and Markdown versions of every page for AI assistants.
+- **Privacy-Friendly Analytics**: Page views, live 5-minute counts, top pages, entry pages, referrers, UTM campaigns, countries, browsers, and devices in your site's time zone on Cloudflare Analytics Engine — no cookies, no consent banner, no third-party script, with click-to-filter and CSV export.
+- **SEO & GEO Built In**: Sitemaps, structured data, hreflang, wildcard redirects (with automatic redirects when a page is renamed), a 404 log with broken-link auditing, IndexNow, a fuller SEO audit, social card previews, and AI-crawler controls, plus `llms.txt` and Markdown versions of every page for AI assistants.
+- **Scheduled Backups & Importers**: Automatic nightly/weekly backups to R2 with retention and history, plus importers for WordPress, Ghost, Medium/Substack, Markdown, and CSV.
+- **Outgoing Webhooks & MCP**: Connect Zapier, Make, n8n, or custom receivers to 12 site events via signed webhooks, and manage content, media, taxonomies, revisions, and translations through the built-in MCP server.
 - **AI-Powered**: Writing assistance, SEO/readability scoring, AI page & site generation, image generation, semantic search, and automatic spam filtering — works out of the box via Cloudflare Workers AI, or bring your own OpenAI/Anthropic/Gemini/DeepSeek/Ollama key.
 
 ## 🤝 Community & Support

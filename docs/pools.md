@@ -89,8 +89,9 @@ release's difference, not many.
   connected, the site is made on the control plane instead and you're told.
 
 Sites in a pool work like any other: billing, plans and limits, usage, invitations,
-**inbound email** (mail still arrives at the control plane and is passed on), and
-**customers' own domains** (My hosting → Addresses).
+**inbound email** (mail still arrives at the control plane and is passed on),
+**customers' own domains** (My hosting → Addresses), and Super Admin diagnostics
+(**Email log** and **Database** stats aggregate across all connected pools).
 
 ## Moving a site to another pool
 

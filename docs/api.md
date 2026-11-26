@@ -43,7 +43,7 @@ Upcoming events (repeating ones expanded to each date). `from`/`to` (ISO dates) 
 
 ### `GET /api/v1/search?q=...`
 
-Full-text search over published, public items' titles and summaries.
+Full-text search over published, public items' titles, summaries, and full TipTap/Canvas body text. Supports `page`, `limit`, `type`, and `locale` query parameters.
 
 ## Site
 
@@ -75,9 +75,17 @@ The membership tiers on sale.
 
 `GET /api/v1/content?type=page` also accepts `Authorization: Bearer <key>`. A key with the `read:content` scope lists drafts and every status (`status=`, `locale=`, `term=`, `updatedAfter=` filters). Without a key it returns what the public may see.
 
+Authors, editors, and admins can create personal API keys under **Settings → API keys**; each key inherits its owner's role on the site and only grants the scopes you tick.
+
+## Outgoing webhooks
+
+To notify Zapier, Make, n8n, or your own backend when something happens on your site, configure webhooks under **Settings → Webhooks** (admins only).
+
+Each webhook subscribes to one or more of the 12 site events (`content.published`, `content.updated`, `content.unpublished`, `form.submitted`, `comment.created`, `comment.approved`, `chat.lead`, `order.paid`, `booking.created`, `member.registered`, `mailing_list.subscribed`, `media.uploaded`). Deliveries send a `POST` request with a JSON payload and an `X-NuxFlow-Signature` HMAC-SHA256 header signed with the webhook's secret (shown once on creation). Use **Send test** to verify your receiver, and check each webhook's last status and error directly in the table.
+
 ## Calling from a browser on another domain
 
-The public endpoints don't send CORS headers, so a web page on another domain can't call them from the browser directly. Fetch them from your server (or your static site build) instead.
+All `/api/public/**` endpoints send `Access-Control-Allow-Origin: *` for read-only `GET`, `HEAD`, and `OPTIONS` requests (without credentials), so headless frontends, static sites, and embeds on another domain can fetch public content directly from the browser.
 
 ## Caching
 
