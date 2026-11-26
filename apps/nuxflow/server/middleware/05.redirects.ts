@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
   if (path.startsWith('/api') || path.startsWith('/admin') || path.startsWith('/_')) return
 
   const db = useDb(event)
-  const redirect = await findRedirect(db, siteId, path)
+  const redirect = await findRedirect(db, siteId, path, url.search)
   if (!redirect) return
 
   waitUntil(event, recordRedirectHit(db, siteId, redirect.id).catch(() => {}))
@@ -26,5 +26,7 @@ export default defineEventHandler(async (event) => {
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Gone</title></head><body><h1>This page has been removed</h1><p><a href="/">Go to the homepage</a></p></body></html>'
   }
 
-  return sendRedirect(event, redirectTarget(redirect.to, url.search), redirect.statusCode)
+  // Drop WordPress plain-permalink params (?p= / ?page_id=) when matched via a query rule.
+  const forwardSearch = redirect.matchedQuery ? '' : url.search
+  return sendRedirect(event, redirectTarget(redirect.to, forwardSearch), redirect.statusCode)
 })

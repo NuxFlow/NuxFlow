@@ -3,7 +3,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { createIsolateCache } from './isolate-cache'
 import type { Db } from './db'
 
-export type RedirectEntry = { id: string; to: string; statusCode: number }
+export type RedirectEntry = { id: string; to: string; statusCode: number; matchedQuery?: boolean }
 
 interface WildcardRule {
   id: string
@@ -20,6 +20,8 @@ interface WildcardRule {
 
 interface RedirectStore {
   exact: Map<string, RedirectEntry>
+  /** Rules whose `from` explicitly matches a query string (e.g. `/?p=123` from WordPress). */
+  exactWithQuery: Map<string, RedirectEntry>
   wildcards: WildcardRule[]
 }
 
@@ -134,8 +136,16 @@ async function loadRedirectStore(db: Db, siteId: string): Promise<RedirectStore>
     columns: { id: true, from: true, to: true, statusCode: true },
   })
   const exact = new Map<string, RedirectEntry>()
+  const exactWithQuery = new Map<string, RedirectEntry>()
   const wildcards: WildcardRule[] = []
   for (const r of rows) {
+    const qIdx = r.from.indexOf('?')
+    if (qIdx !== -1 && !r.from.includes('*')) {
+      const pathPart = normalizeRedirectPath(r.from.slice(0, qIdx))
+      const queryPart = r.from.slice(qIdx).toLowerCase()
+      exactWithQuery.set(`${pathPart}${queryPart}`, { id: r.id, to: r.to, statusCode: r.statusCode, matchedQuery: true })
+      continue
+    }
     const norm = normalizeRedirectPath(r.from)
     if (norm.includes('*')) {
       wildcards.push(compileWildcard(r))
@@ -146,15 +156,33 @@ async function loadRedirectStore(db: Db, siteId: string): Promise<RedirectStore>
   // Most-specific wildcard first (e.g. `/blog/2024/*` before `/blog/*`).
   wildcards.sort((a, b) => b.prefixLen - a.prefixLen || b.segments.length - a.segments.length)
 
-  const store: RedirectStore = { exact, wildcards }
+  const store: RedirectStore = { exact, exactWithQuery, wildcards }
   _cache.set(siteId, store)
   return store
 }
 
-/** Looks up a redirect for a request path (exact match first, then wildcard patterns). */
-export async function findRedirect(db: Db, siteId: string, path: string): Promise<RedirectEntry | null> {
+/** Looks up a redirect for a request path (query-exact first, then path-exact, then wildcards). */
+export async function findRedirect(db: Db, siteId: string, path: string, search = ''): Promise<RedirectEntry | null> {
   const store = await loadRedirectStore(db, siteId)
   const norm = normalizeRedirectPath(path)
+
+  if (search && store.exactWithQuery.size > 0) {
+    const fullHit = store.exactWithQuery.get(`${norm}${search.toLowerCase()}`)
+    if (fullHit) return fullHit
+    // Also match WordPress plain-permalink params (`?p=123` or `?page_id=123`) even when UTM params are present.
+    const params = new URLSearchParams(search)
+    const wpPost = params.get('p')
+    if (wpPost && /^\d+$/.test(wpPost)) {
+      const hit = store.exactWithQuery.get(`${norm}?p=${wpPost}`)
+      if (hit) return hit
+    }
+    const wpPage = params.get('page_id')
+    if (wpPage && /^\d+$/.test(wpPage)) {
+      const hit = store.exactWithQuery.get(`${norm}?page_id=${wpPage}`)
+      if (hit) return hit
+    }
+  }
+
   const exact = store.exact.get(norm)
   if (exact) return exact
   for (const rule of store.wildcards) {

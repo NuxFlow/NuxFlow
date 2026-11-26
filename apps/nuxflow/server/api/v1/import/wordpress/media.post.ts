@@ -10,6 +10,7 @@ import { checkPlanLimit, planLimitMessage } from '../../../../utils/hosting-plan
 import { isSafeUrl } from '../../../../utils/ssrf'
 import { fetchBytesCapped } from '../../../../utils/bounded-fetch'
 import { MAX_MEDIA_UPLOAD_BYTES, bareMimeType, isAllowedMediaMimeType } from '../../../../utils/media-upload'
+import { extractImageDimensions } from '../../../../utils/image-dimensions'
 import { sanitizeSvg } from '../../../../utils/sanitize-css-svg'
 import { sha256Hex } from '../../../../utils/buffer'
 import { errorMessage } from '../../../../utils/errors'
@@ -20,6 +21,10 @@ import { requireSiteId } from '../../../../utils/site-context'
 const bodySchema = z.object({
   importId: z.string().min(1).max(64),
   urls: z.array(z.string().url().max(2048)).min(1).max(5),
+  meta: z.record(z.string(), z.object({
+    altText: z.string().max(500).nullable().optional(),
+    caption: z.string().max(1000).nullable().optional(),
+  })).optional(),
 })
 
 type MediaResult = { url: string; localUrl: string } | { url: string; error: string }
@@ -69,6 +74,11 @@ export default defineEventHandler(async (event) => {
       // A PDF or a big image can't go to Cloudflare Images: R2 takes it instead.
       const target = await providerForFile(event, provider, { type: contentType, size: file.size })
       const { url: localUrl } = await target.upload(file, storageKey, siteId)
+      let dimensions: { width: number; height: number } | null = null
+      try {
+        dimensions = extractImageDimensions(fetched.bytes.buffer.slice(fetched.bytes.byteOffset, fetched.bytes.byteOffset + fetched.bytes.byteLength), contentType)
+      } catch { /* best-effort */ }
+      const itemMeta = body.meta?.[remoteUrl]
       await db.insert(media).values({
         id: ulid(),
         siteId,
@@ -77,6 +87,10 @@ export default defineEventHandler(async (event) => {
         originalName: rawName,
         mimeType: contentType,
         size: file.size,
+        width: dimensions?.width ?? null,
+        height: dimensions?.height ?? null,
+        altText: itemMeta?.altText || null,
+        caption: itemMeta?.caption || null,
         url: localUrl,
         storageProvider: target.name as 'cloudflare' | 'r2',
         storageKey,
