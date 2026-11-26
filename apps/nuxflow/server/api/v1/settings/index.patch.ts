@@ -23,6 +23,7 @@ import { isMemberPool, POOL_PLATFORM_SETTINGS, requireControlPlane } from '../..
 import { pushSettingsToPools } from '../../../utils/pools'
 import { assertDemoAllowsSettings } from '../../../utils/demo-mode'
 import { inlineImageProblem } from '../../../utils/inline-images'
+import { normalizeR2BaseUrl, rewriteR2PublicUrl } from '../../../utils/media-migration'
 import { assertSiteMayReopen } from '../../../utils/hosting-hold'
 import { BUSINESS_SETTING_KEY, normalizeBusinessSetting } from '../../../utils/business'
 import { PODCAST_SETTING_KEY, normalizePodcastSetting } from '../../../utils/podcast'
@@ -268,9 +269,13 @@ export default defineEventHandler(async (event) => {
     if (cf.imagesDeliveryUrl !== undefined) settingEntries.push(['cloudflare.images_delivery_url', cf.imagesDeliveryUrl])
   }
 
+  let previousR2PublicUrl: string | undefined
   if (body.media) {
     const m = body.media
-    if (m.r2PublicUrl !== undefined) settingEntries.push(['media.r2_public_url', m.r2PublicUrl])
+    if (m.r2PublicUrl !== undefined) {
+      previousR2PublicUrl = await resolveStringSetting(event, 'media.r2_public_url', 'r2PublicUrl')
+      settingEntries.push(['media.r2_public_url', m.r2PublicUrl])
+    }
     if (m.enableImageTransformations !== undefined) settingEntries.push(['media.enable_image_transformations', m.enableImageTransformations])
   }
 
@@ -308,6 +313,14 @@ export default defineEventHandler(async (event) => {
 
   await batchSaveSettings(event, settingEntries)
   if (settingEntries.some(([k]) => k.startsWith('seo.'))) clearSeoSettingsCache(siteId)
+
+  // If the R2 public URL changed, rewrite existing media rows and references in content,
+  // revisions, menus, themes, and settings so saved links keep working.
+  if (body.media?.r2PublicUrl !== undefined && normalizeR2BaseUrl(previousR2PublicUrl) !== normalizeR2BaseUrl(body.media.r2PublicUrl)) {
+    await rewriteR2PublicUrl(event, siteId, previousR2PublicUrl, body.media.r2PublicUrl).catch((err) => {
+      console.error('[settings] Failed to rewrite R2 public URLs:', err)
+    })
+  }
 
   if (body.auth && socialAllowed) {
     // The Better Auth instance caches socialProviders (and the sign-in Turnstile check)

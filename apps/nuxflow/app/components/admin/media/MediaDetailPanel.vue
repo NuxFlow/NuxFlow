@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import type { ExifData, MediaItem } from '#shared/lib/media-types'
-// File-detail modal (focal-point picker + EXIF + alt/caption/folder form) extracted
-// from media/index.vue. Presentational — the parent still owns the fetch-on-open
-// (list projection -> full row with EXIF), save, and delete calls; this component
-// only edits the local form fields and emits 'save'/'delete'/'generate-alt-text'.
+// File-detail modal (preview + focal-point + rotate/crop + replace/download + EXIF +
+// editable filename/alt/caption/folder) extracted from media/index.vue.
 export interface MediaDetailForm {
+  originalName: string
   altText: string
   caption: string
   folderId: string | null
@@ -21,6 +20,7 @@ const props = defineProps<{
   loading: boolean
   saving: boolean
   deleting: boolean
+  replacing?: boolean
   aiLoading: boolean
   /** Deleting is editor+; editing alt text and the rest is author+ (server checks the same). */
   canDelete?: boolean
@@ -30,13 +30,20 @@ const props = defineProps<{
 const emit = defineEmits<{
   save: []
   delete: []
+  replace: [file: File]
   'generate-alt-text': []
 }>()
 
 const copied = ref(false)
 const previewImg = ref<HTMLImageElement | null>(null)
+const replaceInput = ref<HTMLInputElement | null>(null)
+const transforming = ref(false)
 
 function isImage(mime: string) { return mime.startsWith('image/') }
+function isAudio(mime: string) { return mime.startsWith('audio/') }
+function isVideo(mime: string) { return mime.startsWith('video/') }
+function isPdf(mime: string) { return mime === 'application/pdf' }
+function isRasterImage(mime: string) { return isImage(mime) && mime !== 'image/svg+xml' && mime !== 'image/gif' }
 
 function copyUrl(url: string) {
   window.navigator.clipboard.writeText(url)
@@ -59,6 +66,103 @@ function handleImageClick(event: MouseEvent) {
 
 function resetFocalPoint() {
   form.value = { ...form.value, focalX: null, focalY: null }
+}
+
+function onReplacePicked(e: Event) {
+  const input = e.target as HTMLInputElement
+  const picked = input.files?.[0]
+  input.value = ''
+  if (picked) emit('replace', picked)
+}
+
+// ── Client-side rotate & crop via <canvas> ───────────────────────────────────
+// Loads the image into an offscreen canvas, applies a 90° rotation or focal-point-centered
+// aspect crop, and emits `replace` with the resulting File so it updates in storage cleanly.
+const toast = useToast()
+
+async function loadImageBitmap(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image()
+    img.crossOrigin = 'anonymous'
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(new Error('Could not load image for editing (check CORS on external R2 domains).'))
+    img.src = url
+  })
+}
+
+async function canvasToFile(canvas: HTMLCanvasElement, file: MediaItem): Promise<File> {
+  const outMime = file.mimeType === 'image/png' || file.mimeType === 'image/webp' ? file.mimeType : 'image/jpeg'
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, outMime, 0.92))
+  if (!blob) throw new Error('Could not encode edited image.')
+  return new File([blob], file.originalName, { type: outMime })
+}
+
+async function rotateImage(degrees: 90 | -90) {
+  if (!props.file || transforming.value) return
+  transforming.value = true
+  try {
+    const img = await loadImageBitmap(props.file.url)
+    const canvas = document.createElement('canvas')
+    canvas.width = img.naturalHeight
+    canvas.height = img.naturalWidth
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Canvas unavailable')
+    ctx.translate(canvas.width / 2, canvas.height / 2)
+    ctx.rotate((degrees * Math.PI) / 180)
+    ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2)
+    const nextFile = await canvasToFile(canvas, props.file)
+    emit('replace', nextFile)
+  }
+  catch (err) {
+    toast.add({ title: "Couldn't rotate image", description: getErrorMessage(err, 'Try downloading and re-uploading.'), color: 'error' })
+  }
+  finally {
+    transforming.value = false
+  }
+}
+
+const CROP_RATIOS: Array<{ label: string; ratio: number }> = [
+  { label: '1:1', ratio: 1 },
+  { label: '4:3', ratio: 4 / 3 },
+  { label: '3:2', ratio: 3 / 2 },
+  { label: '16:9', ratio: 16 / 9 },
+]
+
+async function cropImageToRatio(targetRatio: number) {
+  if (!props.file || transforming.value) return
+  transforming.value = true
+  try {
+    const img = await loadImageBitmap(props.file.url)
+    const srcW = img.naturalWidth
+    const srcH = img.naturalHeight
+    const srcRatio = srcW / srcH
+    let cropW = srcW
+    let cropH = srcH
+    if (srcRatio > targetRatio) {
+      cropW = Math.round(srcH * targetRatio)
+    }
+    else {
+      cropH = Math.round(srcW / targetRatio)
+    }
+    const fx = (form.value.focalX ?? 50) / 100
+    const fy = (form.value.focalY ?? 50) / 100
+    const sx = Math.max(0, Math.min(srcW - cropW, Math.round(srcW * fx - cropW / 2)))
+    const sy = Math.max(0, Math.min(srcH - cropH, Math.round(srcH * fy - cropH / 2)))
+    const canvas = document.createElement('canvas')
+    canvas.width = cropW
+    canvas.height = cropH
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('Canvas unavailable')
+    ctx.drawImage(img, sx, sy, cropW, cropH, 0, 0, cropW, cropH)
+    const nextFile = await canvasToFile(canvas, props.file)
+    emit('replace', nextFile)
+  }
+  catch (err) {
+    toast.add({ title: "Couldn't crop image", description: getErrorMessage(err, 'Try downloading and re-uploading.'), color: 'error' })
+  }
+  finally {
+    transforming.value = false
+  }
 }
 
 // Vision-model focal point (POST /api/v1/ai/suggest-focal-point) — fills the form like a
@@ -90,49 +194,144 @@ watch(() => props.file?.id, () => { copied.value = false })
   <UModal v-model:open="open" :title="file?.originalName ?? ''" size="lg">
     <template #body>
       <div v-if="file" class="space-y-4">
-        <div class="flex gap-4">
-          <!-- Preview with Focal Point Selector -->
-          <div
-            class="relative w-48 h-48 shrink-0 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 flex items-center justify-center group"
-            :class="isImage(file.mimeType) ? 'cursor-crosshair' : ''"
-          >
-            <img
-              v-if="isImage(file.mimeType)"
-              ref="previewImg"
-              :src="file.url"
-              :alt="form.altText || file.originalName"
-              class="w-full h-full object-cover pointer-events-auto"
-              :style="{ objectPosition: `${form.focalX ?? 50}% ${form.focalY ?? 50}%` }"
-              @click="handleImageClick"
-            >
-            <!-- Focal point crosshair — positioned in container, which matches object-cover coords 1:1 -->
+        <div class="flex flex-col sm:flex-row gap-4">
+          <!-- Preview -->
+          <div class="shrink-0 space-y-2">
             <div
-              v-if="isImage(file.mimeType) && form.focalX !== null && form.focalY !== null"
-              class="absolute w-5 h-5 border-2 border-white rounded-full -translate-x-1/2 -translate-y-1/2 pointer-events-none shadow-lg ring-1 ring-primary-500"
-              :style="{ left: form.focalX + '%', top: form.focalY + '%' }"
+              class="relative w-48 h-48 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 flex items-center justify-center group"
+              :class="isImage(file.mimeType) ? 'cursor-crosshair' : ''"
             >
-              <div class="absolute inset-0 flex items-center justify-center">
-                <div class="w-1 h-1 bg-primary-500 rounded-full" />
+              <img
+                v-if="isImage(file.mimeType)"
+                ref="previewImg"
+                :src="file.url"
+                :alt="form.altText || file.originalName"
+                class="w-full h-full object-cover pointer-events-auto"
+                :style="{ objectPosition: `${form.focalX ?? 50}% ${form.focalY ?? 50}%` }"
+                @click="handleImageClick"
+              >
+              <!-- Focal point crosshair — positioned in container, which matches object-cover coords 1:1 -->
+              <div
+                v-if="isImage(file.mimeType) && form.focalX !== null && form.focalY !== null"
+                class="absolute w-5 h-5 border-2 border-white rounded-full -translate-x-1/2 -translate-y-1/2 pointer-events-none shadow-lg ring-1 ring-primary-500"
+                :style="{ left: form.focalX + '%', top: form.focalY + '%' }"
+              >
+                <div class="absolute inset-0 flex items-center justify-center">
+                  <div class="w-1 h-1 bg-primary-500 rounded-full" />
+                </div>
+              </div>
+              <video
+                v-else-if="isVideo(file.mimeType)"
+                :src="file.url"
+                controls
+                preload="metadata"
+                class="w-full h-full object-contain bg-black"
+              />
+              <div v-else-if="isAudio(file.mimeType)" class="w-full px-2 flex flex-col items-center gap-2">
+                <UIcon name="i-lucide-music" class="w-8 h-8 text-primary-500" />
+                <audio :src="file.url" controls preload="metadata" class="w-full" />
+              </div>
+              <iframe
+                v-else-if="isPdf(file.mimeType)"
+                :src="file.url"
+                :title="file.originalName"
+                class="w-full h-full border-0 bg-white"
+              />
+              <UIcon v-else name="i-lucide-file" class="w-10 h-10 text-gray-400" />
+            </div>
+
+            <!-- Rotate & Crop controls for raster images -->
+            <div v-if="canEdit && isRasterImage(file.mimeType)" class="w-48 space-y-1.5">
+              <div class="flex items-center gap-1">
+                <UButton
+                  size="xs"
+                  variant="outline"
+                  color="neutral"
+                  icon="i-lucide-rotate-ccw"
+                  class="flex-1"
+                  :loading="transforming || replacing"
+                  title="Rotate 90° left"
+                  @click="rotateImage(-90)"
+                >
+                  Left
+                </UButton>
+                <UButton
+                  size="xs"
+                  variant="outline"
+                  color="neutral"
+                  icon="i-lucide-rotate-cw"
+                  class="flex-1"
+                  :loading="transforming || replacing"
+                  title="Rotate 90° right"
+                  @click="rotateImage(90)"
+                >
+                  Right
+                </UButton>
+              </div>
+              <div class="flex items-center gap-1">
+                <UButton
+                  v-for="crop in CROP_RATIOS"
+                  :key="crop.label"
+                  size="xs"
+                  variant="soft"
+                  color="neutral"
+                  class="flex-1 justify-center px-1"
+                  :disabled="transforming || replacing"
+                  :title="`Crop to ${crop.label} around focal point`"
+                  @click="cropImageToRatio(crop.ratio)"
+                >
+                  {{ crop.label }}
+                </UButton>
               </div>
             </div>
-            <UIcon v-if="!isImage(file.mimeType)" name="i-lucide-file" class="w-10 h-10 text-gray-400" />
           </div>
+
           <!-- Metadata -->
           <div class="flex-1 space-y-1 text-sm min-w-0">
             <p class="text-gray-500 dark:text-gray-400 truncate">{{ file.originalName }}</p>
             <p class="text-gray-400 text-xs">{{ file.mimeType }} · {{ formatBytes(file.size) }}</p>
             <p v-if="file.width && file.height" class="text-gray-400 text-xs">{{ file.width }} × {{ file.height }} px</p>
-            <p class="text-gray-400 text-xs">{{ formatLocalDate(file.createdAt) }}</p>
-            <UButton
-              size="xs"
-              variant="outline"
-              :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
-              :color="copied ? 'success' : 'neutral'"
-              class="mt-2"
-              @click="copyUrl(file.url)"
-            >
-              {{ copied ? 'Copied!' : 'Copy URL' }}
-            </UButton>
+            <p class="text-gray-400 text-xs">
+              {{ formatLocalDate(file.createdAt) }}
+              <template v-if="file.uploader">
+                · Uploaded by {{ file.uploader.name || file.uploader.email }}
+              </template>
+            </p>
+            <div class="flex flex-wrap items-center gap-1.5 pt-1.5">
+              <UButton
+                size="xs"
+                variant="outline"
+                :icon="copied ? 'i-lucide-check' : 'i-lucide-copy'"
+                :color="copied ? 'success' : 'neutral'"
+                @click="copyUrl(file.url)"
+              >
+                {{ copied ? 'Copied!' : 'Copy URL' }}
+              </UButton>
+              <UButton
+                size="xs"
+                variant="outline"
+                color="neutral"
+                icon="i-lucide-download"
+                :to="file.url"
+                :download="file.originalName"
+                target="_blank"
+                external
+              >
+                Download
+              </UButton>
+              <UButton
+                v-if="canEdit"
+                size="xs"
+                variant="outline"
+                color="neutral"
+                icon="i-lucide-replace"
+                :loading="replacing || transforming"
+                @click="replaceInput?.click()"
+              >
+                Replace file
+              </UButton>
+              <input ref="replaceInput" type="file" class="sr-only" @change="onReplacePicked">
+            </div>
             <div v-if="isImage(file.mimeType)" class="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800/50 px-2.5 py-1 rounded mt-2 border border-gray-100 dark:border-gray-800">
               <span v-if="form.focalX !== null && form.focalY !== null">Focal: {{ form.focalX }}%, {{ form.focalY }}%</span>
               <span v-else class="italic text-gray-400">Click preview to set focal point</span>
@@ -171,6 +370,15 @@ watch(() => props.file?.id, () => { copied.value = false })
             </div>
           </div>
         </div>
+
+        <UFormField label="Title / file name">
+          <UInput
+            :model-value="form.originalName"
+            class="w-full"
+            placeholder="File name…"
+            @update:model-value="(v) => (form = { ...form, originalName: String(v) })"
+          />
+        </UFormField>
 
         <UFormField label="Alt text" hint="Describes the image for screen readers and SEO. Updates featured images automatically; images already embedded inside existing pages keep their own copy.">
           <div class="flex gap-2">

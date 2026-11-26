@@ -10,10 +10,13 @@ import { requireSiteId } from '../../../../utils/site-context'
 import { bumpCacheVersion } from '../../../../utils/cache-version'
 import { setStreamVideoPrivate, streamAccountFor, streamNotConfigured } from '../../../../utils/stream'
 
+import { isSafeLinkUrl } from '../../../../../shared/lib/render-tiptap'
+
 const bodySchema = z.object({
   title: z.string().trim().min(1, 'Title is required').max(500).optional(),
   // Private = plays only through a signed link on the site's own pages (utils/stream.ts).
   isPrivate: z.boolean().optional(),
+  thumbnailUrl: z.string().trim().max(2000).nullable().optional(),
 })
 
 export default defineEventHandler(async (event) => {
@@ -24,7 +27,10 @@ export default defineEventHandler(async (event) => {
 
   const asset = await getVideoAssetByIdOrThrow(db, siteId, id)
 
-  const { title, isPrivate } = await parseBody(event, bodySchema)
+  const { title, isPrivate, thumbnailUrl } = await parseBody(event, bodySchema)
+  if (thumbnailUrl && !isSafeLinkUrl(thumbnailUrl)) {
+    throw badRequest('Invalid thumbnail URL')
+  }
   const privacyChanged = isPrivate !== undefined && isPrivate !== asset.isPrivate
 
   // Stream first: the row only says private once Stream really requires signed links.
@@ -38,6 +44,7 @@ export default defineEventHandler(async (event) => {
   const set = {
     ...(title !== undefined && { title }),
     ...(privacyChanged && { isPrivate }),
+    ...(thumbnailUrl !== undefined && { thumbnailUrl: thumbnailUrl || null }),
   }
   if (Object.keys(set).length === 0) return { success: true }
 
@@ -49,7 +56,7 @@ export default defineEventHandler(async (event) => {
     action: 'update',
     resource: 'video_assets',
     resourceId: id,
-    before: { title: asset.title, isPrivate: asset.isPrivate },
+    before: { title: asset.title, isPrivate: asset.isPrivate, thumbnailUrl: asset.thumbnailUrl },
     after: set,
   })
   await batchWithAudit(db, [assetUpdate], auditInsert)

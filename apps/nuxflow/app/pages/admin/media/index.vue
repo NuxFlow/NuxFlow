@@ -271,9 +271,10 @@ async function deleteFolder(id: string) {
 // ── Detail panel ──────────────────────────────────────────────────────────────
 const showDetail = ref(false)
 const detail = ref<MediaItem | null>(null)
-const detailForm = ref<MediaDetailForm>({ altText: '', caption: '', folderId: null, focalX: null, focalY: null })
+const detailForm = ref<MediaDetailForm>({ originalName: '', altText: '', caption: '', folderId: null, focalX: null, focalY: null })
 const savingDetail = computed(() => isRunning('saveDetail'))
 const deletingDetail = computed(() => isRunning('deleteFile'))
+const replacingDetail = computed(() => isRunning('replaceFile'))
 const detailAiLoading = computed(() => isRunning('detailAlt'))
 const detailLoading = ref(false)
 
@@ -290,6 +291,7 @@ async function generateDetailAltText() {
 async function openDetail(file: MediaItem) {
   detail.value = file
   detailForm.value = {
+    originalName: file.originalName ?? '',
     altText: file.altText ?? '',
     caption: file.caption ?? '',
     folderId: file.folderId ?? null,
@@ -320,9 +322,11 @@ async function saveDetail() {
   const target = detail.value
   const form = detailForm.value
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/media/${target.id}`, {
+    const url: string = `/api/v1/media/${target.id}`
+    await $fetch<unknown>(url, {
       method: 'PATCH',
       body: {
+        originalName: form.originalName.trim() || target.originalName,
         altText: form.altText || null,
         caption: form.caption || null,
         folderId: form.folderId,
@@ -333,6 +337,25 @@ async function saveDetail() {
     await refresh()
     showDetail.value = false
   }, { errorTitle: "Couldn't save changes", key: 'saveDetail' })
+}
+
+async function replaceDetailFile(nextFile: File) {
+  if (!detail.value) return
+  const target = detail.value
+  await run(async () => {
+    const fd = new FormData()
+    fd.append('file', nextFile)
+    const url: string = `/api/v1/media/${target.id}/replace`
+    await $fetch<unknown>(url, { method: 'POST', body: fd })
+    await refresh()
+    const fullUrl: string = `/api/v1/media/${target.id}`
+    const full = await $fetch<MediaItem>(fullUrl)
+    detail.value = full
+    detailForm.value = {
+      ...detailForm.value,
+      originalName: full.originalName,
+    }
+  }, { successTitle: 'File replaced', errorTitle: "Couldn't replace file", key: 'replaceFile' })
 }
 
 async function deleteFile() {
@@ -684,11 +707,13 @@ async function copyUrl(url: string) {
       :loading="detailLoading"
       :saving="savingDetail"
       :deleting="deletingDetail"
+      :replacing="replacingDetail"
       :can-delete="can('editor')"
       :can-edit="can('author')"
       :ai-loading="detailAiLoading"
       @save="saveDetail"
       @delete="deleteFile"
+      @replace="replaceDetailFile"
       @generate-alt-text="generateDetailAltText"
     />
 

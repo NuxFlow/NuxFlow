@@ -31,6 +31,8 @@ export interface MediaItem {
   createdAt: string
   /** Where it's used (GET /api/v1/media/:id only, not the list). */
   usage?: MediaUsageSummary
+  /** Who uploaded the file (GET /api/v1/media/:id only, not the list). */
+  uploader?: { id: string; name: string | null; email: string } | null
 }
 
 /** Pages/posts and site settings that use a library file. */
@@ -76,6 +78,7 @@ export interface VideoAsset {
   size: number | null
   createdAt: string
   isPrivate: boolean
+  watchPaused?: boolean
   playbackUrl: string
 }
 

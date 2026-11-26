@@ -1,14 +1,7 @@
 /**
- * Owns the Cloudflare Stream upload flow used by media/videos.vue: ask the backend to start
- * a resumable upload (which also adds the video to the library as 'uploading'), send the
- * file to Stream in chunks (useVideoUploadXhr), then tell NuxFlow it's finished so the
- * caller's poller can follow processing. Extracted from videos.vue so the upload state
- * machine (progress/status/quota-error) is independently testable and separate from the
- * page's grid/modal orchestration.
- *
- * Not built on useAdminAction(): a 402 (no Stream minutes) or 403 (the plan's video
- * minutes) is shown inline as `streamError` instead of a toast, and progress/status need
- * their own state.
+ * Owns the Cloudflare Stream upload flow used by media/videos.vue: supports single or
+ * multi-file queued uploads, live progress, cancellation via AbortController, and
+ * immediate cleanup of failed/cancelled uploads from both D1 and Cloudflare Stream.
  */
 export function useVideoUpload(onUploaded?: () => Promise<void> | void) {
   const toast = useToast()
@@ -18,53 +11,121 @@ export function useVideoUpload(onUploaded?: () => Promise<void> | void) {
   const progress = ref(0)
   const statusText = ref('')
   const streamError = ref<string | null>(null)
+  const queueInfo = ref<{ current: number; total: number; filename: string } | null>(null)
 
-  async function upload(file: File) {
-    uploading.value = true
+  let activeController: AbortController | null = null
+  let cancelRequested = false
+
+  function cancel() {
+    cancelRequested = true
+    activeController?.abort()
+  }
+
+  async function cleanupFailedUpload(videoId: string) {
+    try {
+      const url: string = `/api/v1/media/video/${videoId}`
+      await $fetch<unknown>(url, { method: 'DELETE' })
+    } catch {
+      // Best-effort — if Stream or D1 is unreachable, the 24h cleanup job still catches it.
+    }
+  }
+
+  async function uploadOne(file: File, index: number, total: number): Promise<boolean> {
     progress.value = 0
-    statusText.value = 'Preparing upload...'
-    streamError.value = null
+    queueInfo.value = { current: index + 1, total, filename: file.name }
+    const prefix = total > 1 ? `(${index + 1}/${total}) ` : ''
+    statusText.value = `${prefix}Preparing ${file.name}…`
+    let createdId: string | null = null
 
     try {
-      // 1. The backend starts a resumable upload in the site's Stream account and returns
-      //    the address to send the file to. The browser never sees the Stream token.
-      const { uploadUrl, uid } = await $fetch<{ id: string; uid: string; uploadUrl: string }>('/api/v1/media/video/token', {
+      const { id, uploadUrl, uid } = await $fetch<{ id: string; uid: string; uploadUrl: string }>('/api/v1/media/video/token', {
         method: 'POST',
         body: { title: file.name, size: file.size },
       })
+      createdId = id
 
-      statusText.value = 'Uploading to Cloudflare Stream...'
+      if (cancelRequested) {
+        await cleanupFailedUpload(createdId)
+        return false
+      }
 
-      // 2. Send it in chunks; a dropped connection picks up where it stopped.
-      await uploadFileViaTus(uploadUrl, file, (p) => {
-        progress.value = p.percent
-        statusText.value = `Uploading: ${p.percent}% (${formatBytes(p.loaded)} of ${formatBytes(p.total)})`
-      })
+      statusText.value = `${prefix}Uploading ${file.name}…`
+      activeController = new AbortController()
+      await uploadFileViaTus(
+        uploadUrl,
+        file,
+        (p) => {
+          progress.value = p.percent
+          statusText.value = `${prefix}Uploading ${file.name}: ${p.percent}% (${formatBytes(p.loaded)} of ${formatBytes(p.total)})`
+        },
+        undefined,
+        activeController.signal,
+      )
 
-      // 3. Tell NuxFlow it's finished and let the caller's poller sync processing status.
-      statusText.value = 'Registering video with library...'
+      statusText.value = `${prefix}Registering ${file.name}…`
       await $fetch<unknown>('/api/v1/media/video', {
         method: 'POST',
         body: { uid, size: file.size },
       })
-      toast.add({ title: 'Video uploaded!', color: 'success', description: 'Cloudflare Stream is now processing the file.' })
-      await onUploaded?.()
+      return true
     }
     catch (err: unknown) {
+      if (createdId) {
+        await cleanupFailedUpload(createdId)
+      }
+      if ((err as { aborted?: boolean })?.aborted || cancelRequested) {
+        toast.add({ title: 'Upload cancelled', description: file.name, color: 'neutral' })
+        return false
+      }
       console.error('Video upload failed:', err)
       const status = (err as { status?: number })?.status
       const errorMsg = getErrorMessage(err, 'Verify your Cloudflare Stream settings.')
       if (status === 402 || status === 403) {
         streamError.value = errorMsg
+        cancelRequested = true
       }
       else {
-        toast.add({ title: 'Upload failed', color: 'error', description: errorMsg })
+        toast.add({ title: `Upload failed: ${file.name}`, color: 'error', description: errorMsg })
       }
+      return false
     }
     finally {
-      uploading.value = false
+      activeController = null
     }
   }
 
-  return { uploading, progress, statusText, streamError, upload }
+  async function uploadMany(files: File[]) {
+    if (!files.length || uploading.value) return
+    uploading.value = true
+    streamError.value = null
+    cancelRequested = false
+    let succeeded = 0
+
+    try {
+      for (let i = 0; i < files.length; i++) {
+        if (cancelRequested) break
+        const ok = await uploadOne(files[i]!, i, files.length)
+        if (ok) succeeded++
+      }
+      if (succeeded > 0) {
+        toast.add({
+          title: succeeded === 1 ? 'Video uploaded!' : `${succeeded} videos uploaded!`,
+          color: 'success',
+          description: 'Cloudflare Stream is now processing.',
+        })
+      }
+      await onUploaded?.()
+    }
+    finally {
+      uploading.value = false
+      queueInfo.value = null
+      activeController = null
+    }
+  }
+
+  async function upload(file: File) {
+    await uploadMany([file])
+  }
+
+  return { uploading, progress, statusText, streamError, queueInfo, upload, uploadMany, cancel }
 }

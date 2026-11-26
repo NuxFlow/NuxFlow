@@ -21,7 +21,13 @@ export default defineEventHandler(async (event) => {
     if (account) {
       try {
         const res = await getStreamVideo(account, asset.cloudflareStreamId)
-        if (res) {
+        if (res === null) {
+          // Video no longer exists on Cloudflare Stream (expired/deleted) — stop polling.
+          await db.update(videoAssets)
+            .set({ status: 'failed' })
+            .where(scopedById(videoAssets.id, id, videoAssets.siteId, siteId))
+          asset = { ...asset, status: 'failed' }
+        } else if (res) {
           const cfState = res.status?.state
           const duration = res.duration && res.duration > 0 ? Math.round(res.duration) : null
           const thumbnailUrl = res.thumbnail || null
@@ -34,11 +40,11 @@ export default defineEventHandler(async (event) => {
           }
 
           // If metadata has changed, write back to DB
-          if (newStatus !== asset.status || duration !== asset.duration || thumbnailUrl !== asset.thumbnailUrl) {
+          if (newStatus !== asset.status || duration !== asset.duration || (thumbnailUrl && !asset.thumbnailUrl)) {
             const update = {
               status: newStatus,
               duration: duration ?? asset.duration,
-              thumbnailUrl: thumbnailUrl ?? asset.thumbnailUrl,
+              thumbnailUrl: asset.thumbnailUrl ?? thumbnailUrl,
             }
             await db.update(videoAssets)
               .set(update)

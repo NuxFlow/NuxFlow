@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { MediaFoldersResponse, MediaItem } from '#shared/lib/media-types'
+import type { MediaFoldersResponse, MediaItem, VideoAsset } from '#shared/lib/media-types'
 // Media library picker. Single-select by default (featured images, SEO images, the
 // Image block); `multiple` is used by Gallery/Carousel image lists, where a
 // photographer adds a whole shoot at once — so it can filter by folder, sort by file
@@ -172,6 +172,38 @@ function onTileClick(file: MediaItem) {
 const canGenerateAiImage = computed(() => props.kind === 'image' || props.kind === 'any')
 const showAiGenerator = ref(false)
 
+// ── Cloudflare Stream video library tab (when kind === 'video') ──────────────
+const videoSource = ref<'library' | 'stream'>('library')
+const streamVideos = ref<VideoAsset[]>([])
+const streamLoading = ref(false)
+
+async function loadStreamVideos() {
+  if (props.kind !== 'video') return
+  streamLoading.value = true
+  try {
+    const query: Record<string, string> = { limit: '100' }
+    if (searchTerm.value) query.q = searchTerm.value
+    const list = await $fetch<VideoAsset[]>('/api/v1/media/video', { query })
+    streamVideos.value = list.filter(v => v.status === 'ready')
+  } catch {
+    streamVideos.value = []
+  } finally {
+    streamLoading.value = false
+  }
+}
+
+watch([videoSource, searchTerm], ([src]) => {
+  if (props.kind === 'video' && src === 'stream') void loadStreamVideos()
+})
+
+function pickStreamVideo(v: VideoAsset) {
+  emit('select', {
+    url: `https://iframe.videodelivery.net/${v.cloudflareStreamId}`,
+    altText: v.title,
+    caption: v.title,
+  })
+}
+
 async function onAiImageGenerated(url: string, mediaId?: string) {
   showAiGenerator.value = false
   if (!props.multiple) {
@@ -200,6 +232,52 @@ async function onAiImageGenerated(url: string, mediaId?: string) {
   </div>
 
   <div v-else class="space-y-3">
+    <div v-if="kind === 'video' && !multiple" class="flex items-center gap-1 border-b border-gray-200 dark:border-gray-800 pb-2">
+      <UButton
+        size="xs"
+        :variant="videoSource === 'library' ? 'soft' : 'ghost'"
+        :color="videoSource === 'library' ? 'primary' : 'neutral'"
+        icon="i-lucide-file-video"
+        @click="videoSource = 'library'"
+      >
+        Media files
+      </UButton>
+      <UButton
+        size="xs"
+        :variant="videoSource === 'stream' ? 'soft' : 'ghost'"
+        :color="videoSource === 'stream' ? 'primary' : 'neutral'"
+        icon="i-lucide-clapperboard"
+        @click="videoSource = 'stream'"
+      >
+        Stream videos
+      </UButton>
+    </div>
+
+    <template v-if="kind === 'video' && videoSource === 'stream'">
+      <UInput v-model="search" placeholder="Search Stream videos by title…" icon="i-lucide-search" class="w-full" />
+      <p v-if="streamLoading" class="text-sm text-center text-gray-400 py-4">Loading videos…</p>
+      <p v-else-if="!streamVideos.length" class="text-sm text-center text-gray-400 py-4">No ready Stream videos found</p>
+      <div v-else class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-96 overflow-y-auto">
+        <button
+          v-for="v in streamVideos"
+          :key="v.id"
+          type="button"
+          class="group text-left rounded-lg overflow-hidden border border-gray-200 dark:border-gray-800 hover:ring-2 ring-primary-500 transition-all bg-gray-50 dark:bg-gray-900"
+          @click="pickStreamVideo(v)"
+        >
+          <div class="relative aspect-video bg-black flex items-center justify-center overflow-hidden">
+            <img v-if="v.thumbnailUrl" :src="v.thumbnailUrl" :alt="v.title" loading="lazy" class="w-full h-full object-cover">
+            <UIcon v-else name="i-lucide-video" class="w-6 h-6 text-gray-500" />
+            <span v-if="v.duration" class="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/75 text-[10px] text-white">
+              {{ formatDuration(v.duration) }}
+            </span>
+          </div>
+          <p class="p-1.5 text-xs font-medium text-gray-900 dark:text-white truncate">{{ v.title }}</p>
+        </button>
+      </div>
+    </template>
+
+    <template v-else>
     <div class="flex flex-wrap gap-2">
       <UInput v-model="search" placeholder="Search by name, alt text or caption…" icon="i-lucide-search" class="flex-1 min-w-40" />
       <USelect v-model="folderId" :items="folderItems" class="w-52" aria-label="Folder" />
@@ -271,5 +349,6 @@ async function onAiImageGenerated(url: string, mediaId?: string) {
         Add {{ selectedIds.length || '' }} {{ selectedIds.length === 1 ? 'image' : 'images' }}
       </UButton>
     </div>
+    </template>
   </div>
 </template>

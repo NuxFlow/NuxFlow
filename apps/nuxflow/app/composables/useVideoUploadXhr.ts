@@ -11,20 +11,43 @@ export const TUS_CHUNK_BYTES = 50 * 1024 * 1024
 // Waits before each retry of a failed chunk; after the last, the upload gives up.
 const RETRY_DELAYS_MS = [1_000, 3_000, 10_000, 30_000, 60_000]
 
-function request(method: 'HEAD' | 'PATCH', url: string, opts: { offset?: number; body?: Blob; onProgress?: (sent: number) => void }): Promise<XMLHttpRequest> {
+function makeAbortError(): Error {
+  return Object.assign(new Error('Upload was cancelled.'), { aborted: true })
+}
+
+function request(
+  method: 'HEAD' | 'PATCH',
+  url: string,
+  opts: { offset?: number; body?: Blob; onProgress?: (sent: number) => void; signal?: AbortSignal },
+): Promise<XMLHttpRequest> {
   return new Promise((resolve, reject) => {
+    if (opts.signal?.aborted) {
+      reject(makeAbortError())
+      return
+    }
     const xhr = new XMLHttpRequest()
+    const onAbort = () => xhr.abort()
+    opts.signal?.addEventListener('abort', onAbort, { once: true })
+    const cleanup = () => opts.signal?.removeEventListener('abort', onAbort)
+
     if (opts.onProgress) {
       xhr.upload.onprogress = (e) => {
         if (e.lengthComputable) opts.onProgress!(e.loaded)
       }
     }
     xhr.onload = () => {
+      cleanup()
       if (xhr.status >= 200 && xhr.status < 300) resolve(xhr)
       else reject(Object.assign(new Error(`Upload failed (${xhr.status}): ${xhr.statusText || 'unknown error'}`), { status: xhr.status }))
     }
-    xhr.onerror = () => reject(new Error('Network error during upload — check your connection and try again.'))
-    xhr.onabort = () => reject(Object.assign(new Error('Upload was cancelled.'), { aborted: true }))
+    xhr.onerror = () => {
+      cleanup()
+      reject(new Error('Network error during upload — check your connection and try again.'))
+    }
+    xhr.onabort = () => {
+      cleanup()
+      reject(makeAbortError())
+    }
     xhr.open(method, url)
     xhr.setRequestHeader('Tus-Resumable', '1.0.0')
     if (method === 'PATCH') {
@@ -46,8 +69,7 @@ function serverOffset(xhr: XMLHttpRequest): number {
  * by media/videos.vue): the file goes straight to the upload URL the server created
  * (api/v1/media/video/token.post.ts), in chunks, so there's no 200 MB ceiling and a
  * dropped connection carries on where it stopped — after a failure it asks Stream how much
- * arrived (HEAD) and resumes from there. A plain `XMLHttpRequest` is used for its upload
- * progress events, which `$fetch` doesn't have.
+ * arrived (HEAD) and resumes from there. Supports cancellation via an AbortSignal.
  */
 export function useVideoUploadXhr() {
   async function uploadFileViaTus(
@@ -55,6 +77,7 @@ export function useVideoUploadXhr() {
     file: Blob,
     onProgress?: (progress: VideoUploadProgress) => void,
     wait: (ms: number) => Promise<void> = ms => new Promise(r => setTimeout(r, ms)),
+    signal?: AbortSignal,
   ): Promise<void> {
     const total = file.size
     const report = (loaded: number) => onProgress?.({ loaded, total, percent: total ? Math.round((loaded / total) * 100) : 100 })
@@ -63,21 +86,23 @@ export function useVideoUploadXhr() {
     report(0)
 
     while (offset < total) {
+      if (signal?.aborted) throw makeAbortError()
       const end = Math.min(offset + TUS_CHUNK_BYTES, total)
       try {
-        const xhr = await request('PATCH', url, { offset, body: file.slice(offset, end), onProgress: sent => report(offset + sent) })
+        const xhr = await request('PATCH', url, { offset, body: file.slice(offset, end), onProgress: sent => report(offset + sent), signal })
         offset = serverOffset(xhr)
         failures = 0
         report(offset)
       } catch (err) {
         const status = (err as { status?: number }).status
         // Cancelled, or a refusal retrying can't fix (the upload expired, is over its limits…).
-        if ((err as { aborted?: boolean }).aborted || (status && status >= 400 && status < 500 && status !== 409 && status !== 429)) throw err
+        if (signal?.aborted || (err as { aborted?: boolean }).aborted || (status && status >= 400 && status < 500 && status !== 409 && status !== 429)) throw err
         const delay = RETRY_DELAYS_MS[failures++]
         if (delay === undefined) throw err
         await wait(delay)
+        if (signal?.aborted) throw makeAbortError()
         try {
-          offset = serverOffset(await request('HEAD', url, {}))
+          offset = serverOffset(await request('HEAD', url, { signal }))
           report(offset)
         } catch {
           // Still offline — the next PATCH attempt will fail and wait again.

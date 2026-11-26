@@ -1,3 +1,5 @@
+import { eq } from 'drizzle-orm'
+import { users } from '@nuxflow/db/schema'
 import { useDb } from '../../../utils/db'
 import { requireAuth } from '../../../utils/permissions'
 import { getMediaByIdOrThrow } from '../../../utils/resource-queries'
@@ -5,7 +7,7 @@ import { requireSiteId } from '../../../utils/site-context'
 import { findMediaUsage } from '../../../utils/media-usage'
 
 // One library file, with where it's used on the site (the detail panel's "Used on" list and
-// the delete warning).
+// the delete warning) and who uploaded it.
 export default defineEventHandler(async (event) => {
   await requireAuth(event)
   const db = useDb(event)
@@ -13,5 +15,14 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
 
   const file = await getMediaByIdOrThrow(db, siteId, id)
-  return { ...file, usage: await findMediaUsage(db, siteId, file) }
+  const [usage, uploader] = await Promise.all([
+    findMediaUsage(db, siteId, file),
+    file.uploadedBy
+      ? db.query.users.findFirst({
+          where: eq(users.id, file.uploadedBy),
+          columns: { id: true, name: true, email: true },
+        })
+      : Promise.resolve(null),
+  ])
+  return { ...file, usage, uploader: uploader ?? null }
 })
