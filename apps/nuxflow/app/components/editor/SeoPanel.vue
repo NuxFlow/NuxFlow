@@ -289,7 +289,7 @@ const readabilityColor = computed(() => {
         </div>
 
         <UFormField label="Share title" hint="Optional — defaults to SEO title">
-          <UInput v-model="local.socialTitle" :placeholder="local.seoTitle || title || 'Uses the SEO or page title'" maxlength="200" size="sm" />
+          <UInput v-model="local.socialTitle" :placeholder="local.seoTitle || title || 'Same as SEO title'" maxlength="200" size="sm" />
         </UFormField>
         <UFormField label="Share description" hint="Optional — defaults to meta description">
           <UTextarea v-model="local.socialDescription" :placeholder="local.seoDescription || 'Uses the meta description'" :rows="2" maxlength="500" size="sm" class="w-full" />
