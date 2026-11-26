@@ -320,7 +320,7 @@ export async function getPublicItemsForTerms(
 export interface PublicListItem extends Omit<PublicPostCard, 'details'> {
   /** The type's custom-field values (Admin → Content types) — only with `withFields`, since
    * they include fields not meant for the page; callers format what's shown (pageDetails). */
-  fields?: Record<string, string | number | boolean | string[]> | null
+  fields?: Record<string, string | number | boolean | string[] | { id: string; title: string; path: string } | Array<Record<string, string | number>>> | null
 }
 
 /**

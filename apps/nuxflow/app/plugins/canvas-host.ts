@@ -86,13 +86,54 @@ export default defineNuxtPlugin((nuxtApp) => {
     async listClassPasses() {
       return call(() => publicFetch<{ passes: CanvasClassPass[]; canBuy: boolean }>('/api/public/class-passes'), 'Could not load passes')
     },
-    async listFieldOptions(source) {
-      // Only 'forms' today; the stored value stays the plain identifier (the form's address).
+    async listFieldOptions(source, context) {
       if (source === 'forms') {
         const data = await call(() => $fetch<AdminFormsResponse>('/api/v1/forms'), 'Could not load your forms')
         return data.forms
           .filter(f => f.slug !== 'contact')
           .map(f => ({ value: f.slug, label: f.status === 'active' ? f.name : `${f.name} (${f.status === 'draft' ? 'draft' : 'closed'})` }))
+      }
+      if (source === 'content-types') {
+        const data = await call(() => $fetch<{ types: Array<{ slug: string; name: string }> }>('/api/v1/content-types'), 'Could not load content types')
+        return (data.types ?? []).map(t => ({ value: t.slug, label: t.name }))
+      }
+      if (source === 'taxonomies') {
+        const data = await call(() => $fetch<{ taxonomies: Array<{ slug: string; name: string }> }>('/api/v1/taxonomies'), 'Could not load taxonomies')
+        return (data.taxonomies ?? []).map(t => ({ value: t.slug, label: t.name }))
+      }
+      if (source === 'terms' || source === 'collections') {
+        const taxSlug = source === 'collections' ? 'collection' : String(context?.taxonomy ?? '').trim()
+        if (!taxSlug) return []
+        const taxData = await call(() => $fetch<{ taxonomies: Array<{ id: string; slug: string }> }>('/api/v1/taxonomies'), 'Could not load taxonomies')
+        const tax = (taxData.taxonomies ?? []).find(t => t.slug === taxSlug)
+        if (!tax) return []
+        const termUrl: string = `/api/v1/taxonomies/${tax.id}/terms`
+        const termData = await call(() => $fetch<{ terms: Array<{ slug: string; name: string }> }>(termUrl), 'Could not load terms')
+        return (termData.terms ?? []).map(t => ({ value: t.slug, label: t.name }))
+      }
+      if (source === 'products') {
+        const url: string = '/api/v1/content'
+        const data = await call(() => $fetch<{ items: Array<{ slug: string; title: string }> }>(url, { query: { type: 'product', limit: 200 } }), 'Could not load products')
+        return (data.items ?? []).map(p => ({ value: p.slug, label: p.title }))
+      }
+      if (source === 'tiers') {
+        const data = await call(() => $fetch<{ tiers: Array<{ name: string; active?: boolean }> }>('/api/v1/memberships'), 'Could not load membership tiers')
+        return (data.tiers ?? []).map(t => ({ value: t.name, label: t.active === false ? `${t.name} (inactive)` : t.name }))
+      }
+      if (source === 'pages') {
+        const url: string = '/api/v1/content'
+        const data = await call(() => $fetch<{ items: Array<{ slug: string; title: string; typeSlug?: string; type?: { slug?: string } }> }>(url, { query: { limit: 200 } }), 'Could not load pages')
+        return (data.items ?? []).map((item) => {
+          const typeSlug = item.typeSlug ?? item.type?.slug ?? 'page'
+          const path = item.slug === 'home' && typeSlug === 'page'
+            ? '/'
+            : typeSlug === 'post'
+              ? `/blog/${item.slug}`
+              : typeSlug === 'page'
+                ? `/${item.slug}`
+                : `/${typeSlug}/${item.slug}`
+          return { value: path, label: `${item.title} (${path})` }
+        })
       }
       return []
     },

@@ -42,7 +42,17 @@ const bodySchema = z.object({
   ...contentPageFields,
   settings: z.record(z.string(), z.unknown()).optional(),
   // The content type's custom fields (Admin → Content types), checked against its definitions.
-  fields: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])).nullable().optional(),
+  fields: z.record(
+    z.string(),
+    z.union([
+      z.string(),
+      z.number(),
+      z.boolean(),
+      z.array(z.string()),
+      z.object({ id: z.string(), title: z.string(), path: z.string() }),
+      z.array(z.record(z.string(), z.union([z.string(), z.number()]))),
+    ]),
+  ).nullable().optional(),
   locale: z.string().max(10).optional(),
   sourceItemId: z.string().nullable().optional(),
   ...contentDateFields,

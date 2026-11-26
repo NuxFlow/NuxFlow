@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
-import type { FieldSchema, SpacingValue } from '../types'
+import type { FieldSchema, SelectOption, SpacingValue } from '../types'
+import { useCanvasHost } from '../host'
 import RichTextInput from './RichTextInput.vue'
 import FieldImages from './FieldImages.vue'
 import FieldList from './FieldList.vue'
@@ -23,6 +24,7 @@ defineOptions({ name: 'FieldRenderer' })
 const props = defineProps<{
   field: FieldSchema
   modelValue: unknown
+  context?: Record<string, unknown>
 }>()
 
 const emit = defineEmits<{
@@ -105,11 +107,38 @@ function applyAlternative(alt: string) {
   noteApplied()
   dismissAlternatives()
 }
+
+// ── Page URL picker (for url fields without mediaKind) ───────────────────────
+const host = useCanvasHost()
+const showPagePicker = ref(false)
+const pageOptions = ref<SelectOption[] | null>(null)
+const pagePickerLoading = ref(false)
+
+async function togglePagePicker() {
+  showPagePicker.value = !showPagePicker.value
+  if (showPagePicker.value && pageOptions.value === null && host.listFieldOptions) {
+    pagePickerLoading.value = true
+    try {
+      pageOptions.value = await host.listFieldOptions('pages')
+    }
+    catch {
+      pageOptions.value = []
+    }
+    finally {
+      pagePickerLoading.value = false
+    }
+  }
+}
+
+function pickPage(path: string) {
+  update(path)
+  showPagePicker.value = false
+}
 </script>
 
 <template>
-  <!-- Picked from the site's own data (a form, …) -->
-  <FieldSourceSelect v-if="field.source" :field="field" :model-value="modelValue" @update:model-value="update" />
+  <!-- Picked from the site's own data (a form, taxonomy, product, tier…) -->
+  <FieldSourceSelect v-if="field.source" :field="field" :model-value="modelValue" :context="context" @update:model-value="update" />
 
   <!-- Text / URL -->
   <div v-else-if="field.type === 'text' || field.type === 'url'" class="space-y-1.5">
@@ -157,6 +186,26 @@ function applyAlternative(alt: string) {
       label="Choose from library"
       @select="update($event.url)"
     />
+
+    <div v-else-if="field.type === 'url' && host.listFieldOptions" class="space-y-1">
+      <button
+        type="button"
+        class="inline-flex items-center gap-1 text-xs text-primary-600 dark:text-primary-400 hover:underline"
+        @click="togglePagePicker"
+      >
+        <UIcon name="i-lucide-file-text" mode="svg" class="w-3 h-3" />
+        {{ showPagePicker ? 'Hide site pages' : 'Pick a site page' }}
+      </button>
+      <select
+        v-if="showPagePicker"
+        :disabled="pagePickerLoading"
+        class="w-full px-2.5 py-1 text-xs rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500"
+        @change="pickPage(($event.target as HTMLSelectElement).value)"
+      >
+        <option value="">{{ pagePickerLoading ? 'Loading pages…' : (pageOptions?.length ? 'Choose a page…' : 'No pages found') }}</option>
+        <option v-for="opt in pageOptions ?? []" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+      </select>
+    </div>
 
     <AiAlternativesPicker
       :alternatives="aiAlternatives"
