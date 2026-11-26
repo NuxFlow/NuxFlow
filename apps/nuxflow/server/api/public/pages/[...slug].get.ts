@@ -12,6 +12,7 @@ import { checkContentAccess } from '../../../utils/content-access'
 import { requireSiteId } from '../../../utils/site-context'
 import { markPrivateVideos } from '../../../utils/stream'
 import { addGalleryCameraDetails } from '../../../utils/gallery-camera'
+import { collectMediaVariants, extractImageUrlsFromContent } from '../../../utils/media-variants'
 import { pageDetails, parseFieldDefs } from '../../../../shared/lib/custom-fields'
 import { parseEpisode } from '../../../../shared/lib/podcast'
 import { describePageVideos, hasVideoBlocks } from '../../../utils/video-seo'
@@ -304,10 +305,21 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
   // The featured image's alt text comes from the media library, read live, so describing
   // a picture in Media updates every page that uses it.
   const ogImage = page.ogImage || sourcePageResolved?.ogImage || null
-  const ogImageAlt = ogImage
-    ? (await db.select({ altText: media.altText }).from(media)
-        .where(and(eq(media.siteId, siteId), eq(media.url, ogImage))).limit(1))[0]?.altText || null
-    : null
+  const pageImageUrls = extractImageUrlsFromContent(content, [
+    ogImage,
+    author?.image,
+    prevPost?.ogImage,
+    nextPost?.ogImage,
+    ...(relatedPosts ?? []).map(p => p.ogImage),
+  ])
+  const [ogImageAlt, mediaVariants] = await Promise.all([
+    ogImage
+      ? db.select({ altText: media.altText }).from(media)
+          .where(and(eq(media.siteId, siteId), eq(media.url, ogImage))).limit(1)
+          .then(rows => rows[0]?.altText || null)
+      : Promise.resolve(null),
+    collectMediaVariants(db, siteId, pageImageUrls),
+  ])
 
   return {
     id: page.id,
@@ -380,5 +392,6 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     prevPost,
     nextPost,
     relatedPosts,
+    ...(Object.keys(mediaVariants).length > 0 ? { mediaVariants } : {}),
   }
 }

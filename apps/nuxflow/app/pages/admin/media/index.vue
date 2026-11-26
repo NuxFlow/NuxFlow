@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BulkAltTextResult, MediaFolder, MediaFoldersResponse, MediaItem } from '#shared/lib/media-types'
+import { mediaThumbUrl, type BulkAltTextResult, type MediaFolder, type MediaFoldersResponse, type MediaItem } from '#shared/lib/media-types'
 import type { MediaDetailForm } from '~/components/admin/media/MediaDetailPanel.vue'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -110,7 +110,87 @@ const bulkAltLoading = computed(() => isRunning('bulkAlt'))
 const bulkAltProgress = ref({ done: 0, failed: 0 })
 let bulkAltCancelled = false
 
-onBeforeUnmount(() => { bulkAltCancelled = true })
+// ── Bulk responsive variants ("Generate image sizes") ─────────────────────────
+// Backfills pre-generated WebP sizes (400w/960w/1600w) for existing or server-imported
+// R2 images in the browser — zero Worker CPU/RAM and zero Cloudflare Image Transformations.
+interface MissingVariantsResponse {
+  total: number
+  hasMore: boolean
+  items: Array<{ id: string; url: string; originalName: string; mimeType: string; width: number | null; height: number | null }>
+}
+const bulkVariantsLoading = computed(() => isRunning('bulkVariants'))
+const bulkVariantsProgress = ref({ done: 0, skipped: 0, failed: 0, total: 0 })
+let bulkVariantsCancelled = false
+
+onBeforeUnmount(() => {
+  bulkAltCancelled = true
+  bulkVariantsCancelled = true
+})
+
+async function runBulkImageVariants() {
+  if (bulkVariantsLoading.value) {
+    bulkVariantsCancelled = true
+    return
+  }
+  bulkVariantsCancelled = false
+  bulkVariantsProgress.value = { done: 0, skipped: 0, failed: 0, total: 0 }
+  const skipIds: string[] = []
+
+  const finished = await run(async () => {
+    for (let batch = 0; batch < 100 && !bulkVariantsCancelled; batch++) {
+      const res = await $fetch<MissingVariantsResponse>('/api/v1/media/variants/missing', {
+        query: { limit: '20', ...(skipIds.length ? { skipIds: skipIds.join(',') } : {}) },
+      })
+      if (batch === 0) bulkVariantsProgress.value.total = res.total
+      if (!res.items.length) break
+
+      for (const item of res.items) {
+        if (bulkVariantsCancelled) break
+        try {
+          const imgRes = await fetch(item.url)
+          if (!imgRes.ok) throw new Error(`HTTP ${imgRes.status}`)
+          const blob = await imgRes.blob()
+          const generated = await generateImageVariants(blob, item.originalName)
+          const fd = new FormData()
+          if (generated?.width) fd.append('width', String(generated.width))
+          if (generated?.height) fd.append('height', String(generated.height))
+          if (generated && generated.variants.length > 0) {
+            for (const v of generated.variants) fd.append(`variant_${v.width}`, v.file)
+          } else {
+            fd.append('none', '1')
+          }
+          await $fetch(`/api/v1/media/${item.id}/variants`, { method: 'POST', body: fd })
+          if (generated && generated.variants.length > 0) bulkVariantsProgress.value.done++
+          else bulkVariantsProgress.value.skipped++
+        } catch {
+          bulkVariantsProgress.value.failed++
+          skipIds.push(item.id)
+        }
+      }
+      if (!res.hasMore) break
+    }
+    await refreshMedia()
+    return true
+  }, { errorTitle: 'Failed to generate image sizes', key: 'bulkVariants' })
+
+  if (finished) {
+    const { done, skipped, failed } = bulkVariantsProgress.value
+    if (done === 0 && skipped === 0 && failed === 0) {
+      toast.add({ title: 'All images already have responsive sizes', color: 'info' })
+    } else {
+      const parts = [
+        done ? `${done} resized` : '',
+        skipped ? `${skipped} already small` : '',
+        failed ? `${failed} failed` : '',
+      ].filter(Boolean)
+      toast.add({
+        title: bulkVariantsCancelled ? 'Image sizing paused' : 'Image sizes generated',
+        description: parts.join(', '),
+        color: failed ? 'warning' : 'success',
+      })
+    }
+  }
+}
 
 async function runBulkAltText() {
   bulkAltCancelled = false
@@ -162,7 +242,7 @@ async function uploadFiles(fileList: File[]) {
       }
       try {
         const fd = new FormData()
-        fd.append('file', file)
+        await appendFileWithVariants(fd, file)
         const result = await $fetch<{ id: string }>('/api/v1/media/upload', { method: 'POST', body: fd })
         if (selectedFolderId.value !== undefined && selectedFolderId.value !== null) {
           const url: string = `/api/v1/media/${result.id}`
@@ -344,7 +424,7 @@ async function replaceDetailFile(nextFile: File) {
   const target = detail.value
   await run(async () => {
     const fd = new FormData()
-    fd.append('file', nextFile)
+    await appendFileWithVariants(fd, nextFile)
     const url: string = `/api/v1/media/${target.id}/replace`
     await $fetch<unknown>(url, { method: 'POST', body: fd })
     await refresh()
@@ -496,6 +576,17 @@ async function copyUrl(url: string) {
         </UButton>
         <UButton
           v-if="can('editor')"
+          icon="i-lucide-scaling"
+          variant="outline"
+          size="sm"
+          :loading="bulkVariantsLoading"
+          title="Generate responsive WebP thumbnails and sizes for older or imported images"
+          @click="runBulkImageVariants"
+        >
+          {{ bulkVariantsLoading ? `Sizing… ${bulkVariantsProgress.done + bulkVariantsProgress.skipped + bulkVariantsProgress.failed}${bulkVariantsProgress.total ? ` / ${bulkVariantsProgress.total}` : ''}` : 'Generate sizes' }}
+        </UButton>
+        <UButton
+          v-if="can('editor')"
           icon="i-lucide-sparkles"
           variant="outline"
           size="sm"
@@ -604,8 +695,9 @@ async function copyUrl(url: string) {
             </label>
             <img
               v-if="isImage(file.mimeType)"
-              :src="file.url"
+              :src="mediaThumbUrl(file)"
               :alt="file.altText || file.originalName"
+              loading="lazy"
               class="w-full h-full object-cover"
             >
             <div v-else class="w-full h-full flex flex-col items-center justify-center gap-1 p-2">
@@ -659,7 +751,7 @@ async function copyUrl(url: string) {
                 <td class="py-2 px-3">
                   <div class="flex items-center gap-3 min-w-0">
                     <div class="w-9 h-9 rounded bg-gray-100 dark:bg-gray-800 overflow-hidden shrink-0 flex items-center justify-center">
-                      <img v-if="isImage(file.mimeType)" :src="file.url" :alt="file.altText || file.originalName" class="w-full h-full object-cover">
+                      <img v-if="isImage(file.mimeType)" :src="mediaThumbUrl(file)" :alt="file.altText || file.originalName" loading="lazy" class="w-full h-full object-cover">
                       <UIcon v-else name="i-lucide-file" class="w-4 h-4 text-gray-400" />
                     </div>
                     <div class="min-w-0">

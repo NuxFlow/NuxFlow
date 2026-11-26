@@ -27,7 +27,7 @@ export function isSiteStorageKey(siteId: string, key: string): boolean {
 export async function deleteStoredMedia(
   event: H3Event,
   siteId: string,
-  file: { storageKey: string; storageProvider: string },
+  file: { storageKey: string; storageProvider: string; variants?: Record<string, { key: string }> | null },
 ): Promise<boolean> {
   if (file.storageProvider === 'local') return true
   if (!isSiteStorageKey(siteId, file.storageKey)) {
@@ -42,6 +42,14 @@ export async function deleteStoredMedia(
   const provider = active?.name === file.storageProvider ? active : await findStoredMediaProvider(siteEvent, file.storageProvider)
   if (!provider) return false
   await provider.delete(file.storageKey)
+  // Best-effort cleanup of any pre-generated responsive variant files stored alongside it.
+  if (file.variants && typeof file.variants === 'object') {
+    for (const v of Object.values(file.variants)) {
+      if (v?.key && v.key !== file.storageKey && isSiteStorageKey(siteId, v.key)) {
+        await provider.delete(v.key).catch(() => {})
+      }
+    }
+  }
   return true
 }
 

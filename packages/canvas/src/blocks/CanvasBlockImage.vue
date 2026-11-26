@@ -50,6 +50,19 @@ const widthClass = computed(() => ({
   sm: 'w-full max-w-lg',
 }[props.width ?? 'full']))
 
+const displayMaxWidth = computed(() => ({
+  full: 1600,
+  lg: 1024,
+  md: 768,
+  sm: 512,
+}[props.width ?? 'full']))
+
+const imageSizes = computed(() => {
+  if (props.width === 'full') return '100vw'
+  const px = displayMaxWidth.value
+  return `(max-width: ${px}px) 100vw, ${px}px`
+})
+
 const wrapClass = computed(() => ({
   left: 'mr-auto',
   center: 'mx-auto',
@@ -82,6 +95,8 @@ function handleClick() {
         :alt="alt"
         :width="image.width"
         :height="image.height"
+        :max-width="displayMaxWidth"
+        :sizes="imageSizes"
         class="w-full"
         :class="[{ 'rounded-xl': rounded, 'object-cover': cropped }, lightbox ? 'cursor-zoom-in' : '']"
         :style="{ objectPosition: focus, ...(cropped ? { aspectRatio: aspect } : {}) }"

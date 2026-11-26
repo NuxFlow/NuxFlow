@@ -1,6 +1,7 @@
 import { requireRole } from '../../../utils/permissions'
 import { getActiveProvider } from '../../../utils/media-providers/index'
 import { MAX_MEDIA_UPLOAD_BYTES, storeMediaFile } from '../../../utils/media-upload'
+import { extractVariantFiles } from '../../../utils/media-variants'
 import { created, httpError } from '../../../utils/response'
 import { requireSiteId } from '../../../utils/site-context'
 import { queuePluginHook } from '../../../utils/plugin-hooks'
@@ -16,7 +17,7 @@ export default defineEventHandler(async (event) => {
   // request can lack Content-Length (chunked transfer) and skip this check entirely — the
   // post-buffering size check still catches those, just without the early-exit benefit.
   const contentLength = Number(getHeader(event, 'content-length') ?? 0)
-  if (contentLength > MAX_MEDIA_UPLOAD_BYTES) {
+  if (contentLength > MAX_MEDIA_UPLOAD_BYTES + 6 * 1024 * 1024) {
     throw httpError({ status: 413, message: 'File too large (max 20 MB)' })
   }
 
@@ -27,7 +28,8 @@ export default defineEventHandler(async (event) => {
   const file = formData.get('file') as File | null
   if (!file) throw badRequest('No file provided')
 
-  const stored = await storeMediaFile(event, provider, { file, userId, siteId })
+  const variants = extractVariantFiles(formData)
+  const stored = await storeMediaFile(event, provider, { file, userId, siteId, variants })
   queuePluginHook(event, siteId, 'media.uploaded', {
     id: stored.id,
     filename: file.name,

@@ -3,7 +3,7 @@ import { localizeSeoDefaults, localizeSiteName, localizeTaxonomyName, localizeTe
 import type { PublicSite } from '#shared/lib/public-site-types'
 import type { TierSummary } from '#shared/lib/membership-types'
 import Paywall from '~/components/memberships/Paywall.vue'
-import { NuxImage } from '@nuxflow/canvas'
+import { imageVariantsMapKey, NuxImage } from '@nuxflow/canvas'
 import type { PublicSiteInfo } from '~/utils/seo'
 import type { PublicPage, PublicTerm } from '#shared/lib/public-page-types'
 import type { FieldDetail } from '#shared/lib/custom-fields'
@@ -32,6 +32,8 @@ interface GateData {
 const { data: page, error, refresh } = await useFetch<PublicPage>(() => `/api/public/pages/${props.slugPath}`, {
   headers: useRequestHeaders(['host', 'cookie']),
 })
+
+provide(imageVariantsMapKey, computed(() => page.value?.mediaVariants ?? {}))
 
 // A missing or broken page renders its message here rather than through Nuxt's error
 // page, so tell the visitor-analytics beacon (page-views.client.ts) not to count it. A

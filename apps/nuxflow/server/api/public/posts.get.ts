@@ -10,6 +10,7 @@ import { parseQuery } from '../../utils/validate'
 import { fieldFilterConditions, fieldSortOrder, publicFilterDefs } from '../../utils/field-filters'
 import { pageDetails, parseFieldDefs } from '../../../shared/lib/custom-fields'
 import type { PostsResponse } from '../../../shared/lib/listing-types'
+import { collectMediaVariants } from '../../utils/media-variants'
 
 const CACHE_MAX_AGE = 300
 /** How many of an item's details a listing card shows. */
@@ -82,6 +83,7 @@ export default defineEventHandler(async (event) => {
       ...item,
       ...(defs.length ? { details: pageDetails(defs, fields).slice(0, CARD_DETAILS).map(({ key, label, text }) => ({ key, label, text })) } : {}),
     }))
+    const mediaVariants = await collectMediaVariants(db, siteId, posts.map(p => p.ogImage))
     return {
       posts,
       total: result.total,
@@ -90,6 +92,7 @@ export default defineEventHandler(async (event) => {
       totalPages: Math.ceil(result.total / limit),
       // The filters a listing of this type offers (the Posts block's "Show filters").
       ...(defs.length ? { filters: publicFilterDefs(defs) } : {}),
+      ...(Object.keys(mediaVariants).length > 0 ? { mediaVariants } : {}),
     } satisfies PostsResponse
   })
 })

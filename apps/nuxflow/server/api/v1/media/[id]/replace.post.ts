@@ -17,6 +17,8 @@ import { httpError } from '../../../../utils/response'
 import { isDemoMode } from '../../../../utils/demo-mode'
 import { rewriteReferences } from '../../../../utils/media-migration'
 import { purgeAllPublicPages, purgeContentCache } from '../../../../utils/edge-cache'
+import { extractVariantFiles, uploadMediaVariants } from '../../../../utils/media-variants'
+import { isSiteStorageKey } from '../../../../utils/media-providers/storage-delete'
 
 export default defineEventHandler(async (event) => {
   const { userId, role } = await requireRole(event, 'author')
@@ -25,7 +27,7 @@ export default defineEventHandler(async (event) => {
   const db = useDb(event)
 
   const contentLength = Number(getHeader(event, 'content-length') ?? 0)
-  if (contentLength > MAX_MEDIA_UPLOAD_BYTES) {
+  if (contentLength > MAX_MEDIA_UPLOAD_BYTES + 6 * 1024 * 1024) {
     throw httpError({ status: 413, message: 'File too large (max 20 MB)' })
   }
 
@@ -53,13 +55,16 @@ export default defineEventHandler(async (event) => {
 
   const rawExt = file.name.split('.').pop() ?? ''
   const ext = /^[a-z0-9]{1,10}$/i.test(rawExt) ? rawExt : 'bin'
-  const newStorageKey = `${siteId}/${ulid()}.${ext}`
+  const newBaseId = ulid()
+  const newStorageKey = `${siteId}/${newBaseId}.${ext}`
 
   const uploadFile = mimeType === 'image/svg+xml'
     ? new File([sanitizeSvg(await file.text())], file.name, { type: mimeType })
     : new File([file], file.name, { type: mimeType })
 
-  const sizeDelta = Math.max(0, uploadFile.size - existing.size)
+  const variantFiles = extractVariantFiles(formData)
+  const variantBytes = variantFiles.reduce((sum, v) => sum + v.file.size, 0)
+  const sizeDelta = Math.max(0, uploadFile.size + variantBytes - existing.size)
   if (sizeDelta > 0) await assertWithinPlan(event, 'storage', sizeDelta)
 
   let url: string
@@ -69,6 +74,11 @@ export default defineEventHandler(async (event) => {
     if (isHttpError(err)) throw err
     throw httpError({ status: 502, message: mediaErrorMessage(err) })
   }
+
+  const uploadedVariants = variantFiles.length
+    ? await uploadMediaVariants(provider, siteId, newBaseId, variantFiles)
+    : {}
+  const variantsValue = Object.keys(uploadedVariants).length > 0 ? uploadedVariants : null
 
   let metadata: Record<string, unknown> | null = null
   let dimensions: { width: number; height: number } | null = null
@@ -96,6 +106,7 @@ export default defineEventHandler(async (event) => {
     url,
     storageProvider: provider.name as 'cloudflare' | 'local' | 'r2',
     storageKey: newStorageKey,
+    variants: variantsValue,
     metadata,
   }
 
@@ -115,6 +126,9 @@ export default defineEventHandler(async (event) => {
     await batchWithAudit(db, [mediaUpdate], auditInsert)
   } catch (err) {
     await provider.delete(newStorageKey).catch(() => {})
+    for (const v of Object.values(uploadedVariants)) {
+      await provider.delete(v.key).catch(() => {})
+    }
     throw err
   }
 
@@ -130,13 +144,20 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Best-effort cleanup of the old stored blob.
+  // Best-effort cleanup of the old stored blob and any old responsive variants.
   if (existing.storageKey && existing.storageKey !== newStorageKey) {
     try {
       const oldProvider = await findStoredMediaProvider(event, existing.storageProvider)
       await oldProvider?.delete(existing.storageKey)
+      if (oldProvider && existing.variants) {
+        for (const oldVar of Object.values(existing.variants)) {
+          if (oldVar?.key && isSiteStorageKey(siteId, oldVar.key)) {
+            await oldProvider.delete(oldVar.key).catch(() => {})
+          }
+        }
+      }
     } catch { /* best-effort */ }
   }
 
-  return { id, url, width: dimensions?.width ?? null, height: dimensions?.height ?? null, size: uploadFile.size, mimeType, originalName: updateSet.originalName }
+  return { id, url, width: dimensions?.width ?? null, height: dimensions?.height ?? null, size: uploadFile.size, mimeType, originalName: updateSet.originalName, variants: variantsValue }
 })

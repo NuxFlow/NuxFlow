@@ -3,6 +3,14 @@ import { sql } from 'drizzle-orm'
 import { sites } from './sites'
 import { users } from './users'
 
+export interface MediaVariantEntry {
+  key: string
+  url: string
+  size?: number
+}
+
+export type MediaVariantsMap = Record<string, MediaVariantEntry>
+
 export const media = sqliteTable('media', {
   id: text('id').primaryKey(),
   siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
@@ -26,6 +34,8 @@ export const media = sqliteTable('media', {
   // that migration's DROP TABLE step). media/folders/[id].delete.ts already nulls this
   // out explicitly before removing a folder.
   folderId: text('folder_id'),
+  /** Pre-generated responsive WebP variants keyed by pixel width (e.g. "400", "960", "1600"). */
+  variants: text('variants', { mode: 'json' }).$type<MediaVariantsMap>(),
   metadata: text('metadata', { mode: 'json' }).$type<Record<string, unknown>>(),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [

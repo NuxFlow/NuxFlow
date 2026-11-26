@@ -109,4 +109,6 @@ export interface PublicPage {
   prevPost?: PageNavLink | null
   nextPost?: PageNavLink | null
   relatedPosts?: PageNavLink[] | null
+  /** Pre-generated responsive variant URLs (`originalUrl -> { "400": url, ... }`) for images on this page. */
+  mediaVariants?: Record<string, Record<string, string>>
 }
