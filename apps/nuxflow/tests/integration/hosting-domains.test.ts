@@ -81,6 +81,11 @@ const { default: addDomain } = await import('../../server/api/accounts/hosting/d
 const { default: checkDomain } = await import('../../server/api/accounts/hosting/domains/check.post')
 const { default: makeMain } = await import('../../server/api/accounts/hosting/domains/primary.post')
 const { default: removeDomain } = await import('../../server/api/accounts/hosting/domains/index.delete')
+const { default: adminListDomains } = await import('../../server/api/v1/admin/sites/[id]/domains/index.get')
+const { default: adminAddDomain } = await import('../../server/api/v1/admin/sites/[id]/domains/index.post')
+const { default: adminCheckDomain } = await import('../../server/api/v1/admin/sites/[id]/domains/check.post')
+const { default: adminMakeMain } = await import('../../server/api/v1/admin/sites/[id]/domains/primary.post')
+const { default: adminRemoveDomain } = await import('../../server/api/v1/admin/sites/[id]/domains/index.delete')
 const { default: patchSite } = await import('../../server/api/v1/admin/sites/[id].patch')
 const { deleteSiteCompletely } = await import('../../server/utils/site-deletion')
 
@@ -278,7 +283,67 @@ describe('everything else that depends on addresses', () => {
       .rejects.toMatchObject({ statusCode: 409 })
     await getCurrentTestDb().delete(sites).where(eq(sites.id, other))
   })
+})
 
+describe('Super Admin managing extra domains on a hand-made site (no subscription)', () => {
+  function asSuper(siteId: string, body?: unknown): H3Event {
+    return createMockEvent({
+      siteId: PRIMARY,
+      headers: { host: 'platform.test' },
+      session: { user: { id: operatorId, name: 'Op', email: 'op@dom.test' } },
+      params: { id: siteId },
+      body,
+    }) as unknown as H3Event
+  }
+
+  it('rejects non-super-admins with 403', async () => {
+    const handmade = await seedSite(getCurrentTestDb(), { domain: 'handmade-gate.sites.test' })
+    try {
+      const e = createMockEvent({
+        siteId: PRIMARY,
+        headers: { host: 'platform.test' },
+        session: { user: { id: ownerId, name: 'Owner', email: 'owner@dom.test' } },
+        params: { id: handmade },
+        body: { hostname: 'www.handmade.co.uk' },
+      }) as unknown as H3Event
+      for (const h of [adminListDomains, adminAddDomain, adminCheckDomain, adminMakeMain, adminRemoveDomain]) {
+        await expect((h as Handler)(e)).rejects.toMatchObject({ statusCode: 403 })
+      }
+    }
+    finally {
+      await getCurrentTestDb().delete(sites).where(eq(sites.id, handmade))
+    }
+  })
+
+  it('adds, checks, promotes to main, and removes custom domains on a hand-made site', async () => {
+    const db = getCurrentTestDb()
+    const handmade = await seedSite(db, { domain: 'handmade.sites.test' })
+    try {
+      const initial = await (adminListDomains as Handler)(asSuper(handmade)) as Panel
+      expect(initial.available).toBe(true)
+      expect(initial.domains).toHaveLength(1)
+      expect(initial.domains[0]).toMatchObject({ hostname: 'handmade.sites.test', main: true })
+
+      const afterAdd = await (adminAddDomain as Handler)(asSuper(handmade, { hostname: 'www.handmade.co.uk' })) as Panel
+      expect(afterAdd.domains.map(d => d.hostname)).toEqual(['handmade.sites.test', 'www.handmade.co.uk'])
+
+      goLive('www.handmade.co.uk')
+      const afterCheck = await (adminCheckDomain as Handler)(asSuper(handmade, { hostname: 'www.handmade.co.uk' })) as Panel
+      expect(afterCheck.domains.find(d => d.hostname === 'www.handmade.co.uk')?.live).toBe(true)
+
+      const afterMain = await (adminMakeMain as Handler)(asSuper(handmade, { hostname: 'www.handmade.co.uk' })) as Panel
+      expect(afterMain.domains.map(d => [d.hostname, d.main])).toEqual([['www.handmade.co.uk', true], ['handmade.sites.test', false]])
+
+      const afterRemove = await (adminRemoveDomain as Handler)(asSuper(handmade, { hostname: 'handmade.sites.test' })) as Panel
+      expect(afterRemove.domains.map(d => d.hostname)).toEqual(['www.handmade.co.uk'])
+    }
+    finally {
+      await db.delete(sites).where(eq(sites.id, handmade))
+    }
+  })
+})
+
+describe('site deletion cleanup', () => {
   it("deleting a site removes its domains from Cloudflare", async () => {
     await call(addDomain, { hostname: 'www.cafe.co.uk' })
     await getCurrentTestDb().update(hostingSubscriptions).set({ status: 'canceled' }).where(and(eq(hostingSubscriptions.id, SUB)))

@@ -25,6 +25,8 @@ export const siteChangesSchema = z.object({
   timezone: siteTimezoneSchema.optional(),
   /** null = the built-in unlimited plan. */
   hostingPlanId: z.string().nullable().optional(),
+  /** Private notes for the platform operator (null/empty clears them). */
+  operatorNotes: z.string().max(4000).nullable().optional(),
 })
 
 export type SiteChanges = z.infer<typeof siteChangesSchema>
@@ -77,9 +79,14 @@ export async function updateSiteRecord(event: H3Event, siteId: string, changes: 
   const body = { ...changes }
   const existing = await db.query.sites.findFirst({
     where: eq(sites.id, siteId),
-    columns: { domain: true, status: true, name: true, locale: true, timezone: true, hostingPlanId: true },
+    columns: { domain: true, status: true, name: true, locale: true, timezone: true, hostingPlanId: true, operatorNotes: true },
   })
   if (!existing) return false
+
+  if (body.operatorNotes !== undefined) {
+    const trimmed = body.operatorNotes?.trim() ?? ''
+    body.operatorNotes = trimmed ? trimmed : null
+  }
 
   if (body.domain !== undefined) body.domain = await assertDomainAvailable(db, body.domain, siteId)
 

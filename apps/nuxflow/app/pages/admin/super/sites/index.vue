@@ -58,14 +58,19 @@ const siteStatus = ref('all')
 const siteStatusOptions = [
   { label: 'Any status', value: 'all' },
   { label: 'Active', value: 'active' },
+  { label: 'Waiting for setup', value: 'pending_setup' },
   { label: 'Maintenance', value: 'maintenance' },
   { label: 'Suspended', value: 'suspended' },
 ]
 const items = computed(() => {
   const q = siteSearch.value.trim().toLowerCase()
   return (data.value?.sites ?? []).filter(s =>
-    (siteStatus.value === 'all' || s.status === siteStatus.value)
-    && (!q || s.name.toLowerCase().includes(q) || s.domain.toLowerCase().includes(q)))
+    (siteStatus.value === 'all'
+      || (siteStatus.value === 'pending_setup' ? !s.setupCompleted : s.status === siteStatus.value))
+    && (!q
+      || s.name.toLowerCase().includes(q)
+      || s.domain.toLowerCase().includes(q)
+      || (s.operatorNotes?.toLowerCase().includes(q) ?? false)))
 })
 
 type Color = 'success' | 'warning' | 'error' | 'primary' | 'neutral'
@@ -92,7 +97,46 @@ const editForm = reactive({
   locale: 'en',
   timezone: 'UTC',
   hostingPlanId: UNLIMITED,
+  operatorNotes: '',
 })
+
+const isDomainsOpen = ref(false)
+const domainsSite = ref<SiteListing | null>(null)
+function openDomains(site: SiteListing) {
+  domainsSite.value = site
+  isDomainsOpen.value = true
+}
+
+const isSetupLinkOpen = ref(false)
+const setupLinkSite = ref<SiteListing | null>(null)
+const regeneratedSetupUrl = ref('')
+const copiedSetupUrl = ref(false)
+const { loading: regeneratingSetupLink, run: runRegenerateSetupLink } = useAdminAction()
+
+function openSetupLink(site: SiteListing) {
+  setupLinkSite.value = site
+  regeneratedSetupUrl.value = ''
+  copiedSetupUrl.value = false
+  isSetupLinkOpen.value = true
+}
+
+async function regenerateSetupLink() {
+  const site = setupLinkSite.value
+  if (!site) return
+  const url: string = `/api/v1/admin/sites/${site.id}/setup-link`
+  const res = await runRegenerateSetupLink(
+    () => $fetch<{ id: string; domain: string; setupToken: string }>(url, { method: 'POST' }),
+    { successTitle: 'New setup link generated', errorTitle: "Couldn't generate setup link" },
+  )
+  if (res) regeneratedSetupUrl.value = `https://${res.domain}/setup?token=${res.setupToken}`
+}
+
+async function copyRegeneratedSetupUrl() {
+  if (!regeneratedSetupUrl.value) return
+  await navigator.clipboard.writeText(regeneratedSetupUrl.value)
+  copiedSetupUrl.value = true
+  setTimeout(() => { copiedSetupUrl.value = false }, 2000)
+}
 
 const isDeleteOpen = ref(false)
 const deleteConfirmText = ref('')
@@ -112,6 +156,7 @@ function openEdit(site: SiteListing) {
   editForm.locale = site.locale || 'en'
   editForm.timezone = site.timezone || 'UTC'
   editForm.hostingPlanId = site.hostingPlanId ?? UNLIMITED
+  editForm.operatorNotes = site.operatorNotes ?? ''
   isEditOpen.value = true
 }
 
@@ -132,6 +177,7 @@ async function saveSite() {
         status: editForm.status,
         locale: editForm.locale,
         timezone: editForm.timezone,
+        operatorNotes: editForm.operatorNotes.trim() || null,
         // Left out while the switch is off, so a site keeps its plan for when it's back on.
         ...(hostingPlatform ? { hostingPlanId: editForm.hostingPlanId === UNLIMITED ? null : editForm.hostingPlanId } : {}),
       },
@@ -213,6 +259,17 @@ async function deleteSite() {
 
     <UCard>
       <UTable :data="items" :columns="columns">
+        <template #name-cell="{ row }">
+          <div class="flex items-center gap-1.5">
+            <span class="text-sm font-medium text-gray-900 dark:text-white">{{ row.original.name }}</span>
+            <UIcon
+              v-if="row.original.operatorNotes"
+              name="i-lucide-sticky-note"
+              class="size-3.5 text-amber-500 shrink-0"
+              :title="row.original.operatorNotes"
+            />
+          </div>
+        </template>
         <template #poolId-cell="{ row }">
           <span class="text-sm" :class="row.original.poolId ? 'text-gray-900 dark:text-white' : 'text-gray-400'">{{ row.original.poolId ?? 'This control panel' }}</span>
         </template>
@@ -220,8 +277,9 @@ async function deleteSite() {
           <a :href="`https://${row.original.domain}`" target="_blank" class="text-primary-500 hover:underline text-sm">{{ row.original.domain }}</a>
         </template>
         <template #status-cell="{ row }">
-          <div class="flex items-center gap-1">
+          <div class="flex flex-wrap items-center gap-1">
             <UBadge :color="statusColor[row.original.status] ?? 'neutral'" variant="soft" size="xs" class="capitalize">{{ row.original.status }}</UBadge>
+            <UBadge v-if="!row.original.setupCompleted" color="info" variant="soft" size="xs">Waiting for setup</UBadge>
             <UBadge v-if="row.original.moving" color="warning" variant="soft" size="xs">Moving</UBadge>
           </div>
         </template>
@@ -233,7 +291,24 @@ async function deleteSite() {
         </template>
         <template #actions-cell="{ row }">
           <div class="flex items-center gap-1.5">
-            <UButton variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${row.original.name}`" @click="openEdit(row.original)" />
+            <UButton variant="ghost" size="xs" icon="i-lucide-pencil" :title="`Edit ${row.original.name}`" :aria-label="`Edit ${row.original.name}`" @click="openEdit(row.original)" />
+            <UButton
+              v-if="!row.original.setupCompleted && !row.original.poolId"
+              variant="ghost"
+              size="xs"
+              icon="i-lucide-key-round"
+              title="Generate a new setup link"
+              :aria-label="`Generate setup link for ${row.original.name}`"
+              @click="openSetupLink(row.original)"
+            />
+            <UButton
+              variant="ghost"
+              size="xs"
+              icon="i-lucide-globe"
+              :title="`Manage domains for ${row.original.name}`"
+              :aria-label="`Manage domains for ${row.original.name}`"
+              @click="openDomains(row.original)"
+            />
             <UButton
               v-if="canMove"
               variant="ghost"
@@ -289,11 +364,40 @@ async function deleteSite() {
           <UFormField v-if="hostingPlatform" label="Hosting plan" help="Limits apply within a minute. Manage plans in Super Admin → Plans. A customer site with no plan can only use AI on its own key; your main site never needs one.">
             <USelect v-model="editForm.hostingPlanId" :items="planItems" class="w-full" />
           </UFormField>
+          <UFormField label="Operator notes (private)" help="Only visible to super admins — never shown to site admins or included in backups.">
+            <UTextarea v-model="editForm.operatorNotes" :rows="3" placeholder="Client contact, billing arrangement, custom DNS notes…" class="w-full" />
+          </UFormField>
         </div>
       </template>
       <template #footer>
         <UButton variant="ghost" @click="isEditOpen = false">Cancel</UButton>
         <UButton :loading="saving" :disabled="!editForm.name || !editForm.domain" @click="saveSite">Save changes</UButton>
+      </template>
+    </UModal>
+
+    <AdminSiteDomainsModal v-model:open="isDomainsOpen" :site="domainsSite" @changed="refresh" />
+
+    <!-- Regenerate Setup Link Modal -->
+    <UModal v-model:open="isSetupLinkOpen" :title="setupLinkSite ? `Setup link — ${setupLinkSite.name}` : 'Setup link'">
+      <template #body>
+        <div v-if="regeneratedSetupUrl" class="space-y-3">
+          <p class="text-sm text-gray-500">
+            Send this one-time setup link to whoever will configure <strong class="text-gray-900 dark:text-white">{{ setupLinkSite?.name }}</strong>. Any previous setup link for this site no longer works.
+          </p>
+          <div class="flex items-center gap-2">
+            <UInput :model-value="regeneratedSetupUrl" readonly class="flex-1 font-mono text-xs" />
+            <UButton :icon="copiedSetupUrl ? 'i-lucide-check' : 'i-lucide-copy'" variant="soft" @click="copyRegeneratedSetupUrl">
+              {{ copiedSetupUrl ? 'Copied' : 'Copy' }}
+            </UButton>
+          </div>
+        </div>
+        <p v-else class="text-sm text-gray-500">
+          Generate a fresh one-time setup link for <strong class="text-gray-900 dark:text-white">{{ setupLinkSite?.name }}</strong> ({{ setupLinkSite?.domain }}). This invalidates any previous setup link.
+        </p>
+      </template>
+      <template #footer>
+        <UButton variant="ghost" @click="isSetupLinkOpen = false">{{ regeneratedSetupUrl ? 'Done' : 'Cancel' }}</UButton>
+        <UButton v-if="!regeneratedSetupUrl" :loading="regeneratingSetupLink" @click="regenerateSetupLink">Generate new link</UButton>
       </template>
     </UModal>
 

@@ -38,6 +38,8 @@ export const sites = sqliteTable('sites', {
   // column with no DB-level FK on purpose: adding a FK here would need a rebuild of this
   // table (see the comment above). Deleting a plan moves its sites back to null in code.
   hostingPlanId: text('hosting_plan_id'),
+  /** Private notes written by the platform operator (Super Admin → Sites). Never shown to site admins or exported in backups. */
+  operatorNotes: text('operator_notes'),
   settings: text('settings', { mode: 'json' }).$type<Record<string, unknown>>(),
   /**
    * Set only while the site is being moved between a hosting platform's control plane and

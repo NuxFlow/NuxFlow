@@ -43,6 +43,7 @@ const { default: listHandler } = await import('../../server/api/v1/admin/sites/i
 const { default: createHandler } = await import('../../server/api/v1/admin/sites/index.post')
 const { default: patchHandler } = await import('../../server/api/v1/admin/sites/[id].patch')
 const { default: deleteHandler } = await import('../../server/api/v1/admin/sites/[id].delete')
+const { default: setupLinkHandler } = await import('../../server/api/v1/admin/sites/[id]/setup-link.post')
 const { default: dbStatsHandler } = await import('../../server/api/v1/admin/db-stats.get')
 
 type Handler = (e: H3Event) => Promise<unknown>
@@ -79,7 +80,7 @@ function ev(userId: string, opts: { siteId?: string; body?: unknown; params?: Re
 describe('requireSuperAdmin gate', () => {
   it('rejects a site admin on every route', async () => {
     const e = () => ev(adminId, { body: { name: 'X', domain: 'x.localhost' }, params: { id: TENANT } })
-    for (const h of [listHandler, createHandler, patchHandler, deleteHandler, dbStatsHandler]) {
+    for (const h of [listHandler, createHandler, patchHandler, deleteHandler, setupLinkHandler, dbStatsHandler]) {
       await expect((h as Handler)(e())).rejects.toMatchObject({ statusCode: 403 })
     }
   })
@@ -238,6 +239,52 @@ describe('PATCH /api/v1/admin/sites/:id', () => {
 
   it('404s for an unknown site', async () => {
     await expect((patchHandler as Handler)(ev(superId, { params: { id: 'nope' }, body: { name: 'x' } })))
+      .rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  it('saves and clears private operator notes and exposes them in GET /api/v1/admin/sites', async () => {
+    await (patchHandler as Handler)(ev(superId, { params: { id: TENANT }, body: { operatorNotes: '  VIP client — invoice quarterly  ' } }))
+    const listed = await (listHandler as Handler)(ev(superId)) as { sites: { id: string; operatorNotes?: string | null }[] }
+    expect(listed.sites.find(s => s.id === TENANT)?.operatorNotes).toBe('VIP client — invoice quarterly')
+
+    // Clearing with whitespace/null stores null.
+    await (patchHandler as Handler)(ev(superId, { params: { id: TENANT }, body: { operatorNotes: '   ' } }))
+    const row = await getCurrentTestDb().query.sites.findFirst({ where: eq(sites.id, TENANT) })
+    expect(row?.operatorNotes).toBeNull()
+  })
+})
+
+describe('POST /api/v1/admin/sites/:id/setup-link', () => {
+  it('regenerates the setup token for a site waiting for setup and invalidates the old hash', async () => {
+    const db = getCurrentTestDb()
+    const pendingId = await seedSite(db, { domain: 'pending-setup.localhost', setupCompleted: false })
+    await db.update(sites).set({ setupTokenHash: '0'.repeat(64) }).where(eq(sites.id, pendingId))
+
+    const listed = await (listHandler as Handler)(ev(superId)) as { sites: { id: string; setupCompleted: boolean }[] }
+    expect(listed.sites.find(s => s.id === pendingId)?.setupCompleted).toBe(false)
+    expect(listed.sites.find(s => s.id === TENANT)?.setupCompleted).toBe(true)
+
+    const res = await (setupLinkHandler as Handler)(ev(superId, { params: { id: pendingId } })) as { id: string; domain: string; setupToken: string }
+    expect(res.id).toBe(pendingId)
+    expect(res.domain).toBe('pending-setup.localhost')
+    expect(res.setupToken).toMatch(/^[\w-]{40,}$/)
+
+    const row = await db.query.sites.findFirst({ where: eq(sites.id, pendingId) })
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(res.setupToken))
+    const expected = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('')
+    expect(row?.setupTokenHash).toBe(expected)
+    expect(row?.setupTokenHash).not.toBe('0'.repeat(64))
+
+    await db.delete(sites).where(eq(sites.id, pendingId))
+  })
+
+  it('refuses with 409 when the site has already completed setup', async () => {
+    await expect((setupLinkHandler as Handler)(ev(superId, { params: { id: TENANT } })))
+      .rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('404s for an unknown site', async () => {
+    await expect((setupLinkHandler as Handler)(ev(superId, { params: { id: 'does-not-exist' } })))
       .rejects.toMatchObject({ statusCode: 404 })
   })
 })
