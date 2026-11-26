@@ -21,6 +21,8 @@ export interface TierSummary {
 export interface PublicTier extends TierSummary {
   description: string | null
   isActive?: boolean
+  allowPromotionCodes?: boolean
+  trialPeriodDays?: number | null
 }
 
 /** A tier as Admin → Memberships edits it (GET /api/v1/memberships). */

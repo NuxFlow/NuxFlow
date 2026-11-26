@@ -65,6 +65,8 @@ export class StripeProvider implements PaymentProvider {
     metadata?: Record<string, string>
     /** Free days before the first charge; the card is still taken at checkout. */
     trialDays?: number
+    /** Allow customers to enter Stripe Promotion Codes at checkout. */
+    allowPromotionCodes?: boolean
     /** Flexible billing mode, which Stripe needs to pause a subscription after failed payments. */
     flexibleBilling?: boolean
   }) {
@@ -75,6 +77,7 @@ export class StripeProvider implements PaymentProvider {
       success_url: opts.successUrl,
       cancel_url: opts.cancelUrl,
       metadata: opts.metadata,
+      ...(opts.allowPromotionCodes ? { allow_promotion_codes: true } : {}),
       subscription_data: {
         metadata: opts.metadata,
         ...(opts.trialDays ? { trial_period_days: opts.trialDays } : {}),
@@ -101,6 +104,7 @@ export class StripeProvider implements PaymentProvider {
     cancelUrl: string
     metadata: Record<string, string>
     expiresInMinutes?: number
+    allowPromotionCodes?: boolean
   }) {
     const params: Stripe.Checkout.SessionCreateParams = {
       mode: 'payment',
@@ -119,6 +123,7 @@ export class StripeProvider implements PaymentProvider {
       cancel_url: opts.cancelUrl,
       metadata: opts.metadata,
       payment_intent_data: { metadata: opts.metadata },
+      ...(opts.allowPromotionCodes ? { allow_promotion_codes: true } : {}),
     }
     if (opts.customerId) params.customer = opts.customerId
     else params.customer_email = opts.customerEmail

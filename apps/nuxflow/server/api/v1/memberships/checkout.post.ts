@@ -158,6 +158,7 @@ export default defineEventHandler(async (event) => {
           successUrl: subscribedUrl(body.returnUrl),
           cancelUrl: body.returnUrl,
           metadata: { nuxflowKind: 'tier', userId, siteId, tierId: tier.id, orderId },
+          allowPromotionCodes: Boolean(tier.allowPromotionCodes),
         }))
         return { url: checkoutSession.url }
       }
@@ -167,6 +168,8 @@ export default defineEventHandler(async (event) => {
         successUrl: subscribedUrl(body.returnUrl),
         cancelUrl: body.returnUrl,
         metadata: { userId, siteId, tierId: tier.id },
+        ...(tier.trialPeriodDays && tier.trialPeriodDays > 0 ? { trialDays: tier.trialPeriodDays } : {}),
+        ...(tier.allowPromotionCodes ? { allowPromotionCodes: true } : {}),
       })
       return { url: checkoutSession.url }
     }

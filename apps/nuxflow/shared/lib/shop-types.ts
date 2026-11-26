@@ -114,6 +114,22 @@ export interface AdminOrder {
   paidAt: string | null
   createdAt: string
   shippingAddress: ShippingAddress | null
+  notes?: string | null
+}
+
+/** One row of GET /api/v1/orders?view=customers. */
+export interface AdminCustomerSummary {
+  email: string
+  name: string
+  orderCount: number
+  totalMinor: number
+  currency: string
+  lastOrderAt: string
+}
+
+export interface AdminCustomerList {
+  customers: AdminCustomerSummary[]
+  total: number
 }
 
 /** One row of the orders list, with a summary of what was bought. */

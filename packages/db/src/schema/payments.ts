@@ -23,6 +23,9 @@ export const membershipTiers = sqliteTable('membership_tiers', {
   lsProductId: text('ls_product_id'),
   lsVariantId: text('ls_variant_id'),
   paddleProductId: text('paddle_product_id'),
+  // Stripe Checkout options: allow coupon/promo codes and optional free trial days.
+  allowPromotionCodes: integer('allow_promotion_codes', { mode: 'boolean' }).notNull().default(false),
+  trialPeriodDays: integer('trial_period_days'),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
   updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
