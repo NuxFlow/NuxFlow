@@ -98,11 +98,24 @@ const columns = [
         description="No send_email binding named EMAIL is present, so sites set to the Cloudflare provider can't send. Add [[send_email]] name = &quot;EMAIL&quot; to wrangler.toml and redeploy."
       />
 
+      <UAlert
+        v-for="pe in data.poolErrors ?? []"
+        :key="pe.pool"
+        color="warning"
+        variant="soft"
+        icon="i-lucide-triangle-alert"
+        :title="`Pool ${pe.pool} could not be reached`"
+        :description="pe.error"
+      />
+
       <UCard>
         <template #header><p class="text-sm font-semibold text-gray-900 dark:text-white">By site</p></template>
         <UTable :data="data.sites" :columns="columns">
           <template #siteName-cell="{ row }">
-            <p class="font-medium">{{ row.original.siteName ?? 'Deleted site' }}</p>
+            <div class="flex items-center gap-1.5">
+              <p class="font-medium">{{ row.original.siteName ?? 'Deleted site' }}</p>
+              <UBadge v-if="row.original.poolId" size="xs" variant="subtle" color="neutral">{{ row.original.poolId }}</UBadge>
+            </div>
             <p class="text-xs text-gray-400">{{ row.original.domain }}</p>
           </template>
           <template #failed30d-cell="{ row }">

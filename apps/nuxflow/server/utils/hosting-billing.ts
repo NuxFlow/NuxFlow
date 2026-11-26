@@ -296,6 +296,61 @@ export async function startHostingCheckout(ctx: HostingContext, req: HostingChec
   return { url: session.url, id }
 }
 
+/**
+ * Starts a fresh Stripe Checkout for a cancelled/ended hosting subscription so the customer
+ * can restart their existing site without losing data. When Checkout completes, the webhook
+ * matches `metadata.hostingSubscriptionId` and calls `reopenSite()` automatically.
+ */
+export async function restartHostingSubscription(
+  ctx: HostingContext,
+  req: { subscriptionId: string; user: { id: string; email: string; name: string } },
+): Promise<{ url: string; id: string }> {
+  const { db, primary, primaryEvent } = ctx
+  const row = await db.query.hostingSubscriptions.findFirst({
+    where: and(eq(hostingSubscriptions.id, req.subscriptionId), eq(hostingSubscriptions.ownerUserId, req.user.id)),
+  })
+  if (!row) throw notFound('Subscription not found.')
+  if (!row.hostedSiteId) throw validationError('This subscription has no site to restart. Start a new site instead.')
+  if (row.status !== 'canceled' && row.status !== 'unpaid' && !row.pausedForNonPayment) {
+    throw validationError('This subscription is already active.')
+  }
+
+  const plan = row.planId
+    ? await db.query.hostingPlans.findFirst({ where: eq(hostingPlans.id, row.planId) })
+    : null
+  const priceId = row.interval === 'year'
+    ? (plan?.stripePriceYearlyId ?? plan?.stripePriceMonthlyId)
+    : (plan?.stripePriceMonthlyId ?? plan?.stripePriceYearlyId)
+  if (!plan || !priceId) {
+    throw validationError('Your previous plan is no longer available for self-service restart. Please contact support.')
+  }
+
+  const stripe = await getStripeProvider(primaryEvent)
+  const customerId = row.stripeCustomerId
+    || (await syncPaymentProvider('Stripe', 'find customer', async () =>
+      (await stripe.findCustomerForSite(req.user.email, primary.id)) ?? stripe.createCustomer(req.user.email, req.user.name, primary.id))).id
+
+  const session = await syncPaymentProvider('Stripe', 'create restart checkout', () => stripe.createCheckoutSession({
+    customerId,
+    priceId,
+    successUrl: `${accountsUrl('/account/hosting')}?${new URLSearchParams({ restarted: row.id })}`,
+    cancelUrl: accountsUrl('/account/hosting'),
+    metadata: {
+      nuxflowHosting: '1',
+      hostingSubscriptionId: row.id,
+      siteId: primary.id,
+      ownerUserId: req.user.id,
+      restarted: '1',
+    },
+    flexibleBilling: true,
+  }))
+  await db.update(hostingSubscriptions)
+    .set({ stripeCheckoutSessionId: session.id, stripeCustomerId: customerId })
+    .where(eq(hostingSubscriptions.id, row.id))
+  if (!session.url) throw httpError({ status: 502, message: 'Stripe did not return a checkout page.' })
+  return { url: session.url, id: row.id }
+}
+
 // ── Webhook sync ─────────────────────────────────────────────────────────────
 
 /** Is this Stripe object one of ours (made by startHostingCheckout)? */

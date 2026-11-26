@@ -142,6 +142,23 @@ const isDeleteOpen = ref(false)
 const deleteConfirmText = ref('')
 const { loading: deleting, run: runDelete } = useAdminAction()
 const { loading: saving, run: runSave } = useAdminAction()
+const { run: runImpersonate, isRunning: isImpersonating } = useAdminAction()
+const { confirm } = useConfirm()
+
+async function signInAsCustomer(site: SiteListing) {
+  const ok = await confirm({
+    title: `Sign in to "${site.name}" as its owner?`,
+    description: `Opens ${site.domain}/admin as this site's customer admin in a new tab. This action is recorded in the audit log.`,
+    confirmLabel: 'Sign in',
+  })
+  if (!ok) return
+  const url: string = `/api/v1/admin/sites/${site.id}/impersonate`
+  const res = await runImpersonate(
+    () => $fetch<{ url: string; targetUser: { email: string } }>(url, { method: 'POST' }),
+    { errorTitle: "Couldn't sign in as customer", key: `impersonate:${site.id}` },
+  )
+  if (res?.url) window.open(res.url, '_blank', 'noopener')
+}
 // What a deletion couldn't remove (files, Cloudflare domains) — kept on screen, since the
 // operator has to clear it by hand.
 const deleteLeftovers = ref<{ domain: string; failedMediaDeletes: string[]; leftoverDomains: string[] } | null>(null)
@@ -308,6 +325,16 @@ async function deleteSite() {
               :title="`Manage domains for ${row.original.name}`"
               :aria-label="`Manage domains for ${row.original.name}`"
               @click="openDomains(row.original)"
+            />
+            <UButton
+              v-if="!isCurrentSite(row.original)"
+              variant="ghost"
+              size="xs"
+              icon="i-lucide-user-check"
+              :loading="isImpersonating(`impersonate:${row.original.id}`)"
+              :title="`Sign in as owner of ${row.original.name}`"
+              :aria-label="`Sign in as owner of ${row.original.name}`"
+              @click="signInAsCustomer(row.original)"
             />
             <UButton
               v-if="canMove"

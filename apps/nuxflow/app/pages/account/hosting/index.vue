@@ -45,7 +45,7 @@ function statusOf(s: CustomerHostedSite): { label: string; color: BadgeColor; no
   // isn't a payment problem and doesn't get the "pay the invoice" note.
   if (s.paused) {
     return { label: 'Paused', color: 'error', note: s.status === 'canceled'
-      ? 'Your plan has ended, so visitors see a "back soon" page. Nothing has been deleted. Contact us to restart it.'
+      ? 'Your plan has ended, so visitors see a "back soon" page. Nothing has been deleted — restart your plan anytime to bring your site back online.'
       : 'Visitors see a "back soon" page. Pay the outstanding invoice under Billing and it reopens by itself. Nothing has been deleted.' }
   }
   if (s.site?.status === 'suspended') return { label: 'Suspended', color: 'error', note: 'Please contact us about this site.' }
@@ -64,11 +64,25 @@ function adminLink(domain: string): string {
 
 // Not isRunning(): stays set on success, because the browser is about to leave for Stripe.
 const opening = ref<string | null>(null)
+const restarting = ref<string | null>(null)
+const restartedId = computed(() => typeof route.query.restarted === 'string' ? route.query.restarted : null)
+
+function canRestart(s: CustomerHostedSite): boolean {
+  return Boolean(s.site) && (s.status === 'canceled' || s.status === 'unpaid')
+}
+
 async function openBilling(id: string) {
   opening.value = id
   const res = await run(() => $fetch<{ url: string }>('/api/accounts/hosting/billing-portal', { method: 'POST', body: { id } }), { errorTitle: "Couldn't open billing" })
   if (res) window.location.href = res.url
   else opening.value = null
+}
+
+async function restartPlan(id: string) {
+  restarting.value = id
+  const res = await run(() => $fetch<{ url: string }>('/api/accounts/hosting/restart', { method: 'POST', body: { id } }), { errorTitle: "Couldn't restart plan" })
+  if (res) window.location.href = res.url
+  else restarting.value = null
 }
 </script>
 
@@ -110,6 +124,15 @@ async function openBilling(id: string) {
         </div>
       </UCard>
 
+      <UAlert
+        v-if="restartedId"
+        color="success"
+        variant="soft"
+        icon="i-lucide-check-circle"
+        title="Welcome back!"
+        description="Your subscription is restarting — your site will reopen within a few seconds."
+      />
+
       <UCard v-for="s in data.subscriptions" :key="s.id">
         <div class="flex flex-wrap items-start justify-between gap-4">
           <div class="min-w-0 space-y-1">
@@ -124,7 +147,8 @@ async function openBilling(id: string) {
             <p v-if="statusOf(s).note" class="text-xs text-gray-500">{{ statusOf(s).note }}</p>
           </div>
           <div class="flex flex-wrap gap-2">
-            <UButton v-if="s.site" :to="adminLink(s.site.domain)" external variant="soft" trailing-icon="i-lucide-arrow-up-right">Open admin</UButton>
+            <UButton v-if="canRestart(s)" color="primary" icon="i-lucide-rotate-ccw" :loading="restarting === s.id" @click="restartPlan(s.id)">Restart plan</UButton>
+            <UButton v-if="s.site && !canRestart(s)" :to="adminLink(s.site.domain)" external variant="soft" trailing-icon="i-lucide-arrow-up-right">Open admin</UButton>
             <UButton variant="outline" color="neutral" icon="i-lucide-credit-card" :loading="opening === s.id" @click="openBilling(s.id)">Billing</UButton>
           </div>
         </div>

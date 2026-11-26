@@ -1,6 +1,10 @@
+import type { H3Event } from 'h3'
 import { asc, count, desc, eq, sql } from 'drizzle-orm'
 import { platformSettings, siteDomains, sites } from '@nuxflow/db/schema'
-import type { Db } from './db'
+import { useDb, type Db } from './db'
+import { getD1SizeStats } from './d1-stats'
+import { queryLocalEmailUsage, type LocalEmailUsageQuery, type LocalEmailUsageResult } from './email-usage'
+import type { D1SizeStats } from '../../shared/lib/super-admin-types'
 import { getPoolId, isMemberPool, POOL_PLATFORM_SETTINGS, storePlatformSettings } from './control-plane'
 import { isServedCopy } from './move-state'
 import { clearAiDailyCapCache } from './ai-allowance'
@@ -98,4 +102,16 @@ export async function receivePlatformSettings(db: Db, payload: PushedSettings): 
   clearAiDailyCapCache()
   clearAnalyticsCache()
   return { stored: Object.values(known).filter(v => v !== null && v !== '').length }
+}
+
+/** Database size stats for this member pool's D1 instance. */
+export async function poolDbStats(event: H3Event, input: { protocol: number }): Promise<D1SizeStats> {
+  assertCompatibleProtocol(input?.protocol)
+  return getD1SizeStats(event)
+}
+
+/** Outbound email usage & logs for this member pool's D1 instance. */
+export async function poolEmailUsage(event: H3Event, input: { protocol: number } & LocalEmailUsageQuery): Promise<LocalEmailUsageResult> {
+  assertCompatibleProtocol(input?.protocol)
+  return queryLocalEmailUsage(useDb(event), input)
 }

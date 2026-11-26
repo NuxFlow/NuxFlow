@@ -118,6 +118,15 @@ async function downloadExport() {
 
       <div v-if="statsError" class="text-sm text-red-500">Failed to load database stats.</div>
       <div v-else-if="stats" class="space-y-4">
+        <UAlert
+          v-for="pe in stats.poolErrors ?? []"
+          :key="pe.pool"
+          color="warning"
+          variant="soft"
+          icon="i-lucide-triangle-alert"
+          :title="`Pool ${pe.pool} could not be reached`"
+          :description="pe.error"
+        />
         <div class="flex items-baseline justify-between">
           <span class="text-2xl font-bold text-gray-900 dark:text-white">{{ formatBytes(stats.approxDatabaseSizeBytes) }}</span>
           <span class="text-xs text-gray-400">of {{ formatBytes(stats.paidPlanSizeCapBytes) }} paid-plan cap per database</span>

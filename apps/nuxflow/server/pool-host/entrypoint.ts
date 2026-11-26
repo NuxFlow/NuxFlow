@@ -9,7 +9,7 @@ import { WorkerEntrypoint } from 'cloudflare:workers'
 import { createSystemEvent } from '../utils/system-event'
 import { useDb } from '../utils/db'
 import { ensureMigrations } from '../utils/migrations'
-import { poolSites, poolStatus, receivePlatformSettings, type PushedSettings } from '../utils/pool-admin'
+import { poolDbStats, poolEmailUsage, poolSites, poolStatus, receivePlatformSettings, type PushedSettings } from '../utils/pool-admin'
 import { poolJoinSite, poolSiteForAccounts, poolUserSites } from '../utils/accounts-sites'
 import { poolAccountDeletionCheck, poolDeleteAccount, poolExportUserData } from '../utils/account-data'
 import { poolCreateSite, poolDeleteSite, poolGetSite, poolPrepareSiteDeletion, poolSetPlans, poolUpdateSite } from '../utils/pool-sites'
@@ -61,4 +61,6 @@ export class NuxflowPoolAdmin extends WorkerEntrypoint<Record<string, unknown>> 
   siteDomains(input: Input<typeof poolSiteDomains>) { return this.run('siteDomains', e => poolSiteDomains(e, input), input?.siteId) }
   pendingDomains(input: Input<typeof poolPendingDomains>) { return this.run('pendingDomains', e => poolPendingDomains(e, input)) }
   siteMove(input: Input<typeof poolSiteMove>) { return this.run('siteMove', e => poolSiteMove(e, input)) }
+  dbStats(input: Input<typeof poolDbStats>) { return this.run('dbStats', e => poolDbStats(e, input)) }
+  emailUsage(input: Input<typeof poolEmailUsage>) { return this.run('emailUsage', e => poolEmailUsage(e, input)) }
 }

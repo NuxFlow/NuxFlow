@@ -57,6 +57,8 @@ export interface SiteSizeStats {
   siteId: string
   siteName: string
   siteDomain: string
+  /** Member pool id when this site lives in a pool; null/omitted for the control plane. */
+  poolId?: string | null
   contentItemCount: number
   contentBytes: number
   revisionCount: number
@@ -83,6 +85,8 @@ export interface D1SizeStats {
 export interface DatabaseStatsResponse extends D1SizeStats {
   /** D1's size cap on the Workers Paid plan. */
   paidPlanSizeCapBytes: number
+  /** Pools that could not be reached while gathering stats. */
+  poolErrors?: Array<{ pool: string; error: string }>
 }
 
 // ── Email (GET /api/v1/admin/email-usage)
@@ -92,6 +96,7 @@ export interface SiteEmailUsage {
   siteId: string | null
   siteName: string | null
   domain: string | null
+  poolId?: string | null
   sent30d: number
   failed30d: number
   sent24h: number
@@ -102,6 +107,7 @@ export interface SiteEmailUsage {
 export interface EmailFailure {
   id: string
   siteName: string | null
+  poolId?: string | null
   toAddress: string
   subject: string
   category: string
@@ -114,6 +120,7 @@ export interface EmailLogEntry {
   id: string
   siteId: string | null
   siteName: string | null
+  poolId?: string | null
   toAddress: string
   subject: string
   category: string
@@ -132,6 +139,8 @@ export interface EmailUsageReport {
   limit: number
   sendingBindingPresent: boolean
   inboundEmailDomain: string | null
+  /** Pools that could not be reached while aggregating email logs. */
+  poolErrors?: Array<{ pool: string; error: string }>
 }
 
 // ── Usage (server/utils/usage-report.ts)
