@@ -39,6 +39,8 @@ interface Paged {
 export interface PostsResponse extends Paged {
   posts: PublicPostCard[]
   filters?: PublicFilterDef[]
+  /** Pre-generated responsive variant URLs for post thumbnails on this page. */
+  mediaVariants?: Record<string, Record<string, string>>
 }
 
 /** A term's archive page. A hierarchical term's also lists its sub-terms' content. */

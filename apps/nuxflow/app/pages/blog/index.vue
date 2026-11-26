@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PostsResponse } from '#shared/lib/listing-types'
 import type { PublicSite } from '#shared/lib/public-site-types'
-import { NuxImage } from '@nuxflow/canvas'
+import { imageVariantsMapKey, NuxImage } from '@nuxflow/canvas'
 // The blog lists originals, so its words and dates are in the site's own language.
 const { t, lang: textLang } = usePublicText()
 
@@ -85,6 +85,8 @@ const { data, error } = await useFetch<PostsResponse>('/api/public/posts', {
   })),
   headers: useRequestHeaders(['host']),
 })
+
+provide(imageVariantsMapKey, computed(() => data.value?.mediaVariants ?? {}))
 
 const canonicalBase = computed(() => site.value?.canonicalBase ?? '')
 const siteName = computed(() => site.value?.name ?? '')

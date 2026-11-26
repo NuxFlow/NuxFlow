@@ -93,6 +93,7 @@ export default defineEventHandler(async (event) => {
         caption: true,
         focalX: true,
         focalY: true,
+        variants: true,
         storageProvider: true,
         uploadedBy: true,
         createdAt: true,

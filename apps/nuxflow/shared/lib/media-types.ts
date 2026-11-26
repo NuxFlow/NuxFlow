@@ -13,6 +13,35 @@ export interface ExifData {
   flash?: number
 }
 
+/** Fixed responsive width buckets generated client-side on upload and stored in R2. */
+export const MEDIA_VARIANT_WIDTHS = [400, 960, 1600] as const
+export type MediaVariantWidth = (typeof MEDIA_VARIANT_WIDTHS)[number]
+
+/** A single pre-generated responsive variant stored alongside a media file. */
+export interface MediaVariantEntry {
+  key: string
+  url: string
+  size?: number
+}
+
+/** Map of width string (e.g. "400", "960", "1600") → stored variant metadata. */
+export type MediaVariantsMap = Record<string, MediaVariantEntry>
+
+/** Compact public map of original image URL → `{ width: variantUrl }`, for `<img srcset>`. */
+export type PublicMediaVariantsMap = Record<string, Record<string, string>>
+
+/** Best thumbnail URL for an admin media tile (smallest pre-generated variant, else original). */
+export function mediaThumbUrl(file: { url: string; variants?: MediaVariantsMap | null }): string {
+  const variants = file.variants
+  if (!variants) return file.url
+  const widths = Object.keys(variants)
+    .map(Number)
+    .filter(n => Number.isFinite(n) && n > 0 && Boolean(variants[String(n)]?.url))
+    .sort((a, b) => a - b)
+  const smallest = widths[0]
+  return smallest !== undefined ? variants[String(smallest)]!.url : file.url
+}
+
 /** A file in the media library, as GET /api/v1/media lists it. */
 export interface MediaItem {
   id: string
@@ -27,6 +56,7 @@ export interface MediaItem {
   height: number | null
   focalX: number | null
   focalY: number | null
+  variants?: MediaVariantsMap | null
   metadata?: { exif?: ExifData } | null
   createdAt: string
   /** Where it's used (GET /api/v1/media/:id only, not the list). */

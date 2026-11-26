@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import { ulid } from 'ulid'
-import { media } from '@nuxflow/db/schema'
+import { media, type MediaVariantsMap } from '@nuxflow/db/schema'
 import { useDb } from './db'
 import { cloudflareImagesAccepts, getActiveProvider, type MediaProvider } from './media-providers/index'
 import { assertWithinPlan } from './hosting-plans'
@@ -12,6 +12,7 @@ import { buildAuditLogInsert, batchWithAudit } from './audit'
 import { httpError } from './response'
 import { isDemoMode } from './demo-mode'
 import { aiAuditDetails, auditAction, type AiAssist } from './ai-provenance'
+import { uploadMediaVariants, type IncomingVariantFile } from './media-variants'
 
 // One way a file gets into the media library, shared by the admin upload route
 // (media/upload.post.ts) and the MCP `upload_media` tool, so both apply the same type
@@ -39,7 +40,7 @@ export function bareMimeType(type: string): string {
   return (type.split(';')[0] ?? '').trim().toLowerCase()
 }
 
-export interface StoredMedia { id: string; url: string; width: number | null; height: number | null }
+export interface StoredMedia { id: string; url: string; width: number | null; height: number | null; variants?: MediaVariantsMap | null }
 
 /**
  * Validates `file`, uploads it through `provider` (from getActiveProvider(), which the
@@ -49,7 +50,7 @@ export interface StoredMedia { id: string; url: string; width: number | null; he
 export async function storeMediaFile(
   event: H3Event,
   chosenProvider: MediaProvider,
-  opts: { file: File; userId: string; siteId: string; altText?: string | null; aiAssist?: AiAssist },
+  opts: { file: File; userId: string; siteId: string; altText?: string | null; aiAssist?: AiAssist; variants?: IncomingVariantFile[] },
 ): Promise<StoredMedia> {
   const { file, userId, siteId } = opts
   let provider = chosenProvider
@@ -90,7 +91,8 @@ export async function storeMediaFile(
     ? new File([sanitizeSvg(await file.text())], file.name, { type: mimeType })
     : new File([file], file.name, { type: mimeType })
 
-  await assertWithinPlan(event, 'storage', uploadFile.size)
+  const variantBytes = (opts.variants ?? []).reduce((sum, v) => sum + v.file.size, 0)
+  await assertWithinPlan(event, 'storage', uploadFile.size + variantBytes)
   let url: string
   try {
     ;({ url } = await provider.upload(uploadFile, storageKey, siteId))
@@ -99,6 +101,14 @@ export async function storeMediaFile(
     if (isHttpError(err)) throw err
     throw httpError({ status: 502, message: mediaErrorMessage(err) })
   }
+
+  // Upload any browser-generated responsive WebP variants alongside the original on R2.
+  const uploadedVariants = opts.variants?.length
+    ? await uploadMediaVariants(provider, siteId, fileId, opts.variants)
+    : {}
+  const variantsValue: MediaVariantsMap | undefined = Object.keys(uploadedVariants).length > 0
+    ? uploadedVariants
+    : undefined
 
   // EXIF from JPEG/TIFF and pixel dimensions from the format's own header (sharp/ipx can't
   // run in Workers, so there's no decode fallback). Both best-effort: never fail an upload.
@@ -133,6 +143,7 @@ export async function storeMediaFile(
     storageProvider: provider.name as 'cloudflare' | 'local' | 'r2',
     storageKey,
     ...(opts.altText ? { altText: opts.altText } : {}),
+    ...(variantsValue ? { variants: variantsValue } : {}),
     ...(metadata ? { metadata } : {}),
   })
 
@@ -148,8 +159,11 @@ export async function storeMediaFile(
     // The file is already live in storage with no DB row referencing it — best-effort
     // compensating delete so a D1 write failure doesn't leave an orphaned blob.
     await provider.delete(storageKey).catch(() => {})
+    for (const v of Object.values(uploadedVariants)) {
+      await provider.delete(v.key).catch(() => {})
+    }
     throw err
   }
 
-  return { id: fileId, url, width: dimensions?.width ?? null, height: dimensions?.height ?? null }
+  return { id: fileId, url, width: dimensions?.width ?? null, height: dimensions?.height ?? null, variants: variantsValue ?? null }
 }

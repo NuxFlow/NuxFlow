@@ -601,7 +601,7 @@ export async function rewriteR2PublicUrl(
   const newPrefix = `${newBase}/${siteId}/`
 
   // Update media table rows for this site's R2 files whose URL starts with oldPrefix.
-  const r2Rows = await db.select({ id: media.id, url: media.url, storageKey: media.storageKey })
+  const r2Rows = await db.select({ id: media.id, url: media.url, storageKey: media.storageKey, variants: media.variants })
     .from(media)
     .where(and(
       eq(media.siteId, siteId),
@@ -611,9 +611,22 @@ export async function rewriteR2PublicUrl(
 
   for (const row of r2Rows) {
     const nextUrl = `${newBase}/${row.storageKey}`
-    if (nextUrl !== row.url) {
+    let nextVariants = row.variants
+    let variantsChanged = false
+    if (row.variants && typeof row.variants === 'object') {
+      const updated: Record<string, { key: string; url: string; size?: number }> = {}
+      for (const [w, entry] of Object.entries(row.variants)) {
+        if (entry?.key) {
+          const vUrl = `${newBase}/${entry.key}`
+          if (vUrl !== entry.url) variantsChanged = true
+          updated[w] = { ...entry, url: vUrl }
+        }
+      }
+      if (variantsChanged) nextVariants = updated
+    }
+    if (nextUrl !== row.url || variantsChanged) {
       await db.update(media)
-        .set({ url: nextUrl })
+        .set({ url: nextUrl, ...(variantsChanged ? { variants: nextVariants } : {}) })
         .where(and(eq(media.id, row.id), eq(media.siteId, siteId)))
     }
   }

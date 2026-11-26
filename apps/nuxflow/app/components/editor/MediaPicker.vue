@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { MediaFoldersResponse, MediaItem, VideoAsset } from '#shared/lib/media-types'
+import { mediaThumbUrl, type MediaFoldersResponse, type MediaItem, type VideoAsset } from '#shared/lib/media-types'
 // Media library picker. Single-select by default (featured images, SEO images, the
 // Image block); `multiple` is used by Gallery/Carousel image lists, where a
 // photographer adds a whole shoot at once — so it can filter by folder, sort by file
@@ -139,7 +139,7 @@ async function uploadPicked(e: Event) {
     }
     try {
       const fd = new FormData()
-      fd.append('file', file)
+      await appendFileWithVariants(fd, file)
       const stored = await $fetch<{ id: string; url: string; width: number | null; height: number | null }>('/api/v1/media/upload', { method: 'POST', body: fd })
       if (folderId.value !== 'all' && folderId.value !== 'none') {
         const url: string = `/api/v1/media/${stored.id}`
@@ -308,7 +308,7 @@ async function onAiImageGenerated(url: string, mediaId?: string) {
       >
         <img
           v-if="file.mimeType.startsWith('image/')"
-          :src="file.url"
+          :src="mediaThumbUrl(file)"
           :alt="file.altText || file.originalName"
           loading="lazy"
           class="w-full h-full object-cover"

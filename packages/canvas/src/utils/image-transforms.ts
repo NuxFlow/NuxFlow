@@ -10,3 +10,11 @@ import type { InjectionKey, Ref } from 'vue'
  * defeat the purpose for the SSR'd, above-the-fold image that matters most for LCP).
  */
 export const imageTransformsEnabledKey: InjectionKey<Ref<boolean>> = Symbol('nuxflow:image-transforms-enabled')
+
+/**
+ * Per-page map of `originalImageUrl -> { "400": variantUrl, "960": variantUrl, ... }`
+ * for pre-generated responsive WebP variants stored in R2. Provided by page renderers
+ * (ContentPage.vue, blog/index.vue, etc.) and injected by NuxImage.vue so every image on
+ * a page automatically emits a responsive `srcset` with zero extra network requests.
+ */
+export const imageVariantsMapKey: InjectionKey<Ref<Record<string, Record<string, string>>>> = Symbol('nuxflow:image-variants-map')
