@@ -98,10 +98,10 @@ export default defineNuxtConfig({
       // shop-holds gives back stock kept for shop checkouts that were never paid (shop-holds.ts).
       // chatbot-index teaches each site's chatbot its changed pages (chatbot-index.ts).
       '* * * * *': ['publish-scheduled', 'demo-reset', 'search-index-rebuild', 'shop-holds', 'chatbot-index'],
-      // Nightly at 3 AM UTC — prune old data; demo instances also wipe and reseed; flag
-      // long-untouched published content for its author to review; record each site's
-      // usage totals (Super Admin → Usage).
-      '0 3 * * *': ['prune-old-data', 'demo-nightly-reset', 'stale-content-scan', 'usage-snapshot'],
+      // Nightly at 3 AM UTC — prune old data; delete ended hosted sites past the retention
+      // window; demo instances also wipe and reseed; flag long-untouched published content
+      // for its author to review; record each site's usage totals (Super Admin → Usage).
+      '0 3 * * *': ['prune-old-data', 'prune-ended-sites', 'demo-nightly-reset', 'stale-content-scan', 'usage-snapshot'],
       // Hourly — sweep video_assets rows stuck at status:'processing' (a failed/never-
       // completed Cloudflare Stream upload) past a 2-hour TTL and mark them 'failed'; tell
       // the operator when a site reaches 80%/100% of a monthly hosting-plan limit; check

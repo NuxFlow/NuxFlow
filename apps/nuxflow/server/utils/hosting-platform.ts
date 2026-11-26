@@ -73,22 +73,38 @@ export async function hostingSignupsOpen(db: Db): Promise<boolean> {
  */
 export const HOSTING_TERMS_URL_KEY = 'platform.hosting_terms_url'
 export const HOSTING_DAILY_SIGNUP_CAP_KEY = 'platform.hosting_daily_signup_cap'
+/** Days an ended/paused hosted site is kept before automatic nightly deletion (null = keep forever). */
+export const HOSTING_ENDED_RETENTION_DAYS_KEY = 'platform.hosting_ended_retention_days'
+export const MIN_ENDED_RETENTION_DAYS = 7
+export const MAX_ENDED_RETENTION_DAYS = 3650
 
-const optionsCache = createIsolateCache<{ termsUrl: string | null; dailyCap: number | null }>(60_000)
+const optionsCache = createIsolateCache<{ termsUrl: string | null; dailyCap: number | null; endedSiteRetentionDays: number | null }>(60_000)
 
 export async function hostingSignupOptions(db: Db): Promise<{ termsUrl: string | null; dailyCap: number | null }> {
+  const all = await hostingPlatformOptions(db)
+  return { termsUrl: all.termsUrl, dailyCap: all.dailyCap }
+}
+
+export async function hostingEndedRetentionDays(db: Db): Promise<number | null> {
+  const all = await hostingPlatformOptions(db)
+  return all.endedSiteRetentionDays
+}
+
+async function hostingPlatformOptions(db: Db): Promise<{ termsUrl: string | null; dailyCap: number | null; endedSiteRetentionDays: number | null }> {
   const cached = optionsCache.get('options')
   if (cached) return cached
   const rows = await db.select({ key: siteSettings.key, value: siteSettings.value })
     .from(siteSettings)
     .innerJoin(sites, eq(sites.id, siteSettings.siteId))
-    .where(and(eq(sites.isPrimary, true), sql`${siteSettings.key} in (${HOSTING_TERMS_URL_KEY}, ${HOSTING_DAILY_SIGNUP_CAP_KEY})`))
+    .where(and(eq(sites.isPrimary, true), sql`${siteSettings.key} in (${HOSTING_TERMS_URL_KEY}, ${HOSTING_DAILY_SIGNUP_CAP_KEY}, ${HOSTING_ENDED_RETENTION_DAYS_KEY})`))
   const map = new Map(rows.map(r => [r.key, r.value]))
   const terms = map.get(HOSTING_TERMS_URL_KEY)
   const cap = Number(map.get(HOSTING_DAILY_SIGNUP_CAP_KEY))
+  const retention = Number(map.get(HOSTING_ENDED_RETENTION_DAYS_KEY))
   const options = {
     termsUrl: typeof terms === 'string' && /^https?:\/\//.test(terms) ? terms : null,
     dailyCap: Number.isInteger(cap) && cap > 0 ? cap : null,
+    endedSiteRetentionDays: Number.isInteger(retention) && retention >= MIN_ENDED_RETENTION_DAYS && retention <= MAX_ENDED_RETENTION_DAYS ? retention : null,
   }
   optionsCache.set('options', options)
   return options

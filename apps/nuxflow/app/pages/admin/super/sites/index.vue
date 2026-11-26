@@ -70,18 +70,43 @@ const items = computed(() => {
     && (!q
       || s.name.toLowerCase().includes(q)
       || s.domain.toLowerCase().includes(q)
+      || (s.owner?.name.toLowerCase().includes(q) ?? false)
+      || (s.owner?.email.toLowerCase().includes(q) ?? false)
       || (s.operatorNotes?.toLowerCase().includes(q) ?? false)))
 })
 
 type Color = 'success' | 'warning' | 'error' | 'primary' | 'neutral'
 const statusColor: Record<string, Color> = { active: 'success', maintenance: 'warning', suspended: 'error' }
+const billingColor: Record<string, Color> = {
+  active: 'success',
+  trialing: 'primary',
+  past_due: 'warning',
+  paused: 'warning',
+  unpaid: 'error',
+  canceled: 'neutral',
+  incomplete: 'neutral',
+  incomplete_expired: 'neutral',
+  checkout: 'neutral',
+}
+const billingLabel: Record<string, string> = {
+  active: 'Active',
+  trialing: 'Trial',
+  past_due: 'Past due',
+  paused: 'Paused',
+  unpaid: 'Unpaid',
+  canceled: 'Canceled',
+  incomplete: 'Incomplete',
+  incomplete_expired: 'Expired',
+  checkout: 'Checkout',
+}
 
 const columns = computed(() => [
   { accessorKey: 'name', header: 'Name' },
   { accessorKey: 'domain', header: 'Domain' },
+  { accessorKey: 'owner', header: 'Owner' },
   ...(showPools.value ? [{ accessorKey: 'poolId', header: 'Pool' }] : []),
   { accessorKey: 'status', header: 'Status' },
-  ...(hostingPlatform ? [{ accessorKey: 'hostingPlanId', header: 'Plan' }] : []),
+  ...(hostingPlatform ? [{ accessorKey: 'billing', header: 'Billing' }, { accessorKey: 'hostingPlanId', header: 'Plan' }] : []),
   { accessorKey: 'createdAt', header: 'Created' },
   { id: 'actions', header: actionsHeader },
 ])
@@ -293,12 +318,28 @@ async function deleteSite() {
         <template #domain-cell="{ row }">
           <a :href="`https://${row.original.domain}`" target="_blank" class="text-primary-500 hover:underline text-sm">{{ row.original.domain }}</a>
         </template>
+        <template #owner-cell="{ row }">
+          <div v-if="row.original.owner" class="text-sm leading-tight">
+            <div class="font-medium text-gray-900 dark:text-white">{{ row.original.owner.name }}</div>
+            <div class="text-xs text-gray-500">{{ row.original.owner.email }}</div>
+          </div>
+          <span v-else class="text-sm text-gray-400">—</span>
+        </template>
         <template #status-cell="{ row }">
           <div class="flex flex-wrap items-center gap-1">
             <UBadge :color="statusColor[row.original.status] ?? 'neutral'" variant="soft" size="xs" class="capitalize">{{ row.original.status }}</UBadge>
             <UBadge v-if="!row.original.setupCompleted" color="info" variant="soft" size="xs">Waiting for setup</UBadge>
             <UBadge v-if="row.original.moving" color="warning" variant="soft" size="xs">Moving</UBadge>
           </div>
+        </template>
+        <template #billing-cell="{ row }">
+          <div v-if="row.original.billing" class="flex flex-wrap items-center gap-1">
+            <UBadge :color="billingColor[row.original.billing.status] ?? 'neutral'" variant="soft" size="xs">
+              {{ billingLabel[row.original.billing.status] ?? row.original.billing.status }}
+            </UBadge>
+            <span v-if="row.original.billing.cancelAtPeriodEnd" class="text-xs text-amber-600 dark:text-amber-400">Cancels</span>
+          </div>
+          <span v-else class="text-sm text-gray-400">—</span>
         </template>
         <template #hostingPlanId-cell="{ row }">
           <span class="text-sm" :class="row.original.hostingPlanId ? 'text-gray-900 dark:text-white' : 'text-gray-400'">{{ planName(row.original.hostingPlanId) }}</span>

@@ -7,6 +7,7 @@ interface PlatformState {
   hostingEnabled: boolean
   signupsOpen: boolean
   signup: { termsUrl: string | null; dailyCap: number | null }
+  endedSiteRetentionDays: number | null
   primarySite: { id: string; name: string; domain: string } | null
   centralAuth: boolean
   sitesDomain: string | null
@@ -89,6 +90,26 @@ async function saveCustomDomains() {
   const body: Record<string, string> = { cfZoneId: cf.zoneId.trim(), customDomainTarget: cf.target.trim() }
   if (cf.token.trim()) body.cfApiToken = cf.token.trim()
   if (await save(body, 'Custom domain settings saved')) cf.token = ''
+}
+
+// Ended-site automatic cleanup retention in days. Blank = keep forever.
+const retentionDays = ref('')
+watch(() => data.value?.endedSiteRetentionDays, (days) => {
+  retentionDays.value = days == null ? '' : String(days)
+}, { immediate: true })
+const retentionInvalid = computed(() => {
+  const v = retentionDays.value.trim()
+  if (v === '') return false
+  if (!/^\d+$/.test(v)) return true
+  const n = Number(v)
+  return n < 7 || n > 3650
+})
+async function saveRetentionDays() {
+  const v = retentionDays.value.trim()
+  await save(
+    { endedSiteRetentionDays: v === '' ? null : Number(v) },
+    v === '' ? 'Ended-site automatic deletion turned off' : `Ended sites will be deleted after ${v} days`,
+  )
 }
 
 // Platform-wide daily AI brake. Blank = no cap.
@@ -375,6 +396,38 @@ async function copy(text: string) {
           </div>
         </div>
       </UCard>
+      <UCard v-if="data.hostingEnabled">
+        <template #header>
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="font-semibold text-gray-900 dark:text-white">Ended-site retention</h2>
+            <UBadge :color="data.endedSiteRetentionDays ? 'success' : 'neutral'" variant="subtle">
+              {{ data.endedSiteRetentionDays ? `${data.endedSiteRetentionDays} days` : 'Keep forever' }}
+            </UBadge>
+          </div>
+        </template>
+        <div class="space-y-4 text-sm">
+          <p class="text-gray-500">
+            When a customer's hosting subscription ends (canceled, unpaid or paused), their site is put into maintenance mode so they can still sign in,
+            download a backup, or restart their subscription. Set a retention window to automatically delete ended sites during the nightly cleanup
+            once they have remained ended past their paid period for this many days.
+          </p>
+          <p class="text-xs text-gray-400">
+            Leave blank to keep ended sites until you delete them by hand. The primary site, active/trialing/past-due sites, and sites mid-move are never deleted.
+          </p>
+          <div class="flex items-start gap-2">
+            <UFormField
+              label="Delete ended sites after (days)"
+              help="Minimum 7 days. Leave blank to disable automatic deletion."
+              :error="retentionInvalid ? 'Enter a whole number between 7 and 3650, or leave blank.' : undefined"
+              class="flex-1"
+            >
+              <UInput v-model="retentionDays" inputmode="numeric" placeholder="Keep forever" class="w-full" />
+            </UFormField>
+            <UButton class="mt-6" :loading="saving" :disabled="retentionInvalid" @click="saveRetentionDays">Save</UButton>
+          </div>
+        </div>
+      </UCard>
+
       <UCard v-if="data.hostingEnabled">
         <template #header>
           <div class="flex items-center justify-between gap-3">

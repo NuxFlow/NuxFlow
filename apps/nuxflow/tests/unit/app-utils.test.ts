@@ -33,10 +33,11 @@ describe('admin-nav', () => {
     expect(canAccessNavItem(sites, null)).toBe(false)
   })
 
-  it('hides Plans and Usage unless the hosting-platform switch is on', () => {
+  it('hides Customers, Plans and Usage unless the hosting-platform switch is on', () => {
+    const customers = findNavRule('/admin/super/customers')!
     const plans = findNavRule('/admin/super/plans')!
     const usage = findNavRule('/admin/super/usage/site-1')!
-    for (const item of [plans, usage]) {
+    for (const item of [customers, plans, usage]) {
       expect(canAccessNavItem(item, { role: 'super_admin', isSuperAdmin: true })).toBe(false)
       expect(canAccessNavItem(item, { role: 'super_admin', isSuperAdmin: true, hostingPlatform: true })).toBe(true)
       expect(canAccessNavItem(item, { role: 'admin', isSuperAdmin: false, hostingPlatform: true })).toBe(false)
@@ -154,6 +155,7 @@ describe('admin-nav', () => {
     '/admin/import': 'server/api/v1/import/wordpress/items.post.ts',
     '/admin/settings': 'server/api/v1/settings/index.get.ts',
     '/admin/super/sites': 'server/api/v1/admin/sites/index.get.ts',
+    '/admin/super/customers': 'server/api/v1/admin/customers/index.get.ts',
     '/admin/super/database': 'server/api/v1/admin/db-stats.get.ts',
     '/admin/super/usage': 'server/api/v1/admin/usage/index.get.ts',
     '/admin/super/plans': 'server/api/v1/admin/plans/index.get.ts',
