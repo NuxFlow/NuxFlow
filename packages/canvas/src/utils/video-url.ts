@@ -30,6 +30,31 @@ function toUrl(raw: string): URL | null {
   }
 }
 
+const DIRECT_VIDEO_EXT_RE = /\.(?:mp4|webm|ogg|ogv|mov|m4v)(?:[?#]|$)/i
+
+/**
+ * A direct/self-hosted video file URL (e.g. an `.mp4` or `.webm` uploaded to R2 and served
+ * via `/_nuxflow/media/...` or a custom R2 public URL). Returns the sanitized URL string or null.
+ */
+export function parseDirectVideoUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const value = raw.trim()
+  if (!value) return null
+  if (/^(?:javascript|data|vbscript):/i.test(value)) return null
+  if (!DIRECT_VIDEO_EXT_RE.test(value)) return null
+  if (value.startsWith('/') && !value.startsWith('//')) return value
+  if (/^https?:\/\//i.test(value)) {
+    try {
+      const u = new URL(value)
+      return u.protocol === 'http:' || u.protocol === 'https:' ? value : null
+    }
+    catch {
+      return null
+    }
+  }
+  return null
+}
+
 /**
  * The video a URL points at — YouTube (watch, youtu.be, Shorts, live, embed), Vimeo
  * (including unlisted links, whose hash is required to play them) or Cloudflare Stream

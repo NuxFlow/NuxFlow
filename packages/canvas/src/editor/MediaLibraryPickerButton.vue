@@ -10,9 +10,10 @@ import { useCanvasHost } from '../host'
 
 // `multiple` puts the picker in multi-select mode (Gallery/Carousel image lists) and
 // emits `selectMany` once with every chosen file; otherwise `select` with one file.
-const props = withDefaults(defineProps<{ multiple?: boolean; label?: string }>(), {
+const props = withDefaults(defineProps<{ multiple?: boolean; label?: string; kind?: 'image' | 'video' | 'audio' | 'document' | 'any' }>(), {
   multiple: false,
   label: 'Choose from library',
+  kind: 'image',
 })
 
 const emit = defineEmits<{
@@ -109,6 +110,7 @@ onUnmounted(() => document.removeEventListener('keydown', handleKeydown))
           :is="pickerComponent"
           v-if="pickerComponent"
           :multiple="props.multiple"
+          :kind="props.kind"
           @select="onSelect"
           @select-many="onSelectMany"
         />

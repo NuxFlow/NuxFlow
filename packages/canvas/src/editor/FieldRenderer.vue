@@ -151,6 +151,13 @@ function applyAlternative(alt: string) {
       </div>
     </div>
 
+    <MediaLibraryPickerButton
+      v-if="field.type === 'url' && field.mediaKind"
+      :kind="field.mediaKind"
+      label="Choose from library"
+      @select="update($event.url)"
+    />
+
     <AiAlternativesPicker
       :alternatives="aiAlternatives"
       :error="aiError"

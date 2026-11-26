@@ -216,3 +216,62 @@ body {
 .nux-content .nux-task-list { list-style: none; padding-left: .25rem; }
 .nux-content .nux-task-item label { display: flex; align-items: flex-start; gap: .5rem; cursor: default; }
 .nux-content .nux-task-item input[type="checkbox"] { margin-top: .2rem; flex-shrink: 0; }
+
+/* ───────────────────────────────────────────
+   Print styles — clean article printing
+   ─────────────────────────────────────────── */
+@media print {
+  @page {
+    margin: 1.5cm;
+  }
+
+  body,
+  .mesh-bg {
+    background: #ffffff !important;
+    background-image: none !important;
+    color: #111827 !important;
+  }
+
+  /* Hide site chrome, interactive widgets, and non-content controls */
+  body > div > header,
+  body > div > footer,
+  nav[aria-label="Primary"],
+  .nux-episode,
+  .orb,
+  [data-no-print],
+  button,
+  audio,
+  video,
+  iframe {
+    display: none !important;
+  }
+
+  .glass,
+  .glass-xl {
+    background: transparent !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+
+  .nux-article {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+
+  h1, h2, h3, h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  img, figure, pre, blockquote, table {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .nux-content a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.8em;
+    color: #4b5563;
+    word-break: break-all;
+  }
+}

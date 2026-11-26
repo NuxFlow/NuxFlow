@@ -43,6 +43,8 @@ export interface FieldSchema {
   options?: SelectOption[]     // for 'select'
   /** For 'text': offer a picker over this site data (falls back to typing when unavailable). */
   source?: FieldOptionSource
+  /** For 'url': show a Media Library picker button filtered to this file kind. */
+  mediaKind?: 'image' | 'video' | 'audio' | 'document' | 'any'
   min?: number                 // for 'number'
   max?: number
   step?: number
