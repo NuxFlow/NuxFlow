@@ -328,6 +328,21 @@ export const eventResources = sqliteTable('event_resources', {
   index('idx_event_resources_site_kind').on(t.siteId, t.kind, t.sortOrder),
 ])
 
+export type RevisionKind = 'milestone' | 'autosave' | 'publish' | 'restore'
+
+export interface RevisionSnapshot {
+  excerpt?: string | null
+  seoTitle?: string | null
+  seoDescription?: string | null
+  ogImage?: string | null
+  canonicalUrl?: string | null
+  focusKeyword?: string | null
+  metaRobots?: string | null
+  settings?: Record<string, unknown> | null
+  fields?: Record<string, unknown> | null
+  termIds?: string[]
+}
+
 export const contentRevisions = sqliteTable('content_revisions', {
   id: text('id').primaryKey(),
   itemId: text('item_id').notNull().references(() => contentItems.id, { onDelete: 'cascade' }),
@@ -335,6 +350,10 @@ export const contentRevisions = sqliteTable('content_revisions', {
   content: text('content', { mode: 'json' }).$type<unknown>(),
   title: text('title').notNull(),
   summary: text('summary'),
+  /** Distinguishes real milestones (manual save, publish, checkpoint, before-restore) from coalesced autosaves. */
+  kind: text('kind', { enum: ['milestone', 'autosave', 'publish', 'restore'] }).notNull().default('milestone'),
+  /** Full metadata/SEO/custom-fields/tags state captured alongside title & body. */
+  snapshot: text('snapshot', { mode: 'json' }).$type<RevisionSnapshot>(),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_content_revisions_item').on(t.itemId),

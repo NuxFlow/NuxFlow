@@ -27,7 +27,8 @@ export const pruneOldData = async () => {
   const config = useRuntimeConfig()
 
   const auditLogRetentionDays = Math.max(1, Number(config.auditLogRetentionDays) || 90)
-  const revisionRetentionCount = Math.max(1, Number(config.revisionRetentionCount) || 20)
+  const revisionRetentionCount = Math.max(1, Number(config.revisionRetentionCount) || 50)
+  const autosaveRetentionCount = 5
 
   // --- Audit logs ---
   // Cutoff as SQLite-compatible datetime string (space separator, no trailing Z)
@@ -45,40 +46,50 @@ export const pruneOldData = async () => {
   }
 
   // --- Content revisions ---
-  // Find items that have more revisions than the retention limit — capped per run (see
-  // MAX_OVERFLOW_ITEMS_PER_RUN above); any item beyond the cap is still overflowing and
-  // gets caught on a later run.
-  const overflowItems = await db
-    .select({ itemId: contentRevisions.itemId, total: count() })
-    .from(contentRevisions)
-    .groupBy(contentRevisions.itemId)
-    .having(sql`count(*) > ${revisionRetentionCount}`)
-    .limit(MAX_OVERFLOW_ITEMS_PER_RUN)
+  // Keep up to `revisionRetentionCount` milestones (manual saves, publishes, checkpoints, restores)
+  // AND up to `autosaveRetentionCount` autosaves per item — separately, so autosaves never push
+  // out real milestones.
+  const pruneRevisionKind = async (isAutosave: boolean, keepCount: number): Promise<number> => {
+    const kindCond = isAutosave
+      ? eq(contentRevisions.kind, 'autosave')
+      : ne(contentRevisions.kind, 'autosave')
 
-  // Fetch the IDs of the N most-recent revisions to keep, per overflowing item
-  const keepLists = await Promise.all(overflowItems.map(({ itemId }) =>
-    db.query.contentRevisions.findMany({
-      where: eq(contentRevisions.itemId, itemId),
-      orderBy: (t, { desc }) => [desc(t.createdAt)],
-      limit: revisionRetentionCount,
-      columns: { id: true },
-    }),
-  ))
+    const overflowItems = await db
+      .select({ itemId: contentRevisions.itemId, total: count() })
+      .from(contentRevisions)
+      .where(kindCond)
+      .groupBy(contentRevisions.itemId)
+      .having(sql`count(*) > ${keepCount}`)
+      .limit(MAX_OVERFLOW_ITEMS_PER_RUN)
 
-  const deleteStatements = overflowItems
-    .map(({ itemId }, i) => ({ itemId, keep: keepLists[i]! }))
-    .filter(({ keep }) => keep.length > 0)
-    .map(({ itemId, keep }) => db.delete(contentRevisions)
-      .where(and(
-        eq(contentRevisions.itemId, itemId),
-        notInArray(contentRevisions.id, keep.map(r => r.id)),
-      )))
+    const keepLists = await Promise.all(overflowItems.map(({ itemId }) =>
+      db.query.contentRevisions.findMany({
+        where: and(eq(contentRevisions.itemId, itemId), kindCond),
+        orderBy: (t, { desc }) => [desc(t.createdAt), desc(t.id)],
+        limit: keepCount,
+        columns: { id: true },
+      }),
+    ))
 
-  for (const batch of chunk(deleteStatements, DELETE_BATCH_CHUNK_SIZE)) {
-    await db.batch(batch as [typeof deleteStatements[number], ...typeof deleteStatements])
+    const deleteStatements = overflowItems
+      .map(({ itemId }, i) => ({ itemId, keep: keepLists[i]! }))
+      .filter(({ keep }) => keep.length > 0)
+      .map(({ itemId, keep }) => db.delete(contentRevisions)
+        .where(and(
+          eq(contentRevisions.itemId, itemId),
+          kindCond,
+          notInArray(contentRevisions.id, keep.map(r => r.id)),
+        )))
+
+    for (const batch of chunk(deleteStatements, DELETE_BATCH_CHUNK_SIZE)) {
+      await db.batch(batch as [typeof deleteStatements[number], ...typeof deleteStatements])
+    }
+
+    return overflowItems.reduce((sum, { total }, i) => sum + (total - keepLists[i]!.length), 0)
   }
 
-  const prunedRevisions = overflowItems.reduce((sum, { total }, i) => sum + (total - keepLists[i]!.length), 0)
+  const prunedRevisions = (await pruneRevisionKind(false, revisionRetentionCount))
+    + (await pruneRevisionKind(true, autosaveRetentionCount))
 
   // --- Rate limit rows ---
   // The D1 fallback tier of rateLimit() upserts one row per distinct (keyPrefix, siteId,
