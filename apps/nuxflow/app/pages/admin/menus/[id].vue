@@ -54,16 +54,41 @@ function normalizeItem(raw: Record<string, unknown>): MenuItem {
   }
 }
 
+const savedSnapshot = ref('')
+const currentSnapshot = computed(() => JSON.stringify({
+  name: name.value,
+  location: location.value,
+  locale: locale.value,
+  items: items.value,
+}))
+const dirty = computed(() => savedSnapshot.value !== '' && currentSnapshot.value !== savedSnapshot.value)
+
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!dirty.value) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+
+onBeforeRouteLeave(() => {
+  if (dirty.value && !window.confirm('You have unsaved menu changes. Leave this page anyway?')) return false
+})
+
 watch(menuData, (val) => {
   if (!val) return
   name.value = val.name
   location.value = val.location as 'header' | 'footer' | 'sidebar' | null
   locale.value = val.locale ?? 'site'
   items.value = (val.items as Record<string, unknown>[]).map(normalizeItem)
+  savedSnapshot.value = currentSnapshot.value
 }, { immediate: true })
 
 onMounted(() => {
+  window.addEventListener('beforeunload', onBeforeUnload)
   if (!menuData.value) refresh()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload)
 })
 
 const locationOptions = [
@@ -131,6 +156,47 @@ function moveItem(index: number, direction: -1 | 1, parentId?: string) {
   ;[list[index], list[newIndex]] = [list[newIndex]!, list[index]!]
 }
 
+// ── Native HTML5 drag-and-drop reordering (SSR-safe, zero extra bundle) ──────
+const dragState = ref<{ kind: 'top'; index: number } | { kind: 'child'; parentId: string; index: number } | null>(null)
+const dragOverKey = ref<string | null>(null)
+
+function onTopDragStart(index: number, e: DragEvent) {
+  dragState.value = { kind: 'top', index }
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+}
+
+function onTopDrop(targetIndex: number) {
+  const state = dragState.value
+  dragState.value = null
+  dragOverKey.value = null
+  if (!state || state.kind !== 'top' || state.index === targetIndex) return
+  const [moved] = items.value.splice(state.index, 1)
+  if (moved) items.value.splice(targetIndex, 0, moved)
+}
+
+function onChildDragStart(parentId: string, index: number, e: DragEvent) {
+  dragState.value = { kind: 'child', parentId, index }
+  if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+}
+
+function onChildDrop(targetParentId: string, targetIndex: number) {
+  const state = dragState.value
+  dragState.value = null
+  dragOverKey.value = null
+  if (!state || state.kind !== 'child') return
+  const srcParent = items.value.find(i => i.id === state.parentId)
+  const dstParent = items.value.find(i => i.id === targetParentId)
+  if (!srcParent || !dstParent) return
+  if (state.parentId === targetParentId && state.index === targetIndex) return
+  const [moved] = srcParent.children.splice(state.index, 1)
+  if (moved) dstParent.children.splice(targetIndex, 0, moved)
+}
+
+function onDragEnd() {
+  dragState.value = null
+  dragOverKey.value = null
+}
+
 // ── Save ──────────────────────────────────────────────────────────────────────
 const saving = computed(() => isRunning('save'))
 
@@ -157,6 +223,7 @@ function itemHref(item: MenuItem | MenuLink) {
       <div class="flex items-center gap-3">
         <UButton to="/admin/menus" variant="ghost" icon="i-lucide-arrow-left" size="sm" />
         <h1 class="text-xl font-bold text-gray-900 dark:text-white">{{ name || 'Edit menu' }}</h1>
+        <UBadge v-if="dirty" color="warning" variant="soft" size="xs">Unsaved changes</UBadge>
       </div>
       <UButton icon="i-lucide-save" :loading="saving" @click="save">Save</UButton>
     </div>
@@ -164,22 +231,35 @@ function itemHref(item: MenuItem | MenuLink) {
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Item list (left, 2/3) -->
       <div class="lg:col-span-2 space-y-3">
-        <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Menu items</h2>
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Menu items</h2>
+          <span v-if="items.length > 1" class="text-xs text-gray-400">Drag handles to reorder</span>
+        </div>
 
         <!-- Empty state -->
         <div v-if="items.length === 0" class="border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-xl p-8 text-center text-sm text-gray-400">
           No items yet — add links below
         </div>
 
-        <!-- Item rows -->
-        <div class="space-y-2">
+        <!-- Item rows (drag-and-drop + arrow buttons for keyboard/touch) -->
+        <div v-else class="space-y-2">
           <div
             v-for="(item, i) in items"
             :key="item.id"
-            class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl overflow-hidden"
+            draggable="true"
+            class="bg-white dark:bg-gray-900 border rounded-xl overflow-hidden transition-colors"
+            :class="dragOverKey === `top:${item.id}` ? 'border-primary-500 ring-1 ring-primary-500' : 'border-gray-200 dark:border-gray-800'"
+            @dragstart="onTopDragStart(i, $event)"
+            @dragover.prevent="dragState?.kind === 'top' && (dragOverKey = `top:${item.id}`)"
+            @dragleave="dragOverKey === `top:${item.id}` && (dragOverKey = null)"
+            @drop.prevent="onTopDrop(i)"
+            @dragend="onDragEnd"
           >
             <!-- Top-level item -->
             <div class="flex items-center gap-3 px-4 py-3">
+              <span class="cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 dark:hover:text-gray-300 shrink-0" title="Drag to reorder">
+                <UIcon name="i-lucide-grip-vertical" class="w-4 h-4" />
+              </span>
               <UIcon
                 :name="item.type === 'url' ? 'i-lucide-link' : 'i-lucide-file-text'"
                 class="w-4 h-4 text-gray-400 shrink-0"
@@ -197,13 +277,23 @@ function itemHref(item: MenuItem | MenuLink) {
               </div>
             </div>
 
-            <!-- Children -->
+            <!-- Children (drag within or across parents) -->
             <div v-if="item.children.length > 0" class="border-t border-gray-100 dark:border-gray-800">
               <div
                 v-for="(child, ci) in item.children"
                 :key="child.id"
-                class="flex items-center gap-3 pl-10 pr-4 py-2.5 border-b border-gray-50 dark:border-gray-800/50 last:border-0"
+                draggable="true"
+                class="flex items-center gap-3 pl-10 pr-4 py-2.5 border-b border-gray-50 dark:border-gray-800/50 last:border-0 transition-colors"
+                :class="dragOverKey === `child:${child.id}` ? 'bg-primary-50/50 dark:bg-primary-950/30' : ''"
+                @dragstart.stop="onChildDragStart(item.id, ci, $event)"
+                @dragover.prevent.stop="dragState?.kind === 'child' && (dragOverKey = `child:${child.id}`)"
+                @dragleave="dragOverKey === `child:${child.id}` && (dragOverKey = null)"
+                @drop.prevent.stop="onChildDrop(item.id, ci)"
+                @dragend="onDragEnd"
               >
+                <span class="cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 dark:hover:text-gray-300 shrink-0" title="Drag to reorder">
+                  <UIcon name="i-lucide-grip-vertical" class="w-3.5 h-3.5" />
+                </span>
                 <UIcon
                   :name="child.type === 'url' ? 'i-lucide-link' : 'i-lucide-file-text'"
                   class="w-3.5 h-3.5 text-gray-300 shrink-0"

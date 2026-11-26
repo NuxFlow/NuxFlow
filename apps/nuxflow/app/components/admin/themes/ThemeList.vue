@@ -143,17 +143,33 @@ async function importDemoContent(themeId: string) {
 const editModal = ref(false)
 const editingTheme = ref<AdminTheme | null>(null)
 const editCss = ref('')
+const editThumbnail = ref('')
+const thumbPickerOpen = ref(false)
 
 const editCssLoading = ref(false)
+
+async function duplicateTheme(theme: AdminTheme) {
+  const url: string = `/api/v1/themes/${theme.id}/duplicate`
+  await run(async () => {
+    await $fetch<{ id: string; name: string }>(url, { method: 'POST' })
+    await refresh()
+  }, { successTitle: 'Theme duplicated', errorTitle: "Couldn't duplicate theme", key: `duplicate:${theme.id}` })
+}
+
+function exportTheme(theme: AdminTheme) {
+  window.location.href = `/api/v1/themes/${theme.id}/export`
+}
 
 // Loads the stored stylesheet first: saving replaces it whole, so an empty box would wipe it.
 async function openEdit(theme: AdminTheme) {
   editingTheme.value = theme
   editCss.value = ''
+  editThumbnail.value = theme.settings?.thumbnail ?? ''
   editModal.value = true
   editCssLoading.value = true
+  const url: string = `/api/v1/themes/${theme.id}/css`
   const result = await run(
-    () => $fetch<{ css: string }>(`/api/v1/themes/${theme.id}/css`),
+    () => $fetch<{ css: string }>(url),
     { errorTitle: "Couldn't load this theme's CSS", key: 'css-load' },
   )
   editCssLoading.value = false
@@ -164,13 +180,24 @@ async function openEdit(theme: AdminTheme) {
 async function saveCSS() {
   if (!editingTheme.value) return
   const id = editingTheme.value.id
+  const prevThumb = editingTheme.value.settings?.thumbnail ?? ''
+  const nextThumb = editThumbnail.value.trim()
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/themes/${id}/css`, {
+    const cssUrl: string = `/api/v1/themes/${id}/css`
+    await $fetch<unknown>(cssUrl, {
       method: 'PATCH',
       body: { css: editCss.value },
     })
+    if (nextThumb !== prevThumb) {
+      const metaUrl: string = `/api/v1/themes/${id}`
+      await $fetch<unknown>(metaUrl, {
+        method: 'PATCH',
+        body: { thumbnail: nextThumb || null },
+      })
+      await refresh()
+    }
     editModal.value = false
-  }, { successTitle: 'CSS updated — active on next page load', errorTitle: "Couldn't save CSS", key: 'css' })
+  }, { successTitle: 'Theme updated — active on next page load', errorTitle: "Couldn't save theme", key: 'css' })
 }
 </script>
 
@@ -227,7 +254,14 @@ async function saveCSS() {
             ? 'bg-gradient-to-br from-violet-500/20 to-indigo-500/20 dark:from-violet-900/40 dark:to-indigo-900/40'
             : 'bg-gradient-to-br from-primary-50 to-white dark:from-gray-800 dark:to-gray-900'"
         >
+          <img
+            v-if="theme.settings?.thumbnail"
+            :src="theme.settings.thumbnail"
+            :alt="`${theme.name} preview`"
+            class="w-full h-full object-cover"
+          >
           <UIcon
+            v-else
             :name="theme.hasCss ? 'i-lucide-paintbrush' : 'i-lucide-layout-template'"
             class="w-8 h-8 opacity-30"
           />
@@ -253,8 +287,32 @@ async function saveCSS() {
               color="neutral"
               class="!text-gray-700 dark:!text-gray-300 hover:!bg-gray-100 dark:hover:!bg-gray-800"
               icon="i-lucide-pencil"
-              title="Edit CSS"
+              title="Edit CSS & thumbnail"
+              :aria-label="`Edit ${theme.name}`"
               @click="openEdit(theme)"
+            />
+            <UButton
+              v-if="theme.hasCss"
+              size="xs"
+              variant="ghost"
+              color="neutral"
+              class="!text-gray-700 dark:!text-gray-300 hover:!bg-gray-100 dark:hover:!bg-gray-800"
+              icon="i-lucide-copy"
+              title="Duplicate theme"
+              :aria-label="`Duplicate ${theme.name}`"
+              :loading="isRunning(`duplicate:${theme.id}`)"
+              @click="duplicateTheme(theme)"
+            />
+            <UButton
+              v-if="theme.hasCss"
+              size="xs"
+              variant="ghost"
+              color="neutral"
+              class="!text-gray-700 dark:!text-gray-300 hover:!bg-gray-100 dark:hover:!bg-gray-800"
+              icon="i-lucide-download"
+              title="Export .zip"
+              :aria-label="`Export ${theme.name}`"
+              @click="exportTheme(theme)"
             />
             <UButton
               v-if="theme.hasCss && !theme.isActive"
@@ -560,6 +618,14 @@ async function saveCSS() {
             </div>
           </details>
 
+          <UFormField label="Thumbnail image (optional)">
+            <div class="flex items-center gap-2">
+              <UInput v-model="editThumbnail" placeholder="https://… or choose from Media Library" class="flex-1" size="sm" />
+              <UButton size="sm" variant="soft" icon="i-lucide-image" @click="thumbPickerOpen = true">Library</UButton>
+              <UButton v-if="editThumbnail" size="sm" variant="ghost" color="neutral" icon="i-lucide-x" aria-label="Clear thumbnail" @click="editThumbnail = ''" />
+            </div>
+          </UFormField>
+
           <UFormField label="CSS" required>
             <UTextarea
               v-model="editCss"
@@ -575,6 +641,12 @@ async function saveCSS() {
             <UButton :loading="isRunning('css')" :disabled="editCssLoading || !editCss.trim()" icon="i-lucide-save" @click="saveCSS">Save CSS</UButton>
           </div>
         </div>
+      </template>
+    </UModal>
+
+    <UModal v-model:open="thumbPickerOpen" title="Choose theme thumbnail" :ui="{ content: 'sm:max-w-3xl' }">
+      <template #body>
+        <EditorMediaPicker @select="(f) => { editThumbnail = f.url; thumbPickerOpen = false }" />
       </template>
     </UModal>
   </div>

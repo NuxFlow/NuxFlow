@@ -218,6 +218,64 @@ async function bulk(action: 'published' | 'draft' | 'delete') {
   })
 }
 
+// ── Bulk tag modal ────────────────────────────────────────────────────────────
+const bulkTagOpen = ref(false)
+const bulkTagMode = ref<'add' | 'remove'>('add')
+const bulkTagTaxonomies = ref<Array<{ id: string; name: string; terms: Array<{ id: string; name: string }> }>>([])
+const bulkTagTermIds = ref(new Set<string>())
+const bulkTagLoading = ref(false)
+
+async function openBulkTag() {
+  bulkTagTermIds.value = new Set()
+  bulkTagMode.value = 'add'
+  bulkTagOpen.value = true
+  if (bulkTagTaxonomies.value.length) return
+  bulkTagLoading.value = true
+  try {
+    const taxRes = await $fetch<{ taxonomies: Array<{ id: string; name: string }> }>('/api/v1/taxonomies')
+    const groups = await Promise.all(taxRes.taxonomies.map(async (tax) => {
+      const url: string = `/api/v1/taxonomies/${tax.id}/terms`
+      const termRes = await $fetch<{ terms: Array<{ id: string; name: string }> }>(url)
+      return { id: tax.id, name: tax.name, terms: termRes.terms }
+    }))
+    bulkTagTaxonomies.value = groups.filter(g => g.terms.length > 0)
+  }
+  finally {
+    bulkTagLoading.value = false
+  }
+}
+
+function toggleBulkTagTerm(termId: string, on: boolean) {
+  const next = new Set(bulkTagTermIds.value)
+  if (on) next.add(termId)
+  else next.delete(termId)
+  bulkTagTermIds.value = next
+}
+
+async function applyBulkTags() {
+  const itemIds = [...selected.value]
+  const termIds = [...bulkTagTermIds.value]
+  if (!itemIds.length || !termIds.length) return
+  const url: string = '/api/v1/content/bulk-terms'
+  await run(async () => {
+    await $fetch<unknown>(url, {
+      method: 'POST',
+      body: {
+        itemIds,
+        addTermIds: bulkTagMode.value === 'add' ? termIds : [],
+        removeTermIds: bulkTagMode.value === 'remove' ? termIds : [],
+      },
+    })
+    bulkTagOpen.value = false
+    selected.value = new Set()
+    await refresh()
+  }, {
+    key: 'bulk-tags',
+    successTitle: `${bulkTagMode.value === 'add' ? 'Tagged' : 'Removed tags from'} ${itemIds.length} item${itemIds.length === 1 ? '' : 's'}`,
+    errorTitle: "Couldn't update tags",
+  })
+}
+
 async function duplicate(row: ContentListItem) {
   await run(async () => {
     const res = await $fetch<{ id: string }>('/api/v1/content', { method: 'POST', body: { duplicateOf: row.id } })
@@ -308,6 +366,7 @@ async function doDelete() {
       <span class="text-sm font-medium text-gray-900 dark:text-white">{{ selected.size }} selected</span>
       <UButton size="xs" variant="soft" icon="i-lucide-globe" :loading="isRunning('bulk')" @click="bulk('published')">Publish</UButton>
       <UButton size="xs" variant="soft" color="neutral" icon="i-lucide-file-pen" :loading="isRunning('bulk')" @click="bulk('draft')">Move to drafts</UButton>
+      <UButton size="xs" variant="soft" color="neutral" icon="i-lucide-tag" :loading="isRunning('bulk-tags')" @click="openBulkTag">Tag</UButton>
       <UButton size="xs" variant="soft" color="error" icon="i-lucide-trash-2" :loading="isRunning('bulk')" @click="bulk('delete')">Delete</UButton>
       <UButton size="xs" variant="ghost" color="neutral" class="ml-auto" @click="toggleAll(false)">Clear</UButton>
     </div>
@@ -438,6 +497,75 @@ async function doDelete() {
           @click="doDelete"
         >
           Delete permanently
+        </UButton>
+      </template>
+    </UModal>
+
+    <!-- Bulk tag modal -->
+    <UModal v-model:open="bulkTagOpen" :title="`Tag ${selected.size} selected item${selected.size === 1 ? '' : 's'}`">
+      <template #body>
+        <div class="space-y-4">
+          <div class="flex gap-1 p-1 bg-gray-100 dark:bg-gray-800 rounded-lg w-fit text-xs">
+            <button
+              type="button"
+              class="px-3 py-1.5 rounded-md font-medium transition-colors"
+              :class="bulkTagMode === 'add' ? 'bg-white dark:bg-gray-900 shadow-sm text-gray-900 dark:text-white' : 'text-gray-500'"
+              @click="bulkTagMode = 'add'"
+            >
+              Add terms
+            </button>
+            <button
+              type="button"
+              class="px-3 py-1.5 rounded-md font-medium transition-colors"
+              :class="bulkTagMode === 'remove' ? 'bg-white dark:bg-gray-900 shadow-sm text-gray-900 dark:text-white' : 'text-gray-500'"
+              @click="bulkTagMode = 'remove'"
+            >
+              Remove terms
+            </button>
+          </div>
+
+          <div v-if="bulkTagLoading" class="py-4 flex items-center gap-2 text-sm text-gray-400">
+            <UIcon name="i-lucide-loader-2" class="w-4 h-4 animate-spin" />
+            Loading categories &amp; tags…
+          </div>
+
+          <p v-else-if="!bulkTagTaxonomies.length" class="text-sm text-gray-400">
+            No categories or tags created yet. Add some under Categories &amp; tags first.
+          </p>
+
+          <div v-else class="space-y-4 max-h-72 overflow-y-auto pr-1">
+            <div v-for="group in bulkTagTaxonomies" :key="group.id" class="space-y-1.5">
+              <p class="text-xs font-semibold uppercase tracking-wide text-gray-400">{{ group.name }}</p>
+              <div class="flex flex-wrap gap-2">
+                <label
+                  v-for="term in group.terms"
+                  :key="term.id"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs cursor-pointer transition-colors"
+                  :class="bulkTagTermIds.has(term.id)
+                    ? 'border-primary-500 bg-primary-50 dark:bg-primary-950/40 text-primary-700 dark:text-primary-300'
+                    : 'border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300'"
+                >
+                  <input
+                    type="checkbox"
+                    class="sr-only"
+                    :checked="bulkTagTermIds.has(term.id)"
+                    @change="toggleBulkTagTerm(term.id, ($event.target as HTMLInputElement).checked)"
+                  >
+                  <span>{{ term.name }}</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
+      <template #footer>
+        <UButton variant="ghost" @click="bulkTagOpen = false">Cancel</UButton>
+        <UButton
+          :loading="isRunning('bulk-tags')"
+          :disabled="!bulkTagTermIds.size"
+          @click="applyBulkTags"
+        >
+          {{ bulkTagMode === 'add' ? 'Apply tags' : 'Remove tags' }}
         </UButton>
       </template>
     </UModal>

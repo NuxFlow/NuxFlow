@@ -11,7 +11,7 @@ export interface AdminTheme {
   hasCss: boolean
   /** Bumped on every CSS publish (part of the CSS's KV key). */
   cssVersion: number
-  settings: { hasDemoContent?: boolean } | null
+  settings: { hasDemoContent?: boolean; thumbnail?: string | null } | null
   installedAt: string
 }
 

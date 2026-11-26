@@ -28,6 +28,7 @@ import { MCP_SITE_TOOLS, callSiteTool } from './mcp-site-tools'
 import { MCP_BUSINESS_TOOLS, callBusinessTool } from './mcp-business-tools'
 import { apiKeyRoleAtLeast, textResult, type McpToolContext, type McpToolDefinition, type McpToolResult } from './mcp-common'
 import { contentSlugProblem, getContentTermIds, getPublicItemTerms, getTaxonomyContentTypeSlugs, getTermRefsWithAncestors, replaceContentTermsStatements } from './taxonomy'
+import { slugify } from '../../shared/lib/slug'
 
 // Tool implementations for the MCP server (server/api/v1/mcp.ts), which stays protocol
 // plumbing (JSON-RPC dispatch). Content, taxonomy and settings tools live here; media,
@@ -94,6 +95,14 @@ const updateSiteSettingsArgsSchema = z.object({
 // Terms are addressed as "{taxonomySlug}/{termSlug}" (e.g. "category/news") rather than
 // by ULID — the same reason ai/suggest-terms.post.ts avoids ids: a model reproduces a
 // short readable slug path far more reliably than an opaque 26-character id.
+const createTermArgsSchema = z.object({
+  taxonomy: z.string().min(1).max(100),
+  name: z.string().trim().min(1).max(100),
+  slug: z.string().trim().max(100).optional(),
+  description: z.string().max(1000).optional(),
+  parent: z.string().trim().max(100).optional(),
+})
+
 const setContentTermsArgsSchema = z.object({
   id: z.string().min(1),
   terms: z.array(z.string().regex(/^[^/]+\/[^/]+$/, 'Each term must be "taxonomySlug/termSlug"')).max(200),
@@ -203,6 +212,21 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
     description: 'List this site\'s taxonomies (e.g. categories, tags) with their terms, as "taxonomySlug/termSlug" paths usable with set_content_terms. `contentTypes` lists the content types a taxonomy applies to (empty = all).',
     scope: 'read:content',
     inputSchema: { type: 'object', properties: {} },
+  },
+  create_term: {
+    description: 'Create a new category, tag, or custom taxonomy term on this site (editor+ role). Returns the new term\'s id and "taxonomySlug/termSlug" path usable with set_content_terms.',
+    scope: 'write:content',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        taxonomy: { type: 'string', description: 'The taxonomy slug (e.g. "category" or "tag") — see list_taxonomies' },
+        name: { type: 'string', description: 'Display name of the new term (e.g. "Product Updates")' },
+        slug: { type: 'string', description: 'Optional URL slug; auto-generated from name if omitted' },
+        description: { type: 'string', description: 'Optional short description shown on the archive page' },
+        parent: { type: 'string', description: 'Optional parent term slug (for hierarchical taxonomies only)' },
+      },
+      required: ['taxonomy', 'name'],
+    },
   },
   set_content_terms: {
     description: 'Replace the full set of taxonomy terms (categories/tags) assigned to a page or post. Pass every term the item should have — terms not listed are removed. Use list_taxonomies to find valid term paths.',
@@ -616,6 +640,60 @@ async function listTaxonomies(args: unknown, ctx: McpToolContext): Promise<McpTo
   return textResult(JSON.stringify(out, null, 2))
 }
 
+async function createTerm(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  const parsed = createTermArgsSchema.safeParse(args)
+  if (!parsed.success) {
+    return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
+  }
+  if (!apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
+    return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to create taxonomy terms (requires editor+).`)
+  }
+  const { taxonomy: taxSlug, name, description, parent: parentSlug } = parsed.data
+  const tax = await ctx.db.query.taxonomies.findFirst({
+    where: and(eq(taxonomies.siteId, ctx.siteId), eq(taxonomies.slug, taxSlug)),
+  })
+  if (!tax) return textResult(`Error: Taxonomy "${taxSlug}" not found. Use list_taxonomies to see valid taxonomies.`)
+
+  const slug = slugify(parsed.data.slug || name)
+  if (!slug) return textResult('Error: Could not derive a valid URL slug — provide an explicit slug.')
+
+  const dup = await ctx.db.query.taxonomyTerms.findFirst({
+    where: and(eq(taxonomyTerms.taxonomyId, tax.id), eq(taxonomyTerms.slug, slug)),
+    columns: { id: true },
+  })
+  if (dup) return textResult(`Error: A term with slug "${slug}" already exists in "${taxSlug}".`)
+
+  let parentId: string | null = null
+  if (parentSlug) {
+    if (!tax.isHierarchical) return textResult(`Error: Taxonomy "${taxSlug}" is flat and does not support parent terms.`)
+    const parentRow = await ctx.db.query.taxonomyTerms.findFirst({
+      where: and(eq(taxonomyTerms.taxonomyId, tax.id), eq(taxonomyTerms.slug, parentSlug)),
+      columns: { id: true },
+    })
+    if (!parentRow) return textResult(`Error: Parent term "${parentSlug}" not found in "${taxSlug}".`)
+    parentId = parentRow.id
+  }
+
+  const id = ulid()
+  await ctx.db.insert(taxonomyTerms).values({
+    id,
+    taxonomyId: tax.id,
+    name,
+    slug,
+    description: description ?? null,
+    parentId,
+  })
+
+  await writeAuditLog(ctx.event, ctx.apiKeyUserId, {
+    action: 'create',
+    resource: 'taxonomy_term',
+    resourceId: id,
+    after: { taxonomy: taxSlug, name, slug, parentId },
+  })
+
+  return textResult(JSON.stringify({ id, path: `${taxSlug}/${slug}`, name, slug }, null, 2))
+}
+
 async function setContentTerms(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
   const parsed = setContentTermsArgsSchema.safeParse(args)
   if (!parsed.success) {
@@ -723,6 +801,7 @@ async function runTool(name: string, args: unknown, ctx: McpToolContext): Promis
     case 'delete_content': return deleteContent(args, ctx)
     case 'search_content': return searchContent(args, ctx)
     case 'list_taxonomies': return listTaxonomies(args, ctx)
+    case 'create_term': return createTerm(args, ctx)
     case 'set_content_terms': return setContentTerms(args, ctx)
     case 'get_site_settings': return getSiteSettings(args, ctx)
     case 'update_site_settings': return updateSiteSettings(args, ctx)
