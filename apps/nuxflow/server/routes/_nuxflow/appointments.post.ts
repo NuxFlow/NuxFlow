@@ -6,7 +6,7 @@ import { requireSiteId } from '../../utils/site-context'
 import { rateLimit } from '../../utils/rate-limit'
 import { verifyTurnstile } from '../../utils/turnstile'
 import { getClientIp } from '../../utils/client-ip'
-import { bookAppointment, bookAppointmentByTeam, cancelAppointmentByLink, cancelAppointmentByTeam, confirmAppointment, confirmAppointmentByTeam, resolveService } from '../../utils/appointments'
+import { bookAppointment, bookAppointmentByTeam, cancelAppointmentByLink, cancelAppointmentByTeam, confirmAppointment, confirmAppointmentByTeam, resolveService, syncStaffBusyCalendar } from '../../utils/appointments'
 import { getIntakeForm, intakeFields } from '../../utils/booking-intake'
 import { checkFormAnswers, saveFormSubmission } from '../../utils/form-submission'
 import { isDemoMode } from '../../utils/demo-mode'
@@ -49,6 +49,10 @@ const bodySchema = z.discriminatedUnion('action', [
     note: z.string().trim().max(1000).optional(),
     sendEmail: z.boolean().optional(),
   }),
+  z.object({
+    action: z.literal('team-sync-calendar'),
+    url: z.string().max(2000).optional(),
+  }),
 ])
 
 // One-to-one appointments (server/utils/appointments.ts). Not under /api — see
@@ -58,6 +62,13 @@ export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
   if (isForeignOriginRequest(event)) throw forbidden('Appointments can only be booked from this site')
   const body = await parseBody(event, bodySchema)
+
+  if (body.action === 'team-sync-calendar') {
+    const { userId } = await requireRole(event, 'editor')
+    const result = await syncStaffBusyCalendar(event, siteId, body.url ?? '')
+    await writeAuditLog(event, userId, { action: 'update', resource: 'appointments', after: { busyCalendarUrl: result.busyCalendarUrl, importedBusyCount: result.importedBusyCount } })
+    return result
+  }
 
   if (body.action === 'team-cancel') {
     const { userId } = await requireRole(event, 'editor')

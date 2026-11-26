@@ -5,7 +5,10 @@ import { appointments, contentItems, sites } from '@nuxflow/db/schema'
 import { addDays, formatEventWhen, todayIn, utcToZoned, zonedToUtc } from '@nuxflow/canvas/events'
 import { slotsOn, type BusinessInfo } from '@nuxflow/canvas/business'
 import { useDb, type Db } from './db'
-import { resolveSetting } from './settings'
+import { resolveSetting, saveSetting } from './settings'
+import { normalizeFeedUrl } from './availability'
+import { safeFetch } from './ssrf'
+import { parseIcalBusyTimes } from '../../shared/lib/ical-import'
 import { getBusinessInfo } from './business'
 import { findPublishedPage, parseLocalePath } from './public-page'
 import { checkContentAccess } from './content-access'
@@ -128,6 +131,19 @@ export async function appointmentIcsLink(event: H3Event, siteId: string, id: str
   return `${bookingOrigin(event)}/_nuxflow/appointment-ics/${id}?token=${await appointmentToken('ics', siteId, id)}`
 }
 
+export function staffCalendarToken(siteId: string): Promise<string> {
+  return hmacSha256Hex(linkSecret(), `appointments-staff-ics:${siteId}`)
+}
+
+export async function verifyStaffCalendarToken(siteId: string, token: string): Promise<boolean> {
+  if (!/^[0-9a-f]{64}$/.test(token)) return false
+  return constantTimeEqualHex(await staffCalendarToken(siteId), token)
+}
+
+export async function staffCalendarLink(event: H3Event, siteId: string): Promise<string> {
+  return `${bookingOrigin(event)}/_nuxflow/appointments.ics?token=${await staffCalendarToken(siteId)}`
+}
+
 // ── The service on a page ───────────────────────────────────────────────────
 
 interface CanvasBlockLike { id?: string; type?: string; props?: Record<string, unknown>; children?: Record<string, unknown> }
@@ -214,7 +230,9 @@ export async function listFreeTimes(event: H3Event, ctx: ServiceContext, from?: 
   const [settings, business] = await Promise.all([getAppointmentSettings(event), getBusinessInfo(event)])
   const windowStart = zonedToUtc(`${first}T00:00`, ctx.timeZone) ?? nowIso
   const windowEnd = zonedToUtc(`${addDays(end, 1)}T00:00`, ctx.timeZone) ?? nowIso
-  const busy = await busyBetween(db, ctx.siteId, windowStart, windowEnd, nowIso)
+  const dbBusy = await busyBetween(db, ctx.siteId, windowStart, windowEnd, nowIso)
+  const importedBusy = (settings.importedBusy ?? []).filter(b => b.start < windowEnd && b.end > windowStart)
+  const busy = importedBusy.length ? [...dbBusy, ...importedBusy] : dbBusy
 
   const days: Array<{ date: string; times: Array<{ start: string; time: string }> }> = []
   for (let d = first; d <= end; d = addDays(d, 1)) {
@@ -305,9 +323,9 @@ export async function bookAppointment(event: H3Event, ctx: ServiceContext, input
   const today = todayIn(ctx.timeZone, now)
   if (date < today || date > addDays(today, service.daysAhead)) validationError('That time can\'t be booked.')
 
-  // The time must be one the hours and notice allow; whether it's free is decided below.
+  // The time must be one the hours, notice, and imported busy calendar allow; DB overlaps are decided below.
   const [settings, business] = await Promise.all([getAppointmentSettings(event), getBusinessInfo(event)])
-  const offered = freeTimes({ date, hours: hoursFor(settings, business, date), service, busy: [], now, toUtc: w => zonedToUtc(w, ctx.timeZone) })
+  const offered = freeTimes({ date, hours: hoursFor(settings, business, date), service, busy: settings.importedBusy ?? [], now, toUtc: w => zonedToUtc(w, ctx.timeZone) })
   const slot = offered.find(t => t.start === startIso)
   if (!slot) validationError('That time can\'t be booked. Please choose another.')
 
@@ -588,10 +606,19 @@ export async function listAppointments(event: H3Event, scope: 'upcoming' | 'past
     orderBy: scope === 'upcoming' ? [asc(appointments.startsAt)] : [desc(appointments.startsAt)],
     limit: 300,
   })
-  const site = await db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { timezone: true, locale: true } })
+  const [site, settings, calendarFeedUrl] = await Promise.all([
+    db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { timezone: true, locale: true } }),
+    getAppointmentSettings(event),
+    staffCalendarLink(event, siteId),
+  ])
   const timeZone = site?.timezone || 'UTC'
   return {
     timeZone,
+    calendarFeedUrl,
+    busyCalendarUrl: settings.busyCalendarUrl ?? null,
+    busyCalendarSyncedAt: settings.busyCalendarSyncedAt ?? null,
+    busyCalendarError: settings.busyCalendarError ?? null,
+    importedBusyCount: settings.importedBusy?.length ?? 0,
     appointments: rows.map(r => ({
       id: r.id,
       service: r.serviceName,
@@ -608,6 +635,58 @@ export async function listAppointments(event: H3Event, scope: 'upcoming' | 'past
       paymentStatus: r.paymentStatus,
     })),
   }
+}
+
+/**
+ * Fetches an external iCal feed (Google Calendar, Apple iCloud, Outlook…) via the SSRF guard
+ * and stores its busy intervals inside `appointments.settings` so they block appointment slots.
+ * Pass an empty URL to disconnect and clear imported busy times.
+ */
+export async function syncStaffBusyCalendar(
+  event: H3Event,
+  siteId: string,
+  rawUrl: string,
+): Promise<{ busyCalendarUrl: string | null; importedBusyCount: number }> {
+  const settings = await getAppointmentSettings(event)
+  const trimmed = rawUrl.trim()
+  if (!trimmed) {
+    const next = { ...settings }
+    delete next.busyCalendarUrl
+    delete next.busyCalendarSyncedAt
+    delete next.busyCalendarError
+    delete next.importedBusy
+    await saveSetting(event, APPOINTMENT_SETTINGS_KEY, next)
+    return { busyCalendarUrl: null, importedBusyCount: 0 }
+  }
+
+  const url = normalizeFeedUrl(trimmed)
+  if (!url) throw validationError('Paste an https:// (or webcal://) iCal feed address.')
+
+  const res = await safeFetch(url, { signal: AbortSignal.timeout(15_000) })
+  if (!res.ok) {
+    const msg = `Calendar feed returned HTTP ${res.status}`
+    await saveSetting(event, APPOINTMENT_SETTINGS_KEY, { ...settings, busyCalendarUrl: url, busyCalendarError: msg })
+    throw httpError({ status: 502, message: msg })
+  }
+  const text = await res.text()
+  if (text.length > 2_000_000) {
+    throw validationError('Calendar feed is too large (max 2 MB).')
+  }
+
+  const now = new Date()
+  const fromIso = new Date(now.getTime() - 86_400_000).toISOString()
+  const toIso = new Date(now.getTime() + 365 * 86_400_000).toISOString()
+  const importedBusy = parseIcalBusyTimes(text, { fromIso, toIso })
+  const syncedAt = now.toISOString()
+
+  await saveSetting(event, APPOINTMENT_SETTINGS_KEY, {
+    ...settings,
+    busyCalendarUrl: url,
+    busyCalendarSyncedAt: syncedAt,
+    busyCalendarError: null,
+    importedBusy,
+  })
+  return { busyCalendarUrl: url, importedBusyCount: importedBusy.length }
 }
 
 /** The organiser cancels: always refunds what was paid. */

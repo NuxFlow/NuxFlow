@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localizeSeoDefaults, localizeSiteName, localizeTaxonomyName, localizeTermName } from '#shared/lib/site-translations'
 import type { PublicSite } from '#shared/lib/public-site-types'
 import type { TierSummary } from '#shared/lib/membership-types'
 import Paywall from '~/components/memberships/Paywall.vue'
@@ -95,12 +96,13 @@ onBeforeUnmount(() => { activeLocalesState.value = [] })
 // Deduped with layout's fetch — no extra request
 const { data: site } = await useFetch<PublicSite>('/api/public/site', { headers: useRequestHeaders(['host']) })
 const canonicalBase = computed(() => site.value?.canonicalBase ?? '')
-const siteName = computed(() => site.value?.name ?? '')
+const siteName = computed(() => localizeSiteName(site.value, page.value?.locale))
 const siteSeo = computed(() => site.value?.seo)
+const localizedSeo = computed(() => localizeSeoDefaults(site.value, page.value?.locale))
 
 const isHome = computed(() => page.value?.path === '/' || page.value?.slug === 'home')
-const pageTitle = computed(() => page.value?.seoTitle || page.value?.title || '')
-const pageDesc = computed(() => page.value?.seoDescription || page.value?.excerpt || siteSeo.value?.description || '')
+const pageTitle = computed(() => page.value?.seoTitle || page.value?.title || localizedSeo.value.title || '')
+const pageDesc = computed(() => page.value?.seoDescription || page.value?.excerpt || localizedSeo.value.description || '')
 // One canonical URL per item: an explicit override, else the item's own public path
 // (translations → /{locale}/{source slug}, homepage → /) — never the raw `about-es` slug
 // or a locale-prefixed fallback URL serving the original.
@@ -189,10 +191,13 @@ useHead({
 
 // The item's terms grouped per taxonomy, hierarchical ones (categories) first.
 const termGroups = computed(() => {
+  const loc = page.value?.locale
   const groups = new Map<string, { slug: string; name: string; isHierarchical: boolean; terms: PublicTerm[] }>()
   for (const t of page.value?.terms ?? []) {
-    const g = groups.get(t.taxonomySlug) ?? { slug: t.taxonomySlug, name: t.taxonomyName, isHierarchical: t.isHierarchical, terms: [] }
-    g.terms.push(t)
+    const taxName = localizeTaxonomyName(site.value, t.taxonomySlug, t.taxonomyName, loc)
+    const termName = localizeTermName(site.value, t.taxonomySlug, t.termSlug, t.termName, loc)
+    const g = groups.get(t.taxonomySlug) ?? { slug: t.taxonomySlug, name: taxName, isHierarchical: t.isHierarchical, terms: [] }
+    g.terms.push({ ...t, termName, taxonomyName: taxName })
     groups.set(t.taxonomySlug, g)
   }
   return [...groups.values()].sort((a, b) => Number(b.isHierarchical) - Number(a.isHierarchical) || a.name.localeCompare(b.name))

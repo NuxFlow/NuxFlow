@@ -24,6 +24,7 @@ import { pushSettingsToPools } from '../../../utils/pools'
 import { assertDemoAllowsSettings } from '../../../utils/demo-mode'
 import { inlineImageProblem } from '../../../utils/inline-images'
 import { normalizeR2BaseUrl, rewriteR2PublicUrl } from '../../../utils/media-migration'
+import { parseSiteTranslations, SITE_TRANSLATIONS_KEY } from '../../../../shared/lib/site-translations'
 import { assertSiteMayReopen } from '../../../utils/hosting-hold'
 import { BUSINESS_SETTING_KEY, normalizeBusinessSetting } from '../../../utils/business'
 import { PODCAST_SETTING_KEY, normalizePodcastSetting } from '../../../utils/podcast'
@@ -197,6 +198,9 @@ export default defineEventHandler(async (event) => {
           throw validationError('Week start must be 0 (Sunday) or 1 (Monday)')
         }
         normalized[i] = [k, n]
+      }
+      if (k === SITE_TRANSLATIONS_KEY) {
+        normalized[i] = [k, parseSiteTranslations(v)]
       }
     }
     settingEntries.push(...normalized)

@@ -6,6 +6,7 @@ import type { BusinessInfo } from '@nuxflow/canvas/business'
 import type { PublicSignupSettings } from './signup-prompt'
 import type { PublicChatbotSettings } from './chatbot'
 import type { PublicCookieBanner } from './cookie-banner'
+import type { SiteTranslations } from './site-translations'
 
 /** Site-wide SEO defaults (Admin → SEO). */
 export interface PublicSiteSeo {
@@ -82,4 +83,6 @@ export interface PublicSite {
   /** The shop, when it's on (Admin → Shop). */
   shop: { currency: string; pricesIncludeTax: boolean } | null
   seo: PublicSiteSeo
+  /** Per-locale translations for site name, tagline, SEO defaults, taxonomies, and terms. */
+  translations?: SiteTranslations
 }

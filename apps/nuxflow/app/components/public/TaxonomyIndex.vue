@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { TaxonomyOverview } from '#shared/lib/listing-types'
 import type { PublicSite } from '#shared/lib/public-site-types'
+import { localizeSiteName, localizeTaxonomyName, localizeTermName } from '#shared/lib/site-translations'
 import type { PublicSiteInfo } from '~/utils/seo'
 
 // Overview page for /{taxonomy}: every term with published content, nested for a
@@ -14,13 +15,22 @@ if (error.value) {
   throw createError({ statusCode: error.value.statusCode ?? 500, message: error.value.statusCode === 404 ? 'Page not found' : 'Something went wrong' })
 }
 
+const menuLocaleQuery = useMenuLocaleQuery()
+const activeLocale = computed(() => menuLocaleQuery.value.locale)
+
 // The API returns terms already in manual order; nest them by parent slug.
 const rows = computed(() => flattenTermTree((data.value?.terms ?? [])
-  .map((t, i) => ({ ...t, id: t.slug, parentId: t.parentSlug, sortOrder: i }))))
+  .map((t, i) => ({
+    ...t,
+    name: localizeTermName(site.value, props.taxonomySlug, t.slug, t.name, activeLocale.value),
+    id: t.slug,
+    parentId: t.parentSlug,
+    sortOrder: i,
+  }))))
 
 const canonicalBase = computed(() => site.value?.canonicalBase ?? '')
-const siteName = computed(() => site.value?.name ?? '')
-const title = computed(() => data.value?.taxonomy.name ?? '')
+const siteName = computed(() => localizeSiteName(site.value, activeLocale.value))
+const title = computed(() => data.value ? localizeTaxonomyName(site.value, props.taxonomySlug, data.value.taxonomy.name, activeLocale.value) : '')
 const description = computed(() => data.value?.taxonomy.description
   || `All ${data.value?.taxonomy.name.toLowerCase() ?? ''}${siteName.value ? ` on ${siteName.value}` : ''}.`)
 const url = computed(() => canonicalBase.value ? `${canonicalBase.value}/${props.taxonomySlug}` : '')
@@ -63,7 +73,7 @@ useHead({
 <template>
   <div v-if="data" class="max-w-3xl mx-auto px-4 py-12 space-y-8">
     <div>
-      <h1 class="text-3xl font-bold">{{ data.taxonomy.name }}</h1>
+      <h1 class="text-3xl font-bold">{{ title }}</h1>
       <p v-if="data.taxonomy.description" class="mt-2 text-gray-500">{{ data.taxonomy.description }}</p>
     </div>
 

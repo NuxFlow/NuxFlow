@@ -23,6 +23,7 @@ const { data, error: loadError, refresh } = await useFetch<SiteSettingsResponse>
 const access = useAdminAccessState()
 const allTabs = [
   { label: 'General', icon: 'i-lucide-settings' },
+  { label: 'Translations', icon: 'i-lucide-languages' },
   { label: 'Appearance', icon: 'i-lucide-palette' },
   { label: 'Business', icon: 'i-lucide-store' },
   { label: 'Appointments', icon: 'i-lucide-calendar-clock' },
@@ -426,6 +427,7 @@ async function save() {
       <!-- Tab content -->
       <div class="flex-1 space-y-4">
         <AdminSettingsGeneralTab v-if="active === 'General'" v-model:general="general" :saving="saving" :on-save="save" />
+        <AdminSettingsTranslationsTab v-if="active === 'Translations'" />
         <AdminSettingsAppearanceTab v-if="active === 'Appearance'" v-model:appearance="appearance" :saving="saving" :on-save="save" />
         <AdminSettingsBusinessTab v-if="active === 'Business'" />
         <AdminSettingsAppointmentsTab v-if="active === 'Appointments'" />

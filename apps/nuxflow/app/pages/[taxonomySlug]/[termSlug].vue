@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { TermArchive } from '#shared/lib/listing-types'
 import type { PublicSite } from '#shared/lib/public-site-types'
+import { localizeSiteName, localizeTaxonomyName, localizeTermName } from '#shared/lib/site-translations'
 import { NuxImage } from '@nuxflow/canvas'
 
 const route = useRoute()
@@ -30,12 +31,16 @@ if (error.value && !renderAsPage.value) {
   throw createError({ statusCode: error.value.statusCode ?? 500, message: 'Something went wrong' })
 }
 
+const menuLocaleQuery = useMenuLocaleQuery()
+const activeLocale = computed(() => menuLocaleQuery.value.locale)
 const canonicalBase = computed(() => site.value?.canonicalBase ?? '')
-const siteName = computed(() => site.value?.name ?? '')
+const siteName = computed(() => localizeSiteName(site.value, activeLocale.value))
+const localizedTaxName = computed(() => data.value ? localizeTaxonomyName(site.value, taxonomySlug, data.value.taxonomy.name, activeLocale.value) : '')
+const localizedTermName = computed(() => data.value ? localizeTermName(site.value, taxonomySlug, termSlug, data.value.term.name, activeLocale.value) : '')
 const archivePath = `/${taxonomySlug}/${termSlug}`
 const archiveUrl = computed(() => canonicalBase.value ? `${canonicalBase.value}${archivePath}` : '')
 const pageUrl = computed(() => archiveUrl.value && page.value > 1 ? `${archiveUrl.value}?page=${page.value}` : archiveUrl.value)
-const archiveTitle = computed(() => data.value ? (data.value.term.seoTitle || `${data.value.term.name} — ${data.value.taxonomy.name}`) : '')
+const archiveTitle = computed(() => data.value ? (data.value.term.seoTitle || `${localizedTermName.value} — ${localizedTaxName.value}`) : '')
 const archiveDesc = computed(() => {
   if (!data.value) return ''
   const n = data.value.total
