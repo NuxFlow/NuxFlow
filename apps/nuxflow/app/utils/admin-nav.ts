@@ -110,6 +110,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
 
 export const SUPER_ADMIN_NAV: AdminNavItem[] = [
   { label: 'Sites', to: '/admin/super/sites', icon: 'i-lucide-globe', superAdminOnly: true, group: 'super' },
+  { label: 'Customers', to: '/admin/super/customers', icon: 'i-lucide-users', superAdminOnly: true, hostingOnly: true, group: 'super' },
   { label: 'Plans', to: '/admin/super/plans', icon: 'i-lucide-layers', superAdminOnly: true, hostingOnly: true, group: 'super' },
   { label: 'Usage', to: '/admin/super/usage', icon: 'i-lucide-chart-column', superAdminOnly: true, hostingOnly: true, group: 'super' },
   { label: 'Pools', to: '/admin/super/pools', icon: 'i-lucide-boxes', superAdminOnly: true, hostingOnly: true, group: 'super' },

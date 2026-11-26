@@ -176,3 +176,49 @@ export interface SiteUsageSeries {
   days: string[]
   series: Record<UsageMetric, (number | null)[]>
 }
+
+// ── Customers (GET /api/v1/admin/customers, server/utils/hosting-customers.ts)
+
+export interface CustomerSubscriptionRow {
+  id: string
+  owner: { id: string; name: string; email: string } | null
+  site: { id: string; name: string; domain: string; status: string; poolId: string | null } | null
+  requestedSiteName: string
+  requestedSubdomain: string
+  plan: { id: string; name: string; currency: string; priceMonthly: number | null; priceYearly: number | null } | null
+  interval: 'month' | 'year'
+  /** Estimated monthly recurring revenue in major units of `plan.currency` (0 when not active). */
+  monthlyRevenue: number
+  status: string
+  stripeCustomerId: string | null
+  stripeSubscriptionId: string | null
+  currentPeriodEnd: string | null
+  cancelAtPeriodEnd: boolean
+  pastDueSince: string | null
+  pausedForNonPayment: boolean
+  /** True when checkout never completed and no site was provisioned. */
+  abandonedCheckout: boolean
+  /** ISO date when the nightly retention task will delete the ended site, if retention is enabled. */
+  scheduledDeletionAt: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CustomersSummary {
+  /** Distinct customer accounts with at least one hosting subscription row. */
+  totalCustomers: number
+  activeCount: number
+  trialingCount: number
+  pastDueCount: number
+  pausedOrEndedCount: number
+  abandonedCheckoutCount: number
+  /** Estimated monthly recurring revenue from active subscriptions, grouped by uppercase currency code. */
+  mrrByCurrency: Record<string, number>
+}
+
+export interface AdminCustomersResponse {
+  summary: CustomersSummary
+  subscriptions: CustomerSubscriptionRow[]
+  endedSiteRetentionDays: number | null
+  unreachablePools: string[]
+}

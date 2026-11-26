@@ -1,6 +1,22 @@
 // Super Admin → Sites: what GET /api/v1/admin/sites sends (server/api/v1/admin/sites/
 // index.get.ts, built by listAllSites() in server/utils/pool-sites.ts). Import-free.
 
+export interface SiteOwnerSummary {
+  userId: string
+  name: string
+  email: string
+}
+
+export interface SiteBillingSummary {
+  subscriptionId: string
+  status: string
+  interval: 'month' | 'year'
+  currentPeriodEnd: string | null
+  cancelAtPeriodEnd: boolean
+  pastDueSince: string | null
+  pausedForNonPayment: boolean
+}
+
 /** A site in the list: this Worker's own, or a member pool's. */
 export interface SiteListing {
   id: string
@@ -21,6 +37,10 @@ export interface SiteListing {
   operatorNotes?: string | null
   /** Locked while being moved to another pool (site-move-job.ts). */
   moving?: boolean
+  /** The paying customer (for hosted sites) or the site's earliest admin. */
+  owner?: SiteOwnerSummary | null
+  /** Latest hosting subscription for this site, when it was provisioned through hosting billing. */
+  billing?: SiteBillingSummary | null
 }
 
 export interface AdminSitesResponse {

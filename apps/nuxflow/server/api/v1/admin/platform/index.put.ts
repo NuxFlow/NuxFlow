@@ -1,7 +1,17 @@
 import { z } from 'zod'
 import { requireSuperAdmin } from '../../../../utils/permissions'
 import { requireControlPlane } from '../../../../utils/control-plane'
-import { clearHostingPlatformCache, clearHostingSignupOptionsCache, HOSTING_DAILY_SIGNUP_CAP_KEY, HOSTING_PLATFORM_SETTING_KEY, HOSTING_SIGNUPS_CLOSED_KEY, HOSTING_TERMS_URL_KEY } from '../../../../utils/hosting-platform'
+import {
+  clearHostingPlatformCache,
+  clearHostingSignupOptionsCache,
+  HOSTING_DAILY_SIGNUP_CAP_KEY,
+  HOSTING_ENDED_RETENTION_DAYS_KEY,
+  HOSTING_PLATFORM_SETTING_KEY,
+  HOSTING_SIGNUPS_CLOSED_KEY,
+  HOSTING_TERMS_URL_KEY,
+  MAX_ENDED_RETENTION_DAYS,
+  MIN_ENDED_RETENTION_DAYS,
+} from '../../../../utils/hosting-platform'
 import { clearHostingPlanCache } from '../../../../utils/hosting-plans'
 import { HOSTING_WEBHOOK_SECRET_KEY } from '../../../../utils/hosting-billing'
 import { SAAS_TARGET_KEY, SAAS_TOKEN_KEY, SAAS_ZONE_KEY } from '../../../../utils/hosting-domains'
@@ -22,6 +32,8 @@ const bodySchema = z.object({
   termsUrl: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(500)]).optional(),
   /** Most hosting sign-ups that may start in 24 hours; null removes the cap. */
   dailySignupCap: z.number().int().min(1).max(100_000).nullable().optional(),
+  /** Days an ended/paused hosted site is kept before automatic nightly deletion; null keeps forever. */
+  endedSiteRetentionDays: z.number().int().min(MIN_ENDED_RETENTION_DAYS).max(MAX_ENDED_RETENTION_DAYS).nullable().optional(),
   /** Stripe's signing secret for the hosting webhook (whsec_…); '' removes it. */
   stripeWebhookSecret: z.string().trim().max(200).optional(),
   /** Cloudflare for SaaS on the sites domain's zone: its zone id, an API token, the CNAME target. '' removes. */
@@ -59,9 +71,10 @@ export default defineEventHandler(async (event) => {
     await saveSetting(primaryEvent, HOSTING_SIGNUPS_CLOSED_KEY, body.signupsOpen ? null : true)
     clearHostingPlatformCache()
   }
-  if (body.termsUrl !== undefined || body.dailySignupCap !== undefined) {
+  if (body.termsUrl !== undefined || body.dailySignupCap !== undefined || body.endedSiteRetentionDays !== undefined) {
     if (body.termsUrl !== undefined) await saveSetting(primaryEvent, HOSTING_TERMS_URL_KEY, body.termsUrl || null)
     if (body.dailySignupCap !== undefined) await saveSetting(primaryEvent, HOSTING_DAILY_SIGNUP_CAP_KEY, body.dailySignupCap)
+    if (body.endedSiteRetentionDays !== undefined) await saveSetting(primaryEvent, HOSTING_ENDED_RETENTION_DAYS_KEY, body.endedSiteRetentionDays)
     clearHostingSignupOptionsCache()
   }
   if (body.stripeWebhookSecret !== undefined) {
@@ -98,6 +111,7 @@ export default defineEventHandler(async (event) => {
       signupsOpen: body.signupsOpen,
       termsUrl: body.termsUrl,
       dailySignupCap: body.dailySignupCap,
+      endedSiteRetentionDays: body.endedSiteRetentionDays,
       stripeWebhookSecret: body.stripeWebhookSecret === undefined ? undefined : (body.stripeWebhookSecret ? 'set' : 'removed'),
       cfZoneId: body.cfZoneId,
       cfApiToken: body.cfApiToken === undefined ? undefined : (body.cfApiToken ? 'set' : 'removed'),
