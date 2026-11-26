@@ -1,14 +1,24 @@
 <script setup lang="ts">
-const { user } = useUserSession()
 const { isSupported, isSubscribed, isLoading, error: pushError, subscribe, refreshStatus } = usePushNotifications()
 
 // Cookie persists the "maybe later" dismissal for 30 days
 const dismissed = useCookie('nuxflow_push_dismissed', { maxAge: 60 * 60 * 24 * 30 })
 const vapidConfigured = ref(false)
 const show = ref(false)
+const iosNeedsInstall = ref(false)
+
+function isIosSafariOutsideStandalone(): boolean {
+  if (!import.meta.client) return false
+  const ua = navigator.userAgent
+  const isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  const isStandalone = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true
+  return isIos && !isStandalone
+}
 
 onMounted(async () => {
-  if (!isSupported.value || !user.value || dismissed.value) return
+  if (dismissed.value) return
+  const iosPrompt = isIosSafariOutsideStandalone() && !isSupported.value
+  if (!isSupported.value && !iosPrompt) return
 
   // Only show if VAPID is configured on this site
   try {
@@ -16,6 +26,12 @@ onMounted(async () => {
     if (!publicKey) return
     vapidConfigured.value = true
   } catch { return }
+
+  if (iosPrompt) {
+    iosNeedsInstall.value = true
+    show.value = true
+    return
+  }
 
   await refreshStatus()
   if (!isSubscribed.value) show.value = true
@@ -46,13 +62,16 @@ function dismiss() {
     >
       <div class="max-w-4xl mx-auto flex items-center gap-4 flex-wrap">
         <UIcon name="i-lucide-bell" class="w-5 h-5 text-primary-500 shrink-0" />
-        <p class="flex-1 text-sm text-gray-600 dark:text-gray-400 min-w-0">
+        <p v-if="iosNeedsInstall" class="flex-1 text-sm text-gray-600 dark:text-gray-400 min-w-0">
+          To get notifications on iPhone or iPad, tap <strong>Share → Add to Home Screen</strong>, then open this site from your Home Screen.
+        </p>
+        <p v-else class="flex-1 text-sm text-gray-600 dark:text-gray-400 min-w-0">
           Stay up to date — enable browser notifications to get alerts when new content is published.
           <span v-if="pushError" class="block text-red-500 mt-1">{{ pushError }}</span>
         </p>
         <div class="flex gap-2 shrink-0">
-          <UButton size="sm" variant="outline" :disabled="isLoading" @click="dismiss">Maybe later</UButton>
-          <UButton size="sm" :loading="isLoading" @click="allow">Allow notifications</UButton>
+          <UButton size="sm" variant="outline" :disabled="isLoading" @click="dismiss">{{ iosNeedsInstall ? 'Got it' : 'Maybe later' }}</UButton>
+          <UButton v-if="!iosNeedsInstall" size="sm" :loading="isLoading" @click="allow">Allow notifications</UButton>
         </div>
       </div>
     </div>

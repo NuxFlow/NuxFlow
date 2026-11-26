@@ -7,6 +7,10 @@ import { getClientIp } from '../../utils/client-ip'
 const bodySchema = z.object({
   path: z.string().max(2048),
   referrer: z.string().max(2048).optional(),
+  entry: z.boolean().optional(),
+  utmSource: z.string().max(100).optional(),
+  utmMedium: z.string().max(100).optional(),
+  utmCampaign: z.string().max(100).optional(),
 })
 
 // A rough per-visitor brake, kept in this isolate only (a D1 rate limit would cost one

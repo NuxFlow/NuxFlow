@@ -82,7 +82,7 @@ describe('POST /_nuxflow/view', () => {
     await (viewHandler as Handler)(event)
 
     expect(ae.writeDataPoint).toHaveBeenCalledWith({
-      blobs: ['view', '/blog/hello', 'GB', 'google.com', 'desktop'],
+      blobs: ['view', '/blog/hello', 'GB', 'google.com', 'desktop', 'Chrome', '', '', '', ''],
       doubles: [1],
       indexes: [TENANT],
     })
@@ -176,7 +176,7 @@ describe('GET /api/v1/analytics', () => {
     const res = await (analyticsHandler as Handler)(asUser(editorId, { query: { days: '7' } })) as { report: Record<string, unknown>; readable: boolean }
 
     expect(res.readable).toBe(true)
-    expect(sqlSent).toHaveLength(7)
+    expect(sqlSent).toHaveLength(11)
     for (const sql of sqlSent) expect(sql).toContain(`index1 = '${TENANT}'`)
     expect(res.report).toMatchObject({
       days: 7,

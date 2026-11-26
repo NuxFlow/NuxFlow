@@ -3,39 +3,33 @@ import { getAnalyticsEngine } from './cf-env'
 import { isPageCachePath } from './page-cache'
 import { detectCrawler, isNoindexPath } from './seo'
 import { createIsolateCache } from './isolate-cache'
-import { utcDayAgo } from './utc-day'
-import { ANALYTICS_RANGES, type AnalyticsRange, type SiteAnalytics } from '../../shared/lib/analytics-types'
+import { ANALYTICS_RANGES, type AnalyticsFilters, type AnalyticsRange, type SiteAnalytics } from '../../shared/lib/analytics-types'
 
 /**
  * Visitor analytics (Admin → Analytics), on Cloudflare Analytics Engine.
  *
- * Recording: the browser sends one beacon per public page view (app/plugins/
- * page-views.client.ts → POST /_nuxflow/view → recordPageView()). It is done from the
- * browser rather than on the server because the server can't see most views: a cached
- * page never reaches SSR or the page API, and moving between pages inside the app
- * doesn't request an HTML page at all. A beacon also only fires for a page that
- * actually rendered, so broken links and most bots (which don't run JavaScript) aren't
- * counted. Nothing is stored on the visitor's device and no identifier is recorded —
- * each data point is a page, a country, the referring *host*, and a device class.
- *
  * One data point per view in the `AE` dataset, indexed by site id:
- *   blobs: ['view', path, country, referrerHost, device]   doubles: [1]
- * The leading 'view' tells these apart from crawler-tracking.ts's 'crawler' points,
- * which share the dataset.
- *
- * Reading: the Analytics Engine SQL API, with an account-level API token the platform
- * operator saves in Super Admin → Platform (stored on the primary site, since the
- * dataset belongs to the operator's Cloudflare account and serves every site).
+ *   blobs: [
+ *     'view',       // blob1: event discriminator
+ *     path,         // blob2: normalized public path
+ *     country,      // blob3: 2-letter CF country code
+ *     referrerHost, // blob4: external referrer host ('' for direct/internal)
+ *     device,       // blob5: desktop | mobile | tablet
+ *     browser,      // blob6: Chrome | Safari | Firefox | Edge | Opera | Other
+ *     entry,        // blob7: '1' on the first view of a visit, '' otherwise
+ *     utmSource,    // blob8: utm_source (optional)
+ *     utmMedium,    // blob9: utm_medium (optional)
+ *     utmCampaign,  // blob10: utm_campaign (optional)
+ *   ]
+ *   doubles: [1]
  */
 
 export const ANALYTICS_TOKEN_KEY = 'analytics.cf_api_token'
 export { ANALYTICS_RANGES }
-export type { AnalyticsRange, SiteAnalytics }
+export type { AnalyticsFilters, AnalyticsRange, SiteAnalytics }
 
 // ─── Recording ────────────────────────────────────────────────────────────────
 
-// Known search/AI crawlers are caught by detectCrawler(); this catches the rest of the
-// automated traffic that does run JavaScript (headless browsers, monitors, previewers).
 const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|preview|monitor|uptime|phantom|puppeteer|playwright|selenium|curl|wget|python|httpclient|okhttp|go-http|node-fetch|axios|java\//i
 
 export function isLikelyBot(userAgent: string | null | undefined): boolean {
@@ -50,10 +44,22 @@ export function deviceClass(userAgent: string | null | undefined): 'mobile' | 't
   return 'desktop'
 }
 
-/**
- * Just the host of an external referrer — a full URL can carry search terms, tokens or
- * other personal data. '' for none, for the site's own pages, or for anything unparsable.
- */
+export function browserFamily(userAgent: string | null | undefined): string {
+  const ua = userAgent ?? ''
+  if (!ua) return 'Other'
+  if (/edg(?:a|ios)?\//i.test(ua)) return 'Edge'
+  if (/opr\/|opera/i.test(ua)) return 'Opera'
+  if (/firefox|fxios/i.test(ua)) return 'Firefox'
+  if (/chrome|crios|chromium/i.test(ua)) return 'Chrome'
+  if (/safari/i.test(ua)) return 'Safari'
+  return 'Other'
+}
+
+export function sanitizeUtm(raw: string | null | undefined): string {
+  if (!raw) return ''
+  return raw.trim().replace(/[^\w.\-+ ]+/g, '').slice(0, 64)
+}
+
 export function referrerHost(referrer: string | null | undefined, ownHost: string | null | undefined): string {
   if (!referrer) return ''
   let host: string
@@ -80,7 +86,16 @@ export function normalizeViewPath(raw: string): string | null {
   return path
 }
 
-export function recordPageView(event: H3Event, siteId: string, view: { path: string; referrer?: string }): boolean {
+export interface PageViewInput {
+  path: string
+  referrer?: string
+  entry?: boolean
+  utmSource?: string
+  utmMedium?: string
+  utmCampaign?: string
+}
+
+export function recordPageView(event: H3Event, siteId: string, view: PageViewInput): boolean {
   const ae = getAnalyticsEngine(event)
   if (!ae) return false
   const userAgent = getRequestHeader(event, 'user-agent')
@@ -96,6 +111,11 @@ export function recordPageView(event: H3Event, siteId: string, view: { path: str
         (getRequestHeader(event, 'cf-ipcountry') ?? 'XX').toUpperCase().slice(0, 2),
         referrerHost(view.referrer, getRequestHeader(event, 'host')),
         deviceClass(userAgent),
+        browserFamily(userAgent),
+        view.entry ? '1' : '',
+        sanitizeUtm(view.utmSource),
+        sanitizeUtm(view.utmMedium),
+        sanitizeUtm(view.utmCampaign),
       ],
       doubles: [1],
       indexes: [siteId],
@@ -118,36 +138,50 @@ export interface AnalyticsQueryConfig {
 const SAFE_ID = /^[\w-]{1,64}$/
 const SAFE_DATASET = /^\w{1,64}$/
 
-/**
- * The SQL for one site's report. The SQL API takes no bound parameters, so everything
- * inlined is checked against a strict pattern first — the site id comes from our own
- * database, but this is the one place a stray quote would turn into a cross-site read.
- * Counts are SUM(_sample_interval): Analytics Engine samples busy datasets, and each
- * stored row stands for that many original data points.
- */
-export function analyticsSql(dataset: string, siteId: string, days: AnalyticsRange) {
+/** Escapes a filter literal for ClickHouse/AE SQL single-quoted strings. */
+function sqlString(val: string): string {
+  return `'${val.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`
+}
+
+function buildFilterClauses(filters: AnalyticsFilters): string {
+  const clauses: string[] = []
+  if (filters.path) clauses.push(`AND blob2 = ${sqlString(filters.path.slice(0, 256))}`)
+  if (filters.country) clauses.push(`AND blob3 = ${sqlString(filters.country.toUpperCase().slice(0, 2))}`)
+  if (filters.referrer !== undefined) clauses.push(`AND blob4 = ${sqlString(filters.referrer.slice(0, 128))}`)
+  if (filters.device) clauses.push(`AND blob5 = ${sqlString(filters.device.slice(0, 16))}`)
+  if (filters.browser) clauses.push(`AND blob6 = ${sqlString(filters.browser.slice(0, 32))}`)
+  if (filters.campaign) clauses.push(`AND blob10 = ${sqlString(filters.campaign.slice(0, 64))}`)
+  return clauses.join(' ')
+}
+
+export function analyticsSql(dataset: string, siteId: string, days: AnalyticsRange, filters: AnalyticsFilters = {}) {
   if (!SAFE_DATASET.test(dataset)) throw new Error('Invalid Analytics Engine dataset name')
   if (!SAFE_ID.test(siteId)) throw new Error('Invalid site id')
   if (!ANALYTICS_RANGES.includes(days)) throw new Error('Invalid range')
 
-  // Whole UTC days: today plus the days-1 before it, so the chart's bars and the total agree.
-  const start = `toStartOfInterval(NOW(), INTERVAL '1' DAY) - INTERVAL '${days - 1}' DAY`
-  const base = `FROM ${dataset} WHERE index1 = '${siteId}' AND blob1 = 'view'`
+  const filterSql = buildFilterClauses(filters)
+  // Pad start by 1 day on the left so timezone folding has complete edge days.
+  const start = `toStartOfInterval(NOW(), INTERVAL '1' DAY) - INTERVAL '${days}' DAY`
+  const base = `FROM ${dataset} WHERE index1 = '${siteId}' AND blob1 = 'view' ${filterSql}`
   const current = `${base} AND timestamp >= ${start}`
-  const top = (blob: string, limit: number) =>
-    `SELECT ${blob} AS key, SUM(_sample_interval) AS views ${current} GROUP BY key ORDER BY views DESC LIMIT ${limit}`
+  const top = (blob: string, limit: number, extra = '') =>
+    `SELECT ${blob} AS key, SUM(_sample_interval) AS views ${current} ${extra} GROUP BY key ORDER BY views DESC LIMIT ${limit}`
 
   return {
     total: `SELECT SUM(_sample_interval) AS views ${current}`,
-    // The previous period of the same length, while it's still within the 90-day retention.
+    live: `SELECT SUM(_sample_interval) AS views ${base} AND timestamp >= NOW() - INTERVAL '5' MINUTE`,
     previous: days * 2 <= 90
       ? `SELECT SUM(_sample_interval) AS views ${base} AND timestamp >= ${start} - INTERVAL '${days}' DAY AND timestamp < ${start}`
       : null,
-    series: `SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, SUM(_sample_interval) AS views ${current} GROUP BY day ORDER BY day`,
-    pages: top('blob2', 10),
+    // Hourly buckets so we can fold cleanly into the site's IANA time zone in TypeScript.
+    series: `SELECT toStartOfInterval(timestamp, INTERVAL '1' HOUR) AS day, SUM(_sample_interval) AS views ${current} GROUP BY day ORDER BY day`,
+    pages: top('blob2', 15),
+    entryPages: top('blob2', 10, `AND blob7 = '1'`),
     countries: top('blob3', 10),
     referrers: top('blob4', 10),
     devices: top('blob5', 3),
+    browsers: top('blob6', 10, `AND blob6 != ''`),
+    campaigns: `SELECT blob8 AS source, blob9 AS medium, blob10 AS campaign, SUM(_sample_interval) AS views ${current} AND (blob8 != '' OR blob9 != '' OR blob10 != '') GROUP BY source, medium, campaign ORDER BY views DESC LIMIT 10`,
   }
 }
 
@@ -161,8 +195,6 @@ async function runSql(cfg: AnalyticsQueryConfig, sql: string): Promise<Record<st
   })
   const text = await res.text()
   if (!res.ok) {
-    // Analytics Engine creates a dataset on its first write, so a site that hasn't had
-    // a visitor since analytics was switched on has nothing to query yet.
     if (/unknown table|does not exist|table .* not found/i.test(text)) return []
     if (res.status === 401 || res.status === 403) {
       throw new AnalyticsQueryError('Cloudflare refused the analytics API token. It needs the permission Account → Account Analytics → Read, for the account the Worker runs in.')
@@ -182,49 +214,126 @@ const num = (v: unknown): number => {
   return Number.isFinite(n) ? Math.round(n) : 0
 }
 
-/** The UTC days the report covers, oldest first, as YYYY-MM-DD. */
-export function reportDays(days: AnalyticsRange, now = new Date()): string[] {
-  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  return Array.from({ length: days }, (_, i) => utcDayAgo(days - 1 - i, new Date(today)))
+/** Formats an instant as YYYY-MM-DD in the given IANA timezone (falling back to UTC). */
+export function formatDayInTimeZone(date: Date, timeZone = 'UTC'): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
+  }
+  catch {
+    return date.toISOString().slice(0, 10)
+  }
 }
 
-// Five minutes per site and range: the dashboard is opened far more often than the
-// numbers meaningfully change, and every query counts against the account's allowance.
+/** The days the report covers, oldest first, as YYYY-MM-DD in `timeZone`. */
+export function reportDays(days: AnalyticsRange, now = new Date(), timeZone = 'UTC'): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  // Walk backwards in 24h steps from now, deduplicating around DST transitions.
+  for (let i = days - 1; i >= 0; i--) {
+    const d = formatDayInTimeZone(new Date(now.getTime() - i * 86_400_000), timeZone)
+    if (!seen.has(d)) {
+      seen.add(d)
+      out.push(d)
+    }
+  }
+  return out
+}
+
 const reportCache = createIsolateCache<SiteAnalytics>(5 * 60_000)
+const pageMapCache = createIsolateCache<Record<string, number>>(5 * 60_000)
 
 export function clearAnalyticsCache(): void {
   reportCache.clear()
+  pageMapCache.clear()
 }
 
-export async function querySiteAnalytics(cfg: AnalyticsQueryConfig, siteId: string, days: AnalyticsRange, now = new Date()): Promise<SiteAnalytics> {
-  const cacheKey = `${siteId}:${days}`
+export async function querySiteAnalytics(
+  cfg: AnalyticsQueryConfig,
+  siteId: string,
+  days: AnalyticsRange,
+  now = new Date(),
+  opts: { timeZone?: string; filters?: AnalyticsFilters } = {},
+): Promise<SiteAnalytics> {
+  const timeZone = opts.timeZone || 'UTC'
+  const filters = opts.filters ?? {}
+  const cacheKey = `${siteId}:${days}:${timeZone}:${JSON.stringify(filters)}`
   const cached = reportCache.get(cacheKey)
   if (cached) return cached
 
-  const sql = analyticsSql(cfg.dataset, siteId, days)
-  const [total, previous, series, pages, countries, referrers, devices] = await Promise.all([
+  const sql = analyticsSql(cfg.dataset, siteId, days, filters)
+  const [total, live, previous, series, pages, entryPages, countries, referrers, devices, browsers, campaigns] = await Promise.all([
     runSql(cfg, sql.total),
+    runSql(cfg, sql.live),
     sql.previous ? runSql(cfg, sql.previous) : Promise.resolve(null),
     runSql(cfg, sql.series),
     runSql(cfg, sql.pages),
+    runSql(cfg, sql.entryPages),
     runSql(cfg, sql.countries),
     runSql(cfg, sql.referrers),
     runSql(cfg, sql.devices),
+    runSql(cfg, sql.browsers),
+    runSql(cfg, sql.campaigns),
   ])
 
-  const byDay = new Map(series.map(r => [String(r.day).slice(0, 10), num(r.views)]))
+  const byDay = new Map<string, number>()
+  for (const r of series) {
+    const rawBucket = String(r.bucket ?? r.day ?? '')
+    if (!rawBucket) continue
+    const iso = rawBucket.includes('T') ? rawBucket : `${rawBucket.replace(' ', 'T')}Z`
+    const parsed = new Date(iso)
+    const dayKey = Number.isNaN(parsed.getTime()) ? rawBucket.slice(0, 10) : formatDayInTimeZone(parsed, timeZone)
+    byDay.set(dayKey, (byDay.get(dayKey) ?? 0) + num(r.views))
+  }
+
+  const dayList = reportDays(days, now, timeZone)
+  const seriesPoints = dayList.map(day => ({ day, views: byDay.get(day) ?? 0 }))
   const rows = (list: Record<string, unknown>[]) => list.map(r => ({ key: String(r.key ?? ''), views: num(r.views) })).filter(r => r.views > 0)
 
   const report: SiteAnalytics = {
     days,
-    views: num(total[0]?.views),
+    timeZone,
+    views: seriesPoints.reduce((sum, d) => sum + d.views, 0) || num(total[0]?.views),
+    liveViews: num(live[0]?.views),
     previousViews: previous ? num(previous[0]?.views) : null,
-    series: reportDays(days, now).map(day => ({ day, views: byDay.get(day) ?? 0 })),
+    series: seriesPoints,
     pages: rows(pages).map(r => ({ path: r.key, views: r.views })),
-    countries: rows(countries).map(r => ({ code: r.key, views: r.views })),
+    entryPages: rows(entryPages).map(r => ({ path: r.key, views: r.views })),
     referrers: rows(referrers).map(r => ({ host: r.key, views: r.views })),
+    countries: rows(countries).map(r => ({ code: r.key, views: r.views })),
     devices: rows(devices).map(r => ({ device: r.key, views: r.views })),
+    browsers: rows(browsers).map(r => ({ browser: r.key, views: r.views })),
+    campaigns: campaigns
+      .map(r => ({
+        source: String(r.source ?? ''),
+        medium: String(r.medium ?? ''),
+        campaign: String(r.campaign ?? ''),
+        views: num(r.views),
+      }))
+      .filter(r => r.views > 0),
+    filters,
   }
   reportCache.set(cacheKey, report)
   return report
+}
+
+/** Per-path 30-day view counts for the admin content list and editor. */
+export async function queryPageViewsMap(cfg: AnalyticsQueryConfig, siteId: string, days: AnalyticsRange = 30): Promise<Record<string, number>> {
+  if (!SAFE_DATASET.test(cfg.dataset)) throw new Error('Invalid Analytics Engine dataset name')
+  if (!SAFE_ID.test(siteId)) throw new Error('Invalid site id')
+
+  const cacheKey = `${siteId}:${days}`
+  const cached = pageMapCache.get(cacheKey)
+  if (cached) return cached
+
+  const start = `toStartOfInterval(NOW(), INTERVAL '1' DAY) - INTERVAL '${days - 1}' DAY`
+  const sql = `SELECT blob2 AS path, SUM(_sample_interval) AS views FROM ${cfg.dataset} WHERE index1 = '${siteId}' AND blob1 = 'view' AND timestamp >= ${start} GROUP BY path ORDER BY views DESC LIMIT 500`
+  const rows = await runSql(cfg, sql)
+  const map: Record<string, number> = {}
+  for (const r of rows) {
+    const p = String(r.path ?? '')
+    const v = num(r.views)
+    if (p && v > 0) map[p] = v
+  }
+  pageMapCache.set(cacheKey, map)
+  return map
 }

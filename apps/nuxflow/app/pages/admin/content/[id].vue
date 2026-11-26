@@ -18,6 +18,13 @@ const isNew = computed(() => id.value === 'new')
 // Dates are typed and shown in the site's time zone; only UTC instants are stored.
 const siteTimeZone = await useSiteTimeZone()
 const aiStatus = useAiStatus()
+const pageViewsUrl: string = '/api/v1/analytics/pages'
+const { data: pageViewsData } = useFetch<{ readable: boolean; viewsByPath: Record<string, number> }>(pageViewsUrl, { server: false, lazy: true })
+const itemPageViews = computed<number | null>(() => {
+  if (isNew.value || !pageViewsData.value?.readable || !item.value) return null
+  const p = item.value.publicPath ?? `/${item.value.slug}`
+  return pageViewsData.value.viewsByPath[p] ?? 0
+})
 
 // server: false — the content API requires auth; the SSR $fetch never carries the
 // browser session cookie, so requireUserSession(event) throws and Nuxt marks the
@@ -730,6 +737,17 @@ onUnmounted(() => {
         >
           Preview link
         </UButton>
+        <UBadge
+          v-if="itemPageViews !== null && item?.status === 'published'"
+          color="neutral"
+          variant="soft"
+          size="sm"
+          class="inline-flex items-center gap-1 tabular-nums"
+          title="Page views in the last 30 days"
+        >
+          <UIcon name="i-lucide-chart-line" class="size-3.5 text-primary-500" />
+          {{ itemPageViews.toLocaleString() }} views (30d)
+        </UBadge>
         <UButton
           v-if="!isNew && item?.status === 'published'"
           variant="outline"

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { requireSiteUser } from '../../../utils/permissions'
 import { useDb } from '../../../utils/db'
-import { pushSubscriptions } from '@nuxflow/db/schema'
+import { pushSubscriptions, visitorPushSubscriptions } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { requireSiteId } from '../../../utils/site-context'
 
@@ -10,18 +10,25 @@ const bodySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireSiteUser(event)
   const siteId = requireSiteId(event)
   const body = await parseBody(event, bodySchema)
   const db = useDb(event)
 
-  // Site-scoped: subscribe.post.ts stores one row per site for the same browser endpoint,
-  // so turning notifications off on this site must not remove them on the user's others.
-  await db.delete(pushSubscriptions)
+  const userId = await requireSiteUser(event).then(r => r.userId).catch(() => null)
+
+  if (userId) {
+    await db.delete(pushSubscriptions)
+      .where(and(
+        eq(pushSubscriptions.userId, userId),
+        eq(pushSubscriptions.siteId, siteId),
+        eq(pushSubscriptions.endpoint, body.endpoint),
+      ))
+  }
+
+  await db.delete(visitorPushSubscriptions)
     .where(and(
-      eq(pushSubscriptions.userId, userId),
-      eq(pushSubscriptions.siteId, siteId),
-      eq(pushSubscriptions.endpoint, body.endpoint),
+      eq(visitorPushSubscriptions.siteId, siteId),
+      eq(visitorPushSubscriptions.endpoint, body.endpoint),
     ))
 
   return noContent(event)

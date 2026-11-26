@@ -6,7 +6,7 @@ const _dirname = fileURLToPath(new URL('.', import.meta.url))
 // API routes never called through inferred `$fetch` return types (external webhooks, MCP,
 // better-auth, Super Admin, backup, and import endpoints which always pass explicit response
 // generics) — kept out of the generated route types with the non-/api routes for TS2589 headroom.
-const UNTYPED_API_ROUTES = [/\/webhooks?\//, /webhook$/, /^\/api\/v1\/mcp$/, /^\/api\/auth\//, /^\/api\/v1\/admin\//, /^\/api\/v1\/backup\//, /^\/api\/v1\/import\//]
+const UNTYPED_API_ROUTES = [/\/webhooks?\//, /webhook$/, /^\/api\/v1\/mcp$/, /^\/api\/auth\//, /^\/api\/v1\/admin\//, /^\/api\/v1\/backup\//, /^\/api\/v1\/import\//, /^\/api\/v1\/analytics\//, /^\/api\/v1\/push\//]
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -24,8 +24,12 @@ export default defineNuxtConfig({
 
   app: {
     head: {
+      meta: [
+        { name: 'apple-mobile-web-app-capable', content: 'yes' },
+      ],
       link: [
         { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+        { rel: 'manifest', href: '/manifest.webmanifest' },
       ],
     },
   },
