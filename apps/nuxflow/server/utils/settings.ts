@@ -164,6 +164,8 @@ export const SERVER_MANAGED_SETTING_KEYS: ReadonlySet<string> = new Set([
   'platform.hosting_daily_signup_cap',
   // Ended-site automatic cleanup retention in days (hosting-platform.ts) — super admin only.
   'platform.hosting_ended_retention_days',
+  // Outgoing webhooks (outgoing-webhooks.ts) — managed via /api/v1/webhooks with encrypted secrets.
+  'webhooks.outgoing',
   // Platform-wide daily AI credit cap (ai-allowance.ts) — super admin only.
   'platform.ai_daily_credit_cap',
   'hosting.stripe_webhook_secret',

@@ -105,6 +105,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { label: 'Users', to: '/admin/users', icon: 'i-lucide-users', minRole: 'admin', group: 'administration' },
   { label: 'Import & backup', to: '/admin/import', icon: 'i-lucide-hard-drive-download', minRole: 'admin', group: 'administration' },
   { label: 'API keys', to: '/admin/settings/api-keys', icon: 'i-lucide-key', minRole: 'author', group: 'administration' },
+  { label: 'Webhooks', to: '/admin/settings/webhooks', icon: 'i-lucide-webhook', minRole: 'admin', group: 'administration' },
   { label: 'Settings', to: '/admin/settings', icon: 'i-lucide-sliders-horizontal', minRole: 'admin', group: 'administration' },
 ]
 

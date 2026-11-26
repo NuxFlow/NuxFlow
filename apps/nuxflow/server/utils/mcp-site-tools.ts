@@ -5,6 +5,9 @@ import { contentItems, forms, formSubmissions, media, menus, redirects } from '@
 import { batchWithAudit, buildAuditLogInsert, writeAuditLog } from './audit'
 import { scopedById } from './db-helpers'
 import { getActiveProvider } from './media-providers/index'
+import { deleteStoredMedia } from './media-providers/storage-delete'
+import { findMediaUsage, isMediaInUse } from './media-usage'
+import { purgeContentCache } from './edge-cache'
 import { MAX_MEDIA_UPLOAD_BYTES, bareMimeType, storeMediaFile } from './media-upload'
 import { freeMenuLocation, MENU_LOCATIONS, menuItemsSchema, purgeMenuLocations } from './menus'
 import { redirectRuleSchema, saveRedirect } from './redirects'
@@ -63,6 +66,11 @@ const uploadMediaArgs = z.object({
   filename: z.string().trim().min(1).max(200).optional(),
   altText: z.string().max(500).optional(),
 }).refine(a => Boolean(a.url) !== Boolean(a.dataBase64), { message: 'Give either url or dataBase64, not both' })
+
+const deleteMediaArgs = z.object({
+  id: z.string().min(1),
+  force: z.boolean().optional(),
+})
 
 // ── Menus ─────────────────────────────────────────────────────────────────────
 
@@ -171,6 +179,18 @@ export const MCP_SITE_TOOLS: Record<string, McpToolDefinition> = {
         filename: { type: 'string', description: 'The name to give it, e.g. "team-photo.jpg"' },
         altText: { type: 'string', description: 'Alt text for an image' },
       },
+    },
+  },
+  delete_media: {
+    description: 'Permanently delete a file from the media library and storage (editor+ role). Refuses if the file is still referenced on a page or in settings unless force is true.',
+    scope: 'write:content',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The media file\'s id from list_media' },
+        force: { type: 'boolean', description: 'Set true to delete even when still referenced on pages or settings' },
+      },
+      required: ['id'],
     },
   },
   list_menus: {
@@ -352,6 +372,52 @@ async function uploadMedia(args: unknown, ctx: McpToolContext): Promise<McpToolR
   const file = new File([bytes], fileName(p.data.filename, p.data.url, type), { type })
   const stored = await storeMediaFile(ctx.event, provider, { file, userId: ctx.apiKeyUserId, siteId: ctx.siteId, altText: p.data.altText ?? null })
   return toolJsonResult({ ...stored, name: file.name, mimeType: type, size: file.size })
+}
+
+async function deleteMedia(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  const denied = toolRoleError(ctx, 'editor', 'delete media')
+  if (denied) return denied
+  const p = parseToolArgs(deleteMediaArgs, args)
+  if ('error' in p) return p.error
+
+  const file = await ctx.db.query.media.findFirst({
+    where: and(eq(media.id, p.data.id), eq(media.siteId, ctx.siteId)),
+  })
+  if (!file) return textResult(`Error: Media file "${p.data.id}" not found.`)
+
+  const usage = await findMediaUsage(ctx.db, ctx.siteId, file)
+  if (isMediaInUse(usage) && !p.data.force) {
+    const places = [
+      ...usage.items.map(i => `${i.title} (/${i.slug})`),
+      ...usage.settings.map(s => `setting:${s}`),
+    ]
+    return textResult(`Error: Media file "${file.originalName}" is still in use (${places.join(', ')}). Pass force: true to delete it anyway.`)
+  }
+
+  let reachable: boolean
+  try {
+    reachable = await deleteStoredMedia(ctx.event, ctx.siteId, file)
+  }
+  catch (err) {
+    return textResult(`Error: Could not delete stored media file: ${errorMessage(err)}`)
+  }
+
+  const mediaDelete = ctx.db.delete(media).where(scopedById(media.id, file.id, media.siteId, ctx.siteId))
+  const auditInsert = buildAuditLogInsert(ctx.event, ctx.apiKeyUserId, {
+    action: 'delete',
+    resource: 'media',
+    resourceId: file.id,
+    before: { originalName: file.originalName, storageKey: file.storageKey, mimeType: file.mimeType, ...(!reachable && { orphanedOn: file.storageProvider }) },
+  })
+  await batchWithAudit(ctx.db, [mediaDelete], auditInsert)
+
+  if (isMediaInUse(usage)) {
+    await purgeContentCache(ctx.event, {
+      published: usage.items.some(i => i.status === 'published') || usage.settings.length > 0,
+      slugs: usage.items.map(i => i.slug),
+    })
+  }
+  return textResult(`Success: Media file ${file.id} (${file.originalName}) deleted.`)
 }
 
 // ── Menus ─────────────────────────────────────────────────────────────────────
@@ -572,6 +638,7 @@ export async function callSiteTool(name: string, args: unknown, ctx: McpToolCont
     case 'list_media': return listMedia(args, ctx)
     case 'update_media': return updateMedia(args, ctx)
     case 'upload_media': return uploadMedia(args, ctx)
+    case 'delete_media': return deleteMedia(args, ctx)
     case 'list_menus': return listMenus(args, ctx)
     case 'create_menu': return createMenu(args, ctx)
     case 'update_menu': return updateMenu(args, ctx)

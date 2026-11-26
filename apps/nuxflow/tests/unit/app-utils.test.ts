@@ -153,6 +153,7 @@ describe('admin-nav', () => {
     '/admin/themes': 'server/api/v1/themes/index.get.ts',
     '/admin/plugins': 'server/api/v1/dynamic-plugins/index.get.ts',
     '/admin/import': 'server/api/v1/import/wordpress/items.post.ts',
+    '/admin/settings/webhooks': 'server/api/v1/webhooks/index.get.ts',
     '/admin/settings': 'server/api/v1/settings/index.get.ts',
     '/admin/super/sites': 'server/api/v1/admin/sites/index.get.ts',
     '/admin/super/customers': 'server/api/v1/admin/customers/index.get.ts',
