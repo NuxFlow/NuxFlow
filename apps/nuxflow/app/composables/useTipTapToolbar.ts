@@ -4,6 +4,7 @@ import type { Editor } from '@tiptap/vue-3'
 import type {} from '@tiptap/starter-kit'
 import type {} from '@tiptap/extension-highlight'
 import type {} from '@tiptap/extension-table'
+import type {} from '~/utils/tiptap-extensions'
 
 export interface ToolItem {
   icon: string
@@ -26,7 +27,15 @@ export interface ToolGroup {
  */
 export function useTipTapToolbar(
   editor: Ref<Editor | undefined>,
-  opts: { onInsertImage: () => void; onInsertVideo: () => void; onSetLink: () => void },
+  opts: {
+    onInsertImage: () => void
+    onInsertVideo: () => void
+    onInsertAudio: () => void
+    onInsertEmbed: () => void
+    onSetLink: () => void
+    pastePlainText: Ref<boolean>
+    onTogglePastePlainText: () => void
+  },
 ) {
   const tools = computed((): ToolGroup[] => {
     const e = editor.value
@@ -42,9 +51,9 @@ export function useTipTapToolbar(
       {
         group: 'headings',
         items: [
-          { icon: 'i-lucide-heading-1', label: 'Heading 1', active: e.isActive('heading', { level: 1 }), action: () => e.chain().focus().toggleHeading({ level: 1 }).run() },
-          { icon: 'i-lucide-heading-2', label: 'Heading 2', active: e.isActive('heading', { level: 2 }), action: () => e.chain().focus().toggleHeading({ level: 2 }).run() },
-          { icon: 'i-lucide-heading-3', label: 'Heading 3', active: e.isActive('heading', { level: 3 }), action: () => e.chain().focus().toggleHeading({ level: 3 }).run() },
+          { icon: 'i-lucide-heading-1', label: 'Heading 1 (H1–H3)', active: e.isActive('heading', { level: 1 }), action: () => e.chain().focus().toggleHeading({ level: 1 }).run() },
+          { icon: 'i-lucide-heading-2', label: 'Heading 2 (H1–H3)', active: e.isActive('heading', { level: 2 }), action: () => e.chain().focus().toggleHeading({ level: 2 }).run() },
+          { icon: 'i-lucide-heading-3', label: 'Heading 3 (H1–H3)', active: e.isActive('heading', { level: 3 }), action: () => e.chain().focus().toggleHeading({ level: 3 }).run() },
         ],
       },
       {
@@ -56,6 +65,16 @@ export function useTipTapToolbar(
           { icon: 'i-lucide-strikethrough', label: 'Strikethrough', active: e.isActive('strike'), action: () => e.chain().focus().toggleStrike().run() },
           { icon: 'i-lucide-highlighter', label: 'Highlight', active: e.isActive('highlight'), action: () => e.chain().focus().toggleHighlight().run() },
           { icon: 'i-lucide-code', label: 'Inline code', active: e.isActive('code'), action: () => e.chain().focus().toggleCode().run() },
+          { icon: 'i-lucide-superscript', label: 'Superscript', active: e.isActive('superscript'), action: () => e.chain().focus().toggleSuperscript().run() },
+          { icon: 'i-lucide-subscript', label: 'Subscript', active: e.isActive('subscript'), action: () => e.chain().focus().toggleSubscript().run() },
+        ],
+      },
+      {
+        group: 'align',
+        items: [
+          { icon: 'i-lucide-align-left', label: 'Align left', active: e.isActive({ textAlign: 'left' }), action: () => e.chain().focus().setTextAlign('left').run() },
+          { icon: 'i-lucide-align-center', label: 'Align center', active: e.isActive({ textAlign: 'center' }), action: () => e.chain().focus().setTextAlign('center').run() },
+          { icon: 'i-lucide-align-right', label: 'Align right', active: e.isActive({ textAlign: 'right' }), action: () => e.chain().focus().setTextAlign('right').run() },
         ],
       },
       {
@@ -72,6 +91,7 @@ export function useTipTapToolbar(
         items: [
           { icon: 'i-lucide-list', label: 'Bullet list', active: e.isActive('bulletList'), action: () => e.chain().focus().toggleBulletList().run() },
           { icon: 'i-lucide-list-ordered', label: 'Ordered list', active: e.isActive('orderedList'), action: () => e.chain().focus().toggleOrderedList().run() },
+          { icon: 'i-lucide-list-checks', label: 'Task list', active: e.isActive('taskList'), action: () => e.chain().focus().toggleTaskList().run() },
           { icon: 'i-lucide-text-quote', label: 'Blockquote', active: e.isActive('blockquote'), action: () => e.chain().focus().toggleBlockquote().run() },
           { icon: 'i-lucide-square-code', label: 'Code block', active: e.isActive('codeBlock'), action: () => e.chain().focus().toggleCodeBlock().run() },
           { icon: 'i-lucide-minus', label: 'Divider', action: () => e.chain().focus().setHorizontalRule().run() },
@@ -97,6 +117,19 @@ export function useTipTapToolbar(
         items: [
           { icon: 'i-lucide-image', label: 'Insert Image', action: () => opts.onInsertImage() },
           { icon: 'i-lucide-play-circle', label: 'Insert Video', action: () => opts.onInsertVideo() },
+          { icon: 'i-lucide-volume-2', label: 'Insert Audio', action: () => opts.onInsertAudio() },
+          { icon: 'i-lucide-code-2', label: 'Insert Embed', action: () => opts.onInsertEmbed() },
+        ],
+      },
+      {
+        group: 'paste',
+        items: [
+          {
+            icon: 'i-lucide-clipboard-type',
+            label: opts.pastePlainText.value ? 'Paste as plain text (ON)' : 'Paste as plain text',
+            active: opts.pastePlainText.value,
+            action: () => opts.onTogglePastePlainText(),
+          },
         ],
       },
     ]

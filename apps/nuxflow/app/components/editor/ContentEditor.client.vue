@@ -2,11 +2,27 @@
 import { useEditor, EditorContent } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Placeholder from '@tiptap/extension-placeholder'
-import Image from '@tiptap/extension-image'
 import Highlight from '@tiptap/extension-highlight'
 import { TableKit } from '@tiptap/extension-table'
-import { parseVideoUrl } from '@nuxflow/canvas/video'
+import { parseDirectVideoUrl, parseVideoUrl } from '@nuxflow/canvas/video'
+import {
+  clampEmbedHeight,
+  countWordsAndReadingTime,
+  deriveImageAltText,
+  isSafeEmbedUrl,
+} from '#shared/lib/editor-helpers'
+import type { ImageAlign, ImageSize } from '#shared/lib/editor-helpers'
 import { VideoNode } from '~/utils/tiptap-video'
+import {
+  AudioNode,
+  EmbedNode,
+  ExtendedImage,
+  Subscript,
+  Superscript,
+  TaskItem,
+  TaskList,
+  TextAlign,
+} from '~/utils/tiptap-extensions'
 
 const props = defineProps<{ modelValue: unknown }>()
 const emit = defineEmits<{ 'update:modelValue': [value: unknown] }>()
@@ -27,7 +43,23 @@ const CODE_LANGUAGES = [
   { label: 'YAML', value: 'yaml' },
 ]
 
+const IMAGE_SIZE_OPTIONS: Array<{ label: string; value: ImageSize }> = [
+  { label: 'Small', value: 'sm' },
+  { label: 'Medium', value: 'md' },
+  { label: 'Large', value: 'lg' },
+  { label: 'Full', value: 'full' },
+]
+
+const IMAGE_ALIGN_OPTIONS: Array<{ icon: string; label: string; value: ImageAlign }> = [
+  { icon: 'i-lucide-align-left', label: 'Align image left', value: 'left' },
+  { icon: 'i-lucide-align-center', label: 'Align image center', value: 'center' },
+  { icon: 'i-lucide-align-right', label: 'Align image right', value: 'right' },
+]
+
 const isMediaModalOpen = ref(false)
+const mediaModalKind = ref<'image' | 'audio' | 'video'>('image')
+const pastePlainText = ref(false)
+const editorText = ref('')
 const { run } = useAdminAction()
 
 // Images pasted or dropped into the editor are uploaded to the media library and
@@ -47,9 +79,23 @@ async function uploadAndInsertImages(files: File[], pos?: number) {
       { errorTitle: `Couldn't upload ${file.name || 'the image'}` },
     )
     if (!result || !editor.value) continue
-    const image = { type: 'image', attrs: { src: result.url, alt: '' } }
+    const image = {
+      type: 'image',
+      attrs: {
+        src: result.url,
+        alt: deriveImageAltText(file.name),
+        caption: '',
+        size: 'full',
+        align: 'center',
+      },
+    }
     if (pos !== undefined) editor.value.chain().focus().insertContentAt(pos, image).run()
     else editor.value.chain().focus().insertContent(image).run()
+    // Select the newly inserted image so its properties bar (alt text, caption, size, align) opens immediately.
+    const nodePos = Math.max(0, editor.value.state.selection.from - 1)
+    if (editor.value.state.doc.nodeAt(nodePos)?.type.name === 'image') {
+      editor.value.commands.setNodeSelection(nodePos)
+    }
   }
 }
 
@@ -69,13 +115,20 @@ const editor = useEditor({
         HTMLAttributes: { target: null, rel: null },
       },
     }),
-    Image.configure({
+    ExtendedImage.configure({
       inline: true,
       allowBase64: false,
     }),
+    TextAlign,
+    Superscript,
+    Subscript,
+    TaskList,
+    TaskItem,
     Placeholder.configure({ placeholder: 'Start writing your content here…' }),
     Highlight,
     VideoNode,
+    AudioNode,
+    EmbedNode,
     TableKit.configure({
       table: {
         resizable: true,
@@ -85,12 +138,22 @@ const editor = useEditor({
   content: (props.modelValue as object) ?? { type: 'doc', content: [{ type: 'paragraph' }] },
   editorProps: {
     attributes: { class: 'nux-editor-prose' },
-    handlePaste(_view, event) {
+    handlePaste(view, event) {
       const files = imageFilesOf(event.clipboardData)
-      if (!files.length) return false
-      event.preventDefault()
-      void uploadAndInsertImages(files)
-      return true
+      if (files.length) {
+        event.preventDefault()
+        void uploadAndInsertImages(files)
+        return true
+      }
+      if (pastePlainText.value) {
+        const plain = event.clipboardData?.getData('text/plain')
+        if (plain) {
+          event.preventDefault()
+          view.dispatch(view.state.tr.insertText(plain))
+          return true
+        }
+      }
+      return false
     },
     handleDrop(view, event, _slice, moved) {
       if (moved) return false
@@ -102,7 +165,11 @@ const editor = useEditor({
       return true
     },
   },
+  onCreate({ editor: e }) {
+    editorText.value = e.getText()
+  },
   onUpdate({ editor: e }) {
+    editorText.value = e.getText()
     emit('update:modelValue', e.getJSON())
   },
   // `aiBar` is defined just below this call — safe because TipTap only invokes
@@ -126,13 +193,17 @@ const linkPanel = useLinkPanel(editor)
 
 watch(() => props.modelValue, (val) => {
   if (!editor.value || !val) return
-  if (JSON.stringify(editor.value.getJSON()) !== JSON.stringify(val))
+  if (JSON.stringify(editor.value.getJSON()) !== JSON.stringify(val)) {
     editor.value.commands.setContent(val as object, { emitUpdate: false })
+    editorText.value = editor.value.getText()
+  }
 })
 
 onBeforeUnmount(() => {
   editor.value?.destroy()
 })
+
+const wordStats = computed(() => countWordsAndReadingTime(editorText.value))
 
 const isCodeBlockActive = computed(() => editor.value?.isActive('codeBlock') ?? false)
 
@@ -145,15 +216,78 @@ const codeBlockLanguage = computed({
   },
 })
 
-// ── Media ─────────────────────────────────────────────────────────────────────
+// ── Selected image properties ─────────────────────────────────────────────────
 
-function onMediaSelect(file: { url: string; altText?: string }) {
-  editor.value?.chain().focus().setImage({ src: file.url, alt: file.altText || '' }).run()
+const isImageActive = computed(() => editor.value?.isActive('image') ?? false)
+
+const imageAlt = computed({
+  get: () => String(editor.value?.getAttributes('image').alt ?? ''),
+  set: (alt: string) => {
+    editor.value?.commands.updateAttributes('image', { alt })
+  },
+})
+
+const imageCaption = computed({
+  get: () => String(editor.value?.getAttributes('image').caption ?? ''),
+  set: (caption: string) => {
+    editor.value?.commands.updateAttributes('image', { caption })
+  },
+})
+
+const imageSize = computed<ImageSize>({
+  get: () => (editor.value?.getAttributes('image').size as ImageSize | undefined) ?? 'full',
+  set: (size: ImageSize) => {
+    editor.value?.commands.updateAttributes('image', { size })
+  },
+})
+
+const imageAlign = computed<ImageAlign>({
+  get: () => (editor.value?.getAttributes('image').align as ImageAlign | undefined) ?? 'center',
+  set: (align: ImageAlign) => {
+    editor.value?.commands.updateAttributes('image', { align })
+  },
+})
+
+function removeSelectedImage() {
+  editor.value?.chain().focus().deleteSelection().run()
+}
+
+// ── Media picker modal ────────────────────────────────────────────────────────
+
+function openMediaModal(kind: 'image' | 'audio' | 'video') {
+  mediaModalKind.value = kind
+  isMediaModalOpen.value = true
+}
+
+function onMediaSelect(file: { url: string; altText?: string; caption?: string }) {
+  if (mediaModalKind.value === 'audio') {
+    audioSrcDraft.value = file.url
+    if (!audioTitleDraft.value && file.altText) audioTitleDraft.value = file.altText
+    if (!audioCaptionDraft.value && file.caption) audioCaptionDraft.value = file.caption
+    isMediaModalOpen.value = false
+    return
+  }
+  if (mediaModalKind.value === 'video') {
+    videoUrlDraft.value = file.url
+    if (!videoCaptionDraft.value && file.caption) videoCaptionDraft.value = file.caption
+    isMediaModalOpen.value = false
+    return
+  }
+  editor.value?.chain().focus().insertContent({
+    type: 'image',
+    attrs: {
+      src: file.url,
+      alt: file.altText || '',
+      caption: file.caption || '',
+      size: 'full',
+      align: 'center',
+    },
+  }).run()
   isMediaModalOpen.value = false
 }
 
 // ── Video ─────────────────────────────────────────────────────────────────────
-// A YouTube, Vimeo or Cloudflare Stream link (Media → Videos → Copy URL), inserted as a
+// A YouTube, Vimeo, Cloudflare Stream, or self-hosted video link, inserted as a
 // `video` node (utils/tiptap-video.ts).
 
 const showVideoPanel = ref(false)
@@ -162,6 +296,8 @@ const videoCaptionDraft = ref('')
 const videoUrlError = ref('')
 
 function openVideoPanel() {
+  showAudioPanel.value = false
+  showEmbedPanel.value = false
   videoUrlDraft.value = ''
   videoCaptionDraft.value = ''
   videoUrlError.value = ''
@@ -170,14 +306,84 @@ function openVideoPanel() {
 
 function insertVideo() {
   const url = videoUrlDraft.value.trim()
-  if (!parseVideoUrl(url)) {
-    videoUrlError.value = 'Paste a YouTube, Vimeo or Cloudflare Stream link.'
+  if (!parseVideoUrl(url) && !parseDirectVideoUrl(url)) {
+    videoUrlError.value = 'Paste a YouTube, Vimeo, Cloudflare Stream, or direct video (.mp4/.webm) link.'
     return
   }
   // Shorts are vertical.
   const aspectRatio = /youtube\.com\/shorts\//i.test(url) ? '9:16' : '16:9'
   editor.value?.chain().focus().insertContent({ type: 'video', attrs: { url, caption: videoCaptionDraft.value.trim(), aspectRatio } }).run()
   showVideoPanel.value = false
+}
+
+// ── Audio ─────────────────────────────────────────────────────────────────────
+
+const showAudioPanel = ref(false)
+const audioSrcDraft = ref('')
+const audioTitleDraft = ref('')
+const audioCaptionDraft = ref('')
+const audioError = ref('')
+
+function openAudioPanel() {
+  showVideoPanel.value = false
+  showEmbedPanel.value = false
+  audioSrcDraft.value = ''
+  audioTitleDraft.value = ''
+  audioCaptionDraft.value = ''
+  audioError.value = ''
+  showAudioPanel.value = true
+}
+
+function insertAudio() {
+  const src = audioSrcDraft.value.trim()
+  if (!src || /^(?:javascript|data|vbscript):/i.test(src)) {
+    audioError.value = 'Enter an audio URL or choose an audio file from the Media Library.'
+    return
+  }
+  editor.value?.chain().focus().insertContent({
+    type: 'audio',
+    attrs: {
+      src,
+      title: audioTitleDraft.value.trim(),
+      caption: audioCaptionDraft.value.trim(),
+    },
+  }).run()
+  showAudioPanel.value = false
+}
+
+// ── General Embed ─────────────────────────────────────────────────────────────
+
+const showEmbedPanel = ref(false)
+const embedUrlDraft = ref('')
+const embedTitleDraft = ref('')
+const embedHeightDraft = ref(400)
+const embedError = ref('')
+
+function openEmbedPanel() {
+  showVideoPanel.value = false
+  showAudioPanel.value = false
+  embedUrlDraft.value = ''
+  embedTitleDraft.value = ''
+  embedHeightDraft.value = 400
+  embedError.value = ''
+  showEmbedPanel.value = true
+}
+
+function insertEmbed() {
+  const url = embedUrlDraft.value.trim()
+  if (!isSafeEmbedUrl(url)) {
+    embedError.value = 'Enter a valid public https:// embed URL (for example Spotify, SoundCloud, Figma, or Loom).'
+    return
+  }
+  editor.value?.chain().focus().insertContent({
+    type: 'embed',
+    attrs: {
+      url,
+      title: embedTitleDraft.value.trim(),
+      height: clampEmbedHeight(embedHeightDraft.value),
+    },
+  }).run()
+  showEmbedPanel.value = false
 }
 
 // ── AI modals ─────────────────────────────────────────────────────────────────
@@ -188,9 +394,13 @@ const showGrammarPanel = ref(false)
 // ── Toolbar definition ────────────────────────────────────────────────────────
 
 const { tools } = useTipTapToolbar(editor, {
-  onInsertImage: () => { isMediaModalOpen.value = true },
+  onInsertImage: () => openMediaModal('image'),
   onInsertVideo: openVideoPanel,
+  onInsertAudio: openAudioPanel,
+  onInsertEmbed: openEmbedPanel,
   onSetLink: () => linkPanel.setLink(),
+  pastePlainText,
+  onTogglePastePlainText: () => { pastePlainText.value = !pastePlainText.value },
 })
 </script>
 
@@ -250,6 +460,62 @@ const { tools } = useTipTapToolbar(editor, {
       </div>
     </div>
 
+    <!-- Selected image properties bar -->
+    <div
+      v-if="isImageActive"
+      class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/40 px-4 py-2.5 flex flex-wrap items-center gap-2"
+      aria-label="Image properties"
+    >
+      <input
+        v-model="imageAlt"
+        type="text"
+        placeholder="Alt text (accessibility & SEO)"
+        aria-label="Image alt text"
+        class="flex-1 min-w-44 px-2 py-1 text-xs rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500"
+      >
+      <input
+        v-model="imageCaption"
+        type="text"
+        placeholder="Caption (optional)"
+        aria-label="Image caption"
+        class="flex-1 min-w-40 px-2 py-1 text-xs rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500"
+      >
+      <div class="flex items-center gap-0.5 border border-gray-200 dark:border-gray-700 rounded p-0.5 bg-white dark:bg-gray-800" role="group" aria-label="Image size">
+        <UButton
+          v-for="opt in IMAGE_SIZE_OPTIONS"
+          :key="opt.value"
+          size="xs"
+          :color="imageSize === opt.value ? 'primary' : 'neutral'"
+          :variant="imageSize === opt.value ? 'soft' : 'ghost'"
+          @click="imageSize = opt.value"
+        >
+          {{ opt.label }}
+        </UButton>
+      </div>
+      <div class="flex items-center gap-0.5 border border-gray-200 dark:border-gray-700 rounded p-0.5 bg-white dark:bg-gray-800" role="group" aria-label="Image alignment">
+        <UButton
+          v-for="opt in IMAGE_ALIGN_OPTIONS"
+          :key="opt.value"
+          :icon="opt.icon"
+          :aria-label="opt.label"
+          :title="opt.label"
+          size="xs"
+          :color="imageAlign === opt.value ? 'primary' : 'neutral'"
+          :variant="imageAlign === opt.value ? 'soft' : 'ghost'"
+          @click="imageAlign = opt.value"
+        />
+      </div>
+      <UButton
+        icon="i-lucide-trash-2"
+        size="xs"
+        color="error"
+        variant="ghost"
+        aria-label="Remove image"
+        title="Remove image"
+        @click="removeSelectedImage"
+      />
+    </div>
+
     <!-- Link panel -->
     <div
       v-if="linkPanel.showLinkPanel.value"
@@ -293,12 +559,13 @@ const { tools } = useTipTapToolbar(editor, {
         <input
           v-model="videoUrlDraft"
           type="text"
-          placeholder="YouTube, Vimeo or Cloudflare Stream link"
+          placeholder="YouTube, Vimeo, Cloudflare Stream, or .mp4/.webm link"
           aria-label="Video link"
           class="flex-1 min-w-48 px-2 py-1.5 text-sm rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500"
           @keydown.enter.prevent="insertVideo()"
           @keydown.escape.prevent="showVideoPanel = false"
         >
+        <UButton size="xs" variant="outline" icon="i-lucide-folder-open" @click="openMediaModal('video')">Library</UButton>
         <input
           v-model="videoCaptionDraft"
           type="text"
@@ -314,6 +581,86 @@ const { tools } = useTipTapToolbar(editor, {
       <p v-if="videoUrlError" class="text-xs text-red-500">{{ videoUrlError }}</p>
     </div>
 
+    <!-- Audio panel -->
+    <div
+      v-if="showAudioPanel"
+      class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/30 px-4 py-3 space-y-2"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <input
+          v-model="audioSrcDraft"
+          type="text"
+          placeholder="Audio file URL (.mp3, .wav, .ogg, .m4a)"
+          aria-label="Audio URL"
+          class="flex-1 min-w-48 px-2 py-1.5 text-sm rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          @keydown.enter.prevent="insertAudio()"
+          @keydown.escape.prevent="showAudioPanel = false"
+        >
+        <UButton size="xs" variant="outline" icon="i-lucide-folder-open" @click="openMediaModal('audio')">Library</UButton>
+        <input
+          v-model="audioTitleDraft"
+          type="text"
+          placeholder="Title (optional)"
+          aria-label="Audio title"
+          class="w-40 px-2 py-1.5 text-sm rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          @keydown.enter.prevent="insertAudio()"
+          @keydown.escape.prevent="showAudioPanel = false"
+        >
+        <input
+          v-model="audioCaptionDraft"
+          type="text"
+          placeholder="Caption (optional)"
+          aria-label="Audio caption"
+          class="w-40 px-2 py-1.5 text-sm rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          @keydown.enter.prevent="insertAudio()"
+          @keydown.escape.prevent="showAudioPanel = false"
+        >
+        <UButton size="xs" variant="ghost" @click="showAudioPanel = false">Cancel</UButton>
+        <UButton size="xs" color="primary" @click="insertAudio()">Insert audio</UButton>
+      </div>
+      <p v-if="audioError" class="text-xs text-red-500">{{ audioError }}</p>
+    </div>
+
+    <!-- General embed panel -->
+    <div
+      v-if="showEmbedPanel"
+      class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/30 px-4 py-3 space-y-2"
+    >
+      <div class="flex flex-wrap items-center gap-2">
+        <input
+          v-model="embedUrlDraft"
+          type="url"
+          placeholder="https:// embed URL (Spotify, SoundCloud, Figma, Loom…)"
+          aria-label="Embed URL"
+          class="flex-1 min-w-52 px-2 py-1.5 text-sm rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          @keydown.enter.prevent="insertEmbed()"
+          @keydown.escape.prevent="showEmbedPanel = false"
+        >
+        <input
+          v-model="embedTitleDraft"
+          type="text"
+          placeholder="Title / caption (optional)"
+          aria-label="Embed title"
+          class="w-44 px-2 py-1.5 text-sm rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          @keydown.enter.prevent="insertEmbed()"
+          @keydown.escape.prevent="showEmbedPanel = false"
+        >
+        <input
+          v-model.number="embedHeightDraft"
+          type="number"
+          min="120"
+          max="1200"
+          step="20"
+          aria-label="Embed height in pixels"
+          title="Height (px)"
+          class="w-20 px-2 py-1.5 text-sm rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500"
+        >
+        <UButton size="xs" variant="ghost" @click="showEmbedPanel = false">Cancel</UButton>
+        <UButton size="xs" color="primary" @click="insertEmbed()">Insert embed</UButton>
+      </div>
+      <p v-if="embedError" class="text-xs text-red-500">{{ embedError }}</p>
+    </div>
+
     <!-- Grammar panel -->
     <EditorGrammarPanel
       v-if="showGrammarPanel"
@@ -324,6 +671,21 @@ const { tools } = useTipTapToolbar(editor, {
     <!-- Editable area -->
     <div class="flex-1 px-5 py-4 cursor-text" @click="editor?.commands.focus()">
       <EditorContent :editor="editor" class="h-full" />
+    </div>
+
+    <!-- Footer: word count & reading time -->
+    <div
+      v-if="editor"
+      class="flex items-center justify-between gap-2 px-4 py-1.5 border-t border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-900/40 text-xs text-gray-500 dark:text-gray-400"
+    >
+      <div class="flex items-center gap-3">
+        <span>{{ wordStats.words }} {{ wordStats.words === 1 ? 'word' : 'words' }}</span>
+        <span>·</span>
+        <span>{{ wordStats.readingMinutes }} min read</span>
+      </div>
+      <span v-if="pastePlainText" class="text-primary-600 dark:text-primary-400 font-medium">
+        Paste as plain text ON
+      </span>
     </div>
 
     <!-- Floating AI toolbar — appears above text selections -->
@@ -342,9 +704,12 @@ const { tools } = useTipTapToolbar(editor, {
     </Teleport>
 
     <!-- Media Modal -->
-    <UModal v-model:open="isMediaModalOpen" title="Select Media">
+    <UModal
+      v-model:open="isMediaModalOpen"
+      :title="mediaModalKind === 'audio' ? 'Select Audio' : mediaModalKind === 'video' ? 'Select Video' : 'Select Media'"
+    >
       <template #body>
-        <EditorMediaPicker @select="onMediaSelect" />
+        <EditorMediaPicker :key="mediaModalKind" :kind="mediaModalKind" @select="onMediaSelect" />
       </template>
     </UModal>
 
@@ -386,6 +751,31 @@ const { tools } = useTipTapToolbar(editor, {
 .nux-editor-prose .nux-editor-video-placeholder { display: flex; align-items: center; justify-content: center; color: #9ca3af; font-size: 0.875rem; }
 .nux-editor-prose .nux-editor-video figcaption { margin-top: 0.5rem; text-align: center; font-size: 0.875rem; color: #6b7280; }
 .nux-editor-prose .nux-editor-video.ProseMirror-selectednode .nux-editor-video-frame { outline: 2px solid var(--nuxflow-primary, #00dc82); }
+
+.nux-editor-prose .nux-editor-audio {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: rgba(0, 0, 0, 0.02);
+}
+.dark .nux-editor-prose .nux-editor-audio {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+}
+.nux-editor-prose .nux-editor-audio-title { font-size: 0.875rem; font-weight: 600; margin-bottom: 0.5rem; }
+.nux-editor-prose .nux-editor-audio audio { width: 100%; display: block; }
+.nux-editor-prose .nux-editor-audio figcaption,
+.nux-editor-prose .nux-editor-embed figcaption { margin-top: 0.5rem; text-align: center; font-size: 0.875rem; color: #6b7280; }
+.nux-editor-prose .nux-editor-audio.ProseMirror-selectednode,
+.nux-editor-prose .nux-editor-embed.ProseMirror-selectednode .nux-editor-embed-frame { outline: 2px solid var(--nuxflow-primary, #00dc82); }
+
+.nux-editor-prose .nux-editor-embed { margin: 1rem 0; }
+.nux-editor-prose .nux-editor-embed-frame { border-radius: 8px; overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.1); }
+.dark .nux-editor-prose .nux-editor-embed-frame { border-color: rgba(255, 255, 255, 0.12); }
+.nux-editor-prose .nux-editor-embed-frame iframe { pointer-events: none; display: block; }
+.nux-editor-prose .nux-editor-embed-placeholder { padding: 2rem; text-align: center; color: #9ca3af; font-size: 0.875rem; }
+
 .nux-editor-prose h1 { font-size: 2rem; font-weight: 700; line-height: 1.2; }
 .nux-editor-prose h2 { font-size: 1.5rem; font-weight: 700; line-height: 1.3; }
 .nux-editor-prose h3 { font-size: 1.25rem; font-weight: 600; line-height: 1.4; }
@@ -393,6 +783,8 @@ const { tools } = useTipTapToolbar(editor, {
 .nux-editor-prose strong { font-weight: 700; }
 .nux-editor-prose em { font-style: italic; }
 .nux-editor-prose s { text-decoration: line-through; }
+.nux-editor-prose sup { font-size: 0.75em; vertical-align: super; line-height: 0; }
+.nux-editor-prose sub { font-size: 0.75em; vertical-align: sub; line-height: 0; }
 .nux-editor-prose code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 0.875em;
@@ -419,9 +811,34 @@ const { tools } = useTipTapToolbar(editor, {
 .nux-editor-prose ul { list-style: disc; padding-left: 1.5rem; }
 .nux-editor-prose ol { list-style: decimal; padding-left: 1.5rem; }
 .nux-editor-prose li + li { margin-top: .25rem; }
+.nux-editor-prose ul.nux-task-list { list-style: none; padding-left: 0.25rem; }
+.nux-editor-prose li.nux-task-item { display: flex; align-items: flex-start; gap: 0.5rem; }
+.nux-editor-prose li.nux-task-item > label { flex-shrink: 0; margin-top: 0.25rem; cursor: pointer; }
+.nux-editor-prose li.nux-task-item > .nux-task-item-content { flex: 1; min-width: 0; }
+.nux-editor-prose li.nux-task-item[data-checked="true"] > .nux-task-item-content { text-decoration: line-through; opacity: 0.65; }
 .nux-editor-prose hr { border: none; border-top: 1px solid rgba(0,0,0,.12); margin: 1.5rem 0; }
 .dark .nux-editor-prose hr { border-top-color: rgba(255,255,255,.12); }
-.nux-editor-prose img { max-width: 100%; height: auto; border-radius: 0.5rem; margin-top: 1rem; margin-bottom: 1rem; display: inline-block; }
+
+.nux-editor-prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+  display: block;
+  cursor: pointer;
+}
+.nux-editor-prose img.ProseMirror-selectednode {
+  outline: 2px solid var(--nuxflow-primary, #00dc82);
+  outline-offset: 2px;
+}
+.nux-editor-prose img[data-size="sm"] { max-width: 280px; }
+.nux-editor-prose img[data-size="md"] { max-width: 480px; }
+.nux-editor-prose img[data-size="lg"] { max-width: 720px; }
+.nux-editor-prose img[data-size="full"] { width: 100%; }
+.nux-editor-prose img[data-align="left"] { margin-left: 0; margin-right: auto; }
+.nux-editor-prose img[data-align="center"] { margin-left: auto; margin-right: auto; }
+.nux-editor-prose img[data-align="right"] { margin-left: auto; margin-right: 0; }
 
 .nux-editor-prose a {
   color: #00dc82;
