@@ -1,19 +1,40 @@
 <script setup lang="ts">
 import { parseWxr, replaceKnownUrls } from '#shared/lib/wxr-parser'
-import { batchItems, buildTermSlugMap, categoryParentLinks, collectImageUrls } from '#shared/lib/wordpress-import'
+import {
+  batchItems,
+  buildTermSlugMap,
+  buildWordPressMenus,
+  buildWordPressRedirects,
+  categoryParentLinks,
+  collectImageUrls,
+  resolveWordPressItemSlugs,
+} from '#shared/lib/wordpress-import'
 import { chunk } from '#shared/lib/array'
-import { normalizeContentSlug, slugify } from '#shared/lib/slug'
 
 // The export is parsed here in the browser and sent to the server in small batches — terms,
-// then media, then posts (server/api/v1/import/wordpress/*). One request per batch keeps
-// every request well inside Cloudflare's limits however big the site is; the import used
-// to be a single request, and a large export ran out of memory or database queries.
+// then media, then content (with comments/SEO/fields), then redirects & menus — so no single
+// request ever exceeds Cloudflare's memory or D1 per-request query limits.
 
-type Phase = 'reading' | 'terms' | 'media' | 'content' | 'finishing'
+type Phase = 'reading' | 'terms' | 'media' | 'content' | 'extras' | 'finishing'
 
 const wpFile = ref<File | null>(null)
 const wpImporting = ref(false)
-const wpResult = ref<{ imported: number; skipped: number; categories: number; tags: number; mediaUploaded: number; mediaFailed: number } | null>(null)
+const createRedirects = ref(true)
+const importComments = ref(true)
+const importMenus = ref(true)
+
+const wpResult = ref<{
+  imported: number
+  skipped: number
+  categories: number
+  tags: number
+  mediaUploaded: number
+  mediaFailed: number
+  comments: number
+  redirects: number
+  menus: number
+  customTypes: number
+} | null>(null)
 const wpError = ref('')
 const wpProgress = ref<{
   phase: Phase
@@ -34,8 +55,6 @@ function onWpFile(e: Event) {
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
-// POSTs one step. A network error or a 5xx is retried (every step is safe to repeat); a
-// 4xx is a real answer and stops the import with its message.
 async function step<T>(url: string, body: Record<string, unknown>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
@@ -52,9 +71,12 @@ async function step<T>(url: string, body: Record<string, unknown>): Promise<T> {
   }
 }
 
-async function importTerms(importId: string, taxonomy: 'category' | 'tag', terms: { slug: string; name: string }[]): Promise<Map<string, string>> {
+async function importTerms(
+  importId: string,
+  taxonomy: 'category' | 'tag',
+  terms: { slug: string; name: string; description?: string | null }[],
+): Promise<Map<string, string>> {
   const ids = new Map<string, string>()
-  // Called even with no terms, so both taxonomies exist afterwards.
   for (const part of terms.length ? chunk(terms, 200) : [[]]) {
     const res = await step<{ ids: Record<string, string> }>('/api/v1/import/wordpress/terms', { importId, taxonomy, terms: part })
     for (const [slug, id] of Object.entries(res.ids)) ids.set(slug, id)
@@ -72,16 +94,14 @@ async function runWpImport() {
 
   try {
     const parsed = parseWxr(await wpFile.value.text())
-    if (parsed.items.length === 0 && parsed.categories.size === 0 && parsed.tags.size === 0) {
-      throw new Error('No posts, pages, categories or tags were found. Check this is a WordPress export file (Tools → Export).')
+    if (parsed.items.length === 0 && parsed.categories.size === 0 && parsed.tags.size === 0 && parsed.menus.length === 0) {
+      throw new Error('No posts, pages, categories, tags, or menus were found. Check this is a WordPress export file (Tools → Export).')
     }
     const importId = crypto.randomUUID()
     const imageUrls = collectImageUrls(parsed)
     progress.mediaTotal = imageUrls.length
     progress.contentTotal = parsed.items.length
 
-    // The media step needs file storage (409 storage_required without it) — checked first
-    // so the import doesn't stop halfway, after the categories and tags were created.
     if (imageUrls.length > 0) {
       const storage = await $fetch<{ hasStorage: boolean }>('/api/v1/media/storage-status')
       if (!storage.hasStorage) {
@@ -89,21 +109,43 @@ async function runWpImport() {
       }
     }
 
-    // 1. Categories and tags, then category parents (a parent can be in a later batch).
+    // 1. Categories (with descriptions + parents) and tags (with descriptions).
     progress.phase = 'terms'
     const catSlugs = buildTermSlugMap([...parsed.categories].map(([nicename, cat]) => [nicename, cat.name]))
     const tagSlugs = buildTermSlugMap([...parsed.tags])
-    const catIds = await importTerms(importId, 'category', [...parsed.categories].map(([nicename, cat]) => ({ slug: catSlugs.get(nicename)!, name: cat.name.slice(0, 200) })))
-    const tagIds = await importTerms(importId, 'tag', [...parsed.tags].map(([nicename, name]) => ({ slug: tagSlugs.get(nicename)!, name: name.slice(0, 200) })))
+    const catIds = await importTerms(importId, 'category', [...parsed.categories].map(([nicename, cat]) => ({
+      slug: catSlugs.get(nicename)!,
+      name: cat.name.slice(0, 200),
+      description: cat.description?.slice(0, 2000) ?? null,
+    })))
+    const tagIds = await importTerms(importId, 'tag', [...parsed.tags].map(([nicename, name]) => ({
+      slug: tagSlugs.get(nicename)!,
+      name: name.slice(0, 200),
+      description: parsed.tagDescriptions.get(nicename)?.slice(0, 2000) ?? null,
+    })))
     for (const links of chunk(categoryParentLinks(parsed.categories, catSlugs), 200)) {
       await step('/api/v1/import/wordpress/term-parents', { importId, links })
     }
 
-    // 2. Media, a few files per request.
+    // 2. Media (with alt text, captions, and automatic dimension detection on the server).
     progress.phase = 'media'
+    const metaByUrl = new Map<string, { altText?: string | null; caption?: string | null }>()
+    for (const att of parsed.attachments) {
+      if (att.altText || att.caption) {
+        metaByUrl.set(att.url, { altText: att.altText, caption: att.caption })
+      }
+    }
     const urlMap = new Map<string, string>()
     for (const urls of chunk(imageUrls, 5)) {
-      const res = await step<{ results: ({ url: string; localUrl: string } | { url: string; error: string })[] }>('/api/v1/import/wordpress/media', { importId, urls })
+      const batchMeta: Record<string, { altText?: string | null; caption?: string | null }> = {}
+      for (const u of urls) {
+        const m = metaByUrl.get(u)
+        if (m) batchMeta[u] = m
+      }
+      const res = await step<{ results: ({ url: string; localUrl: string } | { url: string; error: string })[] }>(
+        '/api/v1/import/wordpress/media',
+        { importId, urls, ...(Object.keys(batchMeta).length ? { meta: batchMeta } : {}) },
+      )
       for (const r of res.results) {
         if ('localUrl' in r) urlMap.set(r.url, r.localUrl)
         else progress.mediaFailed++
@@ -111,35 +153,80 @@ async function runWpImport() {
       progress.mediaDone += urls.length
     }
 
-    // 3. Posts and pages, with links rewritten to the imported media.
+    // 3. Posts, pages (with hierarchy), custom post types, SEO, custom fields, authors, and comments.
     progress.phase = 'content'
     const attachmentUrlByPostId = new Map<string, string>()
     for (const att of parsed.attachments) {
       if (att.postId) attachmentUrlByPostId.set(att.postId, urlMap.get(att.url) ?? att.url)
     }
-    const items = parsed.items.map((item, i) => ({
-      // A draft that was never given a URL has an empty wp:post_name.
-      // WordPress slugs are percent-encoded and can have capitals: made into valid addresses.
-      slug: normalizeContentSlug(item.slug) || slugify(item.title) || `wp-item-${i + 1}`,
-      title: item.title.slice(0, 500),
-      status: item.status === 'published' ? 'published' as const : 'draft' as const,
-      postType: item.postType === 'page' ? 'page' as const : 'post' as const,
-      content: replaceKnownUrls(item.content, urlMap),
-      excerpt: item.excerpt.slice(0, 20_000),
-      publishedAt: item.publishedAt,
-      ogImage: item.featuredImageId ? (attachmentUrlByPostId.get(item.featuredImageId) ?? null) : null,
-      termIds: [...new Set([
-        ...item.categories.map(n => catIds.get(catSlugs.get(n) ?? '')),
-        ...item.tags.map(n => tagIds.get(tagSlugs.get(n) ?? '')),
-      ].filter((id): id is string => Boolean(id)))],
-    }))
+    const resolvedSlugs = resolveWordPressItemSlugs(parsed.items)
+    const items = parsed.items.map((item, i) => {
+      const author = item.authorLogin ? parsed.authors.get(item.authorLogin) : undefined
+      const socialImage = item.seo.socialImage ? (urlMap.get(item.seo.socialImage) ?? item.seo.socialImage) : null
+      return {
+        slug: resolvedSlugs[i]!,
+        title: item.title.slice(0, 500),
+        status: item.status,
+        visibility: item.visibility,
+        password: item.password,
+        postType: item.postType,
+        content: replaceKnownUrls(item.content, urlMap),
+        excerpt: item.excerpt.slice(0, 20_000),
+        publishedAt: item.publishedAt,
+        ogImage: item.featuredImageId ? (attachmentUrlByPostId.get(item.featuredImageId) ?? null) : null,
+        authorEmail: author?.email || null,
+        authorName: author?.displayName || item.authorLogin || null,
+        seoTitle: item.seo.seoTitle ?? null,
+        seoDescription: item.seo.seoDescription ?? null,
+        focusKeyword: item.seo.focusKeyword ?? null,
+        canonicalUrl: item.seo.canonicalUrl ?? null,
+        socialImage,
+        metaRobots: item.seo.metaRobots ?? null,
+        fields: Object.keys(item.customFields).length > 0 ? item.customFields : null,
+        comments: importComments.value ? item.comments : [],
+        termIds: [...new Set([
+          ...item.categories.map(n => catIds.get(catSlugs.get(n) ?? '')),
+          ...item.tags.map(n => tagIds.get(tagSlugs.get(n) ?? '')),
+        ].filter((id): id is string => Boolean(id)))],
+      }
+    })
+
     let imported = 0
     let skipped = 0
+    let commentsTotal = 0
+    let customTypesTotal = 0
     for (const batch of batchItems(items, 20, 1_500_000)) {
-      const res = await step<{ imported: number; skipped: number }>('/api/v1/import/wordpress/items', { importId, items: batch })
+      const res = await step<{ imported: number; skipped: number; commentsImported?: number; customTypesCreated?: number }>(
+        '/api/v1/import/wordpress/items',
+        { importId, items: batch },
+      )
       imported += res.imported
       skipped += res.skipped
+      commentsTotal += res.commentsImported ?? 0
+      customTypesTotal += res.customTypesCreated ?? 0
       progress.contentDone += batch.length
+    }
+
+    // 4. 301 Redirects (/YYYY/MM/DD/slug & /?p=123) and Navigation Menus.
+    progress.phase = 'extras'
+    let redirectsTotal = 0
+    let menusTotal = 0
+    const redirectPlans = createRedirects.value ? buildWordPressRedirects(parsed.items, resolvedSlugs) : []
+    const menuPlans = importMenus.value ? buildWordPressMenus(parsed, resolvedSlugs) : []
+
+    for (const redBatch of chunk(redirectPlans, 150)) {
+      const res = await step<{ redirectsCreated: number; menusCreated: number }>(
+        '/api/v1/import/wordpress/extras',
+        { importId, redirects: redBatch },
+      )
+      redirectsTotal += res.redirectsCreated
+    }
+    if (menuPlans.length > 0) {
+      const res = await step<{ redirectsCreated: number; menusCreated: number }>(
+        '/api/v1/import/wordpress/extras',
+        { importId, menus: menuPlans },
+      )
+      menusTotal += res.menusCreated
     }
 
     progress.phase = 'finishing'
@@ -152,13 +239,15 @@ async function runWpImport() {
       tags: parsed.tags.size,
       mediaUploaded: imageUrls.length - progress.mediaFailed,
       mediaFailed: progress.mediaFailed,
+      comments: commentsTotal,
+      redirects: redirectsTotal,
+      menus: menusTotal,
+      customTypes: customTypesTotal,
     }
     wpProgress.value = null
   }
   catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'Import failed. Check the file format and try again.'
-    // Everything imported so far stays — running the import again carries on, skipping
-    // what's already there.
     wpError.value = `${message} Anything already imported has been kept; running the import again will skip it and carry on.`
     wpProgress.value = null
   }
@@ -177,7 +266,7 @@ async function runWpImport() {
         </div>
         <div>
           <p class="font-semibold text-sm text-gray-900 dark:text-white">WordPress</p>
-          <p class="text-xs text-gray-400">Import posts, pages, categories, and tags from a WordPress WXR export</p>
+          <p class="text-xs text-gray-400">Import posts, pages, custom post types, SEO, comments, menus, media, and 301 redirects from a WXR export</p>
         </div>
       </div>
     </template>
@@ -193,7 +282,7 @@ async function runWpImport() {
         </template>
         <template #description>
           <span class="text-gray-800 dark:text-gray-200">
-            Posts and pages (with content), categories, tags, and publish status. Images are automatically downloaded from your WordPress site and uploaded to your NuxFlow media library — all links are rewritten in the imported content.
+            Posts, hierarchical pages, custom post types, scheduled/private/pending/password-protected statuses, Yoast &amp; RankMath SEO metadata, custom fields, matching authors, categories &amp; tags (with descriptions), threaded comments, navigation menus, and 301 redirects from old WordPress URLs (<code>/YYYY/MM/DD/slug/</code> and <code>/?p=123</code>). Images are copied with their alt text, captions, and dimensions.
           </span>
         </template>
       </UAlert>
@@ -213,11 +302,26 @@ async function runWpImport() {
         </div>
       </UFormField>
 
+      <div class="flex flex-wrap gap-4 text-sm">
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input v-model="createRedirects" type="checkbox" class="rounded accent-primary-600">
+          <span class="text-gray-700 dark:text-gray-300">Create 301 redirects from old WordPress URLs</span>
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input v-model="importComments" type="checkbox" class="rounded accent-primary-600">
+          <span class="text-gray-700 dark:text-gray-300">Import comments</span>
+        </label>
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input v-model="importMenus" type="checkbox" class="rounded accent-primary-600">
+          <span class="text-gray-700 dark:text-gray-300">Import navigation menus</span>
+        </label>
+      </div>
+
       <!-- Live progress -->
       <div v-if="wpProgress" class="rounded-xl border border-gray-200 dark:border-gray-700 p-4 space-y-3">
-        <p v-if="wpProgress.phase === 'reading' || wpProgress.phase === 'terms' || wpProgress.phase === 'finishing'" class="text-sm text-gray-600 dark:text-gray-300 flex items-center gap-1.5">
+        <p v-if="wpProgress.phase === 'reading' || wpProgress.phase === 'terms' || wpProgress.phase === 'extras' || wpProgress.phase === 'finishing'" class="text-sm text-gray-600 dark:text-gray-300 flex items-center gap-1.5">
           <UIcon name="i-lucide-loader-circle" class="w-3.5 h-3.5 animate-spin" />
-          {{ wpProgress.phase === 'reading' ? 'Reading the export file…' : wpProgress.phase === 'terms' ? 'Creating categories and tags…' : 'Finishing up…' }}
+          {{ wpProgress.phase === 'reading' ? 'Reading the export file…' : wpProgress.phase === 'terms' ? 'Creating categories and tags…' : wpProgress.phase === 'extras' ? 'Creating redirects and menus…' : 'Finishing up…' }}
         </p>
         <!-- Media phase -->
         <div v-if="wpProgress.mediaTotal > 0">
@@ -246,7 +350,7 @@ async function runWpImport() {
               <UIcon name="i-lucide-file-text" class="w-3.5 h-3.5" />
               Importing content
             </span>
-            <span v-if="wpProgress.phase === 'content' || wpProgress.phase === 'finishing'" class="text-gray-500 tabular-nums">
+            <span v-if="wpProgress.phase === 'content' || wpProgress.phase === 'extras' || wpProgress.phase === 'finishing'" class="text-gray-500 tabular-nums">
               {{ wpProgress.contentDone }} / {{ wpProgress.contentTotal }}
             </span>
             <span v-else class="text-gray-400 text-xs">waiting…</span>
@@ -254,7 +358,7 @@ async function runWpImport() {
           <div class="w-full bg-gray-100 dark:bg-gray-800 rounded-full h-1.5">
             <div
               class="bg-primary-500 h-1.5 rounded-full transition-all duration-300"
-              :style="{ width: (wpProgress.phase === 'content' || wpProgress.phase === 'finishing') && wpProgress.contentTotal > 0 ? `${Math.round((wpProgress.contentDone / wpProgress.contentTotal) * 100)}%` : '0%' }"
+              :style="{ width: (wpProgress.phase === 'content' || wpProgress.phase === 'extras' || wpProgress.phase === 'finishing') && wpProgress.contentTotal > 0 ? `${Math.round((wpProgress.contentDone / wpProgress.contentTotal) * 100)}%` : '0%' }"
             />
           </div>
         </div>
@@ -271,8 +375,11 @@ async function runWpImport() {
       >
         <template #description>
           <ul class="text-sm space-y-0.5 mt-1">
-            <li>Content: {{ wpResult.imported }} imported<span v-if="wpResult.skipped">, {{ wpResult.skipped }} skipped (duplicate slugs)</span></li>
+            <li>Content: {{ wpResult.imported }} imported<span v-if="wpResult.skipped">, {{ wpResult.skipped }} skipped (duplicate slugs)</span><span v-if="wpResult.customTypes"> · {{ wpResult.customTypes }} custom content type{{ wpResult.customTypes === 1 ? '' : 's' }} created</span></li>
             <li v-if="wpResult.categories || wpResult.tags">Taxonomy: {{ wpResult.categories }} categories, {{ wpResult.tags }} tags</li>
+            <li v-if="wpResult.comments">Comments: {{ wpResult.comments }} imported</li>
+            <li v-if="wpResult.redirects">Redirects: {{ wpResult.redirects }} 301 redirect{{ wpResult.redirects === 1 ? '' : 's' }} created</li>
+            <li v-if="wpResult.menus">Menus: {{ wpResult.menus }} menu{{ wpResult.menus === 1 ? '' : 's' }} created</li>
             <li v-if="wpResult.mediaUploaded || wpResult.mediaFailed">
               Media: {{ wpResult.mediaUploaded }} image{{ wpResult.mediaUploaded === 1 ? '' : 's' }} uploaded to your library
               <span v-if="wpResult.mediaFailed" class="text-orange-500">, {{ wpResult.mediaFailed }} skipped (unavailable)</span>

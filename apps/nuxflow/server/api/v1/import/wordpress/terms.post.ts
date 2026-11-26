@@ -17,6 +17,7 @@ const bodySchema = z.object({
   terms: z.array(z.object({
     slug: z.string().regex(TAXONOMY_SLUG_RE).max(100),
     name: z.string().min(1).max(200),
+    description: z.string().max(2000).nullable().optional(),
   })).max(200),
 })
 
@@ -43,7 +44,7 @@ export default defineEventHandler(async (event) => {
   const seen = new Set<string>()
   const rows = toCreate
     .filter(t => !seen.has(t.slug) && seen.add(t.slug))
-    .map(t => ({ id: ulid(), taxonomyId, slug: t.slug, name: t.name }))
+    .map(t => ({ id: ulid(), taxonomyId, slug: t.slug, name: t.name, ...(t.description ? { description: t.description } : {}) }))
   for (const part of chunk(rows, INSERT_CHUNK)) {
     await db.insert(taxonomyTerms).values(part)
   }
