@@ -3,7 +3,13 @@ import { computed, ref, watch } from 'vue'
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import type { CanvasBlockData, CanvasBlockDefinition, FieldSchema } from '../types'
 import type { PickedMedia } from '../utils/gallery'
-import { BLOCK_ANCHOR_PROP, normalizeBlockAnchor } from '../utils/block-props'
+import {
+  BLOCK_ANCHOR_PROP,
+  BLOCK_HIDE_DESKTOP_PROP,
+  BLOCK_HIDE_MOBILE_PROP,
+  BLOCK_HIDE_TABLET_PROP,
+  normalizeBlockAnchor,
+} from '../utils/block-props'
 import FieldRenderer from './FieldRenderer.vue'
 import { normalizeImageValue } from '../utils/json'
 import { useCanvasHost } from '../host'
@@ -249,6 +255,34 @@ async function suggestFocalPoint() {
       <p v-if="!visibleFields.length" class="text-xs text-gray-400 text-center py-4">
         No settings for this block.
       </p>
+
+      <!-- Every block: per-device show/hide on public pages. -->
+      <div class="border-t border-gray-100 dark:border-gray-800 pt-3">
+        <p class="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1.5">Hide on devices</p>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button
+            v-for="dev in [
+              { prop: BLOCK_HIDE_MOBILE_PROP, label: 'Mobile', icon: 'i-lucide-smartphone' },
+              { prop: BLOCK_HIDE_TABLET_PROP, label: 'Tablet', icon: 'i-lucide-tablet' },
+              { prop: BLOCK_HIDE_DESKTOP_PROP, label: 'Desktop', icon: 'i-lucide-monitor' },
+            ]"
+            :key="dev.prop"
+            type="button"
+            class="flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border text-xs font-medium transition-colors"
+            :class="block.props[dev.prop] === true
+              ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200'
+              : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-800'"
+            :aria-pressed="block.props[dev.prop] === true"
+            @click="emit('update:prop', dev.prop, block.props[dev.prop] === true ? undefined : true)"
+          >
+            <UIcon :name="dev.icon" mode="svg" class="w-3.5 h-3.5 shrink-0" />
+            <span>{{ dev.label }}</span>
+          </button>
+        </div>
+        <p class="mt-1 text-[11px] text-gray-400">
+          Highlighted devices hide this block on the live site (still visible here so you can edit it).
+        </p>
+      </div>
 
       <!-- Every block: a name to link straight to it (/page#pricing). -->
       <div class="border-t border-gray-100 dark:border-gray-800 pt-3">
