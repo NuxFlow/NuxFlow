@@ -3,7 +3,17 @@ export * from './blocks/definitions'
 export { BUILTIN_BLOCK_COMPONENTS } from './blocks/components'
 export { spacingToCss } from './utils/spacing'
 export { linkUrlProblem, newTabAttrs } from './utils/links'
-export { toComponentProps } from './utils/block-props'
+export {
+  toComponentProps,
+  BLOCK_ANCHOR_PROP,
+  BLOCK_HIDE_MOBILE_PROP,
+  BLOCK_HIDE_TABLET_PROP,
+  BLOCK_HIDE_DESKTOP_PROP,
+  normalizeBlockAnchor,
+  blockVisibilityClasses,
+  hiddenDeviceLabels,
+  columnTemplateFor,
+} from './utils/block-props'
 export { safeJsonParse, parseImageList, normalizeImageValue } from './utils/json'
 export type { ImageListItem, ImageFieldValue } from './utils/json'
 export {

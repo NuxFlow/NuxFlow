@@ -5,7 +5,7 @@ import type { CanvasBlockData, CanvasBlockRegistry } from '../types'
 import { getBlockDefinition } from '../blocks/definitions'
 import { BUILTIN_BLOCK_COMPONENTS } from '../blocks/components'
 import { getSlotChildren } from '../tree'
-import { toComponentProps } from '../utils/block-props'
+import { hiddenDeviceLabels, toComponentProps } from '../utils/block-props'
 import { canvasApiKey } from './canvasApi'
 
 const props = defineProps<{
@@ -47,6 +47,8 @@ function setSlotChildren(slotId: string, list: CanvasBlockData[]) {
 
 // Outlined while an AI suggestion that changed this block is waiting for review.
 const aiChanged = computed(() => !!props.editing && !!api?.aiChangedIds?.value.has(props.block.id))
+// Devices where this block is hidden on the live site (stays visible in editor so it can be edited).
+const hiddenDevices = computed(() => (props.editing ? hiddenDeviceLabels(props.block.props) : []))
 
 function onDragStart() {
   api?.recordDiscrete()
@@ -73,10 +75,19 @@ function openAddPicker(slotId: string) {
     @keydown.enter.self.prevent="editing && api?.selectBlock(block.id)"
     @keydown.space.self.prevent="editing && api?.selectBlock(block.id)"
   >
-    <span
-      v-if="aiChanged"
-      class="absolute top-2 left-2 z-20 rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-950 pointer-events-none"
-    >AI changed</span>
+    <div
+      v-if="aiChanged || hiddenDevices.length"
+      class="absolute top-2 left-2 z-20 flex items-center gap-1 pointer-events-none"
+    >
+      <span
+        v-if="aiChanged"
+        class="rounded-md bg-amber-400 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-950"
+      >AI changed</span>
+      <span
+        v-if="hiddenDevices.length"
+        class="rounded-md bg-gray-900/80 dark:bg-gray-100/90 px-1.5 py-0.5 text-[10px] font-medium text-white dark:text-gray-900"
+      >Hidden on {{ hiddenDevices.join(', ') }}</span>
+    </div>
     <!-- Floating action bar — appears on hover or when selected in editor mode -->
     <div
       v-if="editing"
@@ -174,7 +185,7 @@ function openAddPicker(slotId: string) {
     </div>
 
     <!-- Rendered block, with nested slot content for container blocks -->
-    <component :is="component" v-else v-bind="toComponentProps(block.props)">
+    <component :is="component" v-else v-bind="toComponentProps(block.props)" :class="{ 'opacity-60': hiddenDevices.length > 0 }">
       <template v-for="slot in activeSlots" :key="slot.id" #[slot.id]>
         <div class="canvas-slot-wrapper" :class="{ 'canvas-slot-wrapper--empty': !childrenFor(slot.id).length }">
           <draggable

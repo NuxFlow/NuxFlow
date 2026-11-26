@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { blockIdKey, resolveDefinition, toComponentProps } from '@nuxflow/canvas'
+import { blockIdKey, blockVisibilityClasses, resolveDefinition, toComponentProps } from '@nuxflow/canvas'
 import type { CanvasBlockData } from '@nuxflow/canvas'
 
 const props = defineProps<{ block: CanvasBlockData }>()
@@ -8,6 +8,7 @@ const props = defineProps<{ block: CanvasBlockData }>()
 provide(blockIdKey, props.block.id)
 
 const { resolve, getDefinition } = useBlockRegistry()
+const visibilityClasses = computed(() => blockVisibilityClasses(props.block.props))
 
 // Built-in canvas blocks carry their slot metadata in @nuxflow/canvas's own
 // definitions; dynamic plugin blocks register it into the app-level registry
@@ -26,6 +27,7 @@ function childrenFor(slotId: string): CanvasBlockData[] {
     :is="resolve(block.type)"
     v-if="resolve(block.type)"
     v-bind="toComponentProps(block.props)"
+    :class="visibilityClasses"
   >
     <template v-for="slot in slotsFor(block.type)" :key="slot.id" #[slot.id]>
       <NuxBlocks :blocks="childrenFor(slot.id)" />
