@@ -399,7 +399,7 @@ watch(form, () => {
   // explicit Save can do that.
   if (isEmptyBody(form.content) && !isEmptyBody(item.value?.content)) return
   clearTimeout(autoSaveTimer)
-  autoSaveTimer = setTimeout(() => save(), 10_000)
+  autoSaveTimer = setTimeout(() => save(undefined, { autosave: true }), 10_000)
 })
 
 function onBeforeUnload(e: BeforeUnloadEvent) {
@@ -430,7 +430,7 @@ const canvasEditorRef = ref<{ flushPendingProps?: () => void } | null>(null)
 
 // Not useAdminAction(): autosave reports its state inline next to the back button
 // (saving / saved at / the error), not as a toast every 10 seconds.
-async function save(overrideStatus?: string) {
+async function save(overrideStatus?: string, opts?: { autosave?: boolean }) {
   // An item that didn't load leaves the form empty; never save that over it.
   if (!isNew.value && !item.value) return
   if (editorMode.value === 'canvas') {
@@ -501,6 +501,7 @@ async function save(overrideStatus?: string) {
       pagePassword: newPassword,
       ...(form.product ? { product: form.product } : {}),
       ...(aiAssistToSend ? { aiAssist: aiAssistToSend } : {}),
+      ...(!isNew.value ? { saveMode: (opts?.autosave ? 'autosave' : 'manual') as 'autosave' | 'manual' } : {}),
       ...(!isNew.value && itemVersion.value ? { expectedVersion: itemVersion.value } : {}),
     }
     const sentAiAssist = pendingAiAssist.value

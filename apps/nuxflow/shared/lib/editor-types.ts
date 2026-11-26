@@ -43,12 +43,43 @@ export interface PickerSummary {
 
 // ── Revision history: GET /api/v1/content/:id/revisions
 
+export type RevisionKind = 'milestone' | 'autosave' | 'publish' | 'restore'
+
+export interface RevisionSnapshot {
+  excerpt?: string | null
+  seoTitle?: string | null
+  seoDescription?: string | null
+  ogImage?: string | null
+  canonicalUrl?: string | null
+  focusKeyword?: string | null
+  metaRobots?: string | null
+  settings?: Record<string, unknown> | null
+  fields?: Record<string, unknown> | null
+  termIds?: string[]
+}
+
 export interface RevisionSummary {
   id: string
   title: string
   summary: string | null
+  kind: RevisionKind
+  hasSnapshot: boolean
   createdAt: string
   authorId: string | null
+  authorName: string | null
+  authorEmail: string | null
+}
+
+export interface RevisionDetail extends RevisionSummary {
+  content: unknown
+  snapshot: RevisionSnapshot | null
+  termNames: string[]
+  current: {
+    title: string
+    content: unknown
+    snapshot: RevisionSnapshot
+    termNames: string[]
+  }
 }
 
 // ── AI tools

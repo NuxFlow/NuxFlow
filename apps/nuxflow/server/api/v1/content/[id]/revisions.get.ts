@@ -1,15 +1,12 @@
+import { desc, eq, sql } from 'drizzle-orm'
+import { contentRevisions, users, type RevisionKind } from '@nuxflow/db/schema'
 import { useDb } from '../../../../utils/db'
 import { requireAuth } from '../../../../utils/permissions'
 import { getContentItemOrThrow } from '../../../../utils/content-queries'
-import { contentRevisions } from '@nuxflow/db/schema'
-import { eq, desc } from 'drizzle-orm'
 import { requireSiteId } from '../../../../utils/site-context'
 import type { RevisionSummary } from '../../../../../shared/lib/editor-types'
 
-// The nightly prune-old-data task caps stored revisions at 20/item, but that only runs
-// once a day — a single active editing session (autosave every 10s idle) can put far more
-// than that in front of this endpoint before the next prune. Cap the response itself so
-// the revision history panel can never render/transfer an unbounded list.
+// Cap the response so the revision history panel never transfers an unbounded list.
 const MAX_REVISIONS_RETURNED = 50
 
 export default defineEventHandler(async (event) => {
@@ -20,12 +17,35 @@ export default defineEventHandler(async (event) => {
 
   await getContentItemOrThrow(db, siteId, id, 'Not found', { id: true })
 
-  const revisions = await db.query.contentRevisions.findMany({
-    where: eq(contentRevisions.itemId, id),
-    orderBy: [desc(contentRevisions.createdAt)],
-    columns: { id: true, title: true, summary: true, createdAt: true, authorId: true },
-    limit: MAX_REVISIONS_RETURNED,
-  })
+  const rows = await db
+    .select({
+      id: contentRevisions.id,
+      title: contentRevisions.title,
+      summary: contentRevisions.summary,
+      kind: contentRevisions.kind,
+      hasSnapshot: sql<number>`CASE WHEN ${contentRevisions.snapshot} IS NOT NULL THEN 1 ELSE 0 END`,
+      createdAt: contentRevisions.createdAt,
+      authorId: contentRevisions.authorId,
+      authorName: users.name,
+      authorEmail: users.email,
+    })
+    .from(contentRevisions)
+    .leftJoin(users, eq(contentRevisions.authorId, users.id))
+    .where(eq(contentRevisions.itemId, id))
+    .orderBy(desc(contentRevisions.createdAt), desc(contentRevisions.id))
+    .limit(MAX_REVISIONS_RETURNED)
 
-  return { revisions: revisions satisfies RevisionSummary[] }
+  const revisions: RevisionSummary[] = rows.map(r => ({
+    id: r.id,
+    title: r.title,
+    summary: r.summary,
+    kind: (r.kind ?? 'milestone') as RevisionKind,
+    hasSnapshot: Boolean(r.hasSnapshot),
+    createdAt: r.createdAt,
+    authorId: r.authorId,
+    authorName: r.authorName ?? null,
+    authorEmail: r.authorEmail ?? null,
+  }))
+
+  return { revisions }
 })

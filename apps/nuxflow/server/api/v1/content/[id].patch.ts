@@ -30,6 +30,7 @@ import { inlineImageProblem } from '../../../utils/inline-images'
 import { checkFieldValues, fieldDefsForType } from '../../../utils/content-type-fields'
 import { contentPageFields } from '../../../utils/content-seo-fields'
 import { promoteAllWaitlists, reconcileBookings } from '../../../utils/event-rsvp'
+import { buildRevisionSnapshot, decideRevisionCapture } from '../../../utils/revisions'
 
 const bodySchema = z.object({
   title: z.string().min(1).max(500).optional(),
@@ -69,6 +70,8 @@ const bodySchema = z.object({
   expectedVersion: z.number().int().positive().optional(),
   // Set when this save carries an AI suggestion the person reviewed and kept (ai-provenance.ts).
   aiAssist: aiAssistSchema.optional(),
+  // 'autosave' coalesces revisions within 10 min per author; 'manual' always records a milestone.
+  saveMode: z.enum(['autosave', 'manual']).optional(),
 })
 
 export default defineEventHandler(async (event) => {
@@ -118,7 +121,7 @@ export default defineEventHandler(async (event) => {
     if (ownTranslations) throw validationError('This page has translations of its own, so it can’t become a translation')
   }
 
-  const { expectedVersion, termIds: requestedTermIds, pagePassword, product: productInput, aiAssist, ...updateFields } = body
+  const { expectedVersion, termIds: requestedTermIds, pagePassword, product: productInput, aiAssist, saveMode, ...updateFields } = body
 
   const site = await getSiteInfo(event, siteId)
   const dateCheck = await checkContentDates(db, siteId, updateFields, { existing, sourceItemId: updateFields.sourceItemId, timeZone: site?.timezone || 'UTC' })
@@ -177,15 +180,22 @@ export default defineEventHandler(async (event) => {
     return { id, version: existing.version }
   }
 
-  // Snapshot a revision only when this edit actually changes title/content — the editor
-  // autosaves every 10s of idle time regardless of whether anything changed, and every
-  // other field (SEO, settings, scheduling, etc.) already has its own history via the
-  // audit log, so snapshotting the full title+content pair on every such no-op autosave
-  // just inflates content_revisions without capturing anything new.
   const titleChanged = updateFields.title !== undefined && updateFields.title !== existing.title
   const contentChanged = updateFields.content !== undefined
     && JSON.stringify(updateFields.content) !== JSON.stringify(existing.content)
-  const shouldSnapshotRevision = titleChanged || contentChanged
+  const metadataChanged = termsChanged
+    || ['excerpt', 'seoTitle', 'seoDescription', 'ogImage', 'canonicalUrl', 'focusKeyword', 'metaRobots', 'settings', 'fields']
+      .some(key => changedFields.has(key as keyof typeof updateFields))
+
+  const revisionPlan = await decideRevisionCapture(db, {
+    itemId: id,
+    authorId: userId,
+    saveMode: saveMode ?? 'manual',
+    previousStatus: existing.status,
+    nextStatus: updateFields.status ?? existing.status,
+    titleOrContentChanged: titleChanged || contentChanged,
+    metadataChanged,
+  })
 
   const itemUpdate = db.update(contentItems)
     .set({
@@ -211,13 +221,16 @@ export default defineEventHandler(async (event) => {
 
   // One D1 round trip instead of three — none of these writes depend on
   // each other's result, only on `existing`, which is already loaded above.
-  const writes: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = shouldSnapshotRevision
+  const writes: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = revisionPlan.capture
     ? [db.insert(contentRevisions).values({
         id: ulid(),
         itemId: id,
         authorId: userId,
         title: existing.title,
         content: existing.content,
+        summary: revisionPlan.summary,
+        kind: revisionPlan.kind,
+        snapshot: buildRevisionSnapshot(existing, previousTermIds),
       }), itemUpdate]
     : [itemUpdate]
   if (termsChanged) writes.push(...replaceContentTermsStatements(db, id, nextTermIds))
