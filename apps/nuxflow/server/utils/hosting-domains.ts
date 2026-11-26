@@ -100,6 +100,23 @@ export async function ownedHostedSite(ctx: HostingContext, userId: string, subsc
   return { id: site.id, name: site.name, domain: site.domain, hostingPlanId: site.hostingPlanId, poolId: site.poolId }
 }
 
+/**
+ * Context + site lookup for Super Admin managing any site's extra domains (hand-made or
+ * hosted, on the control plane or in a member pool). Does not require a hosting subscription.
+ */
+export async function adminDomainContext(event: H3Event, siteId: string): Promise<{ ctx: HostingContext; site: HostedSite }> {
+  const db = useDb(event)
+  const primary = await getPrimarySite(event)
+  if (!primary) throw notFound('Primary site not found')
+  const primaryEvent = eventForSite(event, primary.id)
+  const site = await findSite(primaryEvent, siteId)
+  if (!site) throw notFound('Site not found')
+  return {
+    ctx: { db, primary, primaryEvent },
+    site: { id: site.id, name: site.name, domain: site.domain, hostingPlanId: site.hostingPlanId, poolId: site.poolId },
+  }
+}
+
 export async function listSiteDomains(db: Db, siteId: string): Promise<SiteDomain[]> {
   return db.select().from(siteDomains).where(eq(siteDomains.siteId, siteId)).orderBy(asc(siteDomains.createdAt))
 }

@@ -129,7 +129,7 @@ const canCreate = computed(() => central && !!form.name.trim() && !!domain.value
         </template>
         <div class="space-y-3">
           <p class="text-sm text-gray-500">
-            Send this one-time setup link to whoever will configure the site. It only works once, and it's shown here only this one time — it can't be retrieved again if lost.
+            Send this one-time setup link to whoever will configure the site. It only works once. If it's lost, you can generate a new one from Super Admin → Sites.
           </p>
           <div class="flex items-center gap-2">
             <UInput :model-value="setupUrl" readonly class="flex-1 font-mono text-xs" />

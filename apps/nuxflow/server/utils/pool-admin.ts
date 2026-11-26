@@ -59,7 +59,7 @@ async function newestMigration(db: Db): Promise<string | null> {
 
 export async function poolSites(db: Db): Promise<PoolSite[]> {
   const [rows, extra] = await Promise.all([
-    db.select({ id: sites.id, name: sites.name, domain: sites.domain, status: sites.status, createdAt: sites.createdAt, hostingPlanId: sites.hostingPlanId, locale: sites.locale, timezone: sites.timezone, moveState: sites.moveState })
+    db.select({ id: sites.id, name: sites.name, domain: sites.domain, status: sites.status, createdAt: sites.createdAt, hostingPlanId: sites.hostingPlanId, locale: sites.locale, timezone: sites.timezone, operatorNotes: sites.operatorNotes, moveState: sites.moveState })
       .from(sites)
       .orderBy(desc(sites.isPrimary), asc(sites.createdAt)),
     db.select({ siteId: siteDomains.siteId, hostname: siteDomains.hostname }).from(siteDomains),
@@ -69,6 +69,7 @@ export async function poolSites(db: Db): Promise<PoolSite[]> {
     ...site,
     locale: site.locale ?? undefined,
     timezone: site.timezone ?? undefined,
+    operatorNotes: site.operatorNotes ?? null,
     aliases: extra.filter(d => d.siteId === site.id).map(d => d.hostname),
     moving: moveState === 'outgoing',
   }))

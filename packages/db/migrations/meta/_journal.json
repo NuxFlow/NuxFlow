@@ -169,6 +169,13 @@
       "when": 1795638454909,
       "tag": "0023_tier_trials_and_order_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1795678449364,
+      "tag": "0024_site_operator_notes",
+      "breakpoints": true
     }
   ]
 }

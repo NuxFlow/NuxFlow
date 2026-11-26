@@ -15,6 +15,10 @@ export interface SiteListing {
   poolId: string | null
   /** The operator's own site. Always one of the control plane's; it can't be deleted while others exist. */
   isPrimary: boolean
+  /** False until the site's one-time /setup wizard has been completed. Pool sites are always true. */
+  setupCompleted: boolean
+  /** Private operator notes (never exposed to site admins or backups). */
+  operatorNotes?: string | null
   /** Locked while being moved to another pool (site-move-job.ts). */
   moving?: boolean
 }

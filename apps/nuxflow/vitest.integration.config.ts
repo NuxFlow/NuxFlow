@@ -17,9 +17,10 @@ export default defineConfig({
     name: 'integration',
     globals: true,
     environment: 'node',
-    // Sequential execution prevents port / temp-file conflicts between suites
+    // Each suite runs in its own fork with a UUID-named temp SQLite DB (tests/helpers/db.ts),
+    // so parallel forks are safe; capping workers avoids saturating CI / E-cores.
     pool: 'forks',
-    maxWorkers: 1,
+    maxWorkers: process.env.CI ? 4 : 6,
     include: ['tests/integration/**/*.test.ts'],
     setupFiles: ['tests/helpers/globals.ts'],
     testTimeout: 30_000,

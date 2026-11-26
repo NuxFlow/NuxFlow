@@ -1,0 +1,1 @@
+ALTER TABLE `sites` ADD `operator_notes` text;

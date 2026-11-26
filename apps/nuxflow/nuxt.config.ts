@@ -3,10 +3,10 @@ import { resolve } from 'node:path'
 
 const _dirname = fileURLToPath(new URL('.', import.meta.url))
 
-// API routes only ever called from outside the app (payment providers' webhooks, MCP
-// clients), never through typed `$fetch` — kept out of the generated route types with the
-// non-/api routes, for the same TS2589 headroom.
-const UNTYPED_API_ROUTES = [/\/webhooks?\//, /webhook$/, /^\/api\/v1\/mcp$/]
+// API routes never called through inferred `$fetch` return types (external webhooks, MCP,
+// better-auth, and Super Admin endpoints which always pass explicit response generics) —
+// kept out of the generated route types with the non-/api routes for TS2589 headroom.
+const UNTYPED_API_ROUTES = [/\/webhooks?\//, /webhook$/, /^\/api\/v1\/mcp$/, /^\/api\/auth\//, /^\/api\/v1\/admin\//]
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({

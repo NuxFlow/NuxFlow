@@ -30,6 +30,8 @@ export interface PoolSite {
   hostingPlanId?: string | null
   locale?: string
   timezone?: string
+  /** Private operator notes. Optional, like the fields above. */
+  operatorNotes?: string | null
   /** Locked while being moved to another pool. Optional, like the fields above. */
   moving?: boolean
 }
