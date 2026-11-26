@@ -166,6 +166,9 @@ export const SERVER_MANAGED_SETTING_KEYS: ReadonlySet<string> = new Set([
   'platform.hosting_ended_retention_days',
   // Outgoing webhooks (outgoing-webhooks.ts) — managed via /api/v1/webhooks with encrypted secrets.
   'webhooks.outgoing',
+  // Automatic backup schedule & R2 snapshot index (backup-schedule.ts) — managed via /api/v1/backup/*.
+  'backup.schedule',
+  'backup.snapshots',
   // Platform-wide daily AI credit cap (ai-allowance.ts) — super admin only.
   'platform.ai_daily_credit_cap',
   'hosting.stripe_webhook_secret',

@@ -2,13 +2,14 @@
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Import & backup' })
 
-type Tab = 'wordpress' | 'restore' | 'backup'
+type Tab = 'wordpress' | 'other' | 'restore' | 'backup'
 const activeTab = ref<Tab>('backup')
 
 const tabs: { value: Tab; label: string; icon: string }[] = [
   { value: 'backup', label: 'Backup', icon: 'i-lucide-download' },
   { value: 'restore', label: 'Restore', icon: 'i-lucide-upload' },
   { value: 'wordpress', label: 'WordPress import', icon: 'i-lucide-arrow-right-left' },
+  { value: 'other', label: 'Ghost / Markdown / CSV', icon: 'i-lucide-file-input' },
 ]
 </script>
 
@@ -16,11 +17,11 @@ const tabs: { value: Tab; label: string; icon: string }[] = [
   <div class="max-w-2xl mx-auto space-y-6">
     <div>
       <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Import &amp; backup</h1>
-      <p class="text-sm text-gray-500 mt-0.5">Back up your site data, restore from a backup, or import from WordPress</p>
+      <p class="text-sm text-gray-500 mt-0.5">Back up your site, schedule automatic snapshots, restore, or import from WordPress, Squarespace, Ghost, Medium, Substack, Markdown or CSV</p>
     </div>
 
     <!-- Tabs -->
-    <div class="flex gap-1 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl w-fit">
+    <div class="flex flex-wrap gap-1 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl w-fit">
       <button
         v-for="tab in tabs"
         :key="tab.value"
@@ -38,5 +39,6 @@ const tabs: { value: Tab; label: string; icon: string }[] = [
     <AdminImportBackupTab v-if="activeTab === 'backup'" />
     <AdminImportRestoreTab v-else-if="activeTab === 'restore'" />
     <AdminImportWordpressTab v-else-if="activeTab === 'wordpress'" />
+    <AdminImportOtherTab v-else-if="activeTab === 'other'" />
   </div>
 </template>

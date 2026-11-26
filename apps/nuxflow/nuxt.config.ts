@@ -4,9 +4,9 @@ import { resolve } from 'node:path'
 const _dirname = fileURLToPath(new URL('.', import.meta.url))
 
 // API routes never called through inferred `$fetch` return types (external webhooks, MCP,
-// better-auth, and Super Admin endpoints which always pass explicit response generics) —
-// kept out of the generated route types with the non-/api routes for TS2589 headroom.
-const UNTYPED_API_ROUTES = [/\/webhooks?\//, /webhook$/, /^\/api\/v1\/mcp$/, /^\/api\/auth\//, /^\/api\/v1\/admin\//]
+// better-auth, Super Admin, backup, and import endpoints which always pass explicit response
+// generics) — kept out of the generated route types with the non-/api routes for TS2589 headroom.
+const UNTYPED_API_ROUTES = [/\/webhooks?\//, /webhook$/, /^\/api\/v1\/mcp$/, /^\/api\/auth\//, /^\/api\/v1\/admin\//, /^\/api\/v1\/backup\//, /^\/api\/v1\/import\//]
 
 // https://nuxt.com/docs/api/configuration/nuxt-config
 export default defineNuxtConfig({
@@ -101,7 +101,7 @@ export default defineNuxtConfig({
       // Nightly at 3 AM UTC — prune old data; delete ended hosted sites past the retention
       // window; demo instances also wipe and reseed; flag long-untouched published content
       // for its author to review; record each site's usage totals (Super Admin → Usage).
-      '0 3 * * *': ['prune-old-data', 'prune-ended-sites', 'demo-nightly-reset', 'stale-content-scan', 'usage-snapshot'],
+      '0 3 * * *': ['prune-old-data', 'prune-ended-sites', 'scheduled-backups', 'demo-nightly-reset', 'stale-content-scan', 'usage-snapshot'],
       // Hourly — sweep video_assets rows stuck at status:'processing' (a failed/never-
       // completed Cloudflare Stream upload) past a 2-hour TTL and mark them 'failed'; tell
       // the operator when a site reaches 80%/100% of a monthly hosting-plan limit; check
