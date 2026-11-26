@@ -104,8 +104,10 @@ export interface JsonLdPage {
     /** `amount` is the price as a schema.org decimal string, e.g. "12.50". */
     variants: { id: string; label: string; priceMinor: number; amount: string; available: boolean; imageUrl?: string | null }[]
   } | null
-  /** Taxonomy terms — hierarchical ones become articleSection, flat ones keywords. */
-  terms?: { isHierarchical: boolean; termName: string }[]
+  /** Taxonomy terms — hierarchical ones become articleSection (and breadcrumbs), flat ones keywords. */
+  terms?: { isHierarchical: boolean; termName: string; path?: string }[]
+  /** Optional explicit schema.org @type override chosen in the editor. */
+  schemaType?: string | null
   content?: unknown
   isHome?: boolean
   /** The page's public videos as the page API describes them (server/utils/video-seo.ts). */
@@ -163,6 +165,9 @@ function productJsonLd(page: JsonLdPage, product: NonNullable<JsonLdPage['produc
   }
 }
 
+const ARTICLE_SCHEMA_TYPES = new Set(['Article', 'BlogPosting', 'NewsArticle', 'HowTo'])
+const PAGE_SCHEMA_TYPES = new Set(['WebPage', 'AboutPage', 'ContactPage', 'Service'])
+
 export function buildPageJsonLd(page: JsonLdPage, site: JsonLdSite): Json[] {
   const out: Json[] = []
   const publisher: Json | undefined = site.name
@@ -176,8 +181,9 @@ export function buildPageJsonLd(page: JsonLdPage, site: JsonLdSite): Json[] {
   const typeSlug = page.type?.slug
   const sections = (page.terms ?? []).filter(t => t.isHierarchical).map(t => t.termName)
   const keywords = (page.terms ?? []).filter(t => !t.isHierarchical).map(t => t.termName)
+  const overrideType = page.schemaType?.trim() || null
 
-  if (typeSlug === 'event' && page.event?.startAt) {
+  if (typeSlug === 'event' && page.event?.startAt && !overrideType) {
     const e = page.event
     const online = Boolean(e.url) && !e.location
     out.push({
@@ -202,12 +208,12 @@ export function buildPageJsonLd(page: JsonLdPage, site: JsonLdSite): Json[] {
         ? { '@type': 'Offer', price: e.price.toFixed(2), priceCurrency: (e.currency || 'USD').toUpperCase(), url: page.url }
         : undefined,
     })
-  } else if (typeSlug === 'product' && page.product?.variants.length) {
+  } else if (typeSlug === 'product' && page.product?.variants.length && !overrideType) {
     out.push(productJsonLd(page, page.product, publisher))
-  } else if (typeSlug === 'post') {
+  } else if ((overrideType && ARTICLE_SCHEMA_TYPES.has(overrideType)) || (!overrideType && typeSlug === 'post')) {
     out.push({
       '@context': 'https://schema.org',
-      '@type': 'BlogPosting',
+      '@type': overrideType && ARTICLE_SCHEMA_TYPES.has(overrideType) ? overrideType : 'BlogPosting',
       headline: page.title,
       description: page.description || undefined,
       image: page.image,
@@ -224,7 +230,7 @@ export function buildPageJsonLd(page: JsonLdPage, site: JsonLdSite): Json[] {
   } else {
     out.push({
       '@context': 'https://schema.org',
-      '@type': 'WebPage',
+      '@type': overrideType && PAGE_SCHEMA_TYPES.has(overrideType) ? overrideType : 'WebPage',
       name: page.title,
       description: page.description || undefined,
       url: page.url,
@@ -266,7 +272,11 @@ export function buildPageJsonLd(page: JsonLdPage, site: JsonLdSite): Json[] {
 
   if (!page.isHome && site.base) {
     const crumbs: Json[] = [{ '@type': 'ListItem', position: 1, name: site.name || 'Home', item: `${site.base}/` }]
-    if (typeSlug === 'post') crumbs.push({ '@type': 'ListItem', position: 2, name: 'Blog', item: `${site.base}/blog` })
+    if (typeSlug === 'post') crumbs.push({ '@type': 'ListItem', position: crumbs.length + 1, name: 'Blog', item: `${site.base}/blog` })
+    const primaryTerm = (page.terms ?? []).find(t => t.isHierarchical && t.path)
+    if (primaryTerm?.path) {
+      crumbs.push({ '@type': 'ListItem', position: crumbs.length + 1, name: primaryTerm.termName, item: `${site.base}${primaryTerm.path}` })
+    }
     crumbs.push({ '@type': 'ListItem', position: crumbs.length + 1, name: page.title, item: page.url })
     out.push({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: crumbs })
   }

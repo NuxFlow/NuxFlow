@@ -62,6 +62,12 @@ export interface PublicPage {
   path?: string
   seoTitle?: string | null
   seoDescription?: string | null
+  /** Optional overrides for Open Graph / X social cards (default to seoTitle / seoDescription / ogImage). */
+  socialTitle?: string | null
+  socialDescription?: string | null
+  socialImage?: string | null
+  /** Optional schema.org @type override (e.g. Article, NewsArticle, AboutPage, HowTo). */
+  schemaType?: string | null
   content: unknown
   excerpt?: string | null
   ogImage?: string | null

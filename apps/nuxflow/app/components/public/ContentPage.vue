@@ -115,15 +115,17 @@ const pageUrl = computed(() => {
 // request's own origin. Already-absolute URLs pass through unchanged. Falls back to the
 // site's default share image (Admin → SEO).
 const requestOrigin = useRequestURL().origin
-const shareImage = computed(() => absolutize(page.value?.ogImage, requestOrigin) || siteSeo.value?.ogImage || undefined)
+const socialTitle = computed(() => page.value?.socialTitle || pageTitle.value)
+const socialDesc = computed(() => page.value?.socialDescription || pageDesc.value)
+const shareImage = computed(() => absolutize(page.value?.socialImage || page.value?.ogImage, requestOrigin) || siteSeo.value?.ogImage || undefined)
 const isArticle = computed(() => page.value?.type?.slug === 'post')
 
 useSeoMeta({
   title: pageTitle,
   description: pageDesc,
   robots: computed(() => (locked.value ? 'noindex,nofollow' : page.value?.robots ?? undefined)),
-  ogTitle: pageTitle,
-  ogDescription: pageDesc,
+  ogTitle: socialTitle,
+  ogDescription: socialDesc,
   ogImage: shareImage,
   ogType: computed(() => (isArticle.value ? 'article' : 'website')),
   ogUrl: pageUrl,
@@ -133,8 +135,8 @@ useSeoMeta({
   articleModifiedTime: computed(() => (isArticle.value ? toIsoDate(page.value?.updatedAt) : undefined)),
   articleAuthor: computed(() => (isArticle.value && page.value?.author?.name ? [page.value.author.name] : undefined)),
   twitterCard: computed(() => (shareImage.value ? 'summary_large_image' : 'summary')),
-  twitterTitle: pageTitle,
-  twitterDescription: pageDesc,
+  twitterTitle: socialTitle,
+  twitterDescription: socialDesc,
   twitterImage: shareImage,
 })
 
@@ -173,6 +175,7 @@ useHead({
       event: page.value.event,
       product: page.value.product,
       terms: page.value.terms ?? [],
+      schemaType: page.value.schemaType,
       content: page.value.content,
       isHome: isHome.value,
       videos: page.value.videos,

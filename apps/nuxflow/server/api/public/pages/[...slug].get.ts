@@ -255,6 +255,22 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     excerpt: page.excerpt,
     seoTitle: page.seoTitle,
     seoDescription: page.seoDescription,
+    socialTitle: typeof (page.settings as Record<string, unknown> | null)?.socialTitle === 'string'
+      ? ((page.settings as Record<string, unknown>).socialTitle as string).trim() || null
+      : null,
+    socialDescription: typeof (page.settings as Record<string, unknown> | null)?.socialDescription === 'string'
+      ? ((page.settings as Record<string, unknown>).socialDescription as string).trim() || null
+      : null,
+    socialImage: (typeof (page.settings as Record<string, unknown> | null)?.socialImage === 'string' && ((page.settings as Record<string, unknown>).socialImage as string).trim())
+      ? ((page.settings as Record<string, unknown>).socialImage as string).trim()
+      : (typeof (sourcePageResolved?.settings as Record<string, unknown> | null)?.socialImage === 'string'
+          ? ((sourcePageResolved!.settings as Record<string, unknown>).socialImage as string).trim() || null
+          : null),
+    schemaType: (typeof (page.settings as Record<string, unknown> | null)?.schemaType === 'string' && ((page.settings as Record<string, unknown>).schemaType as string).trim())
+      ? ((page.settings as Record<string, unknown>).schemaType as string).trim()
+      : (typeof (sourcePageResolved?.settings as Record<string, unknown> | null)?.schemaType === 'string'
+          ? ((sourcePageResolved!.settings as Record<string, unknown>).schemaType as string).trim() || null
+          : null),
     // A translation without its own picture shows its original's.
     ogImage,
     ogImageAlt,
