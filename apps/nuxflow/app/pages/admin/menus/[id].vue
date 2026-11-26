@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import draggable from 'vuedraggable'
 import { SITE_LANGUAGES } from '#shared/lib/site-locale'
 import type { AdminMenu, MenuLink, MenuItem } from '#shared/lib/menu-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -54,16 +55,41 @@ function normalizeItem(raw: Record<string, unknown>): MenuItem {
   }
 }
 
+const savedSnapshot = ref('')
+const currentSnapshot = computed(() => JSON.stringify({
+  name: name.value,
+  location: location.value,
+  locale: locale.value,
+  items: items.value,
+}))
+const dirty = computed(() => savedSnapshot.value !== '' && currentSnapshot.value !== savedSnapshot.value)
+
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!dirty.value) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+
+onBeforeRouteLeave(() => {
+  if (dirty.value && !window.confirm('You have unsaved menu changes. Leave this page anyway?')) return false
+})
+
 watch(menuData, (val) => {
   if (!val) return
   name.value = val.name
   location.value = val.location as 'header' | 'footer' | 'sidebar' | null
   locale.value = val.locale ?? 'site'
   items.value = (val.items as Record<string, unknown>[]).map(normalizeItem)
+  savedSnapshot.value = currentSnapshot.value
 }, { immediate: true })
 
 onMounted(() => {
+  window.addEventListener('beforeunload', onBeforeUnload)
   if (!menuData.value) refresh()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload)
 })
 
 const locationOptions = [
@@ -157,6 +183,7 @@ function itemHref(item: MenuItem | MenuLink) {
       <div class="flex items-center gap-3">
         <UButton to="/admin/menus" variant="ghost" icon="i-lucide-arrow-left" size="sm" />
         <h1 class="text-xl font-bold text-gray-900 dark:text-white">{{ name || 'Edit menu' }}</h1>
+        <UBadge v-if="dirty" color="warning" variant="soft" size="xs">Unsaved changes</UBadge>
       </div>
       <UButton icon="i-lucide-save" :loading="saving" @click="save">Save</UButton>
     </div>
@@ -164,65 +191,83 @@ function itemHref(item: MenuItem | MenuLink) {
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Item list (left, 2/3) -->
       <div class="lg:col-span-2 space-y-3">
-        <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Menu items</h2>
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">Menu items</h2>
+          <span v-if="items.length > 1" class="text-xs text-gray-400">Drag handles to reorder</span>
+        </div>
 
         <!-- Empty state -->
         <div v-if="items.length === 0" class="border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-xl p-8 text-center text-sm text-gray-400">
           No items yet — add links below
         </div>
 
-        <!-- Item rows -->
-        <div class="space-y-2">
-          <div
-            v-for="(item, i) in items"
-            :key="item.id"
-            class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl overflow-hidden"
-          >
-            <!-- Top-level item -->
-            <div class="flex items-center gap-3 px-4 py-3">
-              <UIcon
-                :name="item.type === 'url' ? 'i-lucide-link' : 'i-lucide-file-text'"
-                class="w-4 h-4 text-gray-400 shrink-0"
-              />
-              <div class="flex-1 min-w-0">
-                <span class="text-sm font-medium text-gray-900 dark:text-white">{{ item.label }}</span>
-                <span class="text-xs text-gray-400 ml-2">{{ itemHref(item) }}</span>
-                <span v-if="item.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
-              </div>
-              <div class="flex items-center gap-1 shrink-0">
-                <UButton variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${item.label}`" @click="startEdit(item, null)" />
-                <UButton variant="ghost" size="xs" icon="i-lucide-chevron-up" :disabled="i === 0" :aria-label="`Move ${item.label} up`" @click="moveItem(i, -1)" />
-                <UButton variant="ghost" size="xs" icon="i-lucide-chevron-down" :disabled="i === items.length - 1" :aria-label="`Move ${item.label} down`" @click="moveItem(i, 1)" />
-                <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" class="!text-red-500 dark:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-950/20" :aria-label="`Remove ${item.label}`" @click="removeItem(item.id)" />
-              </div>
-            </div>
-
-            <!-- Children -->
-            <div v-if="item.children.length > 0" class="border-t border-gray-100 dark:border-gray-800">
-              <div
-                v-for="(child, ci) in item.children"
-                :key="child.id"
-                class="flex items-center gap-3 pl-10 pr-4 py-2.5 border-b border-gray-50 dark:border-gray-800/50 last:border-0"
-              >
+        <!-- Item rows (drag-and-drop + arrow buttons for keyboard/touch) -->
+        <draggable
+          v-else
+          v-model="items"
+          item-key="id"
+          handle=".menu-drag-handle"
+          class="space-y-2"
+        >
+          <template #item="{ element: item, index: i }">
+            <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl overflow-hidden">
+              <!-- Top-level item -->
+              <div class="flex items-center gap-3 px-4 py-3">
+                <span class="menu-drag-handle cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 dark:hover:text-gray-300 shrink-0" title="Drag to reorder">
+                  <UIcon name="i-lucide-grip-vertical" class="w-4 h-4" />
+                </span>
                 <UIcon
-                  :name="child.type === 'url' ? 'i-lucide-link' : 'i-lucide-file-text'"
-                  class="w-3.5 h-3.5 text-gray-300 shrink-0"
+                  :name="item.type === 'url' ? 'i-lucide-link' : 'i-lucide-file-text'"
+                  class="w-4 h-4 text-gray-400 shrink-0"
                 />
                 <div class="flex-1 min-w-0">
-                  <span class="text-sm text-gray-700 dark:text-gray-300">{{ child.label }}</span>
-                  <span class="text-xs text-gray-400 ml-2">{{ itemHref(child) }}</span>
-                  <span v-if="child.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
+                  <span class="text-sm font-medium text-gray-900 dark:text-white">{{ item.label }}</span>
+                  <span class="text-xs text-gray-400 ml-2">{{ itemHref(item) }}</span>
+                  <span v-if="item.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
-                  <UButton variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${child.label}`" @click="startEdit(child, item.id)" />
-                  <UButton variant="ghost" size="xs" icon="i-lucide-chevron-up" :disabled="ci === 0" :aria-label="`Move ${child.label} up`" @click="moveItem(ci, -1, item.id)" />
-                  <UButton variant="ghost" size="xs" icon="i-lucide-chevron-down" :disabled="ci === item.children.length - 1" :aria-label="`Move ${child.label} down`" @click="moveItem(ci, 1, item.id)" />
-                  <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" class="!text-red-500 dark:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-950/20" :aria-label="`Remove ${child.label}`" @click="removeItem(child.id, item.id)" />
+                  <UButton variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${item.label}`" @click="startEdit(item, null)" />
+                  <UButton variant="ghost" size="xs" icon="i-lucide-chevron-up" :disabled="i === 0" :aria-label="`Move ${item.label} up`" @click="moveItem(i, -1)" />
+                  <UButton variant="ghost" size="xs" icon="i-lucide-chevron-down" :disabled="i === items.length - 1" :aria-label="`Move ${item.label} down`" @click="moveItem(i, 1)" />
+                  <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" class="!text-red-500 dark:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-950/20" :aria-label="`Remove ${item.label}`" @click="removeItem(item.id)" />
                 </div>
               </div>
+
+              <!-- Children (drag within or across parents) -->
+              <draggable
+                v-if="item.children.length > 0"
+                v-model="item.children"
+                item-key="id"
+                group="menu-children"
+                handle=".menu-child-drag-handle"
+                class="border-t border-gray-100 dark:border-gray-800"
+              >
+                <template #item="{ element: child, index: ci }">
+                  <div class="flex items-center gap-3 pl-10 pr-4 py-2.5 border-b border-gray-50 dark:border-gray-800/50 last:border-0">
+                    <span class="menu-child-drag-handle cursor-grab active:cursor-grabbing text-gray-300 hover:text-gray-500 dark:hover:text-gray-300 shrink-0" title="Drag to reorder">
+                      <UIcon name="i-lucide-grip-vertical" class="w-3.5 h-3.5" />
+                    </span>
+                    <UIcon
+                      :name="child.type === 'url' ? 'i-lucide-link' : 'i-lucide-file-text'"
+                      class="w-3.5 h-3.5 text-gray-300 shrink-0"
+                    />
+                    <div class="flex-1 min-w-0">
+                      <span class="text-sm text-gray-700 dark:text-gray-300">{{ child.label }}</span>
+                      <span class="text-xs text-gray-400 ml-2">{{ itemHref(child) }}</span>
+                      <span v-if="child.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <UButton variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${child.label}`" @click="startEdit(child, item.id)" />
+                      <UButton variant="ghost" size="xs" icon="i-lucide-chevron-up" :disabled="ci === 0" :aria-label="`Move ${child.label} up`" @click="moveItem(ci, -1, item.id)" />
+                      <UButton variant="ghost" size="xs" icon="i-lucide-chevron-down" :disabled="ci === item.children.length - 1" :aria-label="`Move ${child.label} down`" @click="moveItem(ci, 1, item.id)" />
+                      <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" class="!text-red-500 dark:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-950/20" :aria-label="`Remove ${child.label}`" @click="removeItem(child.id, item.id)" />
+                    </div>
+                  </div>
+                </template>
+              </draggable>
             </div>
-          </div>
-        </div>
+          </template>
+        </draggable>
 
         <!-- Add item form -->
         <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 space-y-3">

@@ -174,6 +174,75 @@ function canMove(term: AdminTerm, direction: -1 | 1) {
   const index = siblings.findIndex(s => s.id === term.id)
   return index + direction >= 0 && index + direction < siblings.length
 }
+
+// ── Bulk delete & merge terms ─────────────────────────────────────────────────
+const selectedTermIds = ref(new Set<string>())
+watch(activeId, () => { selectedTermIds.value = new Set() })
+const allTermsSelected = computed(() => visibleTerms.value.length > 0 && visibleTerms.value.every(t => selectedTermIds.value.has(t.id)))
+
+function toggleTerm(id: string, on: boolean) {
+  const next = new Set(selectedTermIds.value)
+  if (on) next.add(id)
+  else next.delete(id)
+  selectedTermIds.value = next
+}
+
+function toggleAllTerms(on: boolean) {
+  selectedTermIds.value = on ? new Set(visibleTerms.value.map(t => t.id)) : new Set()
+}
+
+const bulkDeleteOpen = ref(false)
+const bulkDeleting = computed(() => isRunning('bulkDeleteTerms'))
+
+async function bulkDeleteTerms() {
+  const tax = activeTaxonomy.value
+  const ids = [...selectedTermIds.value]
+  if (!tax || !ids.length) return
+  const url: string = `/api/v1/taxonomies/${tax.id}/terms/bulk-delete`
+  await run(async () => {
+    const res = await $fetch<{ deleted: number }>(url, { method: 'POST', body: { termIds: ids } })
+    selectedTermIds.value = new Set()
+    bulkDeleteOpen.value = false
+    await refreshAll()
+    return res.deleted
+  }, {
+    successTitle: n => `Deleted ${n} term${n === 1 ? '' : 's'}`,
+    errorTitle: "Couldn't delete selected terms",
+    key: 'bulkDeleteTerms',
+  })
+}
+
+const mergeSource = ref<AdminTerm | null>(null)
+const mergeTargetId = ref('')
+const mergeOpen = computed({
+  get: () => mergeSource.value !== null,
+  set: (v) => { if (!v) { mergeSource.value = null; mergeTargetId.value = '' } },
+})
+const merging = computed(() => isRunning('mergeTerm'))
+const mergeTargetOptions = computed(() =>
+  terms.value
+    .filter(t => t.id !== mergeSource.value?.id)
+    .map(t => ({ label: `${t.name} (${t.slug})`, value: t.id })),
+)
+
+function openMerge(term: AdminTerm) {
+  mergeSource.value = term
+  mergeTargetId.value = mergeTargetOptions.value[0]?.value ?? ''
+}
+
+async function mergeTerms() {
+  const tax = activeTaxonomy.value
+  const src = mergeSource.value
+  if (!tax || !src || !mergeTargetId.value) return
+  const url: string = `/api/v1/taxonomies/${tax.id}/terms/merge`
+  await run(async () => {
+    await $fetch<unknown>(url, { method: 'POST', body: { sourceTermId: src.id, targetTermId: mergeTargetId.value } })
+    mergeSource.value = null
+    mergeTargetId.value = ''
+    selectedTermIds.value = new Set()
+    await refreshAll()
+  }, { successTitle: `Merged "${src.name}"`, errorTitle: "Couldn't merge terms", key: 'mergeTerm' })
+}
 </script>
 
 <template>
@@ -264,59 +333,88 @@ function canMove(term: AdminTerm, direction: -1 | 1) {
             <UIcon name="i-lucide-loader-2" class="w-5 h-5 animate-spin text-gray-400" />
           </div>
 
-          <ul v-else class="divide-y divide-gray-100 dark:divide-gray-800">
-            <li
-              v-for="term in visibleTerms"
-              :key="term.id"
-              class="flex items-center justify-between gap-2 py-2 pr-1 group"
-              :style="{ paddingLeft: `${term.depth * 1.25 + 0.25}rem` }"
-            >
-              <div class="min-w-0">
-                <div class="flex items-center gap-2">
-                  <UIcon v-if="term.depth > 0" name="i-lucide-corner-down-right" class="w-3.5 h-3.5 text-gray-300 shrink-0" />
-                  <span class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ term.name }}</span>
-                  <span class="text-xs text-gray-400 font-mono truncate">{{ term.slug }}</span>
-                  <span v-if="search && term.parentId" class="text-xs text-gray-400">in {{ parentName(term) }}</span>
+          <div v-else-if="visibleTerms.length > 0" class="space-y-2">
+            <div v-if="selectedTermIds.size > 0" class="flex flex-wrap items-center gap-2 rounded-lg border border-primary-200 dark:border-primary-900 bg-primary-50/60 dark:bg-primary-950/30 px-3 py-1.5 text-xs">
+              <span class="font-medium text-gray-900 dark:text-white">{{ selectedTermIds.size }} selected</span>
+              <UButton size="xs" variant="soft" color="error" icon="i-lucide-trash-2" :loading="bulkDeleting" @click="bulkDeleteOpen = true">Delete selected</UButton>
+              <UButton size="xs" variant="ghost" color="neutral" class="ml-auto" @click="toggleAllTerms(false)">Clear</UButton>
+            </div>
+            <div v-else class="flex items-center gap-2 px-1 pb-1 text-xs text-gray-400">
+              <UCheckbox :model-value="allTermsSelected" aria-label="Select all terms" @update:model-value="(v: boolean | 'indeterminate') => toggleAllTerms(v === true)" />
+              <span>Select all</span>
+            </div>
+
+            <ul class="divide-y divide-gray-100 dark:divide-gray-800">
+              <li
+                v-for="term in visibleTerms"
+                :key="term.id"
+                class="flex items-center justify-between gap-2 py-2 pr-1 group"
+                :style="{ paddingLeft: `${term.depth * 1.25 + 0.25}rem` }"
+              >
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <UCheckbox
+                    :model-value="selectedTermIds.has(term.id)"
+                    :aria-label="`Select ${term.name}`"
+                    @update:model-value="(v: boolean | 'indeterminate') => toggleTerm(term.id, v === true)"
+                  />
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <UIcon v-if="term.depth > 0" name="i-lucide-corner-down-right" class="w-3.5 h-3.5 text-gray-300 shrink-0" />
+                      <span class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ term.name }}</span>
+                      <span class="text-xs text-gray-400 font-mono truncate">{{ term.slug }}</span>
+                      <span v-if="search && term.parentId" class="text-xs text-gray-400">in {{ parentName(term) }}</span>
+                    </div>
+                    <p v-if="term.description" class="text-xs text-gray-400 mt-0.5 truncate">{{ term.description }}</p>
+                  </div>
                 </div>
-                <p v-if="term.description" class="text-xs text-gray-400 mt-0.5 truncate">{{ term.description }}</p>
-              </div>
-              <div class="flex items-center gap-0.5 shrink-0">
-                <UButton
-                  :to="contentLinkFor(term)"
-                  size="xs"
-                  variant="ghost"
-                  color="neutral"
-                  :label="String(term.count)"
-                  icon="i-lucide-file-text"
-                  :aria-label="`${term.count} items tagged ${term.name}`"
-                />
-                <template v-if="!search">
-                  <UButton icon="i-lucide-arrow-up" size="xs" variant="ghost" color="neutral" :disabled="reordering || !canMove(term, -1)" aria-label="Move up" @click="move(term, -1)" />
-                  <UButton icon="i-lucide-arrow-down" size="xs" variant="ghost" color="neutral" :disabled="reordering || !canMove(term, 1)" aria-label="Move down" @click="move(term, 1)" />
-                </template>
-                <UButton
-                  v-if="activeTaxonomy.isHierarchical"
-                  icon="i-lucide-list-plus"
-                  size="xs"
-                  variant="ghost"
-                  color="neutral"
-                  :aria-label="`Add a sub-term under ${term.name}`"
-                  @click="openTermModal(null, term.id)"
-                />
-                <UButton
-                  :to="`/${activeTaxonomy.slug}/${term.slug}`"
-                  target="_blank"
-                  icon="i-lucide-external-link"
-                  size="xs"
-                  variant="ghost"
-                  color="neutral"
-                  aria-label="View archive"
-                />
-                <UButton icon="i-lucide-pencil" size="xs" variant="ghost" color="neutral" :aria-label="`Edit ${term.name}`" @click="openTermModal(term)" />
-                <UButton icon="i-lucide-trash-2" size="xs" variant="ghost" color="error" :aria-label="`Delete ${term.name}`" @click="deleteTermTarget = term" />
-              </div>
-            </li>
-          </ul>
+                <div class="flex items-center gap-0.5 shrink-0">
+                  <UButton
+                    :to="contentLinkFor(term)"
+                    size="xs"
+                    variant="ghost"
+                    color="neutral"
+                    :label="String(term.count)"
+                    icon="i-lucide-file-text"
+                    :aria-label="`${term.count} items tagged ${term.name}`"
+                  />
+                  <template v-if="!search">
+                    <UButton icon="i-lucide-arrow-up" size="xs" variant="ghost" color="neutral" :disabled="reordering || !canMove(term, -1)" aria-label="Move up" @click="move(term, -1)" />
+                    <UButton icon="i-lucide-arrow-down" size="xs" variant="ghost" color="neutral" :disabled="reordering || !canMove(term, 1)" aria-label="Move down" @click="move(term, 1)" />
+                  </template>
+                  <UButton
+                    v-if="activeTaxonomy.isHierarchical"
+                    icon="i-lucide-list-plus"
+                    size="xs"
+                    variant="ghost"
+                    color="neutral"
+                    :aria-label="`Add a sub-term under ${term.name}`"
+                    @click="openTermModal(null, term.id)"
+                  />
+                  <UButton
+                    v-if="terms.length >= 2"
+                    icon="i-lucide-git-merge"
+                    size="xs"
+                    variant="ghost"
+                    color="neutral"
+                    title="Merge into another term"
+                    :aria-label="`Merge ${term.name}`"
+                    @click="openMerge(term)"
+                  />
+                  <UButton
+                    :to="`/${activeTaxonomy.slug}/${term.slug}`"
+                    target="_blank"
+                    icon="i-lucide-external-link"
+                    size="xs"
+                    variant="ghost"
+                    color="neutral"
+                    aria-label="View archive"
+                  />
+                  <UButton icon="i-lucide-pencil" size="xs" variant="ghost" color="neutral" :aria-label="`Edit ${term.name}`" @click="openTermModal(term)" />
+                  <UButton icon="i-lucide-trash-2" size="xs" variant="ghost" color="error" :aria-label="`Delete ${term.name}`" @click="deleteTermTarget = term" />
+                </div>
+              </li>
+            </ul>
+          </div>
           <p v-if="!loadingTerms && visibleTerms.length === 0" class="text-sm text-gray-400 py-2">
             {{ search ? 'No matching terms.' : 'No terms yet.' }}
           </p>
@@ -372,6 +470,37 @@ function canMove(term: AdminTerm, direction: -1 | 1) {
       <template #footer>
         <UButton variant="ghost" @click="deleteTermTarget = null">Cancel</UButton>
         <UButton color="error" :loading="deletingTerm" @click="deleteTerm">Delete</UButton>
+      </template>
+    </UModal>
+
+    <!-- Bulk delete terms -->
+    <UModal v-model:open="bulkDeleteOpen" :title="`Delete ${selectedTermIds.size} selected term${selectedTermIds.size === 1 ? '' : 's'}?`">
+      <template #body>
+        <p class="text-sm text-gray-600 dark:text-gray-400">
+          This permanently removes the selected terms from all content items and deletes their archive pages. Surviving sub-terms move to the top level.
+        </p>
+      </template>
+      <template #footer>
+        <UButton variant="ghost" @click="bulkDeleteOpen = false">Cancel</UButton>
+        <UButton color="error" :loading="bulkDeleting" @click="bulkDeleteTerms">Delete</UButton>
+      </template>
+    </UModal>
+
+    <!-- Merge term -->
+    <UModal v-model:open="mergeOpen" :title="`Merge &quot;${mergeSource?.name ?? ''}&quot;`">
+      <template #body>
+        <div class="space-y-4">
+          <p class="text-sm text-gray-600 dark:text-gray-400">
+            All content tagged <strong>{{ mergeSource?.name }}</strong> will be moved to the chosen term, and <strong>{{ mergeSource?.name }}</strong> will be deleted.
+          </p>
+          <UFormField label="Merge into">
+            <USelect v-model="mergeTargetId" :items="mergeTargetOptions" class="w-full" />
+          </UFormField>
+        </div>
+      </template>
+      <template #footer>
+        <UButton variant="ghost" @click="mergeOpen = false">Cancel</UButton>
+        <UButton :loading="merging" :disabled="!mergeTargetId" icon="i-lucide-git-merge" @click="mergeTerms">Merge</UButton>
       </template>
     </UModal>
   </div>

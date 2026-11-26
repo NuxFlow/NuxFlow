@@ -52,6 +52,7 @@ export default defineEventHandler(async (event) => {
   let version = '1.0.0'
   let css: string
   let demoJson: string | null = null
+  let thumbnailUrl: string | null = null
   const failedImages: string[] = []
 
   if (isMultipart) {
@@ -87,11 +88,13 @@ export default defineEventHandler(async (event) => {
       css = new TextDecoder().decode(cssFile)
 
       const metaFile = files['theme.json']
+      let metaThumbnailPath: string | null = null
       if (metaFile) {
         try {
-          const meta = JSON.parse(new TextDecoder().decode(metaFile)) as { name?: string; version?: string }
+          const meta = JSON.parse(new TextDecoder().decode(metaFile)) as { name?: string; version?: string; thumbnail?: string }
           name = meta.name?.trim() || ''
           version = meta.version?.trim() || '1.0.0'
+          if (typeof meta.thumbnail === 'string' && meta.thumbnail.trim()) metaThumbnailPath = meta.thumbnail.trim()
         } catch { /* use defaults */ }
       }
 
@@ -106,6 +109,31 @@ export default defineEventHandler(async (event) => {
 
       if (!name) {
         name = (fileField.filename ?? 'Uploaded Theme').replace(/\.zip$/i, '').replace(/[-_]/g, ' ')
+      }
+
+      // Optional theme preview thumbnail in the zip (preview.jpg/png/webp, thumbnail.*, or theme.json thumbnail)
+      const thumbCandidates = [
+        ...(metaThumbnailPath ? [metaThumbnailPath.replace(/^\/+/, '')] : []),
+        'preview.jpg', 'preview.jpeg', 'preview.png', 'preview.webp',
+        'thumbnail.jpg', 'thumbnail.jpeg', 'thumbnail.png', 'thumbnail.webp',
+      ]
+      const thumbZipPath = thumbCandidates.find(p => files[p] && IMAGE_EXT.test(p))
+      if (thumbZipPath && files[thumbZipPath]) {
+        try {
+          const provider = await getActiveProvider(event)
+          const filename = thumbZipPath.split('/').pop()!
+          const ext = filename.split('.').pop()?.toLowerCase() ?? 'jpg'
+          const mimeType = MIME_MAP[ext] ?? 'image/jpeg'
+          const storageKey = `${siteId}/themes/${ulid()}/${filename}`
+          const thumbData = files[thumbZipPath]!
+          const thumbFile = new File([new Uint8Array(thumbData)], filename, { type: mimeType })
+          await assertWithinPlan(event, 'storage', thumbFile.size)
+          const { url } = await provider.upload(thumbFile, storageKey, siteId)
+          thumbnailUrl = url
+        }
+        catch {
+          // Thumbnail is optional — don't fail theme install if storage isn't configured.
+        }
       }
 
       // ── Upload images and rewrite demo.json references ────────────────────
@@ -177,13 +205,17 @@ export default defineEventHandler(async (event) => {
   if (demoJson) await putThemeDemo(event, siteId, id, demoJson)
 
   const hasDemoContent = demoJson !== null
+  const themeSettings: Record<string, unknown> = {
+    ...(hasDemoContent ? { hasDemoContent: true } : {}),
+    ...(thumbnailUrl ? { thumbnail: thumbnailUrl } : {}),
+  }
   await db.insert(themes).values({
     id, siteId,
     packageName: `@dynamic/theme-${id}`,
     name, version,
     isActive: false,
     hasCss: true,
-    settings: hasDemoContent ? { hasDemoContent: true } : undefined,
+    settings: Object.keys(themeSettings).length ? themeSettings : undefined,
   })
 
   const anyActive = await db.query.themes.findFirst({
