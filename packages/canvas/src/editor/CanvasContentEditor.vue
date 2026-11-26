@@ -6,6 +6,7 @@ import { isCanvasContent, emptyCanvas } from '../types'
 import { isDescendant } from '../tree'
 import { useCanvas } from './useCanvas'
 import { canvasApiKey, type CanvasApi } from './canvasApi'
+import { useCanvasHost, type CanvasTemplateRecord } from '../host'
 import CanvasBlock from './CanvasBlock.vue'
 import BlockPicker from './BlockPicker.vue'
 import SettingsPanel from './SettingsPanel.vue'
@@ -351,6 +352,145 @@ function setViewport(id: FrameViewport) {
   catch { /* storage unavailable */ }
 }
 
+// ── Saved sections, global blocks & page templates ───────────────────────────
+const canvasHost = useCanvasHost()
+const showTemplatesModal = ref(false)
+const pageTemplates = ref<CanvasTemplateRecord[]>([])
+const templatesLoading = ref(false)
+const newPageTemplateName = ref('')
+const templateNotice = ref('')
+
+async function openTemplatesModal() {
+  showTemplatesModal.value = true
+  templateNotice.value = ''
+  if (!canvasHost.listTemplates) return
+  templatesLoading.value = true
+  try {
+    pageTemplates.value = await canvasHost.listTemplates('page_template')
+  } catch {
+    pageTemplates.value = []
+  } finally {
+    templatesLoading.value = false
+  }
+}
+
+async function saveCurrentAsPageTemplate() {
+  const name = newPageTemplateName.value.trim()
+  if (!name || !canvas.value.blocks.length || !canvasHost.saveTemplate) return
+  try {
+    const saved = await canvasHost.saveTemplate({
+      name,
+      kind: 'page_template',
+      blocks: structuredClone(canvas.value.blocks) as unknown as Array<Record<string, unknown>>,
+    })
+    pageTemplates.value = [saved, ...pageTemplates.value]
+    newPageTemplateName.value = ''
+    templateNotice.value = `Saved page template "${saved.name}".`
+  } catch { /* ignore */ }
+}
+
+function applyPageTemplate(tpl: CanvasTemplateRecord, mode: 'replace' | 'append') {
+  const cloned = structuredClone(tpl.blocks) as unknown as CanvasBlockData[]
+  const withFreshIds = (list: CanvasBlockData[]): CanvasBlockData[] => list.map(b => ({
+    ...b,
+    id: crypto.randomUUID(),
+    ...(b.children
+      ? { children: Object.fromEntries(Object.entries(b.children).map(([k, v]) => [k, withFreshIds(v)])) }
+      : {}),
+  }))
+  const fresh = withFreshIds(cloned)
+  if (mode === 'replace') {
+    replaceContent({ type: 'canvas', blocks: fresh })
+  } else {
+    replaceContent({ type: 'canvas', blocks: [...canvas.value.blocks, ...fresh] })
+  }
+  showTemplatesModal.value = false
+}
+
+async function deletePageTemplate(id: string) {
+  if (!canvasHost.deleteTemplate) return
+  try {
+    await canvasHost.deleteTemplate(id)
+    pageTemplates.value = pageTemplates.value.filter(t => t.id !== id)
+  } catch { /* ignore */ }
+}
+
+function onPickTemplate(tpl: CanvasTemplateRecord) {
+  showPicker.value = false
+  if (tpl.kind === 'global') {
+    const globalBlock: CanvasBlockData = {
+      id: crypto.randomUUID(),
+      type: 'canvas-global',
+      props: { templateId: tpl.id, templateName: tpl.name },
+    }
+    insertBlockClone(globalBlock, selectedId.value)
+  } else if (tpl.blocks.length > 0) {
+    for (const raw of tpl.blocks) {
+      insertBlockClone(structuredClone(raw) as unknown as CanvasBlockData, selectedId.value)
+    }
+  }
+  insertTarget.value = undefined
+}
+
+async function onSaveBlockAsTemplate(kind: 'section' | 'global', name: string) {
+  const blk = selectedBlock.value
+  if (!blk || !canvasHost.saveTemplate) return
+  try {
+    const saved = await canvasHost.saveTemplate({
+      name,
+      kind,
+      blocks: [structuredClone(blk) as unknown as Record<string, unknown>],
+    })
+    if (kind === 'global') {
+      // Replace the selected block on the canvas with a synced reference to the new global block.
+      const swap = (list: CanvasBlockData[]): CanvasBlockData[] => list.map((b) => {
+        if (b.id === blk.id) {
+          return {
+            id: b.id,
+            type: 'canvas-global',
+            props: { templateId: saved.id, templateName: saved.name },
+          }
+        }
+        if (b.children) {
+          return { ...b, children: Object.fromEntries(Object.entries(b.children).map(([k, v]) => [k, swap(v)])) }
+        }
+        return b
+      })
+      replaceContent({ type: 'canvas', blocks: swap(canvas.value.blocks) })
+    }
+  } catch { /* ignore */ }
+}
+
+async function onDetachGlobalBlock() {
+  const blk = selectedBlock.value
+  if (!blk || blk.type !== 'canvas-global' || !canvasHost.listTemplates) return
+  const tid = String(blk.props.templateId ?? '')
+  if (!tid) return
+  try {
+    const globals = await canvasHost.listTemplates('global')
+    const found = globals.find(g => g.id === tid)
+    const replacement = found?.blocks?.[0] as unknown as CanvasBlockData | undefined
+    if (!replacement) return
+    const fresh = (b: CanvasBlockData): CanvasBlockData => ({
+      ...structuredClone(b),
+      id: crypto.randomUUID(),
+      ...(b.children
+        ? { children: Object.fromEntries(Object.entries(b.children).map(([k, v]) => [k, v.map(fresh)])) }
+        : {}),
+    })
+    const detached = fresh(replacement)
+    const swap = (list: CanvasBlockData[]): CanvasBlockData[] => list.map((b) => {
+      if (b.id === blk.id) return detached
+      if (b.children) {
+        return { ...b, children: Object.fromEntries(Object.entries(b.children).map(([k, v]) => [k, swap(v)])) }
+      }
+      return b
+    })
+    replaceContent({ type: 'canvas', blocks: swap(canvas.value.blocks) })
+    selectBlock(detached.id)
+  } catch { /* ignore */ }
+}
+
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
 const blockCount = computed(() => canvas.value.blocks.length)
@@ -431,6 +571,18 @@ function onRootUpdate(list: CanvasBlockData[]) {
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
           </svg>
           Paste
+        </button>
+        <button
+          v-if="canvasHost.listTemplates"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium hover:border-primary-400 hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
+          title="Page templates — save or apply reusable page layouts"
+          @click="openTemplatesModal"
+        >
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 5a1 1 0 011-1h14a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zm0 10a1 1 0 011-1h6a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zm10 0a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
+          </svg>
+          Templates
         </button>
         <button
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 text-xs font-medium hover:border-primary-400 hover:text-primary-600 dark:hover:text-primary-400 transition-colors"
@@ -591,6 +743,8 @@ function onRootUpdate(list: CanvasBlockData[]) {
         @move-up="moveBlock(selectedBlock!.id, 'up')"
         @move-down="moveBlock(selectedBlock!.id, 'down')"
         @move-to="(t) => moveBlockTo(selectedBlock!.id, t)"
+        @save-as-template="onSaveBlockAsTemplate"
+        @detach-global="onDetachGlobalBlock"
       />
     </div>
 
@@ -598,8 +752,89 @@ function onRootUpdate(list: CanvasBlockData[]) {
     <BlockPicker
       v-if="showPicker"
       @pick="onPick"
+      @pick-template="onPickTemplate"
       @close="showPicker = false"
     />
+
+    <!-- Page templates modal -->
+    <div v-if="showTemplatesModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" @click.self="showTemplatesModal = false">
+      <div class="bg-white dark:bg-gray-900 rounded-xl shadow-2xl w-full max-w-lg max-h-[80vh] flex flex-col overflow-hidden">
+        <div class="flex items-center justify-between px-5 py-3.5 border-b border-gray-200 dark:border-gray-800">
+          <h2 class="text-sm font-semibold text-gray-900 dark:text-white">Page templates</h2>
+          <button type="button" class="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300" aria-label="Close" @click="showTemplatesModal = false">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div class="p-5 space-y-4 overflow-y-auto">
+          <form v-if="blockCount > 0" class="space-y-2 pb-4 border-b border-gray-200 dark:border-gray-800" @submit.prevent="saveCurrentAsPageTemplate">
+            <label class="block text-xs font-medium text-gray-600 dark:text-gray-400">Save current page layout as a template</label>
+            <div class="flex gap-2">
+              <input
+                v-model="newPageTemplateName"
+                type="text"
+                maxlength="120"
+                placeholder="e.g. Service landing page"
+                class="flex-1 px-3 py-1.5 text-sm rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+              >
+              <button type="submit" :disabled="!newPageTemplateName.trim()" class="px-3 py-1.5 rounded-lg bg-primary-600 text-white text-xs font-medium hover:bg-primary-700 disabled:opacity-40">
+                Save template
+              </button>
+            </div>
+            <p v-if="templateNotice" class="text-xs text-green-600 dark:text-green-400">{{ templateNotice }}</p>
+          </form>
+
+          <div class="space-y-2">
+            <p class="text-xs font-semibold uppercase tracking-wide text-gray-400">Saved page templates</p>
+            <p v-if="templatesLoading" class="text-xs text-gray-400 py-4 text-center">Loading templates…</p>
+            <p v-else-if="!pageTemplates.length" class="text-xs text-gray-400 py-4 text-center">
+              No saved page templates yet. Build a layout and save it above to reuse it on future pages.
+            </p>
+            <div v-else class="space-y-2">
+              <div
+                v-for="tpl in pageTemplates"
+                :key="tpl.id"
+                class="flex items-center justify-between gap-2 p-3 rounded-lg border border-gray-200 dark:border-gray-800"
+              >
+                <div class="min-w-0">
+                  <p class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ tpl.name }}</p>
+                  <p class="text-xs text-gray-400">{{ tpl.blocks.length }} block{{ tpl.blocks.length === 1 ? '' : 's' }}</p>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    class="px-2.5 py-1 rounded-md bg-primary-600 text-white text-xs font-medium hover:bg-primary-700"
+                    @click="applyPageTemplate(tpl, 'replace')"
+                  >
+                    Use
+                  </button>
+                  <button
+                    v-if="blockCount > 0"
+                    type="button"
+                    class="px-2 py-1 rounded-md border border-gray-200 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
+                    @click="applyPageTemplate(tpl, 'append')"
+                  >
+                    Append
+                  </button>
+                  <button
+                    type="button"
+                    class="p-1 text-gray-400 hover:text-red-500"
+                    title="Delete template"
+                    aria-label="Delete template"
+                    @click="deletePageTemplate(tpl.id)"
+                  >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <!-- AI generate modal -->
     <AiGenerateModal

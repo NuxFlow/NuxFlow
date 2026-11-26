@@ -321,6 +321,23 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
     },
   },
 
+  // ── Global / Synced block ─────────────────────────────────────────────────
+  {
+    id: 'canvas-global',
+    name: 'Global block',
+    description: 'Synced block shared across pages',
+    icon: 'i-lucide-globe',
+    category: 'layout',
+    component: 'CanvasBlockGlobal',
+    ai: { exclude: true },
+    thumbnailColor: '#eef2ff',
+    fields: [],
+    defaultProps: {
+      templateId: '',
+      templateName: 'Global block',
+    },
+  },
+
   // ── Columns ───────────────────────────────────────────────────────────────
   {
     id: 'canvas-columns',
