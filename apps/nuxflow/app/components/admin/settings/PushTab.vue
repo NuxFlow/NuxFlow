@@ -9,6 +9,8 @@ defineProps<{
 
 const toast = useToast()
 const pushSubscriberCount = ref(0)
+const pushMemberCount = ref(0)
+const pushVisitorCount = ref(0)
 const { loading: generatingVapid, run: runGenerateVapid } = useAdminAction()
 const { loading: sendingTestPush, run: runTestPush } = useAdminAction()
 const { loading: broadcasting, run: runBroadcast } = useAdminAction()
@@ -44,14 +46,34 @@ async function sendTestPush() {
 
 async function sendBroadcast() {
   if (!broadcastTitle.value || !broadcastBody.value) return
-  const result = await runBroadcast(() => $fetch<{ total: number; delivered: number }>('/api/v1/push/broadcast', {
-    method: 'POST',
-    body: {
-      title: broadcastTitle.value,
-      body: broadcastBody.value,
-      url: broadcastUrl.value || undefined,
-    },
-  }), { errorTitle: "Couldn't send broadcast" })
+  const result = await runBroadcast(async () => {
+    let total = 0
+    let delivered = 0
+    let cursor: string | null = null
+    // Loop across bounded server batches for very large subscriber lists.
+    interface BroadcastBatchResponse {
+      total: number
+      delivered: number
+      hasMore?: boolean
+      nextCursor?: string | null
+    }
+    for (let page = 0; page < 50; page++) {
+      const res: BroadcastBatchResponse = await $fetch<BroadcastBatchResponse>('/api/v1/push/broadcast', {
+        method: 'POST',
+        body: {
+          title: broadcastTitle.value,
+          body: broadcastBody.value,
+          url: broadcastUrl.value || undefined,
+          ...(cursor ? { cursor } : {}),
+        },
+      })
+      total += res.total
+      delivered += res.delivered
+      if (!res.hasMore || !res.nextCursor) break
+      cursor = res.nextCursor
+    }
+    return { total, delivered }
+  }, { errorTitle: "Couldn't send broadcast" })
   if (result) {
     toast.add(result.total === 0
       ? { title: 'Nobody to send to yet', description: 'No browsers are subscribed to notifications on this site.', color: 'warning' }
@@ -65,8 +87,10 @@ async function sendBroadcast() {
 
 async function fetchPushSubscriberCount() {
   try {
-    const { count } = await $fetch<{ count: number }>('/api/v1/push/subscribers')
-    pushSubscriberCount.value = count
+    const res = await $fetch<{ count: number; memberCount?: number; visitorCount?: number }>('/api/v1/push/subscribers')
+    pushSubscriberCount.value = res.count
+    pushMemberCount.value = res.memberCount ?? res.count
+    pushVisitorCount.value = res.visitorCount ?? 0
   } catch { /* ignore */ }
 }
 
@@ -90,7 +114,10 @@ onMounted(() => fetchPushSubscriberCount())
       <div v-if="push.vapidPublicKey" class="space-y-2">
         <p class="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">Public key</p>
         <p class="text-xs font-mono break-all bg-gray-50 dark:bg-gray-800 rounded-lg p-2 text-gray-700 dark:text-gray-300 select-all">{{ push.vapidPublicKey }}</p>
-        <p class="text-xs text-gray-400">{{ pushSubscriberCount }} active subscriber{{ pushSubscriberCount !== 1 ? 's' : '' }}</p>
+        <p class="text-xs text-gray-400">
+          {{ pushSubscriberCount }} active subscriber{{ pushSubscriberCount !== 1 ? 's' : '' }}
+          <span v-if="pushVisitorCount > 0"> ({{ pushMemberCount }} signed-in, {{ pushVisitorCount }} visitor{{ pushVisitorCount !== 1 ? 's' : '' }})</span>
+        </p>
       </div>
       <div class="flex gap-2">
         <UButton

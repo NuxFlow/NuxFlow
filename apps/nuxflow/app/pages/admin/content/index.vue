@@ -34,6 +34,22 @@ const exportMenuItems = computed(() => [
 // The type's own names (Admin → Content types), so a site's "Properties" reads right; the
 // key with an "s" while they load.
 const { data: typesData } = useFetch<ContentTypesResponse>('/api/v1/content-types', { server: false })
+const pageViewsUrl: string = '/api/v1/analytics/pages'
+const { data: pageViewsData } = useFetch<{ readable: boolean; viewsByPath: Record<string, number> }>(pageViewsUrl, { server: false, lazy: true })
+function itemViews(row: ContentListItem): number | null {
+  if (!pageViewsData.value?.readable) return null
+  const map = pageViewsData.value.viewsByPath
+  const candidates = [
+    `/${row.slug}`,
+    typeSlug.value === 'post' ? `/blog/${row.slug}` : null,
+    typeSlug.value === 'event' ? `/events/${row.slug}` : null,
+    row.slug === 'home' ? '/' : null,
+  ].filter((p): p is string => Boolean(p))
+  for (const p of candidates) {
+    if (map[p] !== undefined) return map[p]!
+  }
+  return 0
+}
 const currentType = computed(() => typesData.value?.types.find(t => t.slug === typeSlug.value))
 const typeTitle = computed(() => currentType.value?.name ?? `${typeSlug.value.charAt(0).toUpperCase()}${typeSlug.value.slice(1)}s`)
 const typeSingular = computed(() => (currentType.value?.singularName ?? typeSlug.value).toLowerCase())
@@ -150,6 +166,7 @@ const columns = computed(() => [
   ...(typeSlug.value === 'product' ? [{ id: 'price', header: 'Price' }, { id: 'stock', header: 'Stock' }] : []),
   { accessorKey: 'authorName', header: 'Author' },
   { accessorKey: 'status', header: 'Status' },
+  ...(pageViewsData.value?.readable ? [{ id: 'views', header: 'Views (30d)' }] : []),
   { accessorKey: 'updatedAt', header: 'Updated' },
   { id: 'actions', header: actionsHeader },
 ])
@@ -382,6 +399,9 @@ async function doDelete() {
         </template>
         <template #authorName-cell="{ row }">
           <span class="text-sm text-gray-500 dark:text-gray-400">{{ row.original.authorName ?? '—' }}</span>
+        </template>
+        <template #views-cell="{ row }">
+          <span class="text-sm tabular-nums text-gray-500 dark:text-gray-400">{{ itemViews(row.original)?.toLocaleString() ?? '—' }}</span>
         </template>
         <template #title-cell="{ row }">
           <div class="flex items-center gap-2">

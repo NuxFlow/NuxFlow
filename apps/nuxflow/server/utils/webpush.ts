@@ -1,9 +1,11 @@
 import type { H3Event } from 'h3'
 import { useDb } from './db'
-import { pushSubscriptions, sites } from '@nuxflow/db/schema'
-import { eq, and } from 'drizzle-orm'
+import { pushSubscriptions, sites, visitorPushSubscriptions } from '@nuxflow/db/schema'
+import { eq, and, asc, gt, inArray } from 'drizzle-orm'
 import { resolveStringSetting } from './settings'
 import { base64ToBytes, bytesToBase64Url } from '../../shared/lib/base64'
+import { chunk } from '../../shared/lib/array'
+import { IN_LIST_CHUNK } from './db-helpers'
 import { requireSiteId } from './site-context'
 
 // ─── Push services ────────────────────────────────────────────────────────────
@@ -222,34 +224,67 @@ async function getVapidKeys(event: H3Event): Promise<VapidConfig | null> {
 
 /** What happened to one send — the admin UI reports it instead of a blanket "sent". */
 export interface PushResult {
-  /** Subscriptions tried. */
+  /** Subscriptions tried in this batch. */
   total: number
   /** Accepted by the push service. */
   delivered: number
   /** Gone (404/410) or not a push service, so deleted. */
   removed: number
+  /** True when more subscribers remain past this batch (pass `nextCursor` to continue). */
+  hasMore?: boolean
+  /** Opaque cursor for the next broadcast batch when `hasMore` is true. */
+  nextCursor?: string | null
 }
 
-async function deliver(event: H3Event, vapid: VapidConfig, subs: (typeof pushSubscriptions.$inferSelect)[], payload: PushPayload): Promise<PushResult> {
+/** Max concurrent outbound push requests per wave (keeps within Worker connection limits). */
+const BROADCAST_CONCURRENCY = 20
+/** Max push deliveries per single Worker invocation (well below Cloudflare's 1,000 subrequest cap). */
+const DEFAULT_BROADCAST_BATCH_LIMIT = 500
+
+interface PushTarget {
+  id: string
+  kind: 'member' | 'visitor'
+  endpoint: string
+  p256dh: string
+  auth: string
+}
+
+async function deliverTargets(event: H3Event, vapid: VapidConfig, subs: PushTarget[], payload: PushPayload): Promise<PushResult> {
   const siteId = requireSiteId(event)
   const db = useDb(event)
   const result: PushResult = { total: subs.length, delivered: 0, removed: 0 }
-  await Promise.allSettled(subs.map(sub =>
-    dispatchPush(sub.endpoint, sub.p256dh, sub.auth, payload, vapid)
-      .then((ok) => { if (ok) result.delivered++ })
-      .catch(async (err) => {
-        if (err instanceof SubscriptionExpiredError) {
-          result.removed++
-          await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.id, sub.id), eq(pushSubscriptions.siteId, siteId)))
-        } else {
-          console.error('[webpush] Push dispatch failed:', err)
-        }
-      }),
-  ))
+  const expiredMemberIds: string[] = []
+  const expiredVisitorIds: string[] = []
+
+  // Deliver in bounded concurrent waves so large broadcasts never exhaust Worker sockets.
+  for (const wave of chunk(subs, BROADCAST_CONCURRENCY)) {
+    await Promise.allSettled(wave.map(sub =>
+      dispatchPush(sub.endpoint, sub.p256dh, sub.auth, payload, vapid)
+        .then((ok) => { if (ok) result.delivered++ })
+        .catch((err) => {
+          if (err instanceof SubscriptionExpiredError) {
+            result.removed++
+            if (sub.kind === 'member') expiredMemberIds.push(sub.id)
+            else expiredVisitorIds.push(sub.id)
+          }
+          else {
+            console.error('[webpush] Push dispatch failed:', err)
+          }
+        }),
+    ))
+  }
+
+  for (const ids of chunk(expiredMemberIds, IN_LIST_CHUNK)) {
+    await db.delete(pushSubscriptions).where(and(eq(pushSubscriptions.siteId, siteId), inArray(pushSubscriptions.id, ids)))
+  }
+  for (const ids of chunk(expiredVisitorIds, IN_LIST_CHUNK)) {
+    await db.delete(visitorPushSubscriptions).where(and(eq(visitorPushSubscriptions.siteId, siteId), inArray(visitorPushSubscriptions.id, ids)))
+  }
+
   return result
 }
 
-const NOTHING_SENT: PushResult = { total: 0, delivered: 0, removed: 0 }
+const NOTHING_SENT: PushResult = { total: 0, delivered: 0, removed: 0, hasMore: false, nextCursor: null }
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
@@ -261,15 +296,89 @@ export async function sendPushToUser(event: H3Event, userId: string, payload: Pu
   const siteId = requireSiteId(event)
   const subs = await useDb(event).select().from(pushSubscriptions)
     .where(and(eq(pushSubscriptions.siteId, siteId), eq(pushSubscriptions.userId, userId)))
-  return deliver(event, vapid, subs, payload)
+  return deliverTargets(event, vapid, subs.map(s => ({ ...s, kind: 'member' as const })), payload)
 }
 
-export async function broadcastPushToSite(event: H3Event, payload: PushPayload): Promise<PushResult> {
+/**
+ * Broadcasts to both signed-in (`push_subscriptions`) and anonymous visitor
+ * (`visitor_push_subscriptions`) subscribers in bounded batches. For very large lists
+ * (> `batchLimit`), returns `hasMore: true` and `nextCursor` so callers can continue
+ * across multiple invocations without hitting Worker subrequest limits.
+ */
+export async function broadcastPushToSite(
+  event: H3Event,
+  payload: PushPayload,
+  opts: { cursor?: string | null; batchLimit?: number } = {},
+): Promise<PushResult> {
   const vapid = await getVapidKeys(event)
   if (!vapid) return NOTHING_SENT
 
   const siteId = requireSiteId(event)
-  const subs = await useDb(event).select().from(pushSubscriptions)
-    .where(eq(pushSubscriptions.siteId, siteId))
-  return deliver(event, vapid, subs, payload)
+  const db = useDb(event)
+  const limit = Math.max(1, Math.min(opts.batchLimit ?? DEFAULT_BROADCAST_BATCH_LIMIT, DEFAULT_BROADCAST_BATCH_LIMIT))
+
+  // Cursor format: "m:<id>" (member phase) or "v:<id>" (visitor phase).
+  const cursor = opts.cursor ?? null
+  const inVisitorPhase = cursor?.startsWith('v:') ?? false
+  const memberAfterId = cursor?.startsWith('m:') ? cursor.slice(2) : null
+  const visitorAfterId = inVisitorPhase ? cursor!.slice(2) : null
+
+  const targets: PushTarget[] = []
+  let hasMore = false
+  let nextCursor: string | null = null
+
+  if (!inVisitorPhase) {
+    const memberRows = await db.select().from(pushSubscriptions)
+      .where(and(
+        eq(pushSubscriptions.siteId, siteId),
+        memberAfterId ? gt(pushSubscriptions.id, memberAfterId) : undefined,
+      ))
+      .orderBy(asc(pushSubscriptions.id))
+      .limit(limit + 1)
+
+    if (memberRows.length > limit) {
+      const slice = memberRows.slice(0, limit)
+      targets.push(...slice.map(s => ({ ...s, kind: 'member' as const })))
+      hasMore = true
+      nextCursor = `m:${slice.at(-1)!.id}`
+    }
+    else {
+      targets.push(...memberRows.map(s => ({ ...s, kind: 'member' as const })))
+    }
+  }
+
+  const remaining = limit - targets.length
+  if (!hasMore && remaining === 0) {
+    // Member rows filled this batch exactly; check if any visitor subscribers wait in the next batch.
+    const nextVisitor = await db.select({ id: visitorPushSubscriptions.id })
+      .from(visitorPushSubscriptions)
+      .where(eq(visitorPushSubscriptions.siteId, siteId))
+      .limit(1)
+    if (nextVisitor.length > 0) {
+      hasMore = true
+      nextCursor = 'v:'
+    }
+  }
+  else if (!hasMore && remaining > 0) {
+    const visitorRows = await db.select().from(visitorPushSubscriptions)
+      .where(and(
+        eq(visitorPushSubscriptions.siteId, siteId),
+        visitorAfterId ? gt(visitorPushSubscriptions.id, visitorAfterId) : undefined,
+      ))
+      .orderBy(asc(visitorPushSubscriptions.id))
+      .limit(remaining + 1)
+
+    if (visitorRows.length > remaining) {
+      const slice = visitorRows.slice(0, remaining)
+      targets.push(...slice.map(s => ({ ...s, kind: 'visitor' as const })))
+      hasMore = true
+      nextCursor = `v:${slice.at(-1)!.id}`
+    }
+    else {
+      targets.push(...visitorRows.map(s => ({ ...s, kind: 'visitor' as const })))
+    }
+  }
+
+  const res = await deliverTargets(event, vapid, targets, payload)
+  return { ...res, hasMore, nextCursor }
 }

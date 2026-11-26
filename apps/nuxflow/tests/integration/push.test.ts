@@ -287,7 +287,7 @@ describe('subscription status and unsubscribe', () => {
     expect(await (statusHandler as Handler)(ev(memberId))).toEqual({ subscribed: true })
     expect(await (statusHandler as Handler)(ev(adminId))).toEqual({ subscribed: false })
     await expect((subscribersHandler as Handler)(ev(memberId))).rejects.toMatchObject({ statusCode: 403 })
-    expect(await (subscribersHandler as Handler)(ev(adminId))).toEqual({ count: 1 })
+    expect(await (subscribersHandler as Handler)(ev(adminId))).toMatchObject({ count: 1, memberCount: 1, visitorCount: 0 })
   })
 
   it('unsubscribing on one site leaves the same browser subscribed on the user\'s other sites', async () => {

@@ -20,7 +20,27 @@ export default defineNuxtPlugin((nuxtApp) => {
   let firstView = true
 
   function send(path: string) {
-    const body = JSON.stringify({ path, referrer: firstView ? document.referrer : '' })
+    const isEntry = firstView
+    let utmSource: string | undefined
+    let utmMedium: string | undefined
+    let utmCampaign: string | undefined
+    if (isEntry) {
+      try {
+        const params = new URLSearchParams(window.location.search)
+        utmSource = params.get('utm_source') || undefined
+        utmMedium = params.get('utm_medium') || undefined
+        utmCampaign = params.get('utm_campaign') || undefined
+      }
+      catch { /* ignore */ }
+    }
+    const body = JSON.stringify({
+      path,
+      referrer: isEntry ? document.referrer : '',
+      entry: isEntry,
+      ...(utmSource ? { utmSource } : {}),
+      ...(utmMedium ? { utmMedium } : {}),
+      ...(utmCampaign ? { utmCampaign } : {}),
+    })
     firstView = false
     try {
       if (navigator.sendBeacon?.('/_nuxflow/view', body)) return

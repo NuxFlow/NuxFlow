@@ -70,11 +70,11 @@ describe('normalizeViewPath', () => {
 describe('analyticsSql', () => {
   it('scopes every query to the site\'s own page views', () => {
     const sql = analyticsSql('nuxflow_analytics', '01JABCDEF', 30)
-    for (const q of [sql.total, sql.previous!, sql.series, sql.pages, sql.countries, sql.referrers, sql.devices]) {
+    for (const q of [sql.total, sql.live, sql.previous!, sql.series, sql.pages, sql.entryPages, sql.countries, sql.referrers, sql.devices, sql.browsers, sql.campaigns]) {
       expect(q).toContain('FROM nuxflow_analytics WHERE index1 = \'01JABCDEF\' AND blob1 = \'view\'')
       expect(q).toContain('_sample_interval')
     }
-    expect(sql.total).toContain('INTERVAL \'29\' DAY')
+    expect(sql.total).toContain('INTERVAL \'30\' DAY')
   })
 
   it('has no previous period when it would be past the 90-day retention', () => {

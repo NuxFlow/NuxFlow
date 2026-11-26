@@ -237,6 +237,20 @@ export const pushSubscriptions = sqliteTable('push_subscriptions', {
   index('idx_push_subs_user_site').on(t.userId, t.siteId),
 ])
 
+// Anonymous visitor push subscriptions (not signed in). Kept separate from `push_subscriptions`
+// so `sendPushToUser` only targets authenticated users while `broadcastPushToSite` reaches both.
+export const visitorPushSubscriptions = sqliteTable('visitor_push_subscriptions', {
+  id: text('id').primaryKey(),
+  siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+}, (t) => [
+  uniqueIndex('idx_visitor_push_site_endpoint').on(t.siteId, t.endpoint),
+  index('idx_visitor_push_site').on(t.siteId),
+])
+
 export interface AiGenerationPlanPage {
   title: string
   slug: string

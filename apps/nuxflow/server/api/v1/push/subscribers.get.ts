@@ -1,6 +1,6 @@
 import { requireRole } from '../../../utils/permissions'
 import { useDb } from '../../../utils/db'
-import { pushSubscriptions } from '@nuxflow/db/schema'
+import { pushSubscriptions, visitorPushSubscriptions } from '@nuxflow/db/schema'
 import { eq, count } from 'drizzle-orm'
 import { requireSiteId } from '../../../utils/site-context'
 
@@ -9,10 +9,12 @@ export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
   const db = useDb(event)
 
-  const [row] = await db
-    .select({ n: count() })
-    .from(pushSubscriptions)
-    .where(eq(pushSubscriptions.siteId, siteId))
+  const [[memberRow], [visitorRow]] = await Promise.all([
+    db.select({ n: count() }).from(pushSubscriptions).where(eq(pushSubscriptions.siteId, siteId)),
+    db.select({ n: count() }).from(visitorPushSubscriptions).where(eq(visitorPushSubscriptions.siteId, siteId)),
+  ])
 
-  return { count: row?.n ?? 0 }
+  const memberCount = memberRow?.n ?? 0
+  const visitorCount = visitorRow?.n ?? 0
+  return { count: memberCount + visitorCount, memberCount, visitorCount }
 })
