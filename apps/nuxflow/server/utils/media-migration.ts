@@ -574,3 +574,57 @@ export async function getMigrationStatus(event: H3Event): Promise<MigrationStatu
     pendingInline: (contentStats?.n ?? 0) + (settingStats?.n ?? 0),
   }
 }
+
+export function normalizeR2BaseUrl(raw: string | null | undefined): string {
+  const trimmed = (raw ?? '').trim().replace(/\/+$/, '')
+  return trimmed || '/_nuxflow/media'
+}
+
+/**
+ * Rewrites stored R2 media URLs across the `media` table and every site reference
+ * (content items, revisions, menus, themes, site settings, user avatars) when a site
+ * changes `media.r2_public_url` (for example from `/_nuxflow/media` to a custom domain
+ * or between two custom R2 domains).
+ */
+export async function rewriteR2PublicUrl(
+  event: H3Event,
+  siteId: string,
+  oldPublicUrl: string | null | undefined,
+  newPublicUrl: string | null | undefined,
+): Promise<{ updatedMedia: number; updatedPages: number; complete: boolean }> {
+  const oldBase = normalizeR2BaseUrl(oldPublicUrl)
+  const newBase = normalizeR2BaseUrl(newPublicUrl)
+  if (oldBase === newBase) return { updatedMedia: 0, updatedPages: 0, complete: true }
+
+  const db = useDb(event)
+  const oldPrefix = `${oldBase}/${siteId}/`
+  const newPrefix = `${newBase}/${siteId}/`
+
+  // Update media table rows for this site's R2 files whose URL starts with oldPrefix.
+  const r2Rows = await db.select({ id: media.id, url: media.url, storageKey: media.storageKey })
+    .from(media)
+    .where(and(
+      eq(media.siteId, siteId),
+      eq(media.storageProvider, 'r2'),
+      sql`instr(${media.url}, ${oldPrefix}) = 1`,
+    ))
+
+  for (const row of r2Rows) {
+    const nextUrl = `${newBase}/${row.storageKey}`
+    if (nextUrl !== row.url) {
+      await db.update(media)
+        .set({ url: nextUrl })
+        .where(and(eq(media.id, row.id), eq(media.siteId, siteId)))
+    }
+  }
+
+  // Rewrite references across content, revisions, menus, themes, settings, and avatars.
+  const rewritten = await rewriteReferences(event, siteId, oldPrefix, newPrefix)
+  await purgeAfterRewrite(event, siteId, [rewritten.summary])
+
+  return {
+    updatedMedia: r2Rows.length,
+    updatedPages: rewritten.summary.contentSlugs.length,
+    complete: rewritten.complete,
+  }
+}

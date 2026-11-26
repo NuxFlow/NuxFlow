@@ -57,18 +57,41 @@ onMounted(() => {
   videoPoller.start()
 })
 
-const { uploading, progress, statusText, streamError, upload } = useVideoUpload(async () => {
+const { uploading, progress, statusText, streamError, uploadMany, cancel } = useVideoUpload(async () => {
   await refresh()
   videoPoller.start()
 })
 
+// Warn before leaving or closing the tab mid-upload.
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!uploading.value) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
+onBeforeRouteLeave(() => {
+  if (!uploading.value) return true
+  return window.confirm('A video upload is still in progress. Leave this page and cancel it?')
+})
+
+const isDragging = ref(false)
+
 async function handleUpload(e: Event) {
   const input = e.target as HTMLInputElement
   if (!input.files?.length) return
-  const file = input.files[0]
-  if (!file) return
-  await upload(file)
+  const picked = Array.from(input.files)
   if (fileInput.value) fileInput.value.value = ''
+  await uploadMany(picked)
+}
+
+async function onVideoDrop(e: DragEvent) {
+  e.preventDefault()
+  isDragging.value = false
+  if (!streamConfigured.value || uploading.value) return
+  const dropped = Array.from(e.dataTransfer?.files ?? []).filter(f => f.type.startsWith('video/'))
+  if (!dropped.length) return
+  await uploadMany(dropped)
 }
 
 // Form editing details
@@ -76,6 +99,7 @@ const showDetailModal = ref(false)
 const selectedVideo = ref<VideoAsset | null>(null)
 const editTitle = ref('')
 const editPrivate = ref(false)
+const editThumbnailUrl = ref('')
 const savingDetail = computed(() => isRunning('save'))
 const deletingDetail = computed(() => isRunning('delete'))
 
@@ -83,6 +107,7 @@ function openDetail(video: VideoAsset) {
   selectedVideo.value = video
   editTitle.value = video.title
   editPrivate.value = video.isPrivate
+  editThumbnailUrl.value = video.thumbnailUrl ?? ''
   showDetailModal.value = true
 }
 
@@ -90,9 +115,14 @@ async function saveDetail() {
   if (!selectedVideo.value) return
   const id = selectedVideo.value.id
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/media/video/${id}`, {
+    const url: string = `/api/v1/media/video/${id}`
+    await $fetch<unknown>(url, {
       method: 'PATCH',
-      body: { title: editTitle.value, isPrivate: editPrivate.value },
+      body: {
+        title: editTitle.value,
+        isPrivate: editPrivate.value,
+        thumbnailUrl: editThumbnailUrl.value.trim() || null,
+      },
     })
     await refresh()
     showDetailModal.value = false
@@ -158,6 +188,7 @@ function playVideo(video: VideoAsset) {
           ref="fileInput"
           type="file"
           accept="video/*"
+          multiple
           class="sr-only"
           @change="handleUpload"
         >
@@ -216,12 +247,15 @@ function playVideo(video: VideoAsset) {
       v-if="uploading"
       class="rounded-xl border border-primary-500/20 bg-primary-50/10 dark:bg-primary-950/10 p-5 backdrop-blur-md"
     >
-      <div class="flex items-center justify-between mb-2">
-        <span class="text-sm font-semibold text-primary-600 dark:text-primary-400 flex items-center gap-2">
-          <UIcon name="i-lucide-clapperboard" class="w-4 h-4 animate-bounce" />
-          {{ statusText }}
+      <div class="flex items-center justify-between gap-2 mb-2">
+        <span class="text-sm font-semibold text-primary-600 dark:text-primary-400 flex items-center gap-2 min-w-0 truncate">
+          <UIcon name="i-lucide-clapperboard" class="w-4 h-4 animate-bounce shrink-0" />
+          <span class="truncate">{{ statusText }}</span>
         </span>
-        <span class="text-xs text-gray-500">{{ progress }}%</span>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="text-xs text-gray-500 tabular-nums">{{ progress }}%</span>
+          <UButton size="xs" variant="ghost" color="error" icon="i-lucide-x" @click="cancel">Cancel</UButton>
+        </div>
       </div>
       <div class="w-full bg-gray-200 dark:bg-gray-800 rounded-full h-2.5 overflow-hidden">
         <div
@@ -229,6 +263,23 @@ function playVideo(video: VideoAsset) {
           :style="{ width: `${progress}%` }"
         />
       </div>
+    </div>
+
+    <!-- Drag & drop upload zone -->
+    <div
+      v-if="streamConfigured && !uploading"
+      class="border-2 border-dashed rounded-xl p-5 text-center transition-colors cursor-pointer"
+      :class="isDragging ? 'border-primary-500 bg-primary-50/40 dark:bg-primary-950/20' : 'border-gray-200 dark:border-gray-800 hover:border-primary-400'"
+      @dragover.prevent="isDragging = true"
+      @dragleave="isDragging = false"
+      @drop="onVideoDrop"
+      @click="fileInput?.click()"
+    >
+      <UIcon name="i-lucide-upload-cloud" class="w-7 h-7 text-gray-300 dark:text-gray-600 mx-auto mb-1" />
+      <p class="text-sm text-gray-500 dark:text-gray-400">
+        Drop one or more videos here or <span class="text-primary-500 font-medium">browse</span>
+      </p>
+      <p class="text-xs text-gray-400 mt-0.5">Resumable uploads to Cloudflare Stream</p>
     </div>
 
     <UInput v-if="(videos && videos.length) || videoSearchTerm || videoPage > 1" v-model="videoSearch" icon="i-lucide-search" placeholder="Find by title…" size="sm" class="w-64" aria-label="Find videos" />
@@ -298,6 +349,7 @@ function playVideo(video: VideoAsset) {
       v-model:open="showDetailModal"
       v-model:edit-title="editTitle"
       v-model:edit-private="editPrivate"
+      v-model:edit-thumbnail-url="editThumbnailUrl"
       :video="selectedVideo"
       :saving="savingDetail"
       :deleting="deletingDetail"

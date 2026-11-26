@@ -159,6 +159,49 @@ export async function setStreamVideoPrivate(account: StreamAccount, uid: string,
   }
 }
 
+export interface StreamCaptionTrack {
+  language: string
+  label: string
+  status?: string
+  generated?: boolean
+}
+
+/** Lists WebVTT caption tracks on a Stream video. */
+export async function listStreamCaptions(account: StreamAccount, uid: string): Promise<StreamCaptionTrack[]> {
+  const res = await streamFetch(account, `/${uid}/captions`)
+  const data = await readEnvelope<StreamCaptionTrack[]>(res)
+  if (!res.ok || !data?.success) {
+    console.error('[stream] Listing captions failed:', res.status, JSON.stringify(data?.errors ?? null))
+    throw httpError({ status: 502, message: 'Cloudflare Stream refused to list captions.' })
+  }
+  return data.result ?? []
+}
+
+/** Uploads a WebVTT caption file for a BCP-47 language code (e.g. `en`, `es`, `fr`). */
+export async function uploadStreamCaption(account: StreamAccount, uid: string, language: string, file: File): Promise<StreamCaptionTrack> {
+  const fd = new FormData()
+  fd.append('file', file, file.name || `${language}.vtt`)
+  const res = await streamFetch(account, `/${uid}/captions/${encodeURIComponent(language)}`, {
+    method: 'PUT',
+    body: fd,
+  })
+  const data = await readEnvelope<StreamCaptionTrack>(res)
+  if (!res.ok || !data?.success || !data.result) {
+    console.error('[stream] Uploading caption failed:', res.status, JSON.stringify(data?.errors ?? null))
+    throw httpError({ status: 502, message: data?.errors?.[0]?.message || 'Cloudflare Stream refused the caption file.' })
+  }
+  return data.result
+}
+
+/** Deletes a caption track by language code. */
+export async function deleteStreamCaption(account: StreamAccount, uid: string, language: string): Promise<void> {
+  const res = await streamFetch(account, `/${uid}/captions/${encodeURIComponent(language)}`, { method: 'DELETE' })
+  if (!res.ok && res.status !== 404) {
+    console.error('[stream] Deleting caption failed:', res.status, await res.text().catch(() => ''))
+    throw httpError({ status: 502, message: 'Cloudflare Stream refused to delete the caption track.' })
+  }
+}
+
 /** tus `Upload-Metadata`: `key base64(value)` pairs joined by commas; a flag is the key alone. */
 export function tusMetadata(entries: Record<string, string | number | true | undefined>): string {
   const enc = new TextEncoder()

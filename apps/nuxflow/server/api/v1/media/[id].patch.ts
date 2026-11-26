@@ -9,6 +9,7 @@ import { scopedById } from '../../../utils/db-helpers'
 import { requireSiteId } from '../../../utils/site-context'
 
 const bodySchema = z.object({
+  originalName: z.string().trim().min(1).max(255).optional(),
   altText: z.string().max(500).nullable().optional(),
   caption: z.string().max(1000).nullable().optional(),
   folderId: z.string().nullable().optional(),
@@ -44,7 +45,7 @@ export default defineEventHandler(async (event) => {
     action: 'update',
     resource: 'media',
     resourceId: id,
-    before: { altText: existing.altText, caption: existing.caption, folderId: existing.folderId, focalX: existing.focalX, focalY: existing.focalY },
+    before: { originalName: existing.originalName, altText: existing.altText, caption: existing.caption, folderId: existing.folderId, focalX: existing.focalX, focalY: existing.focalY },
     after: body,
   })
   await batchWithAudit(db, [mediaUpdate], auditInsert)
