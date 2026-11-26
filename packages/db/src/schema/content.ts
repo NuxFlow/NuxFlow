@@ -499,3 +499,25 @@ export const comments = sqliteTable('comments', {
   // taxonomy_terms/media_folders since comment threads can grow large and deep.
   index('idx_comments_site_parent').on(t.siteId, t.parentId),
 ])
+
+export type CanvasTemplateKind = 'section' | 'global' | 'page_template'
+
+/**
+ * Reusable Canvas building blocks scoped per site:
+ * - `section`: saved block/section stamped as an independent copy when inserted.
+ * - `global`: synced block referenced by `canvas-global` blocks; editing it updates every page using it.
+ * - `page_template`: whole-page Canvas layout starting point.
+ */
+export const canvasTemplates = sqliteTable('canvas_templates', {
+  id: text('id').primaryKey(),
+  siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  description: text('description'),
+  kind: text('kind', { enum: ['section', 'global', 'page_template'] }).notNull().default('section'),
+  blocks: text('blocks', { mode: 'json' }).$type<unknown[]>().notNull(),
+  createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+  updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
+}, (t) => [
+  index('idx_canvas_templates_site_kind').on(t.siteId, t.kind),
+])

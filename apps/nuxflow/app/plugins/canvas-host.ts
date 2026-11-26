@@ -5,7 +5,7 @@
  */
 
 import { defineAsyncComponent, onMounted, type Ref } from 'vue'
-import { canvasHostKey, type AiPageEditResponse, type CanvasAvailability, type CanvasClassPass, type CanvasContent, type CanvasEventList, type CanvasHost, type CanvasGalleryPicks, type CanvasGoogleReviews, type CanvasPostFilter, type CanvasPostItem, type CanvasProductCard, type CanvasSiteStyles } from '@nuxflow/canvas'
+import { canvasHostKey, type AiPageEditResponse, type CanvasAvailability, type CanvasClassPass, type CanvasContent, type CanvasEventList, type CanvasHost, type CanvasTemplateRecord, type CanvasGalleryPicks, type CanvasGoogleReviews, type CanvasPostFilter, type CanvasPostItem, type CanvasProductCard, type CanvasSiteStyles } from '@nuxflow/canvas'
 import type { AdminFormsResponse } from '#shared/lib/form-types'
 
 // Every method rejects with an Error carrying the server's own message, which the package
@@ -169,6 +169,23 @@ export default defineNuxtPlugin((nuxtApp) => {
         shop: site?.shopEnabled !== false,
         classPasses: (passes?.passes?.length ?? 1) > 0,
       }
+    },
+    async listTemplates(kind) {
+      const url: string = '/api/v1/canvas-templates'
+      const data = await call(() => $fetch<{ templates?: Array<{ id: string; name: string; description?: string | null; kind: 'section' | 'global' | 'page_template'; blocks: Array<Record<string, unknown>> }> }>(url, { query: kind ? { kind } : undefined }), 'Could not load saved templates')
+      return data.templates ?? []
+    },
+    async saveTemplate(input) {
+      const url: string = '/api/v1/canvas-templates'
+      return call(() => $fetch<CanvasTemplateRecord>(url, { method: 'POST', body: input }), 'Could not save template')
+    },
+    async updateTemplate(id, input) {
+      const url: string = `/api/v1/canvas-templates/${id}`
+      return call(() => $fetch<CanvasTemplateRecord>(url, { method: 'PATCH', body: input }), 'Could not update template')
+    },
+    async deleteTemplate(id) {
+      const url: string = `/api/v1/canvas-templates/${id}`
+      await call(() => $fetch<unknown>(url, { method: 'DELETE' }), 'Could not delete template')
     },
     // Lazy, so visitors never download admin-only components.
     mediaPicker: defineAsyncComponent(() => import('~/components/editor/MediaPicker.vue')),

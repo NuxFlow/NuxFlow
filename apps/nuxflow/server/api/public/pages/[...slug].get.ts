@@ -12,6 +12,7 @@ import { checkContentAccess } from '../../../utils/content-access'
 import { requireSiteId } from '../../../utils/site-context'
 import { markPrivateVideos } from '../../../utils/stream'
 import { addGalleryCameraDetails } from '../../../utils/gallery-camera'
+import { resolveGlobalBlocks } from '../../../utils/global-blocks'
 import { collectMediaVariants, extractImageUrlsFromContent } from '../../../utils/media-variants'
 import { pageDetails, parseFieldDefs } from '../../../../shared/lib/custom-fields'
 import { parseEpisode } from '../../../../shared/lib/podcast'
@@ -146,6 +147,8 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     getSeoSettings(db, siteId),
     getPublicItemTerms(db, siteId, page.id),
     (hasVideo ? markPrivateVideos(db, siteId, page.content) : Promise.resolve(page.content))
+      // Expand any synced global blocks first so their galleries & images get full enrichment.
+      .then(c => resolveGlobalBlocks(db, siteId, c))
       // Gallery blocks with "Show camera details" get each photo's EXIF line (never stored).
       .then(c => addGalleryCameraDetails(db, siteId, c)),
     hasVideo

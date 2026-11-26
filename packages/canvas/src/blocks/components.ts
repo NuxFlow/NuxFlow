@@ -84,5 +84,6 @@ export const BUILTIN_BLOCK_COMPONENTS: Record<string, Component> = {
   'canvas-footer': lazyBlock(() => import('./CanvasBlockFooter.vue')),
   'canvas-gallery': lazyBlock(() => import('./CanvasBlockGallery.vue')),
   'canvas-carousel': lazyBlock(() => import('./CanvasBlockCarousel.vue')),
+  'canvas-global': lazyBlock(() => import('./CanvasBlockGlobal.vue')),
   'html-block/html': lazyBlock(() => import('./HtmlBlock.vue')),
 }

@@ -592,6 +592,15 @@ async function openPreview() {
   }, { errorTitle: "Couldn't open a preview", key: 'preview' })
 }
 
+async function duplicatePage() {
+  if (isNew.value) return
+  await runAction(async () => {
+    const dupUrl: string = `/api/v1/content/${id.value}/duplicate`
+    const res = await $fetch<{ id: string }>(dupUrl, { method: 'POST' })
+    await navigateTo(`/admin/content/${res.id}`)
+  }, { successTitle: 'Page duplicated as draft', errorTitle: "Couldn't duplicate page", key: 'duplicate' })
+}
+
 async function generatePreviewLink() {
   await runAction(async () => {
     const result = await $fetch<{ url: string }>(`/api/v1/content/${id.value}/preview-link`, { method: 'POST' })
@@ -697,6 +706,17 @@ onUnmounted(() => {
           @click="showTranslateModal = true"
         >
           Translate
+        </UButton>
+        <UButton
+          v-if="!isNew && canEdit"
+          variant="ghost"
+          size="sm"
+          icon="i-lucide-copy"
+          :loading="isActionRunning('duplicate')"
+          title="Duplicate this page as a draft copy"
+          @click="duplicatePage"
+        >
+          Duplicate
         </UButton>
         <UButton v-if="!isNew" variant="ghost" size="sm" icon="i-lucide-history" @click="showRevisions = !showRevisions">
           Revisions

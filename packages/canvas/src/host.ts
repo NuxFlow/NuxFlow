@@ -192,6 +192,14 @@ export interface CanvasLoadOptions {
   refreshOnMount?: boolean
 }
 
+export interface CanvasTemplateRecord {
+  id: string
+  name: string
+  description?: string | null
+  kind: 'section' | 'global' | 'page_template'
+  blocks: Array<Record<string, unknown>>
+}
+
 export interface CanvasHost {
   /**
    * Loads a data block's content so it's in the server-rendered (and cached) page and reused
@@ -244,6 +252,11 @@ export interface CanvasHost {
   siteStyles?(): Promise<CanvasSiteStyles>
   /** Optional site features used by BlockPicker to hide unused blocks (shop, class passes). */
   pickerFeatures?(): Promise<{ shop: boolean; classPasses: boolean }>
+  /** Reusable Canvas sections, synced global blocks, and whole-page templates. */
+  listTemplates?(kind?: 'section' | 'global' | 'page_template'): Promise<CanvasTemplateRecord[]>
+  saveTemplate?(input: { name: string; description?: string; kind: 'section' | 'global' | 'page_template'; blocks: Array<Record<string, unknown>> }): Promise<CanvasTemplateRecord>
+  updateTemplate?(id: string, input: { name?: string; description?: string | null; blocks?: Array<Record<string, unknown>> }): Promise<CanvasTemplateRecord>
+  deleteTemplate?(id: string): Promise<void>
   /** Media library picker dialog — emits `select(PickedMedia)` / `selectMany(PickedMedia[])`. */
   mediaPicker?: Component
   /** The Appointment block's time picker and booking form (props: `block`, `askPhone`). */

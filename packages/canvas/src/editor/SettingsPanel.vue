@@ -30,7 +30,25 @@ const emit = defineEmits<{
   moveUp: []
   moveDown: []
   moveTo: [target: { parentId: string | null; slot: string | null }]
+  saveAsTemplate: [kind: 'section' | 'global', name: string]
+  detachGlobal: []
 }>()
+
+const savingKind = ref<'section' | 'global' | null>(null)
+const templateName = ref('')
+
+function startSaveTemplate(kind: 'section' | 'global') {
+  savingKind.value = kind
+  templateName.value = props.definition.name
+}
+
+function submitSaveTemplate() {
+  const name = templateName.value.trim()
+  if (!name || !savingKind.value) return
+  emit('saveAsTemplate', savingKind.value, name)
+  savingKind.value = null
+  templateName.value = ''
+}
 
 function onMoveToChange(e: Event) {
   const select = e.target as HTMLSelectElement
@@ -252,9 +270,62 @@ async function suggestFocalPoint() {
         </div>
       </template>
 
-      <p v-if="!visibleFields.length" class="text-xs text-gray-400 text-center py-4">
+      <p v-if="!visibleFields.length && block.type !== 'canvas-global'" class="text-xs text-gray-400 text-center py-4">
         No settings for this block.
       </p>
+
+      <!-- Global block detach action -->
+      <div v-if="block.type === 'canvas-global'" class="rounded-lg border border-primary-200 dark:border-primary-800 bg-primary-50/50 dark:bg-primary-950/30 p-3 space-y-2">
+        <p class="text-xs font-semibold text-primary-800 dark:text-primary-200">
+          Synced global block: {{ block.props.templateName || 'Global block' }}
+        </p>
+        <p class="text-[11px] text-gray-500 dark:text-gray-400">
+          Changes to this global block update every page using it. Detach it if you want to edit this copy independently.
+        </p>
+        <button
+          type="button"
+          class="w-full px-3 py-1.5 text-xs font-medium rounded-lg border border-primary-300 dark:border-primary-700 text-primary-700 dark:text-primary-300 hover:bg-primary-100 dark:hover:bg-primary-900/40 transition-colors"
+          @click="emit('detachGlobal')"
+        >
+          Detach to regular block
+        </button>
+      </div>
+
+      <!-- Reuse: save block as a section or synced global block -->
+      <div v-else class="border-t border-gray-100 dark:border-gray-800 pt-3 space-y-2">
+        <p class="block text-xs font-medium text-gray-600 dark:text-gray-400">Reuse this block</p>
+        <div v-if="!savingKind" class="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            class="px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+            @click="startSaveTemplate('section')"
+          >
+            Save section
+          </button>
+          <button
+            type="button"
+            class="px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-700 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+            @click="startSaveTemplate('global')"
+          >
+            Make global
+          </button>
+        </div>
+        <form v-else class="space-y-1.5" @submit.prevent="submitSaveTemplate">
+          <input
+            v-model="templateName"
+            type="text"
+            maxlength="120"
+            :placeholder="savingKind === 'global' ? 'Global block name…' : 'Saved section name…'"
+            class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+          >
+          <div class="flex items-center justify-end gap-1.5">
+            <button type="button" class="px-2 py-1 text-xs text-gray-500 hover:text-gray-700" @click="savingKind = null">Cancel</button>
+            <button type="submit" :disabled="!templateName.trim()" class="px-2.5 py-1 text-xs font-medium rounded bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-40">
+              {{ savingKind === 'global' ? 'Save global' : 'Save section' }}
+            </button>
+          </div>
+        </form>
+      </div>
 
       <!-- Every block: per-device show/hide on public pages. -->
       <div class="border-t border-gray-100 dark:border-gray-800 pt-3">
