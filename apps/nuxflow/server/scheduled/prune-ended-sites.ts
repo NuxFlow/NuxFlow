@@ -1,3 +1,4 @@
+import { getFallbackEnv } from '../utils/cf-env'
 import { eq, isNotNull } from 'drizzle-orm'
 import { hostingSubscriptions, sites } from '@nuxflow/db/schema'
 import { useDb } from '../utils/db'
@@ -73,7 +74,7 @@ export const pruneEndedSites = async (now = new Date()): Promise<PruneEndedSites
 
   if (!dueSiteIds.size) return { checked: allWithSites.length, deleted: [], failed: [] }
 
-  const event = createSystemEvent({ env: globalThis.__env__, siteId: primary.id, host: primary.domain })
+  const event = createSystemEvent({ env: getFallbackEnv(), siteId: primary.id, host: primary.domain })
   const deleted: string[] = []
   const failed: Array<{ siteId: string; domain: string; error: string }> = []
 

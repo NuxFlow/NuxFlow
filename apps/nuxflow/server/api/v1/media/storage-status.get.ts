@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { requireAuth } from '../../../utils/permissions'
 import { findMediaProvider } from '../../../utils/media-providers/index'
 

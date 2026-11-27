@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { requireSiteUser } from '../../../utils/permissions'
 import { useDb } from '../../../utils/db'

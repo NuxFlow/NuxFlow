@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { reconcileStuckVideos } from '../scheduled/reconcile-stuck-videos'
 
 export default defineTask({

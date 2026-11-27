@@ -48,7 +48,7 @@ async function requestLink() {
   sendError.value = ''
   sending.value = true
   try {
-    await $fetch<unknown, string>('/api/public/bookings', {
+    await $fetch<Record<string, unknown>, string>('/api/public/bookings', {
       method: 'POST',
       body: { action: 'send-link', email: email.value, website: website.value || undefined, turnstileToken: turnstileToken.value || undefined },
     })

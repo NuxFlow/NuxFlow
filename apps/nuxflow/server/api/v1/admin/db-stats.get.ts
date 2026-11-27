@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { requireSuperAdmin } from '../../../utils/permissions'
 import { getD1SizeStats, D1_PAID_PLAN_SIZE_CAP_BYTES } from '../../../utils/d1-stats'
 import { callPool, poolBindings } from '../../../utils/pools'

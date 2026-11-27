@@ -160,7 +160,7 @@ async function savePlan() {
       ...form.features,
     }
     const url: string = editingId.value ? `/api/v1/admin/plans/${editingId.value}` : '/api/v1/admin/plans'
-    await $fetch<unknown>(url, { method: editingId.value ? 'PATCH' : 'POST', body })
+    await $fetch<Record<string, unknown>>(url, { method: editingId.value ? 'PATCH' : 'POST', body })
     isEditOpen.value = false
     await refresh()
   }, { key: 'save', successTitle: creating ? 'Plan created' : 'Plan saved', errorTitle: "Couldn't save the plan" })
@@ -174,7 +174,7 @@ async function deletePlan() {
   if (!deleting.value) return
   const url: string = `/api/v1/admin/plans/${deleting.value.id}`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
     deleting.value = null
     await refresh()
   }, { key: 'delete', successTitle: 'Plan deleted', errorTitle: "Couldn't delete the plan" })

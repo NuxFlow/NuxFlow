@@ -84,7 +84,7 @@ async function cancelSubscription() {
   showCancelConfirm.value = false
   const wasFree = subscription.value?.isFree ?? false
   const done = await run(async () => {
-    await $fetch<unknown>('/api/v1/account/subscription', { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>('/api/v1/account/subscription', { method: 'DELETE' })
     await refreshSubscription()
     return true
   }, { errorTitle: "Couldn't cancel subscription", key: 'cancel' })

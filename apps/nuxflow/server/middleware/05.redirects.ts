@@ -1,3 +1,4 @@
+import { defineEventHandler, getRequestURL, sendRedirect, setHeader, setResponseStatus } from 'h3'
 import { useDb } from '../utils/db'
 import { findRedirect, recordRedirectHit, redirectTarget } from '../utils/redirect-cache'
 import { waitUntil } from '../utils/cf-env'

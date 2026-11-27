@@ -56,7 +56,7 @@ async function removeUser(userId: string) {
   })
   if (!ok) return
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/users/${userId}`, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(`/api/v1/users/${userId}`, { method: 'DELETE' })
     await refresh()
   }, { successTitle: 'User removed', errorTitle: "Couldn't remove user", key: `remove:${userId}` })
 }
@@ -83,7 +83,7 @@ async function setSuperAdmin(userId: string, grant: boolean) {
       })
   if (!ok) return
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/users/${userId}/super-admin`, { method: grant ? 'POST' : 'DELETE' })
+    await $fetch<Record<string, unknown>>(`/api/v1/users/${userId}/super-admin`, { method: grant ? 'POST' : 'DELETE' })
     await refresh()
   }, {
     successTitle: grant ? 'Super admin granted' : 'Super admin revoked',
@@ -106,7 +106,7 @@ async function invite() {
 
 async function updateRole(userId: string, role: AssignableRole) {
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/users/${userId}`, { method: 'PATCH', body: { role } })
+    await $fetch<Record<string, unknown>>(`/api/v1/users/${userId}`, { method: 'PATCH', body: { role } })
     await refresh()
   }, { successTitle: 'Role updated', errorTitle: "Couldn't change role", key: `role:${userId}` })
 }

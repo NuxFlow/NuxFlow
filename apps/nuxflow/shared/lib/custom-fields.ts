@@ -1,3 +1,5 @@
+import { EMAIL_RE } from './email'
+
 // Custom fields on content types (Admin → Content types): the definitions, kept in
 // `content_types.schema.fields`, and each item's values, kept in `content_items.fields`.
 // Shared by the server (checking what's saved), the editor and public pages. Import-free.
@@ -94,7 +96,6 @@ const MAX_TEXTAREA = 10_000
 const MAX_RICHTEXT = 20_000
 const KEY = /^[a-z][a-z0-9_]{0,39}$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
-const EMAIL_RE = /^[^\s@]+@[^\s@.]+\.[^\s@]+$/
 const TYPES = new Set<string>(CUSTOM_FIELD_TYPES.map(t => t.value))
 const SUBFIELD_TYPES = new Set<string>(REPEATER_SUBFIELD_TYPES.map(t => t.value))
 const IMAGE_EXT_RE = /\.(?:jpe?g|png|gif|webp|avif|svg)(?:[?#]|$)/i

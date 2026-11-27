@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { videoUsage } from '../scheduled/video-usage'
 
 export default defineTask({

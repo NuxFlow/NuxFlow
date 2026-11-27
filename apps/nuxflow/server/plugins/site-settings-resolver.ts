@@ -1,3 +1,5 @@
+import { getRequestURL } from 'h3'
+import { defineNitroPlugin } from 'nitropack/runtime'
 import { CONSENT_NEEDED_ATTR } from '../../shared/lib/cookie-banner'
 import { appearanceValues, loadSiteAppearance } from '../utils/site-styles'
 import { accentReadabilityCss, appearanceCss, parseColorMode, siteFontsHref } from '../../shared/lib/theme-customizer'

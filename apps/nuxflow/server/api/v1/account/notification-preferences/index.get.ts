@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { and, eq } from 'drizzle-orm'
 import { notificationPreferences } from '@nuxflow/db/schema'
 import { useDb } from '../../../../utils/db'

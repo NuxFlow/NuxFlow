@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam } from 'h3'
 import { z } from 'zod'
 import { serveDownload } from '../../../utils/shop-downloads'
 

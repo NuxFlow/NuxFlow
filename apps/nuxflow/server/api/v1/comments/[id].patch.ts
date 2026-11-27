@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam } from 'h3'
 import { purgeCommentedPage } from '../../../utils/comment-cache'
 import { z } from 'zod'
 import { useDb } from '../../../utils/db'

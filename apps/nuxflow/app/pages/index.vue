@@ -91,16 +91,13 @@ useSeoMeta({
 
 <template>
   <PublicContentPage v-if="homepageGated" slug-path="home" />
-  <!-- Canvas pages: full-width, no container — blocks handle their own layout -->
   <NuxBlock v-else-if="hasCustomContent && isCanvasPage" :content="page!.content" />
-  <!-- Rich-text / other content: contained with title -->
   <div v-else-if="hasCustomContent" class="max-w-4xl mx-auto px-6 py-12">
     <h1 class="text-4xl font-bold text-gray-900 dark:text-white mb-8">
       {{ page!.title }}
     </h1>
     <NuxBlock :content="page!.content" />
   </div>
-  <!-- No homepage published yet: a plain holding page in the site's own name -->
   <div v-else class="min-h-[60vh] flex items-center justify-center px-6 py-24">
     <div class="max-w-md text-center space-y-4">
       <h1 class="text-3xl font-bold text-gray-900 dark:text-white">{{ siteName || 'Welcome' }}</h1>

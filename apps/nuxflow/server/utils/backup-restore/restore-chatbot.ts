@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { chatKnowledge } from '@nuxflow/db/schema'
 import type { Db } from '../db'
-import type { NuxFlowBackup, RestoreOptions, RestoreResult } from '../backup-types'
+import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 import { MAX_KNOWLEDGE_ENTRIES } from '../chatbot-admin'
 
 /**

@@ -1,3 +1,4 @@
+import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { useDb } from './db'
 import { getAnalyticsEngine } from './cf-env'

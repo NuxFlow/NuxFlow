@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { syncPoolDirectory } from '../scheduled/pool-directory-sync'
 
 export default defineTask({

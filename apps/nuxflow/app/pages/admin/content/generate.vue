@@ -191,7 +191,7 @@ async function discard(page: GeneratedPage) {
   if (!ok) return
   const url: string = `/api/v1/content/${page.item.id}`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
     await reloadJob()
   }, { errorTitle: "Couldn't discard the page", key: `page:${page.index}` })
 }
@@ -207,7 +207,7 @@ async function makeHomepage(page: GeneratedPage) {
   if (!ok) return
   const url: string = `/api/v1/content/${page.item.id}/make-homepage`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'POST' })
+    await $fetch<Record<string, unknown>>(url, { method: 'POST' })
     await reloadJob()
   }, { successTitle: 'Homepage published', errorTitle: "Couldn't make this the homepage", key: `page:${page.index}` })
 }
@@ -237,9 +237,9 @@ async function forEachDraft(action: 'publish' | 'discard') {
     const url: string = `/api/v1/content/${item.id}`
     const homepageUrl: string = `/api/v1/content/${item.id}/make-homepage`
     try {
-      if (action === 'publish' && item.id === newHome?.id) await $fetch<unknown>(homepageUrl, { method: 'POST' })
-      else if (action === 'publish') await $fetch<unknown>(url, { method: 'PATCH', body: { status: 'published' } })
-      else await $fetch<unknown>(url, { method: 'DELETE' })
+      if (action === 'publish' && item.id === newHome?.id) await $fetch<Record<string, unknown>>(homepageUrl, { method: 'POST' })
+      else if (action === 'publish') await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { status: 'published' } })
+      else await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
     }
     catch {
       failed++

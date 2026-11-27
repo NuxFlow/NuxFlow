@@ -1,3 +1,4 @@
+import { getFallbackEnv } from '../utils/cf-env'
 import { useDb } from '../utils/db'
 import { createSystemEvent } from '../utils/system-event'
 import { isMemberPool } from '../utils/control-plane'
@@ -12,7 +13,7 @@ import { syncSiteDirectory } from '../utils/site-directory'
  */
 export const syncPoolDirectory = async () => {
   if (isMemberPool()) return { skipped: 'member pool' }
-  const event = createSystemEvent({ env: globalThis.__env__ })
+  const event = createSystemEvent({ env: getFallbackEnv() })
   if (!poolBindings(event).length) return { skipped: 'no pools' }
   if (!(await isHostingPlatform(useDb(event)))) return { skipped: 'hosting off' }
   const result = await syncSiteDirectory(event)

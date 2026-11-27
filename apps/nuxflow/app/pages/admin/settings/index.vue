@@ -390,7 +390,7 @@ async function save() {
     return
   }
   await runSave(async () => {
-    await $fetch<unknown>('/api/v1/settings', { method: 'PATCH', body })
+    await $fetch<Record<string, unknown>>('/api/v1/settings', { method: 'PATCH', body })
     await refresh()
   }, { successTitle: 'Settings saved', errorTitle: "Couldn't save settings" })
 }

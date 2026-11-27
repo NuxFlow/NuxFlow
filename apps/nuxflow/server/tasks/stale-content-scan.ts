@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { scanStaleContent } from '../scheduled/stale-content-scan'
 
 export default defineTask({

@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { ulid } from 'ulid'
 import { taxonomyTerms } from '@nuxflow/db/schema'

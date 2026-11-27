@@ -51,10 +51,10 @@ async function savePass() {
   await run(async () => {
     if (editingId.value) {
       const url: string = `/api/v1/class-passes/${editingId.value}`
-      await $fetch<unknown, string>(url, { method: 'PATCH', body: { action: 'update', ...fields } })
+      await $fetch<Record<string, unknown>, string>(url, { method: 'PATCH', body: { action: 'update', ...fields } })
     }
     else {
-      await $fetch<unknown, string>('/api/v1/class-passes', { method: 'POST', body: { action: 'create', ...fields } })
+      await $fetch<Record<string, unknown>, string>('/api/v1/class-passes', { method: 'POST', body: { action: 'create', ...fields } })
     }
     passOpen.value = false
     await refresh()
@@ -63,7 +63,7 @@ async function savePass() {
 
 async function setActive(pass: AdminClassPass, isActive: boolean) {
   const url: string = `/api/v1/class-passes/${pass.id}`
-  await run(() => $fetch<unknown, string>(url, { method: 'PATCH', body: { action: 'update', isActive } }), {
+  await run(() => $fetch<Record<string, unknown>, string>(url, { method: 'PATCH', body: { action: 'update', isActive } }), {
     key: `pass:${pass.id}`,
     successTitle: isActive ? `${pass.name} is on sale` : `${pass.name} is off sale`,
     errorTitle: 'Couldn\'t change the pass',
@@ -83,7 +83,7 @@ async function confirmDeletePass() {
   const pass = deletePass.value
   if (!pass) return
   const url: string = `/api/v1/class-passes/${pass.id}`
-  await run(() => $fetch<unknown, string>(url, { method: 'DELETE' }), {
+  await run(() => $fetch<Record<string, unknown>, string>(url, { method: 'DELETE' }), {
     key: 'delete-pass',
     successTitle: `${pass.name} was deleted`,
     errorTitle: 'Couldn\'t delete the pass',
@@ -106,7 +106,7 @@ function openGrant() {
 
 async function grant() {
   await run(async () => {
-    await $fetch<unknown, string>('/api/v1/class-passes', { method: 'POST', body: { action: 'grant', ...grantForm } })
+    await $fetch<Record<string, unknown>, string>('/api/v1/class-passes', { method: 'POST', body: { action: 'grant', ...grantForm } })
     grantOpen.value = false
     await refresh()
   }, { key: 'grant', successTitle: 'Pass added, and they\'ve been emailed', errorTitle: 'Couldn\'t add the pass' })
@@ -130,7 +130,7 @@ async function confirmRefund() {
   const h = refundHolding.value
   if (!h) return
   const url: string = `/api/v1/class-passes/${h.id}`
-  await run(() => $fetch<unknown, string>(url, { method: 'PATCH', body: { action: 'refund-holding' } }), {
+  await run(() => $fetch<Record<string, unknown>, string>(url, { method: 'PATCH', body: { action: 'refund-holding' } }), {
     key: 'refund',
     successTitle: h.stripePaymentIntentId ? 'Unused sessions refunded' : 'Pass closed',
     errorTitle: 'Couldn\'t refund the pass',
@@ -151,7 +151,7 @@ async function confirmErase() {
   const h = eraseHolding.value
   if (!h) return
   const url: string = `/api/v1/class-passes/${h.id}?kind=holding`
-  await run(() => $fetch<unknown, string>(url, { method: 'DELETE' }), {
+  await run(() => $fetch<Record<string, unknown>, string>(url, { method: 'DELETE' }), {
     key: 'erase',
     successTitle: 'Their details were erased',
     errorTitle: 'Couldn\'t erase their details',
@@ -188,7 +188,7 @@ async function saveHolding() {
   if (!h) return
   const url: string = `/api/v1/class-passes/${h.id}`
   await run(async () => {
-    await $fetch<unknown, string>(url, {
+    await $fetch<Record<string, unknown>, string>(url, {
       method: 'PATCH',
       body: {
         action: 'update-holding',

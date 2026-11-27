@@ -73,7 +73,7 @@ async function onCaptionFilePicked(e: Event) {
     fd.append('language', captionLang.value.trim().toLowerCase() || 'en')
     fd.append('file', file)
     const url: string = `/api/v1/media/video/${videoId}/captions`
-    await $fetch<unknown>(url, { method: 'POST', body: fd })
+    await $fetch<Record<string, unknown>>(url, { method: 'POST', body: fd })
     await loadCaptions()
   }, { successTitle: 'Captions uploaded', errorTitle: "Couldn't upload captions", key: 'uploadCaption' })
 }
@@ -83,7 +83,7 @@ async function removeCaption(lang: string) {
   const videoId = props.video.id
   await run(async () => {
     const url: string = `/api/v1/media/video/${videoId}/captions/${encodeURIComponent(lang)}`
-    await $fetch<unknown>(url, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
     await loadCaptions()
   }, { successTitle: 'Captions removed', errorTitle: "Couldn't remove captions", key: `delCaption:${lang}` })
 }

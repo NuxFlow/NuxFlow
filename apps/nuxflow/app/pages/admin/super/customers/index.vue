@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatMoney as formatMinorMoney, toMinorUnits } from '#shared/lib/money'
 import type { AdminCustomersResponse, CustomerSubscriptionRow } from '#shared/lib/super-admin-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -69,12 +70,7 @@ const statusLabel: Record<string, string> = {
 }
 
 function formatMoney(amount: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency.toUpperCase() }).format(amount)
-  }
-  catch {
-    return `${currency.toUpperCase()} ${amount.toFixed(2)}`
-  }
+  return formatMinorMoney(toMinorUnits(amount, currency), currency)
 }
 
 const formattedMrr = computed(() => {

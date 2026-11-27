@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader } from 'h3'
 import { withEdgeCache } from '../../utils/edge-cache'
 import { fetchGoogleReviews } from '../../utils/google-reviews'
 

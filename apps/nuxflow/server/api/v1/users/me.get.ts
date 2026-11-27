@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { useDb } from '../../../utils/db'
 import { getUserSiteRole, hasSuperAdminRole } from '../../../utils/permissions'
 import { isHostingPlatform } from '../../../utils/hosting-platform'

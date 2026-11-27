@@ -38,7 +38,7 @@ function modulesIn(category: (typeof CATEGORIES)[number]['key']) {
 
 async function persist(next: SiteFeatures, message: string) {
   await run(async () => {
-    await $fetch<unknown>('/api/v1/settings', {
+    await $fetch<Record<string, unknown>>('/api/v1/settings', {
       method: 'PATCH',
       body: { settings: { [SITE_FEATURES_KEY]: next } },
     })

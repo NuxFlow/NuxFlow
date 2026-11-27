@@ -70,7 +70,7 @@ async function apply() {
     for (const row of toSave) {
       try {
         const url: string = `/api/v1/content/${row.id}`
-        await $fetch<unknown>(url, {
+        await $fetch<Record<string, unknown>>(url, {
           method: 'PATCH',
           body: {
             ...(row.useTitle ? { seoTitle: row.seoTitle.trim() } : {}),

@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam, setHeader } from 'h3'
 import { useReplicaDb } from '../../../../utils/db'
 import { taxonomies } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'

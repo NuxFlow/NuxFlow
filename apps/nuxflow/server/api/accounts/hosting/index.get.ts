@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { isAccountsHost, isCentralAuth } from '../../../utils/accounts-origin'
 import { hostingSignupOptions, hostingSignupsOpen, isHostingPlatform } from '../../../utils/hosting-platform'
 import { hostingSitesDomain, listPublicPlans } from '../../../utils/hosting-billing'

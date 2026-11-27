@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { resolveStringSetting } from '../../../utils/settings'
 
 export default defineEventHandler(async (event) => {

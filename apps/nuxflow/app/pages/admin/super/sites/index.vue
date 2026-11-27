@@ -211,7 +211,7 @@ function openDelete(site: SiteListing) {
 async function saveSite() {
   const url: string = `/api/v1/admin/sites/${editForm.id}`
   await runSave(async () => {
-    await $fetch<unknown>(url, {
+    await $fetch<Record<string, unknown>>(url, {
       method: 'PATCH',
       body: {
         name: editForm.name,

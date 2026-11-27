@@ -1,3 +1,4 @@
+import { defineEventHandler, getRequestURL, sendRedirect, setResponseHeaders } from 'h3'
 import { accountsUrl, isCentralAuth, isAccountsHost } from '../utils/accounts-origin'
 
 // Enforces the split described in utils/accounts-origin.ts once central sign-in is on.

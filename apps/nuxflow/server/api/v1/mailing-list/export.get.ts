@@ -1,3 +1,4 @@
+import { defineEventHandler, sendStream, setHeader } from 'h3'
 import { z } from 'zod'
 import { and, asc, eq, gt } from 'drizzle-orm'
 import { mailingListSubscribers } from '@nuxflow/db/schema'

@@ -184,7 +184,7 @@ async function saveNote() {
   const o = detail.value?.order
   if (!o) return
   await run(async () => {
-    await $fetch<unknown, string>('/api/v1/orders', { method: 'POST', body: { action: 'save-note', id: o.id, note: orderNote.value || null } })
+    await $fetch<Record<string, unknown>, string>('/api/v1/orders', { method: 'POST', body: { action: 'save-note', id: o.id, note: orderNote.value || null } })
     await loadDetail(o.id)
   }, { key: 'save-note', successTitle: 'Note saved', errorTitle: 'Couldn\'t save note' })
 }
@@ -193,7 +193,7 @@ async function resendReceipt() {
   const o = detail.value?.order
   if (!o) return
   await run(async () => {
-    await $fetch<unknown, string>('/api/v1/orders', { method: 'POST', body: { action: 'resend-receipt', id: o.id } })
+    await $fetch<Record<string, unknown>, string>('/api/v1/orders', { method: 'POST', body: { action: 'resend-receipt', id: o.id } })
   }, { key: 'resend-receipt', successTitle: `Receipt resent to ${o.email}`, errorTitle: 'Couldn\'t resend receipt' })
 }
 
@@ -201,7 +201,7 @@ async function resetDownloads(lineId?: string) {
   const o = detail.value?.order
   if (!o) return
   await run(async () => {
-    await $fetch<unknown, string>('/api/v1/orders', { method: 'POST', body: { action: 'reset-downloads', id: o.id, lineId } })
+    await $fetch<Record<string, unknown>, string>('/api/v1/orders', { method: 'POST', body: { action: 'reset-downloads', id: o.id, lineId } })
     await loadDetail(o.id)
   }, { key: `reset-dl:${lineId ?? 'all'}`, successTitle: 'Download count reset', errorTitle: 'Couldn\'t reset downloads' })
 }
@@ -211,7 +211,7 @@ async function confirmRefund() {
   if (!o) return
   const amountMinor = refundIsFull.value ? undefined : refundMinor.value
   await run(async () => {
-    await $fetch<unknown, string>('/api/v1/orders', { method: 'POST', body: { action: 'refund', id: o.id, amountMinor, reason: refundForm.reason || undefined } })
+    await $fetch<Record<string, unknown>, string>('/api/v1/orders', { method: 'POST', body: { action: 'refund', id: o.id, amountMinor, reason: refundForm.reason || undefined } })
     refundOpen.value = false
     await Promise.all([loadDetail(o.id), refresh()])
   }, { key: 'refund', successTitle: 'Refund sent', errorTitle: 'Couldn\'t refund the order' })

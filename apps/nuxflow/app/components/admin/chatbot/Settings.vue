@@ -31,7 +31,7 @@ async function save() {
     excludePaths: excludeText.value.split('\n').map(s => s.trim()).filter(Boolean),
     starterQuestions: startersText.value.split('\n').map(s => s.trim()).filter(Boolean),
   }
-  const res = await run(() => $fetch<unknown>('/api/v1/settings', { method: 'PATCH', body: { settings: { [CHATBOT_SETTING_KEY]: settings } } }), { errorTitle: "Couldn't save the chatbot settings", key: 'save' })
+  const res = await run(() => $fetch<Record<string, unknown>>('/api/v1/settings', { method: 'PATCH', body: { settings: { [CHATBOT_SETTING_KEY]: settings } } }), { errorTitle: "Couldn't save the chatbot settings", key: 'save' })
   if (res === undefined) return
   toast.add({ title: 'Chatbot settings saved', description: 'Visitors see the change within a few minutes.', color: 'success' })
   emit('saved')

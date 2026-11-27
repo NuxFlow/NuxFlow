@@ -246,7 +246,7 @@ async function uploadFiles(fileList: File[]) {
         const result = await $fetch<{ id: string }>('/api/v1/media/upload', { method: 'POST', body: fd })
         if (selectedFolderId.value !== undefined && selectedFolderId.value !== null) {
           const url: string = `/api/v1/media/${result.id}`
-          await $fetch<unknown>(url, { method: 'PATCH', body: { folderId: selectedFolderId.value } })
+          await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { folderId: selectedFolderId.value } })
         }
         done++
       }
@@ -285,7 +285,7 @@ async function createFolder() {
   await run(async () => {
     // Inside the folder being looked at, if any.
     const parentId = typeof selectedFolderId.value === 'string' ? selectedFolderId.value : null
-    await $fetch<unknown>('/api/v1/media/folders', { method: 'POST', body: { name, parentId } })
+    await $fetch<Record<string, unknown>>('/api/v1/media/folders', { method: 'POST', body: { name, parentId } })
     newFolderName.value = ''
     creatingFolder.value = false
     await refreshFolders()
@@ -324,7 +324,7 @@ async function saveFolder() {
   const e = editingFolder.value
   if (!e || !e.name.trim()) return
   const ok = await run(async () => {
-    await $fetch<unknown>('/api/v1/media/folders', {
+    await $fetch<Record<string, unknown>>('/api/v1/media/folders', {
       method: 'POST',
       body: { action: 'update', id: e.id, name: e.name.trim(), parentId: e.parentId === TOP_FOLDER ? null : e.parentId },
     })
@@ -342,7 +342,7 @@ async function deleteFolder(id: string) {
   })
   if (!ok) return
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/media/folders/${id}`, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(`/api/v1/media/folders/${id}`, { method: 'DELETE' })
     if (selectedFolderId.value === id) selectedFolderId.value = undefined
     await refresh()
   }, { errorTitle: "Couldn't delete folder", key: `deleteFolder:${id}` })
@@ -403,7 +403,7 @@ async function saveDetail() {
   const form = detailForm.value
   await run(async () => {
     const url: string = `/api/v1/media/${target.id}`
-    await $fetch<unknown>(url, {
+    await $fetch<Record<string, unknown>>(url, {
       method: 'PATCH',
       body: {
         originalName: form.originalName.trim() || target.originalName,
@@ -426,7 +426,7 @@ async function replaceDetailFile(nextFile: File) {
     const fd = new FormData()
     await appendFileWithVariants(fd, nextFile)
     const url: string = `/api/v1/media/${target.id}/replace`
-    await $fetch<unknown>(url, { method: 'POST', body: fd })
+    await $fetch<Record<string, unknown>>(url, { method: 'POST', body: fd })
     await refresh()
     const fullUrl: string = `/api/v1/media/${target.id}`
     const full = await $fetch<MediaItem>(fullUrl)
@@ -459,7 +459,7 @@ async function deleteFile() {
   })
   if (!ok) return
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/media/${target.id}`, { method: 'DELETE', query: used ? { force: '1' } : undefined })
+    await $fetch<Record<string, unknown>>(`/api/v1/media/${target.id}`, { method: 'DELETE', query: used ? { force: '1' } : undefined })
     showDetail.value = false
     await refresh()
   }, { errorTitle: "Couldn't delete file", key: 'deleteFile' })
@@ -481,7 +481,7 @@ async function moveFilesToFolder(ids: string[], folderId: string | null) {
   await run(async () => {
     for (const id of ids) {
       const url: string = `/api/v1/media/${id}`
-      await $fetch<unknown>(url, { method: 'PATCH', body: { folderId } })
+      await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { folderId } })
     }
     selectedIds.value = new Set()
     await refresh()
@@ -517,7 +517,7 @@ async function bulkDelete() {
     for (const id of ids) {
       const url: string = `/api/v1/media/${id}`
       try {
-        await $fetch<unknown>(url, { method: 'DELETE' })
+        await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
         deleted++
       }
       catch (err) {

@@ -10,7 +10,7 @@ import { themes } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import type { Db } from '../db'
 import { putThemeCSS, putThemeDemo } from '../cf-theme-kv'
-import type { NuxFlowBackup, RestoreOptions, RestoreResult } from '../backup-types'
+import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 
 export async function restoreThemes(
   event: H3Event,

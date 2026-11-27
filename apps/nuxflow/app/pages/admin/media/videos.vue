@@ -116,7 +116,7 @@ async function saveDetail() {
   const id = selectedVideo.value.id
   await run(async () => {
     const url: string = `/api/v1/media/video/${id}`
-    await $fetch<unknown>(url, {
+    await $fetch<Record<string, unknown>>(url, {
       method: 'PATCH',
       body: {
         title: editTitle.value,
@@ -139,7 +139,7 @@ async function deleteVideo() {
   if (!ok) return
   const id = selectedVideo.value.id
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/media/video/${id}`, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(`/api/v1/media/video/${id}`, { method: 'DELETE' })
     await refresh()
     showDetailModal.value = false
   }, { successTitle: 'Video deleted', errorTitle: "Couldn't delete video", key: 'delete' })

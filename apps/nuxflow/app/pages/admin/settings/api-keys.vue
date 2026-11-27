@@ -56,7 +56,7 @@ async function revoke(key: { id: string; name: string }) {
   })
   if (!ok) return
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/api-keys/${key.id}`, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(`/api/v1/api-keys/${key.id}`, { method: 'DELETE' })
     await refresh()
   }, { successTitle: 'Key revoked', errorTitle: "Couldn't revoke the key", key: `revoke:${key.id}` })
 }

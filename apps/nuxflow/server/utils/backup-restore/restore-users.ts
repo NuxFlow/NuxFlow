@@ -15,8 +15,8 @@ import type { Db } from '../db'
 import { checkPlanLimit, limitForRole } from '../hosting-plans'
 import { noteLimit } from './plan-limits'
 import { findOrCreateUserAccount, sendSetPasswordEmail } from '../user-provisioning'
-import { RESTORABLE_ROLES } from '../backup-types'
-import type { NuxFlowBackup, RestoreOptions, RestoreResult } from '../backup-types'
+import { RESTORABLE_ROLES } from './types'
+import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 
 export async function restoreUsers(
   event: H3Event,

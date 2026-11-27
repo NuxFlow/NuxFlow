@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader } from 'h3'
 import { z } from 'zod'
 import { useReplicaDb } from '../../../utils/db'
 import { requireSiteId } from '../../../utils/site-context'

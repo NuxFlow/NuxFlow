@@ -16,7 +16,7 @@
 // applyBackup() orchestrator that runs each restore domain in the original order.
 import type { H3Event } from 'h3'
 import { useDb } from './db'
-import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './backup-types'
+import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './backup-restore/types'
 import { restoreSite, restoreSettings } from './backup-restore/restore-site'
 import { restoreTaxonomies, restoreTaxonomyContentTypes } from './backup-restore/restore-taxonomies'
 import { restoreContent } from './backup-restore/restore-content'
@@ -32,7 +32,7 @@ import { restoreClassPasses, restoreShopSwitch } from './backup-restore/restore-
 import { restoreChatKnowledge } from './backup-restore/restore-chatbot'
 import { restoreAuthors, restoreComments, restoreMailboxes } from './backup-restore/restore-people'
 
-export * from './backup-types'
+export * from './backup-restore/types'
 export * from './backup-export'
 
 // ── Restore (apply backup to a site) ─────────────────────────────────────────

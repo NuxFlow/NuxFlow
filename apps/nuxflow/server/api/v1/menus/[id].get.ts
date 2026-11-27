@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam } from 'h3'
 import { useDb } from '../../../utils/db'
 import { requireAuth } from '../../../utils/permissions'
 import { getMenuByIdOrThrow } from '../../../utils/resource-queries'

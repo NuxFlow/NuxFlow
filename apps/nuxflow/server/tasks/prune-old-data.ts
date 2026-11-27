@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { pruneOldData } from '../scheduled/prune-old-data'
 
 export default defineTask({

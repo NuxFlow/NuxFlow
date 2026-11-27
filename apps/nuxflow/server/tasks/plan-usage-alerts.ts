@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { sendPlanUsageAlerts } from '../scheduled/plan-usage-alerts'
 
 export default defineTask({

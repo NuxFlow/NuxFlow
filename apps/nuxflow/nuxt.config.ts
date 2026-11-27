@@ -12,10 +12,12 @@ const UNTYPED_API_ROUTES = [/\/webhooks?\//, /webhook$/, /^\/api\/v1\/mcp$/, /^\
 export default defineNuxtConfig({
   compatibilityDate: '2026-08-27',
 
-  // NUXFLOW_NUXT5_PREVIEW=1 builds with Nuxt 5's defaults switched on, for CI's informational
-  // "Nuxt 5 preview" job — so new incompatibilities show up as each 4.x release lands rather
-  // than all at once on upgrade day. Nitro's auto-imports stay on: that change belongs to
-  // the Nitro v3 move itself, which no flag can preview. Never set it for a real deploy.
+  // NUXFLOW_NUXT5_PREVIEW=1 builds with Nuxt 5's defaults switched on, for CI's
+  // "Nuxt 5 preview" job — so new incompatibilities show up as each 4.x release lands
+  // rather than all at once on upgrade day. Server files already carry explicit `h3` /
+  // `nitropack/runtime` imports, while `nitroAutoImports: true` stays on until the
+  // Nitro v3 move itself (Nitro v2's typed `$fetch` route generation depends on it).
+  // Never set it for a real deploy.
   ...(process.env.NUXFLOW_NUXT5_PREVIEW
     ? { future: { compatibilityVersion: 5 as const }, experimental: { nitroAutoImports: true } }
     : {}),

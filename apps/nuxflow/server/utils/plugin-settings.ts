@@ -2,6 +2,7 @@
 // plugin's own row; secret fields are AES-GCM encrypted with the same key derivation as
 // sensitive site settings (encryption.ts) and only ever decrypted for the plugin itself
 // (plugin-api.ts getSettings) — the admin API returns whether a secret is set, never its value.
+import { useRuntimeConfig } from 'nitropack/runtime'
 import { decryptText, encryptText } from './encryption'
 import type { H3Event } from 'h3'
 import { SECRET_MASK, resolveStringSetting, saveSetting } from './settings'

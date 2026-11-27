@@ -1,6 +1,8 @@
+import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { forbidden } from './response'
-import { getCfEnv } from './cf-env'
+import { UNSAFE_METHODS } from './csrf'
+import { getCfEnv, getFallbackEnv } from './cf-env'
 
 // The public demo (demo.nuxflow.dev, wrangler.demo.toml) hands everyone the same admin
 // login, so anything that admin can do, any visitor can do. Demo mode keeps the product
@@ -26,11 +28,9 @@ export const DEMO_MAX_BODY_BYTES = 2 * 1024 * 1024
 // in process.env, they're on the env binding object — the request's, or globalThis.__env__
 // for scheduled tasks.
 export function isDemoMode(event?: H3Event | null): boolean {
-  const env = getCfEnv(event) ?? globalThis.__env__
+  const env = getCfEnv(event) ?? getFallbackEnv()
   return env?.NUXT_IS_DEMO === 'true' || useRuntimeConfig().isDemo === true
 }
-
-const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 // Sign-in and sign-out are the only Better Auth actions the shared login needs; every
 // other one (change password/email, passkeys, delete user, reset, social sign-in) would let

@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam } from 'h3'
 import { requireRole } from '../../../../utils/permissions'
 import { useDb } from '../../../../utils/db'
 import { jobResponse } from '../../../../utils/site-generation'

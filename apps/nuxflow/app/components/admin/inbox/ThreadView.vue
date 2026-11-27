@@ -80,7 +80,7 @@ function authWarning(m: InboxThreadMessage): string | null {
 async function setStatus(status: InboxThreadMessage['status'], scope: 'message' | 'thread' = 'message') {
   const url: string = messageUrl.value
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'PATCH', body: { status, scope } })
+    await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { status, scope } })
     await refresh()
     emit('changed')
   }, { errorTitle: "Couldn't update message", key: 'message' })
@@ -97,7 +97,7 @@ const CATEGORY_ITEMS = [
 async function setCategory(category: string) {
   const url: string = messageUrl.value
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'PATCH', body: { category } })
+    await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { category } })
     await refresh()
     emit('changed')
   }, { errorTitle: "Couldn't change the category", key: 'message' })
@@ -107,7 +107,7 @@ async function setAssignee(value: string) {
   const url: string = messageUrl.value
   const assignedToUserId = value === UNASSIGNED ? null : value
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'PATCH', body: { assignedToUserId } })
+    await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { assignedToUserId } })
     await refresh()
     emit('changed')
   }, { errorTitle: "Couldn't update assignee", key: 'message' })
@@ -116,7 +116,7 @@ async function setAssignee(value: string) {
 async function saveNotes() {
   const url: string = messageUrl.value
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'PATCH', body: { notes: notesDraft.value } })
+    await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { notes: notesDraft.value } })
     await refresh()
     emit('changed')
   }, { successTitle: 'Notes saved', errorTitle: "Couldn't save notes", key: 'notes' })
@@ -138,7 +138,7 @@ async function remove(scope: 'message' | 'thread' = 'message') {
   if (!ok) return
   const url: string = scope === 'thread' ? `${messageUrl.value}?scope=thread` : messageUrl.value
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
     emit('deleted')
   }, { errorTitle: scope === 'thread' ? "Couldn't delete thread" : "Couldn't delete message", key: 'message' })
 }

@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { indexChatbots } from '../scheduled/chatbot-index'
 import type { ScheduledCloudflareContext } from '../scheduled/publish-scheduled'
 

@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { requireRole } from '../../../../utils/permissions'
 import { useDb } from '../../../../utils/db'
 import { aiGenerationJobs } from '@nuxflow/db/schema'

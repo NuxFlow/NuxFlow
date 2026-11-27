@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader } from 'h3'
 import { requireRole } from '../../utils/permissions'
 import { requireSiteId } from '../../utils/site-context'
 import { loadEditorSiteStyles } from '../../utils/site-styles'

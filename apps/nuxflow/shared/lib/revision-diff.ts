@@ -1,4 +1,7 @@
+import { isCanvasContent } from '@nuxflow/canvas/types'
 import type { RevisionSnapshot } from './editor-types'
+
+export { isCanvasContent }
 
 export interface DiffLine {
   type: 'same' | 'added' | 'removed'
@@ -17,16 +20,6 @@ export interface SnapshotFieldDiff {
   label: string
   before: string
   after: string
-}
-
-/** True when a content JSON object is a Canvas document (`{ type: 'canvas', blocks: [...] }`). */
-export function isCanvasContent(content: unknown): content is { type: 'canvas'; blocks: Array<Record<string, unknown>> } {
-  return Boolean(
-    content
-    && typeof content === 'object'
-    && (content as { type?: unknown }).type === 'canvas'
-    && Array.isArray((content as { blocks?: unknown }).blocks),
-  )
 }
 
 function collectTipTapText(node: unknown, out: string[]): void {
@@ -153,8 +146,8 @@ function humanBlockName(block: Record<string, unknown>): string {
 
 /** Human-readable block-by-block diff for Canvas documents (`before` = revision, `after` = current). */
 export function diffCanvasBlocks(beforeContent: unknown, afterContent: unknown): CanvasBlockDiff[] {
-  const beforeBlocks = isCanvasContent(beforeContent) ? beforeContent.blocks : []
-  const afterBlocks = isCanvasContent(afterContent) ? afterContent.blocks : []
+  const beforeBlocks = isCanvasContent(beforeContent) ? (beforeContent.blocks as unknown as Array<Record<string, unknown>>) : []
+  const afterBlocks = isCanvasContent(afterContent) ? (afterContent.blocks as unknown as Array<Record<string, unknown>>) : []
 
   const beforeById = new Map<string, { block: Record<string, unknown>; index: number }>()
   beforeBlocks.forEach((b, index) => {

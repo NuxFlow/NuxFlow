@@ -1,3 +1,4 @@
+import { defineEventHandler, readMultipartFormData } from 'h3'
 import { z } from 'zod'
 import { mediaFolderResolver } from '../../utils/backup-restore/restore-media-folders'
 import { eq } from 'drizzle-orm'

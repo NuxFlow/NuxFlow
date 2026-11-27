@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { useDb } from '../../../utils/db'
 import { canEditContentItem, requireRole } from '../../../utils/permissions'
 import { parseQuery } from '../../../utils/validate'

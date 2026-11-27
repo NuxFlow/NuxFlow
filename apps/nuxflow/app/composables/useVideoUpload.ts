@@ -24,7 +24,7 @@ export function useVideoUpload(onUploaded?: () => Promise<void> | void) {
   async function cleanupFailedUpload(videoId: string) {
     try {
       const url: string = `/api/v1/media/video/${videoId}`
-      await $fetch<unknown>(url, { method: 'DELETE' })
+      await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
     } catch {
       // Best-effort — if Stream or D1 is unreachable, the 24h cleanup job still catches it.
     }
@@ -63,7 +63,7 @@ export function useVideoUpload(onUploaded?: () => Promise<void> | void) {
       )
 
       statusText.value = `${prefix}Registering ${file.name}…`
-      await $fetch<unknown>('/api/v1/media/video', {
+      await $fetch<Record<string, unknown>>('/api/v1/media/video', {
         method: 'POST',
         body: { uid, size: file.size },
       })

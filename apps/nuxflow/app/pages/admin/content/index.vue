@@ -218,8 +218,8 @@ async function bulk(action: 'published' | 'draft' | 'delete') {
     for (const id of ids) {
       const url: string = `/api/v1/content/${id}`
       try {
-        if (action === 'delete') await $fetch<unknown>(url, { method: 'DELETE' })
-        else await $fetch<unknown>(url, { method: 'PATCH', body: { status: action } })
+        if (action === 'delete') await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
+        else await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { status: action } })
       }
       catch (err) {
         failed.push(`${accumulated.value.find(r => r.id === id)?.title ?? id}: ${getErrorMessage(err, 'failed')}`)
@@ -275,7 +275,7 @@ async function applyBulkTags() {
   if (!itemIds.length || !termIds.length) return
   const url: string = '/api/v1/content/bulk-terms'
   await run(async () => {
-    await $fetch<unknown>(url, {
+    await $fetch<Record<string, unknown>>(url, {
       method: 'POST',
       body: {
         itemIds,
@@ -325,7 +325,7 @@ async function doDelete() {
   // this specific route (unrelated to any auth module).
   const contentUrl: string = `/api/v1/content/${deleteId.value}`
   await run(async () => {
-    await $fetch<unknown>(contentUrl, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(contentUrl, { method: 'DELETE' })
     deleteId.value = null
     await refresh()
   }, { successTitle: 'Content deleted', errorTitle: "Couldn't delete content", key: 'delete' })

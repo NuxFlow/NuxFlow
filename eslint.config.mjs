@@ -20,6 +20,10 @@ const NUXT5_RESTRICTED = {
     selector: 'MemberExpression[object.name="event"][property.name="path"]',
     message: 'Use getRequestURL(event).pathname (h3 v2 removes event.path).',
   },
+  globalEnv: {
+    selector: 'MemberExpression[object.name="globalThis"][property.name="__env__"]',
+    message: 'Use getFallbackEnv()/setFallbackEnv() from server/utils/cf-env.ts (Nitro v3 / Workers replaces globalThis.__env__ with cloudflare:workers env).',
+  },
 }
 const nuxt5Restricted = (...except) => [
   'error',
@@ -33,10 +37,11 @@ export default createConfigForNuxt({
   },
   dirs: {
     // Nuxt-specific srcDir convention detection (auto-imports, page/layout/component
-    // rules) — scoped to the actual Nuxt app only. This does NOT limit which files get
-    // linted; `packages/*` are linted too (via their own `lint` scripts), they just don't
-    // get Nuxt-app-specific treatment, which is correct since they aren't Nuxt apps.
-    src: ['./apps/nuxflow'],
+    // rules) — scoped to the actual Nuxt 4 app (`app/`) only. `packages/*` are still
+    // linted too, they just don't get Nuxt-app-specific rules.
+    root: ['./apps/nuxflow'],
+    src: ['./apps/nuxflow/app'],
+    servers: ['./apps/nuxflow/server'],
   },
 }).append(
   {
@@ -89,9 +94,9 @@ export default createConfigForNuxt({
     rules: { 'no-restricted-syntax': nuxt5Restricted('createError') },
   },
   {
-    // The one place allowed to read event.context.cloudflare.
+    // The one place allowed to read event.context.cloudflare and globalThis.__env__.
     files: ['apps/nuxflow/server/utils/cf-env.ts'],
-    rules: { 'no-restricted-syntax': nuxt5Restricted('cloudflareContext') },
+    rules: { 'no-restricted-syntax': nuxt5Restricted('cloudflareContext', 'globalEnv') },
   },
   {
     // Terminal commands (pnpm ring:*): printing to the terminal is their whole job.

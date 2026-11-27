@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { contentItems, contentTypes, media, menus, redirects, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
 import { and, desc, eq, gt, inArray } from 'drizzle-orm'
 import { useDb } from '../../../utils/db'

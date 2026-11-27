@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader } from 'h3'
 import { COOKIE_BANNER_KEY, parseCookieBannerSettings, publicCookieBanner } from '../../../shared/lib/cookie-banner'
 import type { H3Event } from 'h3'
 import { useDb } from '../../utils/db'

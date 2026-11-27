@@ -1,3 +1,4 @@
+import { defineEventHandler, setResponseStatus } from 'h3'
 import { requireRole } from '../../../../utils/permissions'
 import { requireSiteId } from '../../../../utils/site-context'
 import { createSiteBackupSnapshot } from '../../../../utils/backup-schedule'

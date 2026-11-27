@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { isForeignOriginRequest } from '../../utils/csrf'
 import { requireRole } from '../../utils/permissions'

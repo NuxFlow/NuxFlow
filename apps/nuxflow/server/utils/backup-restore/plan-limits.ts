@@ -1,6 +1,6 @@
 import type { PlanLimitKey } from '../../../shared/lib/hosting-plan-limits'
 import { planLimit } from '../../../shared/lib/hosting-plan-limits'
-import type { RestoreResult } from '../backup-types'
+import type { RestoreResult } from './types'
 
 /**
  * Records that a restore skipped something because the site's hosting plan was full, so

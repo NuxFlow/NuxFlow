@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam, readFormData } from 'h3'
 import { useDb } from '../../../../../utils/db'
 import { requireRole } from '../../../../../utils/permissions'
 import { getVideoAssetByIdOrThrow } from '../../../../../utils/resource-queries'

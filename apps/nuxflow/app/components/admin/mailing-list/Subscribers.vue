@@ -57,7 +57,7 @@ const exportUrl = computed(() => `/api/v1/mailing-list/export${status.value === 
 async function resend(row: MailingListSubscriber) {
   const url: string = `/api/v1/mailing-list/${row.id}/resend`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'POST' })
+    await $fetch<Record<string, unknown>>(url, { method: 'POST' })
     await refresh()
   }, { successTitle: `Confirmation email sent to ${row.email}`, errorTitle: "Couldn't send the email", key: row.id })
 }
@@ -65,7 +65,7 @@ async function resend(row: MailingListSubscriber) {
 async function markUnsubscribed(row: MailingListSubscriber) {
   const url: string = `/api/v1/mailing-list/${row.id}`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'PATCH', body: { status: 'unsubscribed' } })
+    await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { status: 'unsubscribed' } })
     await refresh()
   }, { successTitle: `${row.email} unsubscribed`, errorTitle: "Couldn't unsubscribe", key: row.id })
 }
@@ -77,7 +77,7 @@ async function remove() {
   if (!row) return
   const url: string = `/api/v1/mailing-list/${row.id}`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
     confirmDelete.value = null
     await refresh()
   }, { successTitle: `${row.email} deleted`, errorTitle: "Couldn't delete subscriber", key: row.id })

@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { requireRole } from '../../../../utils/permissions'
 import { purgeAllPublicPages } from '../../../../utils/edge-cache'
 import { requireSiteId } from '../../../../utils/site-context'

@@ -1,3 +1,4 @@
+import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { and, eq, sql } from 'drizzle-orm'
 import { platformSettings, siteSettings, sites } from '@nuxflow/db/schema'

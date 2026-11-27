@@ -1,3 +1,4 @@
+import { getRequestHeader } from 'h3'
 import type { H3Event } from 'h3'
 import { getAnalyticsEngine } from './cf-env'
 import { isPageCachePath } from './page-cache'

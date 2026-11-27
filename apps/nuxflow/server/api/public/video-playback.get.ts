@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader } from 'h3'
 import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
 import { videoAssets } from '@nuxflow/db/schema'

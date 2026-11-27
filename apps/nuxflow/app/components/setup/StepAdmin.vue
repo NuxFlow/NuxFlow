@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isValidEmail } from '#shared/lib/email'
 const props = defineProps<{
   modelValue: { name: string; email: string; password: string }
   hasGlobalAdmin?: boolean
@@ -35,9 +36,6 @@ const confirm = ref('')
 
 const passwordMismatch = computed(() => !useExisting.value && confirm.value.length > 0 && local.password !== confirm.value)
 
-// Standard, highly resilient email validation regex
-const emailRegex = /^[\w.%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i
-
 // An existing account is never taken on trust by email alone: the server asks for its
 // current password (setup/complete.post.ts), since accounts are shared by every site.
 const { accountsLink } = useAccounts()
@@ -46,11 +44,11 @@ const forgotPasswordUrl = accountsLink('/forgot-password')
 const valid = computed(() => {
   const email = (local.email || '').trim()
   if (useExisting.value) {
-    return emailRegex.test(email) && local.password.length > 0
+    return isValidEmail(email) && local.password.length > 0
   }
   return (
     local.name.trim().length > 0 &&
-    emailRegex.test(email) &&
+    isValidEmail(email) &&
     local.password.length >= 8 &&
     local.password === confirm.value
   )

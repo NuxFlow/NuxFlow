@@ -1,3 +1,4 @@
+import { defineEventHandler, getHeader, getRouterParam, readMultipartFormData } from 'h3'
 import { z } from 'zod'
 import { useDb } from '../../../../utils/db'
 import { verifyTurnstile } from '../../../../utils/turnstile'

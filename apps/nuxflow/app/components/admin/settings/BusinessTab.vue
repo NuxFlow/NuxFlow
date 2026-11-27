@@ -84,7 +84,7 @@ async function save() {
       .map(e => ({ date: e.date, slots: e.closed ? [] : e.slots.map(s => ({ ...s })), ...(e.note.trim() ? { note: e.note.trim() } : {}) })),
   }
   await run(async () => {
-    await $fetch<unknown>('/api/v1/settings', { method: 'PATCH', body: { settings: { [KEY]: body, [PLACES_KEY]: placesKey.value.trim() } } })
+    await $fetch<Record<string, unknown>>('/api/v1/settings', { method: 'PATCH', body: { settings: { [KEY]: body, [PLACES_KEY]: placesKey.value.trim() } } })
     await refresh()
   }, { successTitle: 'Business details saved', errorTitle: 'Couldn\'t save the business details', key: 'save' })
 }

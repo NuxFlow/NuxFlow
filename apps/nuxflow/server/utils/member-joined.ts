@@ -1,3 +1,4 @@
+import { getHeader } from 'h3'
 import type { H3Event } from 'h3'
 import { ulid } from 'ulid'
 import { eq } from 'drizzle-orm'

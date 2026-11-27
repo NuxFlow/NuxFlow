@@ -1,3 +1,4 @@
+import { defineEventHandler, getHeader } from 'h3'
 import { z } from 'zod'
 import { DEFAULT_STARTER_ID } from '../../../utils/starters/builtin'
 import type { H3Event } from 'h3'

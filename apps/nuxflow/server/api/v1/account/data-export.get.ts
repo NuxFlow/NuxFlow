@@ -1,3 +1,4 @@
+import { defineEventHandler, setResponseHeader } from 'h3'
 import { eq } from 'drizzle-orm'
 import { useDb } from '../../../utils/db'
 import { users } from '@nuxflow/db/schema'

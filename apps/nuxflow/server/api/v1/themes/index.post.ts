@@ -1,3 +1,4 @@
+import { defineEventHandler, getHeader, readMultipartFormData } from 'h3'
 import { z } from 'zod'
 import { requireRoleOrApiKey } from '../../../utils/permissions'
 import { writeAuditLog } from '../../../utils/audit'

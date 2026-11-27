@@ -1,3 +1,4 @@
+import { defineEventHandler, readBody } from 'h3'
 import { z } from 'zod'
 import { rateLimit } from '../../../utils/rate-limit'
 import { unsubscribe } from '../../../utils/mailing-list'

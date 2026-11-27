@@ -1,3 +1,4 @@
+import { getHeader } from 'h3'
 import { useDb } from './db'
 import type { Db } from './db'
 import { auditLogs } from '@nuxflow/db/schema'

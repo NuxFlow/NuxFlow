@@ -12,6 +12,7 @@
     "./events": "./src/utils/event-dates.ts",
     "./business": "./src/utils/business-hours.ts",
     "./menu": "./src/utils/menu.ts",
+    "./types": "./src/types.ts",
     "./ai": "./src/ai/index.ts"
   },
   "scripts": {

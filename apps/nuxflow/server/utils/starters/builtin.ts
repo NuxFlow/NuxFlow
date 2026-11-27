@@ -2,7 +2,7 @@
 // on every install, offline and before file storage is connected. Each builds the same
 // NuxFlowBackup-shaped content a catalog starter's demo.json holds, and goes through the
 // same restore code — so a built-in and a catalog starter differ only in where they come from.
-import type { NuxFlowBackup } from '../backup-types'
+import type { NuxFlowBackup } from '../backup-restore/types'
 import type { StarterSummary } from '../../../shared/lib/starters'
 import { getTemplateBlocks, getHelloWorldPostContent, type SetupTemplate } from '../setup-templates'
 

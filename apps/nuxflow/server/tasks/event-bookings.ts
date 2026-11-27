@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { sweepEventBookings } from '../scheduled/event-bookings'
 import type { ScheduledCloudflareContext } from '../scheduled/publish-scheduled'
 

@@ -87,9 +87,8 @@ function when(event: CanvasEventItem) {
   return formatEventWhen(event, timeZone.value)
 }
 
-const pageHost = ref('')
-onMounted(() => { pageHost.value = window.location.host })
-const subscribeUrl = computed(() => (pageHost.value && data.value?.feedUrl ? `webcal://${pageHost.value}${data.value.feedUrl}` : null))
+const pageHost = useRequestURL().host
+const subscribeUrl = computed(() => (pageHost && data.value?.feedUrl ? `webcal://${pageHost}${data.value.feedUrl}` : null))
 </script>
 
 <template>

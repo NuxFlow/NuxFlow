@@ -1,5 +1,7 @@
+import { defineTask } from 'nitropack/runtime'
 import { publishScheduled } from '../scheduled/publish-scheduled'
 import type { ScheduledCloudflareContext } from '../scheduled/publish-scheduled'
+import { getCloudflareContext } from '../utils/cf-env'
 
 export default defineTask({
   meta: {
@@ -15,7 +17,7 @@ export default defineTask({
     try {
       // The cron run's env + ExecutionContext — needed to deliver plugin hooks for what
       // this run publishes (see publishScheduled).
-      const cloudflare = (event?.context as { cloudflare?: ScheduledCloudflareContext } | undefined)?.cloudflare
+      const cloudflare = getCloudflareContext(event) as ScheduledCloudflareContext | undefined
       const result = await publishScheduled(cloudflare)
       return { result }
     } catch (err) {

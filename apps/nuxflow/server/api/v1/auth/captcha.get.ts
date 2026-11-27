@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { getSignInCaptcha } from '../../../utils/sign-in-captcha'
 import { enabledSocialProviders } from '../../../utils/better-auth'
 

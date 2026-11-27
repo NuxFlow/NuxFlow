@@ -19,7 +19,7 @@ const isColor = computed(() => props.proposal.type === 'setting' && ASSISTANT_SE
 async function apply() {
   const p = props.proposal
   if (p.type !== 'setting') return
-  const ok = await run(() => $fetch<unknown>('/api/v1/settings', {
+  const ok = await run(() => $fetch<Record<string, unknown>>('/api/v1/settings', {
     method: 'PATCH',
     body: {
       ...assistantSettingsPatch({ [p.key]: p.value }),
@@ -33,7 +33,7 @@ async function undo() {
   const p = props.proposal
   if (p.type !== 'setting') return
   // A plain save of the old value: undoing is the person's own change, not an AI one.
-  const ok = await run(() => $fetch<unknown>('/api/v1/settings', { method: 'PATCH', body: assistantSettingsPatch({ [p.key]: p.current }) }).then(() => true), {
+  const ok = await run(() => $fetch<Record<string, unknown>>('/api/v1/settings', { method: 'PATCH', body: assistantSettingsPatch({ [p.key]: p.current }) }).then(() => true), {
     successTitle: `${p.label} put back`,
     errorTitle: `Couldn't put ${p.label.toLowerCase()} back`,
     key: 'undo',

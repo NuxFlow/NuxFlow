@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { runScheduledBackups } from '../scheduled/scheduled-backups'
 
 export default defineTask({

@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { subscriptions } from '@nuxflow/db/schema'
 import { and, eq, inArray } from 'drizzle-orm'
 import { useDb } from '../../../utils/db'

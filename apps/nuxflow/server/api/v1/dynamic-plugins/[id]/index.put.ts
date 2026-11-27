@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam } from 'h3'
 import { useDb } from '../../../../utils/db'
 import { requireRoleOrApiKey } from '../../../../utils/permissions'
 import { writeAuditLog } from '../../../../utils/audit'

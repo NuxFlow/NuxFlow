@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam } from 'h3'
 import { useDb } from '../../../utils/db'
 import { requireAuth, canEditContentItem, roleAtLeast } from '../../../utils/permissions'
 import { getContentItemOrThrow } from '../../../utils/content-queries'

@@ -46,7 +46,7 @@ async function link() {
   if (!picked.value || !locale.value) return
   const url: string = `/api/v1/content/${picked.value.id}`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'PATCH', body: { sourceItemId: props.itemId, locale: locale.value } })
+    await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { sourceItemId: props.itemId, locale: locale.value } })
     open.value = false
     picked.value = null
     search.value = ''

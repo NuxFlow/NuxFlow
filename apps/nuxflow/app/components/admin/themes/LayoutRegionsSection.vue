@@ -48,7 +48,7 @@ const savingLayout = computed(() => isRunning('save'))
 
 async function saveLayout() {
   await run(async () => {
-    await $fetch<unknown>('/api/v1/settings', {
+    await $fetch<Record<string, unknown>>('/api/v1/settings', {
       method: 'PATCH',
       body: {
         settings: {

@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader } from 'h3'
 import { withEdgeCache } from '../utils/edge-cache'
 import { requireSiteId } from '../utils/site-context'
 import { buildPodcastFeed } from '../utils/podcast'

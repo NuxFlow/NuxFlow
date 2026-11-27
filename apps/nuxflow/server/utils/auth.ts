@@ -1,3 +1,4 @@
+import { parseCookies } from 'h3'
 import type { H3Event } from 'h3'
 import { getSiteSession } from './site-auth'
 import { accountsUrl, isTenantHostInCentralMode } from './accounts-origin'

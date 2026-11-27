@@ -1,3 +1,4 @@
+import { defineEventHandler, getRequestURL } from 'h3'
 import { isCrossOriginUnsafeRequest } from '../utils/csrf'
 
 // Runs for every /api/** route, including /api/auth (Better Auth has its own origin

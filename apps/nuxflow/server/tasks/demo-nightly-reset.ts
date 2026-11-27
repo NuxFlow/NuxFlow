@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { demoNightlyReset } from '../scheduled/demo-reset'
 
 export default defineTask({

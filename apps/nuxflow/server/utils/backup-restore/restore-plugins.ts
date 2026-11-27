@@ -23,7 +23,7 @@ import { ownBlockDefinitions, parseCapabilitiesText, verifyArtifacts } from '../
 import { buildStoredPluginSettings } from '../plugin-settings'
 import { STORAGE_LIMITS } from '../plugin-api'
 import type { PluginCapabilities } from '../../../shared/lib/plugin-permissions'
-import type { BackupDynamicPlugin, NuxFlowBackup, RestoreOptions, RestoreResult } from '../backup-types'
+import type { BackupDynamicPlugin, NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 
 // Restores a single plugin entry from the backup. Every early exit increments the
 // appropriate result counter and returns rather than throwing — a single bad/tampered

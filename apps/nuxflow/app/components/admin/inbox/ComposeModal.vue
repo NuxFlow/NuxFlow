@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { EMAIL_RE } from '#shared/lib/email'
 import {
   MAX_OUTBOUND_ATTACHMENTS,
   MAX_OUTBOUND_ATTACHMENT_BYTES,
@@ -31,7 +32,6 @@ const mailboxOptions = computed(() => [
 ])
 
 const typedCc = computed(() => ccText.value.split(/[\s,;]+/).map(a => a.trim()).filter(Boolean))
-const EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
 const toProblem = computed(() => {
   const v = to.value.trim()
   if (!v) return ''

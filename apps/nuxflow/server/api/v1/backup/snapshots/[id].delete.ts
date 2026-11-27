@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam } from 'h3'
 import { requireRole } from '../../../../utils/permissions'
 import { requireSiteId } from '../../../../utils/site-context'
 import { writeAuditLog } from '../../../../utils/audit'

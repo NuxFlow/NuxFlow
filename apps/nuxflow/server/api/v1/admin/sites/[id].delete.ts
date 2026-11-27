@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam } from 'h3'
 import type { H3Event } from 'h3'
 import { requireSuperAdmin } from '../../../../utils/permissions'
 import { requireControlPlane } from '../../../../utils/control-plane'

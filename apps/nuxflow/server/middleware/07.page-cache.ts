@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader, setResponseStatus } from 'h3'
 import { getEdgeCache } from '../utils/edge-cache'
 import { isPageCacheEligible, PAGE_BROWSER_CACHE_CONTROL, pageCacheRequest } from '../utils/page-cache'
 import { currentCacheVersion } from '../utils/cache-version'

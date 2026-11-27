@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam } from 'h3'
 import { and, eq } from 'drizzle-orm'
 import { emailMessages, mailboxes } from '@nuxflow/db/schema'
 import { useDb } from '../../../utils/db'

@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { isPublicRegistrationOpen } from '../../../utils/registration'
 
 export default defineEventHandler(async (event) => {

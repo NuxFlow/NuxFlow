@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { requireRole } from '../../utils/permissions'
 import { isDemoMode } from '../../utils/demo-mode'
 import { buildSetupChecklist, gatherSetupChecklistInputs, getChecklistPreferences } from '../../utils/setup-checklist'

@@ -10,7 +10,7 @@ import { twoFactorClient } from 'better-auth/client/plugins'
 function resolveAuthOrigin(): string {
   let origin = useRuntimeConfig().public.siteUrl as string
 
-  if (typeof window !== 'undefined') {
+  if (import.meta.client) {
     try { origin = window.location.origin } catch { /* keep runtimeConfig fallback */ }
   }
 

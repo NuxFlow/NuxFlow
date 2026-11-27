@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { consentLogs } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'

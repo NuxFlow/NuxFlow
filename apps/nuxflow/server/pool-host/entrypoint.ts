@@ -1,3 +1,4 @@
+import { setFallbackEnv } from '../utils/cf-env'
 // The private admin entrypoint of a member pool (server/utils/control-plane.ts), exported
 // from the Worker by server/cloudflare-entry.ts. It isn't reachable from the internet: only
 // a Worker with a service binding to this one (the platform's control plane — see
@@ -24,7 +25,7 @@ type Input<F> = F extends (event: H3Event, input: infer I) => unknown ? I : neve
 export class NuxflowPoolAdmin extends WorkerEntrypoint<Record<string, unknown>> {
   private async run<T>(name: string, fn: (event: H3Event) => Promise<T>, siteId?: string): Promise<T> {
     // As in the plugin entrypoints: utilities reading the env without an event find it here.
-    globalThis.__env__ = this.env as NuxFlowCloudflareEnv
+    setFallbackEnv(this.env as NuxFlowCloudflareEnv)
     const event = createSystemEvent({ env: this.env, ctx: this.ctx, siteId })
     try {
       // A brand-new pool may hear from its control plane before serving any request.

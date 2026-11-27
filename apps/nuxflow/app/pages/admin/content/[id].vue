@@ -581,7 +581,7 @@ async function makeHomepage() {
   await runAction(async () => {
     await save()
     const url: string = `/api/v1/content/${id.value}/make-homepage`
-    await $fetch<unknown>(url, { method: 'POST' })
+    await $fetch<Record<string, unknown>>(url, { method: 'POST' })
     formSeeded = false
     dirty.value = false
     await refresh()

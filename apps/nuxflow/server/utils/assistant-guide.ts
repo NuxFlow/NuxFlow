@@ -1,3 +1,4 @@
+import { useStorage } from 'nitropack/runtime'
 // The admin AI helper answers "how do I…?" from NuxFlow's own user guide (docs/
 // user-guide.md, bundled as the `docs` server asset — see nuxt.config.ts). The guide is
 // split at its headings and the few sections that best match the question go into the

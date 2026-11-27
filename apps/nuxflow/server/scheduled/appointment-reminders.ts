@@ -1,3 +1,4 @@
+import { getFallbackEnv } from '../utils/cf-env'
 import { inArray } from 'drizzle-orm'
 import { sites } from '@nuxflow/db/schema'
 import { useDb } from '../utils/db'
@@ -17,7 +18,7 @@ export async function sendAppointmentReminders(cloudflare?: ScheduledCloudflareC
   for (const row of due) {
     const domain = domains.get(row.siteId)
     if (!domain) continue
-    const event = createSystemEvent({ env: cloudflare?.env ?? globalThis.__env__, ctx: cloudflare?.context, siteId: row.siteId, host: domain })
+    const event = createSystemEvent({ env: cloudflare?.env ?? getFallbackEnv(), ctx: cloudflare?.context, siteId: row.siteId, host: domain })
     event.context.publicOrigin = `https://${domain}`
     try {
       if (await sendAppointmentReminder(event, row)) reminded++

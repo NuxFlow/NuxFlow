@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { useDb } from '../../../utils/db'
 import { requireRole, roleAtLeast } from '../../../utils/permissions'
 import { apiKeys } from '@nuxflow/db/schema'

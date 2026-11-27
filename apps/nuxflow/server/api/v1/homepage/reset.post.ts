@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { contentItems, contentRevisions } from '@nuxflow/db/schema'
 import { and, eq, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'

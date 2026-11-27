@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader } from 'h3'
 import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 import { contentItems, contentTypes } from '@nuxflow/db/schema'
 import { useReplicaDb } from '../../utils/db'

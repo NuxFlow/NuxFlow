@@ -1,3 +1,5 @@
+import { getMethod, getRequestHeader, getRequestURL } from 'h3'
+import { defineNitroPlugin } from 'nitropack/runtime'
 import { httpErrorStatus } from '../utils/errors'
 
 export default defineNitroPlugin((nitro) => {

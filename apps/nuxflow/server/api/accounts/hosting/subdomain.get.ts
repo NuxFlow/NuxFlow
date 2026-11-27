@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { checkSubdomain, hostingContext } from '../../../utils/hosting-billing'
 import { rateLimit } from '../../../utils/rate-limit'

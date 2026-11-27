@@ -162,7 +162,7 @@ async function runImport() {
 
     // 3. Finalize (rebuild search index & purge caches)
     const finishUrl: string = '/api/v1/import/wordpress/finish'
-    await $fetch<unknown>(finishUrl, { method: 'POST', body: { importId } })
+    await $fetch<Record<string, unknown>>(finishUrl, { method: 'POST', body: { importId } })
     result.value = { imported, skipped, tags: tagIds.size, categories: catIds.size }
     parsedItems.value = []
   }

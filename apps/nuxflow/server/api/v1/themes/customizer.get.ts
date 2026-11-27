@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { themes } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { requireRole } from '../../../utils/permissions'

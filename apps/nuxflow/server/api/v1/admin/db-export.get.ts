@@ -1,4 +1,4 @@
-import { sendStream } from 'h3'
+import { sendStream, defineEventHandler, setHeader } from 'h3'
 import { requireSuperAdmin } from '../../../utils/permissions'
 import { prepareD1Dump, streamD1TableData } from '../../../utils/d1-export'
 import { writeAuditLog } from '../../../utils/audit'

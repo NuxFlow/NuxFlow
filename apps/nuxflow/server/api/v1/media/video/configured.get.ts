@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { requireRole } from '../../../../utils/permissions'
 import { requireSiteId } from '../../../../utils/site-context'
 import { useDb } from '../../../../utils/db'

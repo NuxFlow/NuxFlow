@@ -3,7 +3,7 @@
 // envelope is filled in before the content is validated with the backup schema. Only the
 // parts a starter may carry are kept. Import-free of request code: the catalog build script
 // (scripts/starters/build.ts) runs the same check, so a broken starter fails when it's built.
-import { nuxFlowBackupSchema, type NuxFlowBackup } from '../backup-types'
+import { nuxFlowBackupSchema, type NuxFlowBackup } from '../backup-restore/types'
 
 export function parseStarterDemo(text: string): NuxFlowBackup {
   let json: unknown

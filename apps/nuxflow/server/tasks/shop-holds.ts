@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { sweepShopHolds } from '../scheduled/shop-holds'
 
 export default defineTask({

@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader } from 'h3'
 import { getSiteInfo } from '../utils/site-info'
 import { resolveStringSetting } from '../utils/settings'
 

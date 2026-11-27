@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { requireRole } from '../../../utils/permissions'
 import { saveSetting } from '../../../utils/settings'
 import { generateVapidKeys } from '../../../utils/webpush'

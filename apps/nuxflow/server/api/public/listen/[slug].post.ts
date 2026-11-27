@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam, setHeader } from 'h3'
 import { createWorkersAI } from 'workers-ai-provider'
 import { generateSpeech } from 'ai'
 import { useReplicaDb } from '../../../utils/db'
