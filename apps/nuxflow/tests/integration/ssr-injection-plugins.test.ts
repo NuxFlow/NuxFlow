@@ -113,11 +113,11 @@ describe('site-settings-resolver', () => {
     expect(auto.htmlAttrs).toEqual([])
   })
 
-  it('injects a valid primary colour everywhere, and the block palette on public pages only', async () => {
+  it('injects the public site primary colour and block palette on public pages only, never bleeding into admin', async () => {
     await setSetting('theme.primary_color', '#ff0066')
     const admin = blank()
     await renderSettings(admin, { event: ev({ path: '/admin' }) })
-    expect(admin.head.join('')).toContain('--nuxflow-primary:#ff0066')
+    expect(admin.head.join('')).not.toContain('--nuxflow-primary')
     expect(admin.head.join('')).not.toContain('--ui-color-primary')
 
     const pub = blank()

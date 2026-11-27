@@ -1,4 +1,5 @@
 import type { Role } from '~/utils/admin-nav'
+import type { SiteFeatures } from '#shared/lib/site-features'
 
 export interface AdminAccess {
   role: Role | null
@@ -11,6 +12,8 @@ export interface AdminAccess {
   demo?: boolean
   /** Whether AI features are enabled and configured for this site. */
   ai?: { available: boolean; reason?: 'disabled' | 'demo' | 'unconfigured' }
+  /** Optional admin feature modules toggled on/off in Admin → Features. */
+  features?: SiteFeatures
 }
 
 // Same useState null-sentinel pattern as 01.session.global.ts's auth:user — fetched once

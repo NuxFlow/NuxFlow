@@ -198,37 +198,37 @@ const share = (rows: Row[], views: number) => `${Math.round((views / Math.max(1,
 </script>
 
 <template>
-  <div class="max-w-6xl mx-auto space-y-6">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <div class="flex items-center gap-2.5">
-          <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Analytics</h1>
-          <UBadge v-if="report" color="success" variant="soft" size="sm" class="inline-flex items-center gap-1.5">
-            <span class="size-2 rounded-full bg-green-500 animate-pulse" />
-            {{ fmt(report.liveViews) }} in last 5 min
-          </UBadge>
-        </div>
-        <p class="text-sm text-gray-500 mt-0.5">Page views on this site — no cookies, nothing stored about your visitors</p>
+  <AdminPage
+    description="Page views on this site — no cookies, nothing stored about your visitors."
+    width="wide"
+  >
+    <template #title>
+      <div class="flex items-center gap-2.5">
+        <h1 class="text-xl font-semibold tracking-tight text-highlighted">Analytics</h1>
+        <UBadge v-if="report" color="success" variant="soft" size="sm" class="inline-flex items-center gap-1.5">
+          <span class="size-2 rounded-full bg-green-500 animate-pulse" />
+          {{ fmt(report.liveViews) }} in last 5 min
+        </UBadge>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
-        <UFieldGroup>
-          <UButton
-            v-for="r in RANGES"
-            :key="r.value"
-            size="sm"
-            :variant="days === r.value ? 'solid' : 'outline'"
-            :color="days === r.value ? 'primary' : 'neutral'"
-            @click="days = r.value"
-          >
-            {{ r.label }}
-          </UButton>
-        </UFieldGroup>
-        <UButton v-if="report" variant="outline" color="neutral" size="sm" icon="i-lucide-download" @click="exportCsv">
-          Export CSV
+    </template>
+    <template #actions>
+      <UFieldGroup>
+        <UButton
+          v-for="r in RANGES"
+          :key="r.value"
+          size="sm"
+          :variant="days === r.value ? 'solid' : 'outline'"
+          :color="days === r.value ? 'primary' : 'neutral'"
+          @click="days = r.value"
+        >
+          {{ r.label }}
         </UButton>
-        <UButton variant="ghost" size="sm" icon="i-lucide-refresh-cw" :loading="pending" aria-label="Refresh" @click="() => refresh()" />
-      </div>
-    </div>
+      </UFieldGroup>
+      <UButton v-if="report" variant="outline" color="neutral" size="sm" icon="i-lucide-download" @click="exportCsv">
+        Export CSV
+      </UButton>
+      <UButton variant="ghost" color="neutral" size="sm" icon="i-lucide-refresh-cw" :loading="pending" aria-label="Refresh" @click="() => refresh()" />
+    </template>
 
     <div v-if="activeFilterChips.length" class="flex flex-wrap items-center gap-2">
       <span class="text-xs text-gray-500">Filtered by:</span>
@@ -390,5 +390,5 @@ const share = (rows: Row[], views: number) => `${Math.round((views / Math.max(1,
         </template>
       </template>
     </template>
-  </div>
+  </AdminPage>
 </template>

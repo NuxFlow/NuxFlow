@@ -93,11 +93,11 @@ async function downloadExport() {
 </script>
 
 <template>
-  <div class="max-w-4xl mx-auto space-y-6">
-    <div>
-      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Database</h1>
-      <p class="text-sm text-gray-500 mt-0.5">Instance-wide D1 size, per-site breakdown, and a raw SQL export</p>
-    </div>
+  <AdminPage
+    title="Database"
+    description="Instance-wide D1 size, per-site breakdown, and a raw SQL export."
+    width="default"
+  >
 
     <!-- Database size -->
     <UCard>
@@ -296,5 +296,5 @@ async function downloadExport() {
     </UCard>
 
     <AdminSearchIndexCard />
-  </div>
+  </AdminPage>
 </template>

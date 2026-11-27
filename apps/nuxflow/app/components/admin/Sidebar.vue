@@ -6,24 +6,40 @@ const emit = defineEmits<{ toggleCollapse: [] }>()
 
 const { user, signOutAndLeave } = useUserSession()
 const route = useRoute()
+const router = useRouter()
 
 await fetchAdminAccess()
 // Read through the shared state, not the fetched value, so the menu follows changes made
-// on another admin page (e.g. Super Admin → Platform showing or hiding Plans/Usage).
+// on another admin page (e.g. Super Admin → Platform showing or hiding Plans/Usage, or
+// Admin → Features hiding/showing modules).
 const accessState = useAdminAccessState()
 const access = computed(() => accessState.value ?? null)
+const isSuperAdmin = computed(() => Boolean(access.value?.isSuperAdmin))
+
+// Site Admin ↔ Server Admin mode: automatically follows the active route so deep links
+// always land in the right workspace, and clicking the switcher navigates between them.
+const workspaceMode = computed<'site' | 'server'>(() =>
+  isSuperAdmin.value && (route.path === '/admin/super' || route.path.startsWith('/admin/super/'))
+    ? 'server'
+    : 'site',
+)
+
+function switchWorkspace(mode: 'site' | 'server') {
+  if (mode === workspaceMode.value) return
+  void router.push(mode === 'server' ? '/admin/super/sites' : '/admin')
+}
 
 const inboxUnread = useInboxUnreadState()
-const canSeeInbox = computed(() => roleAtLeast(access.value?.role, 'editor') || !!access.value?.isSuperAdmin)
+const canSeeInbox = computed(() => (roleAtLeast(access.value?.role, 'editor') || !!access.value?.isSuperAdmin) && access.value?.features?.audience !== false)
 onMounted(() => {
   if (canSeeInbox.value) void fetchInboxUnread()
 })
 
 // Filtered against the same rule table 02.admin-role-guard.global.ts enforces navigation
 // against — see app/utils/admin-nav.ts. A user only ever sees links to sections their role
-// can actually use.
+// can use AND whose feature module is currently switched on in Admin → Features.
 function visibleEntries(items: AdminNavItem[]) {
-  return groupNavItems(items.filter(item => !item.hidden && canAccessNavItem(item, access.value)))
+  return groupNavItems(items.filter(item => !item.hidden && canAccessNavItem(item, access.value) && isNavItemEnabled(item, access.value)))
 }
 
 // The editor reports what it's editing; the list says so in its URL.
@@ -64,7 +80,7 @@ watch(activeGroup, () => { openGroups.value = withActiveGroup(openGroups.value) 
 
 // ── What the menu component draws ────────────────────────────────────────────
 function linkClass(active: boolean) {
-  return active ? 'nav-active' : 'text-gray-600 hover:bg-black/5 dark:text-gray-400 dark:hover:bg-white/5'
+  return active ? 'nav-active' : 'text-toned hover:bg-elevated hover:text-highlighted'
 }
 
 function itemBadge(to: string): NavigationMenuItem['badge'] {
@@ -78,13 +94,15 @@ function itemBadge(to: string): NavigationMenuItem['badge'] {
   return undefined
 }
 
+function toFlatLink(item: AdminNavItem): NavigationMenuItem {
+  const active = item.to === activeTo.value
+  const badge = itemBadge(item.to)
+  return { label: item.label, icon: item.icon, to: item.to, active, class: linkClass(active), ...(badge ? { badge } : {}) }
+}
+
 function toMenuItem(entry: AdminNavEntry): NavigationMenuItem {
   if (entry.kind === 'link') {
-    // `active` is always set, so exactly one link is lit: left to itself the component would
-    // also light every link whose path is a prefix of this page's.
-    const active = entry.item.to === activeTo.value
-    const badge = itemBadge(entry.item.to)
-    return { label: entry.item.label, icon: entry.item.icon, to: entry.item.to, active, class: linkClass(active), ...(badge ? { badge } : {}) }
+    return toFlatLink(entry.item)
   }
   // A group is only lit when the link it holds can't be seen.
   const holdsActive = entry.items.some(item => item.to === activeTo.value)
@@ -98,26 +116,29 @@ function toMenuItem(entry: AdminNavEntry): NavigationMenuItem {
     active,
     class: linkClass(active),
     ...(groupBadge ? { badge: groupBadge } : {}),
-    children: entry.items.map((item) => {
-      const childActive = item.to === activeTo.value
-      const badge = itemBadge(item.to)
-      return { label: item.label, icon: item.icon, to: item.to, active: childActive, class: linkClass(childActive), ...(badge ? { badge } : {}) }
-    }),
+    children: entry.items.map(toFlatLink),
   }
 }
 
-// Two lists, so the menu draws a line between this site and the platform as a whole.
-const menuItems = computed(() => [ADMIN_NAV, SUPER_ADMIN_NAV]
-  .map(items => visibleEntries(items).map(toMenuItem))
-  .filter(list => list.length > 0))
+// In Server Admin mode, show the flat platform links directly; in Site Admin mode, show the site groups.
+const menuItems = computed<NavigationMenuItem[][]>(() => {
+  if (workspaceMode.value === 'server') {
+    const items = SUPER_ADMIN_NAV
+      .filter(item => !item.hidden && canAccessNavItem(item, access.value))
+      .map(toFlatLink)
+    return items.length ? [items] : []
+  }
+  const siteEntries = visibleEntries(ADMIN_NAV).map(toMenuItem)
+  return siteEntries.length ? [siteEntries] : []
+})
 
 const menuUi = {
-  link: 'gap-3 px-3 py-2 rounded-xl',
+  link: 'gap-2.5 px-2.5 py-1.5 rounded-lg text-sm',
   linkLeadingIcon: 'size-4 text-current group-hover:text-current',
   linkTrailingIcon: 'size-4 text-current group-hover:text-current',
   list: 'space-y-0.5',
   childList: 'mt-0.5 space-y-0.5',
-  childLink: 'gap-3 items-center px-3 py-2 rounded-xl font-medium',
+  childLink: 'gap-2.5 items-center px-2.5 py-1.5 rounded-lg text-sm font-medium',
   childLinkIcon: 'size-4 text-current group-hover:text-current',
 }
 </script>
@@ -126,19 +147,18 @@ const menuUi = {
   <div class="h-full flex flex-col">
     <!-- Logo + collapse toggle -->
     <div
-      class="h-16 flex items-center shrink-0 gap-2"
-      :class="collapsed ? 'px-2' : 'px-5'"
-      style="border-bottom: 1px solid var(--glass-xl-border);"
+      class="h-14 flex items-center shrink-0 gap-2 border-b border-default"
+      :class="collapsed ? 'px-2' : 'px-4'"
     >
-      <div class="flex items-center gap-2.5 flex-1 min-w-0">
-        <div class="w-8 h-8 rounded-xl bg-primary-500 flex items-center justify-center shadow-md shadow-primary-500/30 shrink-0">
-          <UIcon name="i-lucide-layers" class="w-4 h-4 text-white" />
+      <NuxtLink to="/admin" class="flex items-center gap-2.5 flex-1 min-w-0">
+        <div class="w-7 h-7 rounded-lg bg-primary flex items-center justify-center shadow-xs shrink-0">
+          <UIcon name="i-lucide-layers" class="w-4 h-4 text-inverted" />
         </div>
-        <span v-if="!collapsed" class="font-bold text-gray-900 dark:text-white tracking-tight">NuxFlow</span>
-      </div>
+        <span v-if="!collapsed" class="font-bold text-highlighted tracking-tight truncate">NuxFlow</span>
+      </NuxtLink>
       <button
-        class="flex items-center justify-center w-7 h-7 rounded-lg text-gray-400 hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
-        :class="{ 'hidden md:flex': true }"
+        type="button"
+        class="hidden md:flex items-center justify-center w-7 h-7 rounded-lg text-muted hover:bg-elevated hover:text-highlighted transition-colors shrink-0 cursor-pointer"
         :title="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
         @click="emit('toggleCollapse')"
       >
@@ -146,8 +166,48 @@ const menuUi = {
       </button>
     </div>
 
+    <!-- Site Admin ↔ Server Admin workspace switcher (Super Admins only) -->
+    <div v-if="isSuperAdmin" class="shrink-0 border-b border-default" :class="collapsed ? 'p-2' : 'px-3 py-2.5'">
+      <div v-if="collapsed" class="flex justify-center">
+        <UTooltip :text="workspaceMode === 'server' ? 'Switch to Site Admin' : 'Switch to Server Admin'">
+          <UButton
+            :icon="workspaceMode === 'server' ? 'i-lucide-shield' : 'i-lucide-layout-grid'"
+            :color="workspaceMode === 'server' ? 'warning' : 'neutral'"
+            variant="soft"
+            size="xs"
+            :aria-label="workspaceMode === 'server' ? 'Switch to Site Admin' : 'Switch to Server Admin'"
+            @click="switchWorkspace(workspaceMode === 'server' ? 'site' : 'server')"
+          />
+        </UTooltip>
+      </div>
+      <div v-else class="grid grid-cols-2 gap-1 p-1 rounded-lg bg-elevated border border-default">
+        <button
+          type="button"
+          class="flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer"
+          :class="workspaceMode === 'site'
+            ? 'bg-default text-highlighted shadow-xs'
+            : 'text-muted hover:text-highlighted'"
+          @click="switchWorkspace('site')"
+        >
+          <UIcon name="i-lucide-layout-grid" class="size-3.5 shrink-0" />
+          <span>Site</span>
+        </button>
+        <button
+          type="button"
+          class="flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer"
+          :class="workspaceMode === 'server'
+            ? 'bg-default text-highlighted shadow-xs'
+            : 'text-muted hover:text-highlighted'"
+          @click="switchWorkspace('server')"
+        >
+          <UIcon name="i-lucide-shield" class="size-3.5 shrink-0" />
+          <span>Server</span>
+        </button>
+      </div>
+    </div>
+
     <!-- Nav -->
-    <div class="flex-1 overflow-y-auto py-4" :class="collapsed ? 'px-2' : 'px-3'">
+    <div class="flex-1 overflow-y-auto py-3" :class="collapsed ? 'px-2' : 'px-2.5'">
       <UNavigationMenu
         :model-value="openGroups"
         :items="menuItems"
@@ -163,23 +223,23 @@ const menuUi = {
     </div>
 
     <!-- User footer -->
-    <div class="shrink-0 p-3" style="border-top: 1px solid var(--glass-xl-border);">
+    <div class="shrink-0 p-2.5 border-t border-default">
       <div v-if="collapsed" class="flex flex-col items-center gap-2">
         <NuxtLink to="/admin/account" aria-label="My account" title="My account">
           <UAvatar :src="user?.image ?? undefined" :alt="user?.name" size="sm" />
         </NuxtLink>
-        <UButton variant="ghost" size="xs" icon="i-lucide-log-out" aria-label="Sign out" @click="signOutAndLeave()" />
+        <UButton variant="ghost" color="neutral" size="xs" icon="i-lucide-log-out" aria-label="Sign out" @click="signOutAndLeave()" />
       </div>
-      <div v-else class="flex items-center gap-3 px-2 py-2 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
+      <div v-else class="flex items-center gap-2.5 px-2 py-1.5 rounded-lg hover:bg-elevated transition-colors">
         <!-- Your profile, password, passkeys and notification settings -->
-        <NuxtLink to="/admin/account" class="flex flex-1 min-w-0 items-center gap-3" title="My account">
+        <NuxtLink to="/admin/account" class="flex flex-1 min-w-0 items-center gap-2.5" title="My account">
           <UAvatar :src="user?.image ?? undefined" :alt="user?.name" size="sm" />
           <div class="flex-1 min-w-0">
-            <p class="text-sm font-medium text-gray-900 dark:text-white truncate">{{ user?.name }}</p>
-            <p class="text-xs text-gray-500 dark:text-gray-400 truncate">My account</p>
+            <p class="text-sm font-medium text-highlighted truncate">{{ user?.name }}</p>
+            <p class="text-xs text-muted truncate">My account</p>
           </div>
         </NuxtLink>
-        <UButton variant="ghost" size="xs" icon="i-lucide-log-out" aria-label="Sign out" @click="signOutAndLeave()" />
+        <UButton variant="ghost" color="neutral" size="xs" icon="i-lucide-log-out" aria-label="Sign out" @click="signOutAndLeave()" />
       </div>
     </div>
   </div>

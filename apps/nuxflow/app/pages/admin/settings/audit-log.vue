@@ -79,12 +79,10 @@ const columns = [
 </script>
 
 <template>
-  <div class="space-y-4">
-    <UButton to="/admin/settings" icon="i-lucide-arrow-left" variant="link" color="neutral" size="sm" class="px-0">Settings</UButton>
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <h1 class="text-xl font-bold text-gray-900 dark:text-white">Audit log</h1>
+  <AdminPage title="Audit log" back-to="/admin/settings" back-label="Settings" width="wide">
+    <template #actions>
       <USelect v-model="resource" :items="resourceOptions" size="sm" class="w-44" aria-label="What changed" />
-    </div>
+    </template>
 
     <UCard>
       <UTable :data="logs" :columns="columns">
@@ -115,5 +113,5 @@ const columns = [
         </UButton>
       </div>
     </UCard>
-  </div>
+  </AdminPage>
 </template>

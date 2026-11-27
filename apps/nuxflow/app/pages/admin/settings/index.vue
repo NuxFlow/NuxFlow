@@ -22,27 +22,34 @@ const { data, error: loadError, refresh } = await useFetch<SiteSettingsResponse>
 // Danger zone deletes the whole site, which only a super admin may do (settings/index.delete.ts).
 const access = useAdminAccessState()
 const allTabs = [
-  { label: 'General', icon: 'i-lucide-settings' },
-  { label: 'Translations', icon: 'i-lucide-languages' },
-  { label: 'Appearance', icon: 'i-lucide-palette' },
-  { label: 'Business', icon: 'i-lucide-store' },
-  { label: 'Appointments', icon: 'i-lucide-calendar-clock' },
-  { label: 'Podcast', icon: 'i-lucide-podcast' },
-  { label: 'Cookies', icon: 'i-lucide-cookie' },
-  { label: 'Email', icon: 'i-lucide-mail' },
-  { label: 'Payments', icon: 'i-lucide-credit-card' },
-  { label: 'Media', icon: 'i-lucide-hard-drive' },
-  { label: 'Integrations', icon: 'i-lucide-plug' },
-  { label: 'AI Settings', icon: 'i-lucide-bot' },
-  { label: 'Push', icon: 'i-lucide-bell' },
-  { label: 'Security', icon: 'i-lucide-shield-check' },
-  { label: 'Danger zone', icon: 'i-lucide-triangle-alert' },
+  { key: 'General', label: 'General', icon: 'i-lucide-settings', group: 'Site' },
+  { key: 'Appearance', label: 'Appearance', icon: 'i-lucide-palette', group: 'Site' },
+  { key: 'Business', label: 'Business', icon: 'i-lucide-store', group: 'Site' },
+  { key: 'Translations', label: 'Translations', icon: 'i-lucide-languages', group: 'Site', feature: 'multilingual' as const },
+  { key: 'Appointments', label: 'Appointments', icon: 'i-lucide-calendar-clock', group: 'Modules', feature: 'appointments' as const },
+  { key: 'Podcast', label: 'Podcast', icon: 'i-lucide-podcast', group: 'Modules', feature: 'blog' as const },
+  { key: 'Payments', label: 'Payments', icon: 'i-lucide-credit-card', group: 'Modules' },
+  { key: 'Email', label: 'Email', icon: 'i-lucide-mail', group: 'Services' },
+  { key: 'Media', label: 'Media', icon: 'i-lucide-hard-drive', group: 'Services' },
+  { key: 'AI Settings', label: 'AI Settings', icon: 'i-lucide-bot', group: 'Services', feature: 'ai' as const },
+  { key: 'Push', label: 'Push', icon: 'i-lucide-bell', group: 'Services' },
+  { key: 'Cookies', label: 'Cookies', icon: 'i-lucide-cookie', group: 'Services' },
+  { key: 'Integrations', label: 'Integrations', icon: 'i-lucide-plug', group: 'Advanced' },
+  { key: 'Security', label: 'Security', icon: 'i-lucide-shield-check', group: 'Advanced' },
+  { key: 'Danger zone', label: 'Danger zone', icon: 'i-lucide-triangle-alert', group: 'Advanced' },
 ]
-const tabs = computed(() => allTabs.filter(t => t.label !== 'Danger zone' || access.value?.isSuperAdmin))
-const pageLinks = [
-  { label: 'API keys', icon: 'i-lucide-key-round', to: '/admin/settings/api-keys' },
-  { label: 'Audit log', icon: 'i-lucide-scroll-text', to: '/admin/settings/audit-log' },
-]
+const tabs = computed(() => allTabs.filter((t) => {
+  if (t.key === 'Danger zone' && !access.value?.isSuperAdmin) return false
+  if ('feature' in t && t.feature && access.value?.features?.[t.feature] === false) return false
+  return true
+}))
+const pageLinks = computed(() => {
+  if (access.value?.features?.developer === false) return []
+  return [
+    { label: 'API keys', icon: 'i-lucide-key-round', to: '/admin/settings/api-keys' },
+    { label: 'Audit log', icon: 'i-lucide-scroll-text', to: '/admin/settings/audit-log' },
+  ]
+})
 const route = useRoute()
 const active = ref(
   tabs.value.some(t => t.label === route.query.tab)
@@ -390,62 +397,29 @@ async function save() {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <h1 class="text-xl font-bold text-gray-900 dark:text-white">Settings</h1>
-
+  <AdminPage title="Settings" description="Configure your site identity, connected services, and security.">
     <UAlert v-if="loadError" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(loadError, 'Could not load your settings — reload the page before saving')" />
 
-    <div class="flex gap-6">
-      <!-- Sidebar nav -->
-      <nav class="w-48 shrink-0 space-y-0.5">
-        <button
-          v-for="tab in tabs"
-          :key="tab.label"
-          class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors text-left"
-          :class="active === tab.label
-            ? 'bg-primary-50 text-primary-700 dark:bg-primary-950 dark:text-primary-400'
-            : 'text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800'"
-          @click="active = tab.label"
-        >
-          <UIcon :name="tab.icon" class="w-4 h-4" />
-          {{ tab.label }}
-        </button>
-        <!-- Settings that are pages of their own rather than tabs; nothing else links to them. -->
-        <div class="pt-2 mt-2 border-t border-gray-200 dark:border-gray-800 space-y-0.5">
-          <NuxtLink
-            v-for="link in pageLinks"
-            :key="link.to"
-            :to="link.to"
-            class="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
-          >
-            <UIcon :name="link.icon" class="w-4 h-4" />
-            {{ link.label }}
-          </NuxtLink>
-        </div>
-      </nav>
-
-      <!-- Tab content -->
-      <div class="flex-1 space-y-4">
-        <AdminSettingsGeneralTab v-if="active === 'General'" v-model:general="general" :saving="saving" :on-save="save" />
-        <AdminSettingsTranslationsTab v-if="active === 'Translations'" />
-        <AdminSettingsAppearanceTab v-if="active === 'Appearance'" v-model:appearance="appearance" :saving="saving" :on-save="save" />
-        <AdminSettingsBusinessTab v-if="active === 'Business'" />
-        <AdminSettingsAppointmentsTab v-if="active === 'Appointments'" />
-        <AdminSettingsPodcastTab v-if="active === 'Podcast'" />
-        <AdminSettingsCookiesTab v-if="active === 'Cookies'" />
-        <AdminSettingsEmailTab v-if="active === 'Email'" v-model:email="email" :default-from="data?.emailDefaults?.fromAddress" :saving="saving" :on-save="save" />
-        <AdminSettingsPaymentsTab v-if="active === 'Payments'" v-model:payments="payments" :domain="general.domain" :saving="saving" :on-save="save" />
-        <AdminSettingsMediaTab v-if="active === 'Media'" v-model:cloudflare="cloudflare" v-model:r2="r2" :saving="saving" :on-save="save" :image-transformations-available="data?.imageTransformationsAvailable !== false" />
-        <AdminSettingsIntegrationsTab v-if="active === 'Integrations'" v-model:integrations="integrations" v-model:social="social" :domain="general.domain" :is-primary="isPrimarySite" :saving="saving" :on-save="save" />
-        <AdminSettingsAiTab v-if="active === 'AI Settings'" v-model:ai="ai" v-model:cloudflare="cloudflare" :ollama-available="data?.ollamaAvailable !== false" :hosted-ai="data?.hostedAi ?? null" :ai-usage="data?.aiUsage ?? null" />
-        <AdminSettingsPushTab v-if="active === 'Push'" v-model:push="push" :saving="saving" :on-save="save" />
-        <AdminSettingsSecurityTab v-if="active === 'Security'" v-model:security="security" />
-        <AdminSettingsDangerZoneTab
-          v-if="active === 'Danger zone' && data"
-          :site-id="data.site.id"
-          :site-name="data.site.name"
-        />
-      </div>
-    </div>
-  </div>
+    <AdminSectionTabs v-model="active" :tabs="tabs" :links="pageLinks">
+      <AdminSettingsGeneralTab v-if="active === 'General'" v-model:general="general" :saving="saving" :on-save="save" />
+      <AdminSettingsTranslationsTab v-if="active === 'Translations'" />
+      <AdminSettingsAppearanceTab v-if="active === 'Appearance'" v-model:appearance="appearance" :saving="saving" :on-save="save" />
+      <AdminSettingsBusinessTab v-if="active === 'Business'" />
+      <AdminSettingsAppointmentsTab v-if="active === 'Appointments'" />
+      <AdminSettingsPodcastTab v-if="active === 'Podcast'" />
+      <AdminSettingsCookiesTab v-if="active === 'Cookies'" />
+      <AdminSettingsEmailTab v-if="active === 'Email'" v-model:email="email" :default-from="data?.emailDefaults?.fromAddress" :saving="saving" :on-save="save" />
+      <AdminSettingsPaymentsTab v-if="active === 'Payments'" v-model:payments="payments" :domain="general.domain" :saving="saving" :on-save="save" />
+      <AdminSettingsMediaTab v-if="active === 'Media'" v-model:cloudflare="cloudflare" v-model:r2="r2" :saving="saving" :on-save="save" :image-transformations-available="data?.imageTransformationsAvailable !== false" />
+      <AdminSettingsIntegrationsTab v-if="active === 'Integrations'" v-model:integrations="integrations" v-model:social="social" :domain="general.domain" :is-primary="isPrimarySite" :saving="saving" :on-save="save" />
+      <AdminSettingsAiTab v-if="active === 'AI Settings'" v-model:ai="ai" v-model:cloudflare="cloudflare" :ollama-available="data?.ollamaAvailable !== false" :hosted-ai="data?.hostedAi ?? null" :ai-usage="data?.aiUsage ?? null" />
+      <AdminSettingsPushTab v-if="active === 'Push'" v-model:push="push" :saving="saving" :on-save="save" />
+      <AdminSettingsSecurityTab v-if="active === 'Security'" v-model:security="security" />
+      <AdminSettingsDangerZoneTab
+        v-if="active === 'Danger zone' && data"
+        :site-id="data.site.id"
+        :site-name="data.site.name"
+      />
+    </AdminSectionTabs>
+  </AdminPage>
 </template>

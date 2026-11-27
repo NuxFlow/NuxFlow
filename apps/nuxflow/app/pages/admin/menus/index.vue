@@ -74,21 +74,21 @@ onMounted(() => { if (!data.value) refresh() })
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div class="flex items-center justify-between">
-      <div>
-        <h1 class="text-xl font-bold text-gray-900 dark:text-white">Navigation</h1>
-        <p class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">Manage menus for your site header, footer, and sidebar</p>
-      </div>
+  <AdminPage
+    title="Navigation"
+    description="Manage menus for your site header, footer, and sidebar."
+    width="wide"
+  >
+    <template #actions>
       <UButton icon="i-lucide-plus" @click="showCreate = true">New menu</UButton>
-    </div>
+    </template>
 
     <!-- Empty state -->
-    <div v-if="menus.length === 0" class="text-center py-16 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800">
-      <UIcon name="i-lucide-navigation" class="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-3" />
-      <p class="font-medium text-gray-900 dark:text-white">No menus yet</p>
-      <p class="text-sm text-gray-500 mt-1 mb-4">Create a menu and assign it to a location on your site.</p>
-      <UButton variant="outline" icon="i-lucide-plus" @click="showCreate = true">Create your first menu</UButton>
+    <div v-if="menus.length === 0" class="text-center py-16 bg-default rounded-xl border border-default">
+      <UIcon name="i-lucide-navigation" class="w-10 h-10 text-muted mx-auto mb-3" />
+      <p class="font-medium text-highlighted">No menus yet</p>
+      <p class="text-sm text-muted mt-1 mb-4">Create a menu and assign it to a location on your site.</p>
+      <UButton variant="outline" color="neutral" icon="i-lucide-plus" @click="showCreate = true">Create your first menu</UButton>
     </div>
 
     <!-- Menu cards -->
@@ -183,5 +183,5 @@ onMounted(() => { if (!data.value) refresh() })
         </UButton>
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>

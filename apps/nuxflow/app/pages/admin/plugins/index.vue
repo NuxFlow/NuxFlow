@@ -302,8 +302,7 @@ async function dynUninstall(id: string, name: string) {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <h1 class="text-xl font-bold text-gray-900 dark:text-white">Plugins</h1>
+  <AdminPage title="Plugins" width="wide">
 
     <!-- Dynamic plugins -->
     <div class="space-y-3">
@@ -658,5 +657,5 @@ async function dynUninstall(id: string, name: string) {
         </div>
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>

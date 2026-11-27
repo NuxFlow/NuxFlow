@@ -9,7 +9,8 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { ADMIN_NAV, ADMIN_NAV_GROUPS, SUPER_ADMIN_NAV, activeNavTo, canAccessNavItem, findNavRule, groupNavItems, isTeamRole, navGroupOf, roleAtLeast, type Role } from '../../app/utils/admin-nav'
+import { ADMIN_NAV, ADMIN_NAV_GROUPS, SUPER_ADMIN_NAV, activeNavTo, canAccessNavItem, findNavRule, groupNavItems, isNavItemEnabled, isTeamRole, navGroupOf, roleAtLeast, type Role } from '../../app/utils/admin-nav'
+import { DEFAULT_SITE_FEATURES, parseSiteFeatures } from '../../shared/lib/site-features'
 import { safeNextPath } from '../../app/composables/useAccounts'
 import { evaluateArithmeticExpression } from '../../app/utils/safe-math'
 import { formatBytes, formatDuration, formatPrice } from '../../app/utils/format'
@@ -154,6 +155,8 @@ describe('admin-nav', () => {
     '/admin/plugins': 'server/api/v1/dynamic-plugins/index.get.ts',
     '/admin/import': 'server/api/v1/import/wordpress/items.post.ts',
     '/admin/settings/webhooks': 'server/api/v1/webhooks/index.get.ts',
+    '/admin/settings/audit-log': 'server/api/v1/audit-log.get.ts',
+    '/admin/features': 'server/api/v1/settings/index.get.ts',
     '/admin/settings': 'server/api/v1/settings/index.get.ts',
     '/admin/super/sites': 'server/api/v1/admin/sites/index.get.ts',
     '/admin/super/customers': 'server/api/v1/admin/customers/index.get.ts',
@@ -184,6 +187,26 @@ describe('admin-nav', () => {
     for (const role of ALL_ROLES) {
       expect(roleAtLeast(role, clientMin), `${role} on ${to}`).toBe(roleAtLeast(role, server.role))
     }
+  })
+
+  it('hides optional feature items when their module is turned off, without breaking access checks', () => {
+    const shop = findNavRule('/admin/shop')!
+    const chatbot = findNavRule('/admin/chatbot')!
+    const settings = findNavRule('/admin/settings')!
+    expect(isNavItemEnabled(shop, null)).toBe(true)
+    expect(isNavItemEnabled(shop, { features: { shop: false } })).toBe(false)
+    expect(isNavItemEnabled(chatbot, { features: { chatbot: false } })).toBe(false)
+    expect(isNavItemEnabled(settings, { features: { shop: false, chatbot: false } })).toBe(true)
+  })
+
+  it('parses admin.features leniently with all modules enabled by default', () => {
+    expect(parseSiteFeatures(null)).toEqual(DEFAULT_SITE_FEATURES)
+    expect(parseSiteFeatures('invalid')).toEqual(DEFAULT_SITE_FEATURES)
+    expect(parseSiteFeatures({ shop: false, blog: 'nope', ai: false })).toEqual({
+      ...DEFAULT_SITE_FEATURES,
+      shop: false,
+      ai: false,
+    })
   })
 })
 

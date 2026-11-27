@@ -10,6 +10,7 @@
 //     compromised host can't slip script into every site that installs a starter.
 import { z } from 'zod'
 import type { SetupNeed } from './starter-setup'
+import { SITE_FEATURES_KEY } from './site-features'
 
 export const STARTER_ID_RE = /^[a-z0-9][a-z0-9-]{1,47}$/
 
@@ -174,8 +175,9 @@ export function summarizeCatalogEntry(entry: StarterCatalogEntry, catalogUrl: st
 // outside these lists are ignored.
 const STARTER_DESIGN_PREFIXES = ['theme.', 'frontend.', 'layout.']
 const STARTER_DESIGN_KEYS = new Set(['appearance.custom_head_html', 'appearance.custom_body_html'])
-// Filled in only while the site has no value of its own: they're the owner's brand.
-const STARTER_FILL_ONLY_KEYS = new Set(['appearance.logo_url', 'appearance.favicon_url', 'seo.title', 'seo.description', 'seo.og_image'])
+// Filled in only while the site has no value of its own: they're the owner's brand
+// (plus optional starter-recommended Admin → Features toggles).
+const STARTER_FILL_ONLY_KEYS = new Set(['appearance.logo_url', 'appearance.favicon_url', 'seo.title', 'seo.description', 'seo.og_image', SITE_FEATURES_KEY])
 
 export type StarterSettingKind = 'design' | 'fill' | null
 

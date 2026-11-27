@@ -156,44 +156,39 @@ function playVideo(video: VideoAsset) {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <!-- Header -->
-    <div class="flex items-center justify-between">
-      <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white tracking-tight">Videos</h1>
-        <p class="text-sm text-gray-500 dark:text-gray-400 mt-1">
-          Manage and upload adaptive streaming videos powered by Cloudflare Stream.
-        </p>
-      </div>
-      <div class="flex items-center gap-2">
-        <UButton
-          v-if="!uploading"
-          icon="i-lucide-upload"
-          color="primary"
-          :disabled="!streamConfigured"
-          @click="fileInput?.click()"
-        >
-          Upload Video
-        </UButton>
-        <UButton
-          v-else
-          icon="i-lucide-loader-2"
-          disabled
-          loading
-          color="primary"
-        >
-          Uploading...
-        </UButton>
-        <input
-          ref="fileInput"
-          type="file"
-          accept="video/*"
-          multiple
-          class="sr-only"
-          @change="handleUpload"
-        >
-      </div>
-    </div>
+  <AdminPage
+    title="Videos"
+    description="Manage and upload adaptive streaming videos powered by Cloudflare Stream."
+    width="wide"
+  >
+    <template #actions>
+      <UButton
+        v-if="!uploading"
+        icon="i-lucide-upload"
+        color="primary"
+        :disabled="!streamConfigured"
+        @click="fileInput?.click()"
+      >
+        Upload Video
+      </UButton>
+      <UButton
+        v-else
+        icon="i-lucide-loader-2"
+        disabled
+        loading
+        color="primary"
+      >
+        Uploading...
+      </UButton>
+      <input
+        ref="fileInput"
+        type="file"
+        accept="video/*"
+        multiple
+        class="sr-only"
+        @change="handleUpload"
+      >
+    </template>
 
     <!-- Stream not configured banner -->
     <UAlert
@@ -361,5 +356,5 @@ function playVideo(video: VideoAsset) {
       v-model:open="showPlayerModal"
       :video="playerVideo"
     />
-  </div>
+  </AdminPage>
 </template>

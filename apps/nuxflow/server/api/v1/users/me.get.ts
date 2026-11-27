@@ -4,18 +4,21 @@ import { isHostingPlatform } from '../../../utils/hosting-platform'
 import { isDemoMode } from '../../../utils/demo-mode'
 import { isShopOn } from '../../../utils/shop'
 import { getAiStatus } from '../../../utils/ai-sdk'
+import { getSiteFeatures } from '../../../utils/site-features'
+import { DEFAULT_SITE_FEATURES } from '../../../../shared/lib/site-features'
 
 export default defineEventHandler(async (event) => {
   const session = await requireSession(event)
   const db = useDb(event)
   const siteId = event.context.siteId
 
-  const [siteRole, hasAnySuperAdminGrant, hostingPlatform, shop, ai] = await Promise.all([
+  const [siteRole, hasAnySuperAdminGrant, hostingPlatform, shop, ai, features] = await Promise.all([
     siteId ? getUserSiteRole(db, session.user.id, siteId) : Promise.resolve(null),
     hasSuperAdminRole(db, session.user.id),
     isHostingPlatform(db),
     siteId ? isShopOn(event) : Promise.resolve(false),
     siteId ? getAiStatus(event) : Promise.resolve({ available: false, reason: 'unconfigured' as const }),
+    siteId ? getSiteFeatures(event) : Promise.resolve({ ...DEFAULT_SITE_FEATURES }),
   ])
   // Matches requireSuperAdmin(): platform actions are only accepted on a site where the
   // caller holds super_admin, so the super-admin UI is only shown there too.
@@ -37,5 +40,7 @@ export default defineEventHandler(async (event) => {
     demo: isDemoMode(event),
     /** Whether AI features are enabled and have a configured provider on this site. */
     ai,
+    /** Which optional admin modules are turned on for this site (Admin → Features). */
+    features,
   }
 })

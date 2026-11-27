@@ -21,13 +21,11 @@ function isFull(e: AdminBookingsOverview['events'][number]): boolean {
 </script>
 
 <template>
-  <div class="max-w-5xl mx-auto space-y-4">
-    <div>
-      <h1 class="text-xl font-bold text-gray-900 dark:text-white">Bookings</h1>
-      <p class="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-        Upcoming events that take bookings. Open one to see who's coming, add someone or export the list.
-      </p>
-    </div>
+  <AdminPage
+    title="Bookings"
+    description="Upcoming events that take bookings. Open one to see who's coming, add someone or export the list."
+    width="default"
+  >
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load bookings')" />
 
@@ -65,5 +63,5 @@ function isFull(e: AdminBookingsOverview['events'][number]): boolean {
         </NuxtLink>
       </li>
     </ul>
-  </div>
+  </AdminPage>
 </template>

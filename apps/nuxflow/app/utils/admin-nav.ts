@@ -12,6 +12,7 @@
 // "Permission helpers" section for the authoritative per-route table this was built from.
 
 import { isTeamRole, roleAtLeast, type Role } from '@nuxflow/db/roles'
+import type { SiteFeatureKey, SiteFeatures } from '#shared/lib/site-features'
 
 // Re-exported so pages and components get them through Nuxt's auto-imports.
 export { isTeamRole, roleAtLeast, type Role }
@@ -28,6 +29,8 @@ export interface AdminNavItem {
   hostingOnly?: boolean
   /** Only while the site's shop is on (Admin → Shop). */
   shopOnly?: boolean
+  /** Optional feature module (Admin → Features). Turning the module off hides this link from the sidebar & ⌘K. */
+  feature?: SiteFeatureKey
   /** Route-guard rule only — not listed in the sidebar (a sub-page reached from its parent). */
   hidden?: boolean
   /** The sidebar group this link sits in. Omit for a link at the top level. */
@@ -63,34 +66,34 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { label: 'Analytics', to: '/admin/analytics', icon: 'i-lucide-chart-line', minRole: 'editor' },
 
   { label: 'All content', to: '/admin/content', icon: 'i-lucide-files', group: 'content' },
-  { label: 'Posts', to: POSTS_TO, icon: 'i-lucide-newspaper', group: 'content' },
-  { label: 'Events', to: EVENTS_TO, icon: 'i-lucide-calendar-check', group: 'content' },
+  { label: 'Posts', to: POSTS_TO, icon: 'i-lucide-newspaper', feature: 'blog', group: 'content' },
+  { label: 'Events', to: EVENTS_TO, icon: 'i-lucide-calendar-check', feature: 'events', group: 'content' },
   // Upcoming events' bookings, and each event's attendee list (personal data). Same floor as their API.
-  { label: 'Bookings', to: '/admin/events', icon: 'i-lucide-users', minRole: 'editor', group: 'content' },
-  { label: 'Calendar', to: '/admin/calendar', icon: 'i-lucide-calendar-days', group: 'content' },
-  { label: 'Categories & tags', to: '/admin/taxonomies', icon: 'i-lucide-tag', minRole: 'editor', group: 'content' },
-  { label: 'Content types', to: '/admin/content-types', icon: 'i-lucide-shapes', minRole: 'admin', group: 'content' },
-  { label: 'Generate with AI', to: '/admin/content/generate', icon: 'i-lucide-sparkles', minRole: 'editor', group: 'content' },
+  { label: 'Bookings', to: '/admin/events', icon: 'i-lucide-users', minRole: 'editor', feature: 'events', group: 'content' },
+  { label: 'Calendar', to: '/admin/calendar', icon: 'i-lucide-calendar-days', feature: 'events', group: 'content' },
+  { label: 'Categories & tags', to: '/admin/taxonomies', icon: 'i-lucide-tag', minRole: 'editor', feature: 'blog', group: 'content' },
+  { label: 'Content types', to: '/admin/content-types', icon: 'i-lucide-shapes', minRole: 'admin', feature: 'developer', group: 'content' },
+  { label: 'Generate with AI', to: '/admin/content/generate', icon: 'i-lucide-sparkles', minRole: 'editor', feature: 'ai', group: 'content' },
 
   { label: 'Library', to: '/admin/media', icon: 'i-lucide-images', group: 'media' },
   // The page asks video/configured, which is author+.
   { label: 'Videos', to: '/admin/media/videos', icon: 'i-lucide-video', group: 'media', minRole: 'author' },
 
-  { label: 'Inbox', to: '/admin/inbox', icon: 'i-lucide-inbox', minRole: 'editor', group: 'audience' },
-  { label: 'Inbox addresses', to: '/admin/inbox/mailboxes', icon: 'i-lucide-at-sign', minRole: 'admin', hidden: true, group: 'audience', highlights: '/admin/inbox' },
-  { label: 'Comments', to: '/admin/comments', icon: 'i-lucide-message-circle', minRole: 'editor', group: 'audience' },
-  { label: 'Forms', to: '/admin/forms', icon: 'i-lucide-list-checks', minRole: 'editor', group: 'audience' },
+  { label: 'Inbox', to: '/admin/inbox', icon: 'i-lucide-inbox', minRole: 'editor', feature: 'audience', group: 'audience' },
+  { label: 'Inbox addresses', to: '/admin/inbox/mailboxes', icon: 'i-lucide-at-sign', minRole: 'admin', feature: 'audience', hidden: true, group: 'audience', highlights: '/admin/inbox' },
+  { label: 'Comments', to: '/admin/comments', icon: 'i-lucide-message-circle', minRole: 'editor', feature: 'blog', group: 'audience' },
+  { label: 'Forms', to: '/admin/forms', icon: 'i-lucide-list-checks', minRole: 'editor', feature: 'audience', group: 'audience' },
   // Admin only: settings, plus visitors' conversations and the details they left.
-  { label: 'Chatbot', to: '/admin/chatbot', icon: 'i-lucide-bot-message-square', minRole: 'admin', group: 'audience' },
+  { label: 'Chatbot', to: '/admin/chatbot', icon: 'i-lucide-bot-message-square', minRole: 'admin', feature: 'chatbot', group: 'audience' },
   // Admin only: it's a list of visitors' email addresses (personal data).
-  { label: 'Mailing list', to: '/admin/mailing-list', icon: 'i-lucide-mail-plus', minRole: 'admin', group: 'audience' },
+  { label: 'Mailing list', to: '/admin/mailing-list', icon: 'i-lucide-mail-plus', minRole: 'admin', feature: 'audience', group: 'audience' },
 
-  { label: 'Products', to: PRODUCTS_TO, icon: 'i-lucide-shopping-bag', minRole: 'editor', shopOnly: true, group: 'sales' },
-  { label: 'Orders', to: '/admin/orders', icon: 'i-lucide-receipt', minRole: 'admin', group: 'sales' },
-  { label: 'Shop', to: '/admin/shop', icon: 'i-lucide-store', minRole: 'admin', group: 'sales' },
-  { label: 'Memberships', to: '/admin/memberships', icon: 'i-lucide-badge-check', minRole: 'admin', group: 'sales' },
-  { label: 'Class passes', to: '/admin/class-passes', icon: 'i-lucide-ticket', minRole: 'admin', group: 'sales' },
-  { label: 'Appointments', to: '/admin/appointments', icon: 'i-lucide-calendar-clock', minRole: 'editor', group: 'sales' },
+  { label: 'Products', to: PRODUCTS_TO, icon: 'i-lucide-shopping-bag', minRole: 'editor', shopOnly: true, feature: 'shop', group: 'sales' },
+  { label: 'Orders', to: '/admin/orders', icon: 'i-lucide-receipt', minRole: 'admin', feature: 'shop', group: 'sales' },
+  { label: 'Shop', to: '/admin/shop', icon: 'i-lucide-store', minRole: 'admin', feature: 'shop', group: 'sales' },
+  { label: 'Memberships', to: '/admin/memberships', icon: 'i-lucide-badge-check', minRole: 'admin', feature: 'memberships', group: 'sales' },
+  { label: 'Class passes', to: '/admin/class-passes', icon: 'i-lucide-ticket', minRole: 'admin', feature: 'events', group: 'sales' },
+  { label: 'Appointments', to: '/admin/appointments', icon: 'i-lucide-calendar-clock', minRole: 'editor', feature: 'appointments', group: 'sales' },
 
   { label: 'Themes', to: '/admin/themes', icon: 'i-lucide-palette', minRole: 'admin', group: 'site' },
   { label: 'Starter sites', to: '/admin/starters', icon: 'i-lucide-layout-template', minRole: 'admin', group: 'site' },
@@ -100,12 +103,14 @@ export const ADMIN_NAV: AdminNavItem[] = [
   // Editors get Redirects and the SEO audit; the settings tabs on that page are admin-only
   // (PATCH /api/v1/settings requires admin).
   { label: 'SEO', to: '/admin/seo', icon: 'i-lucide-search', minRole: 'editor', group: 'site' },
-  { label: 'Plugins', to: '/admin/plugins', icon: 'i-lucide-puzzle', minRole: 'admin', group: 'site' },
+  { label: 'Plugins', to: '/admin/plugins', icon: 'i-lucide-puzzle', minRole: 'admin', feature: 'developer', group: 'site' },
 
+  { label: 'Features', to: '/admin/features', icon: 'i-lucide-blocks', minRole: 'admin', group: 'administration' },
   { label: 'Users', to: '/admin/users', icon: 'i-lucide-users', minRole: 'admin', group: 'administration' },
   { label: 'Import & backup', to: '/admin/import', icon: 'i-lucide-hard-drive-download', minRole: 'admin', group: 'administration' },
-  { label: 'API keys', to: '/admin/settings/api-keys', icon: 'i-lucide-key', minRole: 'author', group: 'administration' },
-  { label: 'Webhooks', to: '/admin/settings/webhooks', icon: 'i-lucide-webhook', minRole: 'admin', group: 'administration' },
+  { label: 'API keys', to: '/admin/settings/api-keys', icon: 'i-lucide-key', minRole: 'author', feature: 'developer', group: 'administration' },
+  { label: 'Webhooks', to: '/admin/settings/webhooks', icon: 'i-lucide-webhook', minRole: 'admin', feature: 'developer', group: 'administration' },
+  { label: 'Audit log', to: '/admin/settings/audit-log', icon: 'i-lucide-scroll-text', minRole: 'admin', feature: 'developer', group: 'administration' },
   { label: 'Settings', to: '/admin/settings', icon: 'i-lucide-sliders-horizontal', minRole: 'admin', group: 'administration' },
 ]
 
@@ -164,12 +169,22 @@ export function navGroupOf(to: string | undefined): AdminNavGroup | undefined {
   return [...ADMIN_NAV, ...SUPER_ADMIN_NAV].find(item => item.to === to)?.group
 }
 
-export function canAccessNavItem(item: AdminNavItem, access: { role: Role | null; isSuperAdmin: boolean; hostingPlatform?: boolean; shop?: boolean } | null | undefined): boolean {
+export function canAccessNavItem(item: AdminNavItem, access: { role: Role | null; isSuperAdmin: boolean; hostingPlatform?: boolean; shop?: boolean; features?: Partial<SiteFeatures> } | null | undefined): boolean {
   if (!isTeamRole(access?.role) && !access?.isSuperAdmin) return false
   if (item.hostingOnly && !access?.hostingPlatform) return false
   if (item.shopOnly && !access?.shop) return false
   if (item.superAdminOnly) return access?.isSuperAdmin ?? false
   return roleAtLeast(access?.role, item.minRole ?? 'viewer')
+}
+
+/**
+ * Presentation-only check for whether a nav item's optional feature module is currently
+ * enabled in Admin → Features. Separate from canAccessNavItem() so turning a module off
+ * declines to show it in the sidebar/⌘K without 403-blocking direct bookmarks.
+ */
+export function isNavItemEnabled(item: AdminNavItem, access: { features?: Partial<SiteFeatures> } | null | undefined): boolean {
+  if (!item.feature) return true
+  return access?.features?.[item.feature] !== false
 }
 
 // Longest-prefix match so a more specific rule (e.g. /admin/super/database) wins over a

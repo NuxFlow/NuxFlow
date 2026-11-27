@@ -246,12 +246,11 @@ async function deleteSite() {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex items-center justify-between">
-      <h1 class="text-xl font-bold text-gray-900 dark:text-white">All sites</h1>
+  <AdminPage title="All sites" width="wide">
+    <template #actions>
       <UButton v-if="central" to="/admin/super/sites/new" icon="i-lucide-plus">New site</UButton>
       <UButton v-else icon="i-lucide-plus" disabled>New site</UButton>
-    </div>
+    </template>
 
     <AdminCentralSignInRequired v-if="!central" />
 
@@ -501,5 +500,5 @@ async function deleteSite() {
         </UButton>
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>

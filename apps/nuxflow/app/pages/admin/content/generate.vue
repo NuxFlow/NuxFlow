@@ -275,14 +275,16 @@ const statusLabel: Record<GenerationJob['status'], string> = {
 </script>
 
 <template>
-  <div class="max-w-4xl space-y-6">
-    <div>
-      <h1 class="text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-        <UIcon name="i-lucide-sparkles" class="text-primary-500" />
+  <AdminPage
+    description="Describe a page or a whole small site. AI plans it, builds it from your site's blocks, and saves every page as a draft for you to preview, regenerate, and publish."
+    width="default"
+  >
+    <template #title>
+      <h1 class="text-xl font-semibold tracking-tight text-highlighted flex items-center gap-2">
+        <UIcon name="i-lucide-sparkles" class="text-primary" />
         Generate with AI
       </h1>
-      <p class="text-sm text-gray-500 mt-1">Describe a page or a whole small site. AI plans it, builds it from your site's blocks, and saves every page as a draft for you to preview, regenerate, and publish.</p>
-    </div>
+    </template>
 
     <UCard>
       <div class="space-y-4">
@@ -451,5 +453,5 @@ const statusLabel: Record<GenerationJob['status'], string> = {
         </li>
       </ul>
     </UCard>
-  </div>
+  </AdminPage>
 </template>

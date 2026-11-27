@@ -163,11 +163,11 @@ async function copy(text: string) {
 </script>
 
 <template>
-  <div class="max-w-3xl mx-auto space-y-6">
-    <div>
-      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Platform</h1>
-      <p class="text-sm text-gray-500 mt-0.5">Settings for this whole NuxFlow install, not one site</p>
-    </div>
+  <AdminPage
+    title="Platform"
+    description="Settings for this whole NuxFlow install, not one site."
+    width="default"
+  >
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load platform settings')" />
 
@@ -495,5 +495,5 @@ async function copy(text: string) {
         <UButton color="warning" :loading="saving" @click="setHosting(false)">Turn off</UButton>
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>

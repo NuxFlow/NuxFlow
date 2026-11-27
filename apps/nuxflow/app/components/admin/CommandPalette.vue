@@ -32,14 +32,14 @@ const GROUP_LABELS: Record<AdminSearchGroup, string> = {
   sites: 'Sites',
 }
 
-// Instant client-side navigation entries filtered by the user's permissions.
+// Instant client-side navigation entries filtered by the user's permissions and active feature modules.
 const navEntries = computed<PaletteEntry[]>(() => {
   const all = [...ADMIN_NAV, ...SUPER_ADMIN_NAV]
   return all
-    .filter(item => !item.hidden && canAccessNavItem(item, access.value))
+    .filter(item => !item.hidden && canAccessNavItem(item, access.value) && isNavItemEnabled(item, access.value))
     .map(item => ({
       id: `nav:${item.to}`,
-      group: item.superAdminOnly ? 'Super Admin' : 'Go to',
+      group: item.superAdminOnly ? 'Server Admin' : 'Go to',
       title: item.label,
       subtitle: item.group ? ADMIN_NAV_GROUPS[item.group].label : 'Admin',
       to: item.to,

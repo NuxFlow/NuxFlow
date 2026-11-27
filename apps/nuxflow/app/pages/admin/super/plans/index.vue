@@ -182,14 +182,14 @@ async function deletePlan() {
 </script>
 
 <template>
-  <div class="max-w-5xl mx-auto space-y-6">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Plans</h1>
-        <p class="text-sm text-gray-500 mt-0.5">Hosting plans you offer to site owners. A site with no plan is unlimited.</p>
-      </div>
+  <AdminPage
+    title="Plans"
+    description="Hosting plans you offer to site owners. A site with no plan is unlimited."
+    width="default"
+  >
+    <template #actions>
       <UButton icon="i-lucide-plus" @click="openEditor()">New plan</UButton>
-    </div>
+    </template>
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load plans')" />
 
@@ -357,5 +357,5 @@ async function deletePlan() {
         <UButton color="error" :loading="isRunning('delete')" @click="deletePlan">Delete plan</UButton>
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>

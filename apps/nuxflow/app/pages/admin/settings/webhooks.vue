@@ -144,14 +144,14 @@ async function copySecret() {
 </script>
 
 <template>
-  <div class="max-w-4xl mx-auto space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Webhooks</h1>
-        <p class="text-sm text-gray-500 mt-0.5">Send real-time HTTP events to Zapier, Make, n8n, or your own backend without writing a plugin.</p>
-      </div>
+  <AdminPage
+    title="Webhooks"
+    description="Send real-time HTTP events to Zapier, Make, n8n, or your own backend without writing a plugin."
+    width="default"
+  >
+    <template #actions>
       <UButton icon="i-lucide-plus" @click="openCreate">New webhook</UButton>
-    </div>
+    </template>
 
     <UAlert
       v-if="error"
@@ -289,5 +289,5 @@ async function copySecret() {
         </UButton>
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>

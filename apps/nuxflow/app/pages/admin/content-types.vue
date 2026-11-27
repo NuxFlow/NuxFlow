@@ -138,16 +138,14 @@ async function deleteType(type: ContentTypeInfo) {
 </script>
 
 <template>
-  <div class="space-y-6 max-w-4xl">
-    <div class="flex flex-wrap items-start justify-between gap-3">
-      <div>
-        <h1 class="text-xl font-bold text-gray-900 dark:text-white">Content types</h1>
-        <p class="mt-1 text-sm text-gray-500">
-          The kinds of content on your site. Add your own (properties, menu items, team members) and give any type extra fields, such as a price or the number of bedrooms. They appear in the editor and on the item's page.
-        </p>
-      </div>
+  <AdminPage
+    title="Content types"
+    description="The kinds of content on your site. Add your own (properties, menu items, team members) and give any type extra fields, such as a price or the number of bedrooms. They appear in the editor and on the item's page."
+    width="default"
+  >
+    <template #actions>
       <UButton icon="i-lucide-plus" @click="showNew = !showNew">New content type</UButton>
-    </div>
+    </template>
 
     <p v-if="error" class="text-sm text-red-500">{{ getErrorMessage(error, 'Could not load the content types') }}</p>
 
@@ -281,5 +279,5 @@ async function deleteType(type: ContentTypeInfo) {
         <p class="text-xs text-gray-400">Removing a field hides it, but values already saved are kept and come back if you add a field with the same key.</p>
       </div>
     </UCard>
-  </div>
+  </AdminPage>
 </template>

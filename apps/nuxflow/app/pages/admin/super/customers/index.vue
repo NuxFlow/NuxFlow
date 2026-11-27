@@ -104,16 +104,16 @@ const columns = [
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h1 class="text-xl font-bold text-gray-900 dark:text-white">Customers</h1>
-        <p class="text-sm text-gray-500">Hosting sign-ups, Stripe subscriptions, monthly revenue and abandoned checkouts</p>
-      </div>
+  <AdminPage
+    title="Customers"
+    description="Hosting sign-ups, Stripe subscriptions, monthly revenue and abandoned checkouts."
+    width="wide"
+  >
+    <template #actions>
       <UButton variant="soft" size="sm" icon="i-lucide-refresh-cw" :loading="status === 'pending'" @click="refresh()">
         Refresh
       </UButton>
-    </div>
+    </template>
 
     <UAlert
       v-if="error"
@@ -284,5 +284,5 @@ const columns = [
         </div>
       </UCard>
     </template>
-  </div>
+  </AdminPage>
 </template>

@@ -116,11 +116,11 @@ const statusColors: Record<string, UColor> = {
 </script>
 
 <template>
-  <div class="max-w-5xl mx-auto space-y-6">
-    <div>
-      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Comments</h1>
-      <p class="text-sm text-gray-500 mt-0.5">Review and moderate reader comments</p>
-    </div>
+  <AdminPage
+    title="Comments"
+    description="Review and moderate reader comments."
+    width="default"
+  >
 
     <!-- Site-wide comment settings (admins only) -->
     <UCard v-if="canManageSettings && settingsLoaded">
@@ -244,5 +244,5 @@ const statusColors: Record<string, UColor> = {
       <span class="text-gray-500">Page {{ page }} of {{ pageCount }} · {{ data.total }} comments</span>
       <UButton size="xs" variant="outline" color="neutral" icon="i-lucide-chevron-right" :disabled="page >= pageCount" aria-label="Next page" @click="page++" />
     </div>
-  </div>
+  </AdminPage>
 </template>

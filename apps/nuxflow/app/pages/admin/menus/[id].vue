@@ -217,16 +217,16 @@ function itemHref(item: MenuItem | MenuLink) {
 </script>
 
 <template>
-  <div class="max-w-4xl mx-auto space-y-6">
-    <!-- Top bar -->
-    <div class="flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <UButton to="/admin/menus" variant="ghost" icon="i-lucide-arrow-left" size="sm" />
-        <h1 class="text-xl font-bold text-gray-900 dark:text-white">{{ name || 'Edit menu' }}</h1>
+  <AdminPage back-to="/admin/menus" back-label="Navigation" width="default">
+    <template #title>
+      <div class="flex items-center gap-2.5">
+        <h1 class="text-xl font-semibold tracking-tight text-highlighted">{{ name || 'Edit menu' }}</h1>
         <UBadge v-if="dirty" color="warning" variant="soft" size="xs">Unsaved changes</UBadge>
       </div>
+    </template>
+    <template #actions>
       <UButton icon="i-lucide-save" :loading="saving" @click="save">Save</UButton>
-    </div>
+    </template>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Item list (left, 2/3) -->
@@ -378,5 +378,5 @@ function itemHref(item: MenuItem | MenuLink) {
         />
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>
