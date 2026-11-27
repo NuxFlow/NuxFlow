@@ -147,7 +147,7 @@ const menuUi = {
   <div class="h-full flex flex-col">
     <!-- Logo + collapse toggle -->
     <div
-      class="h-14 flex items-center shrink-0 gap-2 border-b border-default"
+      class="h-16 flex items-center shrink-0 gap-2 border-b border-default"
       :class="collapsed ? 'px-2' : 'px-4'"
     >
       <NuxtLink to="/admin" class="flex items-center gap-2.5 flex-1 min-w-0">
@@ -190,7 +190,7 @@ const menuUi = {
           @click="switchWorkspace('site')"
         >
           <UIcon name="i-lucide-layout-grid" class="size-3.5 shrink-0" />
-          <span>Site</span>
+          <span>Site Admin</span>
         </button>
         <button
           type="button"
@@ -201,7 +201,7 @@ const menuUi = {
           @click="switchWorkspace('server')"
         >
           <UIcon name="i-lucide-shield" class="size-3.5 shrink-0" />
-          <span>Server</span>
+          <span>Server Admin</span>
         </button>
       </div>
     </div>

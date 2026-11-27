@@ -83,7 +83,7 @@ const commandPaletteOpen = ref(false)
     <!-- Main content area -->
     <div class="flex flex-col flex-1 min-w-0 overflow-auto">
       <!-- Top header -->
-      <header class="bg-default/80 backdrop-blur-md border-b border-default h-14 shrink-0 px-4 md:px-6 flex items-center justify-between gap-3 sticky top-0 z-10">
+      <header class="bg-default/80 backdrop-blur-md border-b border-default h-16 shrink-0 px-4 md:px-6 flex items-center justify-between gap-3 sticky top-0 z-10">
         <div class="flex items-center gap-2.5 min-w-0">
           <UButton
             class="md:hidden"
