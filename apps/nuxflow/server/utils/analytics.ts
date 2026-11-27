@@ -240,8 +240,8 @@ export function reportDays(days: AnalyticsRange, now = new Date(), timeZone = 'U
   return out
 }
 
-const reportCache = createIsolateCache<SiteAnalytics>(5 * 60_000)
-const pageMapCache = createIsolateCache<Record<string, number>>(5 * 60_000)
+const reportCache = createIsolateCache<SiteAnalytics>(5 * 60_000, 100)
+const pageMapCache = createIsolateCache<Record<string, number>>(5 * 60_000, 100)
 
 export function clearAnalyticsCache(): void {
   reportCache.clear()

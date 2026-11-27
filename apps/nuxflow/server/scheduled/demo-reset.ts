@@ -63,6 +63,7 @@ import {
   starterInstalls,
   siteUsageDaily,
   crawlerHits,
+  notFoundLogs,
   consentLogs,
   emailLog,
   emailMessages,
@@ -134,6 +135,7 @@ export const DEMO_WIPE_TABLES = [
   classPassHoldings,
   consentLogs,
   crawlerHits,
+  notFoundLogs,
   siteUsageDaily,
   siteDomains,
   siteDirectory,
@@ -347,9 +349,12 @@ async function seedDemo(db: Db) {
   })
 }
 
+let _demoSeeded = false
+
 // Runs on every * * * * * tick — seeds the DB on first boot only, then does nothing.
 export const demoFirstBoot = async () => {
   if (!isDemoMode()) return { skipped: true, reason: 'not a demo instance' }
+  if (_demoSeeded) return { skipped: true, reason: 'already seeded' }
 
   try {
     // Migrations otherwise only run on a web request (00.migrate.ts), so a brand-new demo
@@ -358,9 +363,13 @@ export const demoFirstBoot = async () => {
     if (getFallbackEnv()) await ensureMigrations(createSystemEvent({ env: getFallbackEnv() }))
     const db = useDb()
     const [existing] = await db.select({ id: sites.id }).from(sites).limit(1)
-    if (existing) return { skipped: true, reason: 'already seeded' }
+    if (existing) {
+      _demoSeeded = true
+      return { skipped: true, reason: 'already seeded' }
+    }
 
     await seedDemo(db)
+    _demoSeeded = true
     return { seeded: true, reason: 'first boot' }
   }
   catch (err) {
@@ -389,6 +398,7 @@ async function emptyDemoBucket(): Promise<void> {
 // No internal time check: the cron schedule itself controls when this fires.
 export const demoNightlyReset = async () => {
   if (!isDemoMode()) return { skipped: true, reason: 'not a demo instance' }
+  _demoSeeded = false
 
   const db = useDb()
   const now = new Date()

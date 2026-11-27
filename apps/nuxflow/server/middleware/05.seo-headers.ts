@@ -1,5 +1,5 @@
 import { defineEventHandler, getHeader, getRequestURL, sendRedirect, setHeader } from 'h3'
-import { useDb } from '../utils/db'
+import { useReplicaDb } from '../utils/db'
 import { contentSignal, detectCrawler, getSeoSettings, isNoindexPath, siteBaseUrl } from '../utils/seo'
 import { recordCrawlerHit } from '../utils/crawler-tracking'
 
@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
 
   let seo
   try {
-    seo = await getSeoSettings(useDb(event), siteId)
+    seo = await getSeoSettings(useReplicaDb(event), siteId)
   } catch (err) {
     // A settings read failure must never take a public page down.
     console.error('[seo-headers] Failed to load SEO settings', err)

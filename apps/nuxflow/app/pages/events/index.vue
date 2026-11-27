@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { PublicSite } from '#shared/lib/public-site-types'
 import { eventDay, formatEventWhen } from '@nuxflow/canvas/events'
 import type { CanvasEventItem, CanvasEventList } from '@nuxflow/canvas'
 
@@ -16,7 +15,7 @@ const { data, error } = await useFetch<CanvasEventList>('/api/public/events', {
   headers: useRequestHeaders(['host']),
 })
 
-const { data: site } = await useFetch<PublicSite>('/api/public/site', { headers: useRequestHeaders(['host']) })
+const { data: site } = await usePublicSite()
 const canonicalBase = computed(() => site.value?.canonicalBase ?? '')
 const siteName = computed(() => site.value?.name ?? '')
 const timeZone = computed(() => data.value?.timeZone || site.value?.timezone || 'UTC')

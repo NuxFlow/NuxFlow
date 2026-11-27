@@ -71,7 +71,7 @@ export async function clearActiveThemeCache(event: H3Event, siteId: string): Pro
 // active — without this, every public SSR render re-fetched the CSS from KV (and
 // re-ran the sanitizer regexes over it) on every single request. `undefined` = not
 // yet cached; `null` = cached "this theme has no CSS in KV".
-const cssCache = createIsolateCache<string | null>(60_000)
+const cssCache = createIsolateCache<string | null>(60_000, 50)
 
 function cssCacheKey(siteId: string, themeId: string): string {
   return `${siteId}:${themeId}`

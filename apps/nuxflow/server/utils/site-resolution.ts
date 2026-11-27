@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
 import { siteDomains, sites } from '@nuxflow/db/schema'
-import { eq, sql } from 'drizzle-orm'
+import { eq, isNull, notInArray, or, sql } from 'drizzle-orm'
 import { useDb } from './db'
 import { createIsolateCache } from './isolate-cache'
 import { clearSiteInfoCache } from './site-info'
@@ -88,12 +88,15 @@ export async function resolveSiteForHost(event: H3Event, host: string, path: str
         // Resilient Fallback: If no site matches the request domain but there is
         // exactly one site in D1, use that site. This prevents locking the user
         // out of their admin dashboard when migrating from localhost/.workers.dev to a custom domain.
-        const allSites = (await db.query.sites.findMany({
+        const allSites = await db.query.sites.findMany({
+          where: or(isNull(sites.moveState), notInArray(sites.moveState, ['incoming', 'moved'])),
           columns: { id: true, status: true, setupCompleted: true, domain: true, moveState: true },
           // Primary (operator's) site first, then oldest — so the preview fallback below
           // is deterministic instead of whichever row the table scan returns first.
+          // Only 2 rows are ever needed to distinguish 0 vs 1 vs >1 sites.
           orderBy: (s, { desc, asc }) => [desc(s.isPrimary), asc(s.createdAt)],
-        })).filter(s => s.moveState !== 'incoming' && s.moveState !== 'moved')
+          limit: 2,
+        })
         if (allSites.length === 1) {
           site = allSites[0]!
 

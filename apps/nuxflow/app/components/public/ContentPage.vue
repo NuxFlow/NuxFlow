@@ -96,7 +96,7 @@ watch(page, (val) => {
 onBeforeUnmount(() => { activeLocalesState.value = [] })
 
 // Deduped with layout's fetch — no extra request
-const { data: site } = await useFetch<PublicSite>('/api/public/site', { headers: useRequestHeaders(['host']) })
+const { data: site } = await usePublicSite()
 const canonicalBase = computed(() => site.value?.canonicalBase ?? '')
 const siteName = computed(() => localizeSiteName(site.value, page.value?.locale))
 const siteSeo = computed(() => site.value?.seo)

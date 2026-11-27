@@ -15,8 +15,9 @@ vi.mock('../../server/utils/db', () => ({ useDb: () => getCurrentTestDb(), getD1
 
 const kvStore = new Map<string, string>()
 const kv = {
-  get: vi.fn(async (key: string, type?: string) => {
+  get: vi.fn(async (key: string, opts?: string | { type?: string }) => {
     const v = kvStore.get(key)
+    const type = typeof opts === 'string' ? opts : opts?.type
     return v == null ? null : type === 'json' ? JSON.parse(v) : v
   }),
   put: vi.fn(async (key: string, value: string) => { kvStore.set(key, value) }),
@@ -40,7 +41,7 @@ vi.mock('workers-ai-provider', () => ({
   createWorkersAI: () => ({ textEmbedding: (modelId: string) => ({ modelId }) }),
 }))
 
-const { runSearchIndexRebuild, restartSearchIndexRebuild, searchIndexStatus } = await import('../../server/utils/search-index-rebuild')
+const { runSearchIndexRebuild, restartSearchIndexRebuild, searchIndexStatus, clearSearchIndexRebuildCache } = await import('../../server/utils/search-index-rebuild')
 const { clearSearchIndexInfoCache } = await import('../../server/utils/embeddings')
 
 const event = { context: {} } as unknown as H3Event
@@ -68,6 +69,7 @@ afterAll(teardownTestDb)
 beforeEach(() => {
   kvStore.clear()
   clearSearchIndexInfoCache()
+  clearSearchIndexRebuildCache()
   index.upsert.mockClear()
   index.describe.mockResolvedValue({ dimensions: 1024, vectorCount: 0 })
   mockEmbedMany.mockReset().mockImplementation(async ({ values }: { values: string[] }) => ({

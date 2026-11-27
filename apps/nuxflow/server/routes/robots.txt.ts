@@ -1,7 +1,7 @@
 import { defineEventHandler, setHeader } from 'h3'
 import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
-import { useDb } from '../utils/db'
+import { useReplicaDb } from '../utils/db'
 import { sites } from '@nuxflow/db/schema'
 import { eq } from 'drizzle-orm'
 import { withEdgeCache } from '../utils/edge-cache'
@@ -27,7 +27,7 @@ import { requireSiteId } from '../utils/site-context'
  * block above this one — see the note on the AI Crawlers tab.
  */
 async function buildRobotsTxt(event: H3Event, siteId: string): Promise<string> {
-  const db = useDb(event)
+  const db = useReplicaDb(event)
   const [seo, site] = await Promise.all([
     getSeoSettings(db, siteId),
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { domain: true } }),

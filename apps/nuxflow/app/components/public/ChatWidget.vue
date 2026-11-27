@@ -6,10 +6,7 @@ import { chatbotShownOn } from '#shared/lib/chatbot'
 // layouts/default.vue, so cached page HTML never contains it. The conversation itself is
 // PublicChatPanel. Hidden on a page that has the Chat block, which shows the same chat inline.
 
-const { data: site } = useFetch<PublicSite>('/api/public/site', {
-  key: 'nuxflow-public-site',
-  headers: useRequestHeaders(['host']),
-})
+const { data: site } = usePublicSite()
 const route = useRoute()
 const bot = computed(() => site.value?.chatbot ?? null)
 const inlineChats = useInlineChatCount()

@@ -204,7 +204,7 @@ export async function storeOutboundAttachments(
     const a = attachments[i]!
     let key: string | null = null
     if (r2) {
-      key = `${siteId}/email/${messageId}/${i}-${a.filename}`
+      key = `_private/${siteId}/email/${messageId}/${i}-${a.filename}`
       try {
         await r2.put(key, a.content, { httpMetadata: { contentType: a.contentType } })
         storedBytes += a.content.byteLength

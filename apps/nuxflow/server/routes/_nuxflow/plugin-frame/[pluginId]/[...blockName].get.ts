@@ -1,5 +1,6 @@
 import { defineEventHandler, getRouterParam, setHeader } from 'h3'
-import { useDb } from '../../../../utils/db'
+import { useReplicaDb } from '../../../../utils/db'
+import { withEdgeCache } from '../../../../utils/edge-cache'
 import { dynamicPlugins } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { bytesToBase64 } from '../../../../../shared/lib/base64'
@@ -17,7 +18,7 @@ import { bytesToBase64 } from '../../../../../shared/lib/base64'
 // blockName mirrors _nuxflow/ext/[pluginId]/[...path].ts's proven pattern rather than
 // trying to pack a "/"-containing id into one URL segment.
 export default defineEventHandler(async (event) => {
-  const db = useDb(event)
+  const db = useReplicaDb(event)
   const siteId = event.context.siteId
   const pluginId = getRouterParam(event, 'pluginId')!
   const blockName = (getRouterParam(event, 'blockName') ?? '').replace(/^\/+/, '')
@@ -25,23 +26,25 @@ export default defineEventHandler(async (event) => {
 
   if (!siteId) throw notFound('Unknown site')
 
-  const plugin = await db.query.dynamicPlugins.findFirst({
-    where: and(eq(dynamicPlugins.id, pluginId), eq(dynamicPlugins.siteId, siteId)),
-    columns: { isActive: true, hasClient: true, blockDefinitions: true, clientChecksum: true },
+  const { html, scriptHash } = await withEdgeCache(event, 3600, async () => {
+    const plugin = await db.query.dynamicPlugins.findFirst({
+      where: and(eq(dynamicPlugins.id, pluginId), eq(dynamicPlugins.siteId, siteId)),
+      columns: { isActive: true, hasClient: true, blockDefinitions: true, clientChecksum: true },
+    })
+    if (!plugin || !plugin.isActive || !plugin.hasClient) throw notFound('Plugin block not found')
+
+    const knownBlockIds = new Set((plugin.blockDefinitions as Array<{ id?: string }> | null ?? []).map(b => b.id))
+    if (!knownBlockIds.has(blockId)) throw notFound('Block id not declared by this plugin')
+
+    const script = renderPluginFrameScript(pluginId, blockId, plugin.clientChecksum)
+    return {
+      html: renderPluginFrameHtml(script),
+      scriptHash: await sha256Base64(script),
+    }
   })
-  if (!plugin || !plugin.isActive || !plugin.hasClient) throw notFound('Plugin block not found')
-
-  const knownBlockIds = new Set((plugin.blockDefinitions as Array<{ id?: string }> | null ?? []).map(b => b.id))
-  if (!knownBlockIds.has(blockId)) throw notFound('Block id not declared by this plugin')
-
-  const script = renderPluginFrameScript(pluginId, blockId, plugin.clientChecksum)
-  const html = renderPluginFrameHtml(script)
-  // The bootstrap below is an inline <script>, which `script-src 'self'` alone blocks —
-  // allow exactly this script by hash instead of loosening the policy with 'unsafe-inline'.
-  const scriptHash = await sha256Base64(script)
 
   setHeader(event, 'content-type', 'text/html; charset=utf-8')
-  setHeader(event, 'cache-control', 'no-store')
+  setHeader(event, 'cache-control', 'public, max-age=300')
   // Defense in depth on top of the parent's sandbox="allow-scripts" (which already
   // strips this document's origin to opaque regardless of any header here): restrict
   // this document's own script/connect surface to same-origin, so even a compromised

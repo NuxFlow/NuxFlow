@@ -70,11 +70,29 @@ export interface PendingCrawlerHit {
 // Written at most once a minute, or early when 50 distinct (site, day, bot) counters wait.
 const pendingHits = createCounterBuffer<PendingCrawlerHit>({ flushIntervalMs: 60_000, maxPending: 50 })
 
-/** Writes buffered counters — one upsert per (site, day, bot). */
+const CRAWLER_ROWS_PER_STATEMENT = 15
+
+/** Writes buffered counters — batched multi-row upserts (up to 15 rows per statement). */
 export async function flushCrawlerHits(db: Db, batch: PendingCrawlerHit[]): Promise<void> {
-  for (const hit of batch) {
-    // The day the hits happened, not the day they're written (a flush can cross midnight).
-    await incrementCrawlerHit(db, hit.siteId, hit.crawler, hit.lastPath, new Date(`${hit.day}T12:00:00Z`), hit.hits)
+  for (let i = 0; i < batch.length; i += CRAWLER_ROWS_PER_STATEMENT) {
+    const slice = batch.slice(i, i + CRAWLER_ROWS_PER_STATEMENT)
+    await db.insert(crawlerHits)
+      .values(slice.map(hit => ({
+        siteId: hit.siteId,
+        day: hit.day,
+        bot: hit.crawler.token,
+        category: hit.crawler.category,
+        hits: hit.hits,
+        lastPath: hit.lastPath,
+      })))
+      .onConflictDoUpdate({
+        target: [crawlerHits.siteId, crawlerHits.day, crawlerHits.bot],
+        set: {
+          hits: sql`${crawlerHits.hits} + excluded.hits`,
+          lastPath: sql`excluded.last_path`,
+          lastSeenAt: sql`(datetime('now'))`,
+        },
+      })
   }
 }
 

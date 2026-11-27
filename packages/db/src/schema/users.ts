@@ -54,6 +54,7 @@ export const sessions = sqliteTable('sessions', {
   updatedAt: dateText('updated_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_sessions_user').on(t.userId),
+  index('idx_sessions_expires').on(t.expiresAt),
 ])
 
 export const accounts = sqliteTable('accounts', {
@@ -90,6 +91,7 @@ export const verifications = sqliteTable('verifications', {
   updatedAt: dateText('updated_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_verifications_identifier').on(t.identifier),
+  index('idx_verifications_expires').on(t.expiresAt),
 ])
 
 // Per-site user roles
@@ -129,6 +131,7 @@ export const siteInvitations = sqliteTable('site_invitations', {
 }, (t) => [
   uniqueIndex('idx_site_invitations_site_user').on(t.siteId, t.userId),
   index('idx_site_invitations_user').on(t.userId),
+  index('idx_site_invitations_expires').on(t.expiresAt),
 ])
 
 // ── Tenant-domain sign-in ────────────────────────────────────────────────────────────
@@ -160,6 +163,7 @@ export const siteSessions = sqliteTable('site_sessions', {
 }, (t) => [
   index('idx_site_sessions_user').on(t.userId),
   index('idx_site_sessions_parent').on(t.parentSessionId),
+  index('idx_site_sessions_expires').on(t.expiresAt),
 ])
 
 // Single-use, ~60-second codes handed from the accounts origin back to a site's own
@@ -175,7 +179,9 @@ export const siteAuthCodes = sqliteTable('site_auth_codes', {
   redirectUri: text('redirect_uri').notNull(),
   expiresAt: text('expires_at').notNull(),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
-})
+}, (t) => [
+  index('idx_site_auth_codes_expires').on(t.expiresAt),
+])
 
 export const apiKeys = sqliteTable('api_keys', {
   id: text('id').primaryKey(),
@@ -207,6 +213,7 @@ export const passkeys = sqliteTable('passkey', {
   createdAt: dateText('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_passkeys_user').on(t.userId),
+  index('idx_passkeys_credential').on(t.credentialID),
 ])
 
 // Two-step sign-in secrets (Better Auth's twoFactor plugin model): the TOTP secret and the

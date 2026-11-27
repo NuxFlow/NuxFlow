@@ -5,6 +5,7 @@ import { useDb } from '../../utils/db'
 import { requireRole } from '../../utils/permissions'
 import { requireSiteId } from '../../utils/site-context'
 import { writeAuditLog } from '../../utils/audit'
+import { assertContentLength } from '../../utils/validate'
 import { saveSetting } from '../../utils/settings'
 import { forbidden, validationError } from '../../utils/response'
 import { isDemoMode } from '../../utils/demo-mode'
@@ -44,11 +45,13 @@ export default defineEventHandler(async (event) => {
   // A document to learn from: multipart `file` (and an optional `title`). Only its text is kept.
   if (getHeader(event, 'content-type')?.startsWith('multipart/form-data')) {
     if (isDemoMode(event)) forbidden('Uploading documents is turned off in the demo')
+    assertContentLength(event, 15 * 1024 * 1024, 'Document upload exceeds 15 MB limit')
     const parts = await readMultipartFormData(event) ?? []
     const file = parts.find(p => p.name === 'file' && p.filename)
     if (!file) validationError('Choose a file to upload.')
     const title = parts.find(p => p.name === 'title')?.data.toString().trim().slice(0, KNOWLEDGE_TITLE_MAX)
-    const { text, truncated } = await chatDocumentText(event, { name: file.filename!, type: file.type ?? '', data: new Uint8Array(file.data) })
+    const dataView = new Uint8Array(file.data.buffer, file.data.byteOffset, file.data.byteLength)
+    const { text, truncated } = await chatDocumentText(event, { name: file.filename!, type: file.type ?? '', data: dataView })
     const { id } = await saveKnowledge(db, siteId, {
       kind: 'document',
       title: title || documentTitle(file.filename!),

@@ -1,5 +1,5 @@
 import { defineEventHandler, getQuery, getRouterParam, setHeader } from 'h3'
-import { useDb } from '../../../utils/db'
+import { useReplicaDb } from '../../../utils/db'
 import { menus } from '@nuxflow/db/schema'
 import { and, desc, eq, isNull } from 'drizzle-orm'
 import { isValidLocale } from '../../../../shared/lib/site-locale'
@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
   const siteId = event.context.siteId
   if (!siteId) notFound()
 
-  const db = useDb(event)
+  const db = useReplicaDb(event)
   const location = getRouterParam(event, 'location')!
   // The page's language (/es/… → es): its own menu if it has one, else the site's.
   const rawLocale = getQuery(event).locale

@@ -9,6 +9,7 @@ import { ENDED_SUBSCRIPTION_STATUSES } from '../utils/hosting-hold'
 import { computeScheduledDeletionAt } from '../utils/hosting-customers'
 import { findSite } from '../utils/pool-sites'
 import { deleteSiteFromControlPlane } from '../utils/site-deletion-control-plane'
+import { syncSiteDirectory } from '../utils/site-directory'
 import { notifySiteRole } from '../utils/notify'
 import { errorMessage } from '../utils/errors'
 
@@ -90,7 +91,7 @@ export const pruneEndedSites = async (now = new Date()): Promise<PruneEndedSites
     }
     if (!site) continue
     try {
-      await deleteSiteFromControlPlane(event, siteId, null)
+      await deleteSiteFromControlPlane(event, siteId, null, { skipSync: true })
       deleted.push(site.domain)
     }
     catch (err) {
@@ -98,6 +99,10 @@ export const pruneEndedSites = async (now = new Date()): Promise<PruneEndedSites
       console.error('[prune-ended-sites] Failed to delete site:', siteId, site.domain, msg)
       failed.push({ siteId, domain: site.domain, error: msg })
     }
+  }
+
+  if (deleted.length) {
+    await syncSiteDirectory(event).catch(err => console.error('[prune-ended-sites] Directory sync failed:', err))
   }
 
   if (deleted.length || failed.length) {

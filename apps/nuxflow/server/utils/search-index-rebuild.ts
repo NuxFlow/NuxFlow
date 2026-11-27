@@ -26,13 +26,21 @@ const BATCHES_PER_RUN = 5
 
 type SearchIndexRebuildState = SearchIndexRebuild
 
+const DONE_CACHE_TTL_MS = 10 * 60_000
+let _doneCache: { state: SearchIndexRebuildState; expires: number } | null = null
+
+export function clearSearchIndexRebuildCache(): void {
+  _doneCache = null
+}
+
 async function readState(event: H3Event): Promise<SearchIndexRebuildState | null> {
   const { kv } = getCfBindings(event)
   if (!kv) return null
-  return kv.get<SearchIndexRebuildState>(STATE_KEY, 'json')
+  return kv.get<SearchIndexRebuildState>(STATE_KEY, { type: 'json', cacheTtl: 300 })
 }
 
 async function writeState(event: H3Event, state: SearchIndexRebuildState): Promise<void> {
+  _doneCache = state.status === 'done' ? { state, expires: Date.now() + DONE_CACHE_TTL_MS } : null
   const { kv } = getCfBindings(event)
   if (kv) await kv.put(STATE_KEY, JSON.stringify(state))
 }
@@ -53,6 +61,7 @@ function indexableWhere(cursor?: string | null) {
 
 /** Starts the rebuild over (Super Admin → Database → Rebuild). The next task run picks it up. */
 export async function restartSearchIndexRebuild(event: H3Event): Promise<SearchIndexRebuildState | null> {
+  _doneCache = null
   const info = await getSearchIndexInfo(event)
   if (!info?.model) return null
   const state = freshState(info.model)
@@ -69,9 +78,16 @@ export async function runSearchIndexRebuild(event: H3Event, db: Db): Promise<Sea
   // that would throw away the progress so far. Wait for the next run.
   if (!info?.model || !info.dimensions) return null
 
+  if (_doneCache && _doneCache.expires > Date.now() && _doneCache.state.model === info.model.id) {
+    return _doneCache.state
+  }
+
   const stored = await readState(event)
   let state = stored && stored.model === info.model.id ? stored : freshState(info.model)
-  if (state.status === 'done') return state
+  if (state.status === 'done') {
+    _doneCache = { state, expires: Date.now() + DONE_CACHE_TTL_MS }
+    return state
+  }
 
   try {
     for (let b = 0; b < BATCHES_PER_RUN && state.status === 'running'; b++) {

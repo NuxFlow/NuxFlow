@@ -28,7 +28,7 @@ import { APIError } from 'better-auth/api'
 // same-origin mode baseURL/passkey origin follow the site's own domain, and
 // /api/auth/** bypasses multi-site resolution, so the Host header (free to read, no D1
 // round trip) is the stable key.
-const _cachedBetterAuth = createIsolateCache<Awaited<ReturnType<typeof buildBetterAuthInstance>>>(5 * 60 * 1000)
+const _cachedBetterAuth = createIsolateCache<Awaited<ReturnType<typeof buildBetterAuthInstance>>>(5 * 60 * 1000, 50)
 
 /**
  * The deployment's Google/GitHub OAuth credentials: one app for every site, configured on the

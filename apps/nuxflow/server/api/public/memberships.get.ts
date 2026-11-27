@@ -1,7 +1,7 @@
 import { defineEventHandler, setHeader } from 'h3'
 import { membershipTiers } from '@nuxflow/db/schema'
 import { eq } from 'drizzle-orm'
-import { useDb } from '../../utils/db'
+import { useReplicaDb } from '../../utils/db'
 import { resolveStringSetting, resolveBooleanSetting } from '../../utils/settings'
 import { withEdgeCache } from '../../utils/edge-cache'
 import { requireSiteId } from '../../utils/site-context'
@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'Cache-Control', `public, max-age=${CACHE_MAX_AGE}, stale-while-revalidate=3600`)
 
   return withEdgeCache(event, CACHE_MAX_AGE, async () => {
-    const db = useDb(event)
+    const db = useReplicaDb(event)
     const siteId = requireSiteId(event)
 
     const [tiers, signupsDisabled, signupsDisabledMessage] = await Promise.all([

@@ -22,7 +22,7 @@ import { base64ToBytes } from '../../shared/lib/base64'
 
 /** fflate writes no Zip64, so an archive must stay under 4 GiB; 2 GiB leaves headroom. */
 export const MAX_GALLERY_ZIP_BYTES = 2 * 1024 * 1024 * 1024
-export const MAX_GALLERY_ZIP_FILES = 1000
+export const MAX_GALLERY_ZIP_FILES = 500
 
 interface CanvasBlock { id?: unknown; type?: unknown; props?: Record<string, unknown>; children?: Record<string, unknown> }
 

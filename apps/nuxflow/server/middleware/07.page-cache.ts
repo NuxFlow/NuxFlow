@@ -1,4 +1,4 @@
-import { defineEventHandler, setHeader, setResponseStatus } from 'h3'
+import { defineEventHandler, sendStream, setHeader, setResponseStatus } from 'h3'
 import { getEdgeCache } from '../utils/edge-cache'
 import { isPageCacheEligible, PAGE_BROWSER_CACHE_CONTROL, pageCacheRequest } from '../utils/page-cache'
 import { currentCacheVersion } from '../utils/cache-version'
@@ -37,13 +37,15 @@ export default defineEventHandler(async (event) => {
     const cached = await cache.match(pageCacheRequest(event, version))
     if (!cached) return
 
-    const body = await cached.text()
     setHeader(event, 'Content-Type', cached.headers.get('content-type') ?? 'text/html; charset=utf-8')
     // The stored copy's own max-age is for Cloudflare's cache, not the visitor's browser.
     setHeader(event, 'Cache-Control', PAGE_BROWSER_CACHE_CONTROL)
     setHeader(event, 'X-NuxFlow-Page-Cache', 'HIT')
     setResponseStatus(event, 200)
-    return body
+    if (cached.body) {
+      return sendStream(event, cached.body)
+    }
+    return await cached.text()
   } catch (err) {
     console.error('[page-cache] read failed, falling through to normal render', err)
   }

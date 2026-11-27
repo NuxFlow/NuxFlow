@@ -534,10 +534,12 @@ export async function checkPendingCustomDomains(event: H3Event, limit = 50): Pro
 
   const pending: { row: PendingDomain; poolId: string | null }[] = (await pendingCustomDomains(db, limit)).map(row => ({ row, poolId: null }))
   for (const { binding, stub } of poolBindings(event)) {
+    const remaining = limit - pending.length
+    if (remaining <= 0) break
     try {
       const [status, rows] = await Promise.all([
         callPool(stub.status(), binding),
-        callPool(stub.pendingDomains({ protocol: POOL_PROTOCOL, limit }), binding),
+        callPool(stub.pendingDomains({ protocol: POOL_PROTOCOL, limit: remaining }), binding),
       ])
       if (status.poolId) pending.push(...rows.map(row => ({ row, poolId: status.poolId })))
     }
@@ -547,7 +549,7 @@ export async function checkPendingCustomDomains(event: H3Event, limit = 50): Pro
   }
 
   let live = 0
-  for (const { row, poolId } of pending) {
+  for (const { row, poolId } of pending.slice(0, limit)) {
     try {
       const after = await refreshCustomDomain(ctx, domainStore(event, { id: row.siteId, poolId }), row, row.siteName)
       if (isLive(after)) live++

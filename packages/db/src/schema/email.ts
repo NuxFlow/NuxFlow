@@ -112,6 +112,7 @@ export const emailMessages = sqliteTable('email_messages', {
   index('idx_email_messages_site_status').on(t.siteId, t.status, t.createdAt),
   index('idx_email_messages_thread').on(t.siteId, t.threadId),
   index('idx_email_messages_message_id').on(t.siteId, t.messageId),
+  index('idx_email_messages_spam_created').on(t.createdAt).where(sql`${t.status} = 'spam'`),
 ])
 
 /**
@@ -134,6 +135,7 @@ export const emailLog = sqliteTable('email_log', {
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_email_log_site_created').on(t.siteId, t.createdAt),
+  index('idx_email_log_created').on(t.createdAt),
 ])
 
 /**

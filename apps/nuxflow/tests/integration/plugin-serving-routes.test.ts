@@ -24,6 +24,7 @@ import { computeSha256 } from '../../server/utils/plugin-signing'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
+  useReplicaDb: () => getCurrentTestDb(),
   getD1: () => null,
 }))
 
@@ -369,7 +370,7 @@ describe('/_nuxflow/plugin-frame/:pluginId/*', () => {
     expect(csp).not.toContain('allow-same-origin')
     expect(csp).not.toContain('unsafe-inline\'; connect') // scripts: no unsafe-inline
     expect(csp).toMatch(/script-src 'self' 'sha256-[A-Za-z0-9+/=]+';/)
-    expect(headers['cache-control']).toBe('no-store')
+    expect(headers['cache-control']).toBe('public, max-age=300')
     expect(html).toContain('const blockId = "com.ok/card"')
     // Versioned by the client checksum, so an update is never served from a browser's cached copy.
     expect(html).toMatch(/"\/_nuxflow\/plugin-bundle\/com\.ok(?:\?v=[\w%-]{1,48})?"/)

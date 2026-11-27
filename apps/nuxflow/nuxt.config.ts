@@ -95,36 +95,22 @@ export default defineNuxtConfig({
       '@opentelemetry/api': resolve(_dirname, 'server/stubs/opentelemetry-api.mjs'),
     },
     scheduledTasks: {
-      // publish-scheduled runs every minute; demo-reset seeds an empty DB on first boot.
-      // demo-reset and demo-nightly-reset guard themselves via isDemoMode() so they
-      // are safe to include unconditionally — NUXT_IS_DEMO is a runtime [vars] entry in
-      // wrangler.demo.toml and is NOT available as process.env during the build step.
-      // search-index-rebuild re-embeds pages into Vectorize after the index changes (a
-      // KV read a minute otherwise — search-index-rebuild.ts).
-      // shop-holds gives back stock kept for shop checkouts that were never paid (shop-holds.ts).
-      // chatbot-index teaches each site's chatbot its changed pages (chatbot-index.ts).
-      '* * * * *': ['publish-scheduled', 'demo-reset', 'search-index-rebuild', 'shop-holds', 'chatbot-index'],
-      // Nightly at 3 AM UTC — prune old data; delete ended hosted sites past the retention
-      // window; demo instances also wipe and reseed; flag long-untouched published content
-      // for its author to review; record each site's usage totals (Super Admin → Usage).
-      '0 3 * * *': ['prune-old-data', 'prune-ended-sites', 'scheduled-backups', 'demo-nightly-reset', 'stale-content-scan', 'usage-snapshot'],
-      // Hourly — sweep video_assets rows stuck at status:'processing' (a failed/never-
-      // completed Cloudflare Stream upload) past a 2-hour TTL and mark them 'failed'; tell
-      // the operator when a site reaches 80%/100% of a monthly hosting-plan limit; check
-      // customers' own domains that aren't live yet; rebuild the router's site directory
-      // from the member pools (does nothing without pools); count minutes watched of the
-      // platform's Stream video and pause sites over their plan (video-usage.ts).
-      // Also release places whose time has run out and send booking reminders (event-bookings.ts).
-      '0 * * * *': ['reconcile-stuck-videos', 'plan-usage-alerts', 'custom-domain-check', 'pool-directory-sync', 'video-usage', 'event-bookings', 'availability-sync', 'appointment-reminders'],
+      // Minute-precision only: publish-scheduled publishes due posts; demo-reset seeds an empty DB on first boot.
+      '* * * * *': ['publish-scheduled', 'demo-reset'],
+      // Every 5 minutes: release lapsed shop holds, re-embed changed search/chatbot pages.
+      '*/5 * * * *': ['shop-holds', 'chatbot-index', 'search-index-rebuild'],
+      // Staggered hourly groups so each group gets its own 1,000 D1-query budget.
+      '0 * * * *': ['event-bookings', 'appointment-reminders', 'reconcile-stuck-videos'],
+      '15 * * * *': ['availability-sync', 'custom-domain-check'],
+      '30 * * * *': ['video-usage', 'plan-usage-alerts', 'pool-directory-sync'],
+      // Staggered nightly groups (2:00 / 3:00 / 3:30 / 4:00 UTC) so heavy tasks never share a 1,000-query or 128 MB RAM budget.
+      '0 2 * * *': ['usage-snapshot'],
+      '0 3 * * *': ['prune-old-data', 'demo-nightly-reset'],
+      '30 3 * * *': ['scheduled-backups'],
+      '0 4 * * *': ['stale-content-scan', 'prune-ended-sites'],
     },
     serverAssets: [
-      { baseName: 'migrations', dir: resolve(_dirname, '../../packages/db/migrations') },
-      // Vue runtime build served to the sandboxed plugin iframe (see
-      // server/routes/_nuxflow/vendor/vue-runtime.js.get.ts) — checked in rather than
-      // read from node_modules at request time, since Cloudflare Workers has no
-      // filesystem access at runtime. Regenerate after bumping the `vue` dependency:
-      //   cp node_modules/vue/dist/vue.runtime.esm-browser.prod.js server/assets/vendor/vue-runtime.js
-      { baseName: 'vendor', dir: resolve(_dirname, 'server/assets/vendor') },
+      { baseName: 'migrations', dir: resolve(_dirname, '../../packages/db/migrations'), pattern: '*.sql' },
       // The user guide, which the admin AI helper answers "how do I…" questions from
       // (server/utils/assistant-guide.ts). Only that one file, not the whole docs folder.
       { baseName: 'docs', dir: resolve(_dirname, '../../docs'), pattern: 'user-guide.md' },

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { PublicSite } from '#shared/lib/public-site-types'
 import { computed } from 'vue'
 import { spacingToCss, type SpacingValue } from '@nuxflow/canvas'
 import { DEFAULT_SIGNUP_SETTINGS, publicSignupSettings } from '#shared/lib/signup-prompt'
@@ -24,10 +23,7 @@ const props = withDefaults(defineProps<{
   padding: undefined,
 })
 
-const { data: site } = useFetch<PublicSite>('/api/public/site', {
-  key: 'nuxflow-public-site',
-  headers: useRequestHeaders(['host']),
-})
+const { data: site } = usePublicSite()
 
 const settings = computed(() => site.value?.signup ?? publicSignupSettings(DEFAULT_SIGNUP_SETTINGS))
 

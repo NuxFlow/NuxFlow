@@ -13,6 +13,7 @@ import { getActiveProvider } from '../../../utils/media-providers/index'
 import { assertWithinPlan } from '../../../utils/hosting-plans'
 import type { NuxFlowBackup } from '../../../utils/backup'
 import type { ThemeDemoSummary, ThemeUploadResult } from '../../../../shared/lib/theme-types'
+import { assertContentLength } from '../../../utils/validate'
 import { validateZipArchive } from '../../../utils/zip-validate'
 import { isHttpError } from '../../../utils/errors'
 import { purgeAllPublicPages } from '../../../utils/edge-cache'
@@ -57,6 +58,7 @@ export default defineEventHandler(async (event) => {
   const failedImages: string[] = []
 
   if (isMultipart) {
+    assertContentLength(event, MAX_ZIP_BYTES + 1024 * 1024, 'Theme zip exceeds 50 MB limit')
     const formData = await readMultipartFormData(event)
     if (!formData) throw badRequest('No form data')
 
@@ -73,7 +75,12 @@ export default defineEventHandler(async (event) => {
 
       let rawFiles: Record<string, Uint8Array>
       try {
-        rawFiles = unzipSync(fileField.data)
+        rawFiles = unzipSync(fileField.data, {
+          filter: (entry) => {
+            const p = entry.name.replace(/\\/g, '/')
+            return p === 'theme.css' || p === 'theme.json' || p === 'demo.json' || IMAGE_EXT.test(p)
+          },
+        })
       } catch (e: unknown) {
         if (isHttpError(e)) throw e
         throw badRequest('Invalid zip file')

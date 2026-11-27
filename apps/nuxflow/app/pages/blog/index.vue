@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { PostsResponse } from '#shared/lib/listing-types'
-import type { PublicSite } from '#shared/lib/public-site-types'
 import { imageVariantsMapKey, NuxImage } from '@nuxflow/canvas'
 // The blog lists originals, so its words and dates are in the site's own language.
 const { t, lang: textLang } = usePublicText()
@@ -45,7 +44,7 @@ function setLayout(l: BlogLayout) {
   localStorage.setItem('blog-layout', l)
 }
 
-const { data: site } = await useFetch<PublicSite>('/api/public/site', { headers: useRequestHeaders(['host']) })
+const { data: site } = await usePublicSite()
 const postsPerPage = computed(() => site.value?.postsPerPage ?? 10)
 
 const { data: archivesData } = await useFetch<{ months: Array<{ year: number; month: number; count: number }> }>('/api/public/archives', {

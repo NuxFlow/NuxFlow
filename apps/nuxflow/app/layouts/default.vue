@@ -1,13 +1,10 @@
 <script setup lang="ts">
-import type { PublicSite } from '#shared/lib/public-site-types'
 import { localBusinessJsonLd, siteClock } from '@nuxflow/canvas/business'
 
 const route = useRoute()
 
 // Deduped with PublicSiteHeader's identical fetch — no extra request.
-const { data: site } = await useFetch<PublicSite>('/api/public/site', {
-  headers: useRequestHeaders(['host']),
-})
+const { data: site } = await usePublicSite()
 
 // NuxFlow's own words (the skip link) in the page's language.
 const { t: skipText } = usePublicText()

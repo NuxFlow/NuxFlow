@@ -7,6 +7,18 @@ import type * as CfEnv from '../../server/utils/cf-env'
 // object with no body, as R2 does for a failed precondition) and simple byte ranges.
 const objects = new Map<string, { bytes: Uint8Array; type: string; disposition?: string }>()
 const fakeBucket = {
+  async head(key: string) {
+    const obj = objects.get(key)
+    if (!obj) return null
+    return {
+      size: obj.bytes.byteLength,
+      httpEtag: `"etag-${key}"`,
+      writeHttpMetadata(h: Headers) {
+        h.set('Content-Type', obj.type)
+        if (obj.disposition) h.set('Content-Disposition', obj.disposition)
+      },
+    }
+  },
   async get(key: string, opts: { onlyIf?: Headers; range?: Headers }) {
     const obj = objects.get(key)
     if (!obj) return null
@@ -39,6 +51,8 @@ const { default: mediaRoute } = await import('../../server/routes/_nuxflow/media
 const SITE = 'site-media-route'
 const UPLOAD_KEY = `${SITE}/01J0000000000000000000000A.png`
 objects.set(UPLOAD_KEY, { bytes: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), type: 'image/png' })
+objects.set(`${SITE}/01J0000000000000000000000A-800w.webp`, { bytes: new Uint8Array([1, 2]), type: 'image/webp' })
+objects.set(`${SITE}/wp-0123456789abcdef01234567.jpg`, { bytes: new Uint8Array([1, 2]), type: 'image/jpeg' })
 objects.set(`${SITE}/themes/t1/shot.svg`, { bytes: new TextEncoder().encode('<svg/>'), type: 'image/svg+xml', disposition: 'attachment' })
 objects.set('other-site/01J0000000000000000000000B.png', { bytes: new Uint8Array([9]), type: 'image/png' })
 
@@ -100,5 +114,13 @@ describe('GET /_nuxflow/media/** (zero-config R2 serving)', () => {
     expect(res.status).toBe(200)
     expect(res.body).toBeNull()
     expect(res.headers.get('content-length')).toBe('10')
+  })
+
+  it('gives responsive srcset variants and wp-hash imports immutable caching', async () => {
+    const variantRes = await request(`${SITE}/01J0000000000000000000000A-800w.webp`)
+    expect(variantRes.headers.get('cache-control')).toContain('immutable')
+
+    const wpRes = await request(`${SITE}/wp-0123456789abcdef01234567.jpg`)
+    expect(wpRes.headers.get('cache-control')).toContain('immutable')
   })
 })

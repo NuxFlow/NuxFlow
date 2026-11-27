@@ -44,7 +44,7 @@ const CHECKOUT_MINUTES = 31
 const HOLD_MS = (CHECKOUT_MINUTES + 5) * 60_000
 
 /** Most lapsed orders the sweep handles a minute (it runs every minute). */
-const SWEEP_BATCH = 100
+const SWEEP_BATCH = 25
 
 export interface BasketRequestLine {
   variantId: string

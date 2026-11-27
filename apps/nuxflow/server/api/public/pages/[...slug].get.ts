@@ -24,8 +24,7 @@ import { getShopSettingsFromDb } from '../../../utils/shop'
 import type { PublicPage } from '../../../../shared/lib/public-page-types'
 import { resolveBooleanSetting, resolveStringSetting } from '../../../utils/settings'
 import { getCommentSettings, isCommentsAutoClosed } from '../../../utils/comment-settings'
-import { waitUntil } from '../../../utils/cf-env'
-import { recordNotFoundHit } from '../../../utils/not-found-log'
+import { queueNotFoundHit } from '../../../utils/not-found-log'
 
 type ContentItemRow = typeof contentItems.$inferSelect
 
@@ -69,7 +68,7 @@ export default defineEventHandler(async (event) => {
 
   if (!page) {
     const referer = getHeader(event, 'referer')
-    waitUntil(event, recordNotFoundHit(useDb(event), siteId, `/${slug}`, referer))
+    queueNotFoundHit(event, siteId, `/${slug}`, referer)
     throw notFound()
   }
 
@@ -119,7 +118,8 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
   // link for a private one), and every public video described for VideoObject structured
   // data. Both depend only on the stored content and library, so they're fine to edge-cache.
   const hasVideo = hasVideoBlocks(page.content)
-  const [type, authorUser, sourcePageResolved, site, seo, ownTerms, content, videos, commentSettings] = await Promise.all([
+  const sourceId = page.sourceItemId || page.id
+  const [type, authorUser, sourcePageResolved, siblings, site, seo, ownTerms, content, videos, commentSettings] = await Promise.all([
     page.typeId
       ? db.query.contentTypes.findFirst({
           where: and(eq(contentTypes.id, page.typeId), eq(contentTypes.siteId, siteId)),
@@ -144,6 +144,14 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
           columns: { locale: true, slug: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRsvpEnabled: true, eventRecurrence: true, eventPrice: true, eventCurrency: true, fields: true, settings: true, ogImage: true },
         })
       : Promise.resolve(null),
+    db.query.contentItems.findMany({
+      where: and(
+        eq(contentItems.siteId, siteId),
+        eq(contentItems.sourceItemId, sourceId),
+        eq(contentItems.status, 'published'),
+      ),
+      columns: { locale: true, slug: true },
+    }),
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { locale: true, timezone: true } }),
     getSeoSettings(db, siteId),
     getPublicItemTerms(db, siteId, page.id),
@@ -221,10 +229,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
               .orderBy(asc(contentItems.publishedAt)).limit(1).then(r => r[0] ?? null)
           : Promise.resolve(null),
         (async () => {
-          const itemTermRows = await db.select({ termId: contentTaxonomyTerms.termId })
-            .from(contentTaxonomyTerms)
-            .where(eq(contentTaxonomyTerms.contentItemId, page.id))
-          const termIds = itemTermRows.map(r => r.termId)
+          const termIds = [...new Set(ownTerms.map(t => t.termId))]
           const picked: Array<{ id: string; title: string; slug: string; locale: string; publishedAt: string | null; ogImage: string | null; excerpt: string | null }> = []
           if (termIds.length) {
             const shared = await db.select({ id: contentItems.id, ...navFields, shared: sql<number>`count(*)` })
@@ -255,7 +260,6 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
 
   // Resolve available translations for the switcher
   const availableLocales: Array<{ locale: string; slug: string; rawSlug: string }> = []
-  const sourceId = page.sourceItemId || page.id
   const sourcePage = page.sourceItemId
     ? sourcePageResolved
     : page
@@ -265,15 +269,6 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
       locale: sourcePage.locale || defaultLocale,
       slug: sourcePage.slug,
       rawSlug: sourcePage.slug,
-    })
-
-    const siblings = await db.query.contentItems.findMany({
-      where: and(
-        eq(contentItems.siteId, siteId),
-        eq(contentItems.sourceItemId, sourceId),
-        eq(contentItems.status, 'published'),
-      ),
-      columns: { locale: true, slug: true },
     })
 
     siblings.forEach((s) => {

@@ -11,6 +11,7 @@ import { seedSite, seedUser, seedRole } from '../helpers/seed'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
+  useReplicaDb: () => getCurrentTestDb(),
   getD1: () => null,
 }))
 const mockPurgeAll = vi.fn().mockResolvedValue(undefined)

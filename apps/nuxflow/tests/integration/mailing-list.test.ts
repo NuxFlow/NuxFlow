@@ -8,6 +8,7 @@ import { seedSite, seedUser, seedRole, seedSetting } from '../helpers/seed'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
+  useReplicaDb: () => getCurrentTestDb(),
   getD1: () => null,
 }))
 

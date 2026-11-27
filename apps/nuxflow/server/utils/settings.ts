@@ -15,6 +15,11 @@ import type { BatchItem } from 'drizzle-orm/batch'
 // already-decrypted value (same shape resolveSetting returns) — safe to keep in isolate
 // memory only, same as before the KV layer below was added.
 const settingsCache = createIsolateCache<unknown>(30_000)
+const MISSING_SETTING = Symbol('missing-setting')
+
+export function clearSettingsCache(): void {
+  settingsCache.clear()
+}
 
 // Shared KV layer, checked on an isolate-cache miss before falling back to D1 — see
 // kv-cache.ts for the full read-through/invalidation design. Deliberately caches the RAW
@@ -22,7 +27,7 @@ const settingsCache = createIsolateCache<unknown>(30_000)
 // decrypted plaintext, so a sensitive setting is never persisted anywhere beyond D1's own
 // ciphertext column and this isolate's own memory — KV here is exactly as sensitive as D1
 // already is, not more so.
-const SETTINGS_KV_TTL_SECONDS = 300
+const SETTINGS_KV_TTL_SECONDS = 3600
 
 function settingsKvKey(siteId: string, key: string): string {
   return `settings:${siteId}:${key}`
@@ -227,47 +232,48 @@ export async function resolveSetting(event: H3Event, key: string, envKey?: strin
     const cacheKey = `${siteId}:${key}`
     const cached = settingsCache.get(cacheKey)
     if (cached !== undefined) {
-      return cached
-    }
+      if (cached !== MISSING_SETTING) return cached
+    } else {
+      try {
+        // isolate cache -> KV -> D1. `rawValue` is exactly what's stored in the `value`
+        // column (ciphertext for a sensitive key, plaintext otherwise) — decryption always
+        // happens below, after this read-through resolves, regardless of which layer
+        // answered it, so KV never holds anything D1 doesn't already hold in the same form.
+        const rawValue = await kvReadThrough<string>(
+          event,
+          settingsKvKey(siteId, key),
+          SETTINGS_KV_TTL_SECONDS,
+          async () => {
+            const db = useDb(event)
+            const row = await db.query.siteSettings.findFirst({
+              where: and(
+                eq(siteSettings.siteId, siteId),
+                eq(siteSettings.key, key)
+              ),
+            })
+            return (row && row.value !== null && row.value !== '') ? (row.value as string) : null
+          },
+        )
 
-    try {
-      // isolate cache -> KV -> D1. `rawValue` is exactly what's stored in the `value`
-      // column (ciphertext for a sensitive key, plaintext otherwise) — decryption always
-      // happens below, after this read-through resolves, regardless of which layer
-      // answered it, so KV never holds anything D1 doesn't already hold in the same form.
-      const rawValue = await kvReadThrough<string>(
-        event,
-        settingsKvKey(siteId, key),
-        SETTINGS_KV_TTL_SECONDS,
-        async () => {
-          const db = useDb(event)
-          const row = await db.query.siteSettings.findFirst({
-            where: and(
-              eq(siteSettings.siteId, siteId),
-              eq(siteSettings.key, key)
-            ),
-          })
-          return (row && row.value !== null && row.value !== '') ? (row.value as string) : null
-        },
-      )
-
-      if (rawValue !== null) {
-        let val = rawValue
-        if (SENSITIVE_SETTING_KEYS.has(key)) {
-          const secret = rc.betterAuthSecret as string
-          try {
-            val = await decryptText(val, secret)
-          } catch {
-            // Value was stored before encryption was enforced (plaintext migration).
-            // Use the raw value — next save will encrypt it properly.
-            console.warn(`[settings] Could not decrypt ${key}, using raw stored value`)
+        if (rawValue !== null) {
+          let val = rawValue
+          if (SENSITIVE_SETTING_KEYS.has(key)) {
+            const secret = rc.betterAuthSecret as string
+            try {
+              val = await decryptText(val, secret)
+            } catch {
+              // Value was stored before encryption was enforced (plaintext migration).
+              // Use the raw value — next save will encrypt it properly.
+              console.warn(`[settings] Could not decrypt ${key}, using raw stored value`)
+            }
           }
+          settingsCache.set(cacheKey, val)
+          return val
         }
-        settingsCache.set(cacheKey, val)
-        return val
+        settingsCache.set(cacheKey, MISSING_SETTING)
+      } catch (e) {
+        console.error(`[settings] Failed to read setting key: ${key}`, e)
       }
-    } catch (e) {
-      console.error(`[settings] Failed to read setting key: ${key}`, e)
     }
   }
 
@@ -332,24 +338,15 @@ async function prepareSettingWrite(event: H3Event, key: string, value: unknown):
     finalValue = await encryptText(value, secret)
   }
 
-  const existing = await db.query.siteSettings.findFirst({
-    where: and(eq(siteSettings.siteId, siteId), eq(siteSettings.key, key)),
-  })
-
-  if (existing) {
-    return {
-      statement: db.update(siteSettings)
-        .set({ value: finalValue, updatedAt: sql`(datetime('now'))` })
-        .where(and(eq(siteSettings.siteId, siteId), eq(siteSettings.key, key))),
-    }
-  }
-
   return {
     statement: db.insert(siteSettings).values({
       id: ulid(),
       siteId,
       key,
       value: finalValue,
+    }).onConflictDoUpdate({
+      target: [siteSettings.siteId, siteSettings.key],
+      set: { value: finalValue, updatedAt: sql`(datetime('now'))` },
     }),
   }
 }

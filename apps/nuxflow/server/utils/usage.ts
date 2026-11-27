@@ -86,14 +86,20 @@ export async function flushUsage(db: Db, batch: UsageCount[]): Promise<void> {
 
 /** Writes nightly totals, replacing any value already stored for that day. */
 export async function writeUsageSnapshot(db: Db, rows: UsageCount[]): Promise<void> {
+  if (!rows.length) return
+  const statements = []
   for (let i = 0; i < rows.length; i += ROWS_PER_STATEMENT) {
-    await db.insert(siteUsageDaily)
-      .values(rows.slice(i, i + ROWS_PER_STATEMENT))
-      .onConflictDoUpdate({
-        target: [siteUsageDaily.siteId, siteUsageDaily.day, siteUsageDaily.metric],
-        set: { value: sql`excluded.value`, updatedAt: sql`(datetime('now'))` },
-      })
+    statements.push(
+      db.insert(siteUsageDaily)
+        .values(rows.slice(i, i + ROWS_PER_STATEMENT))
+        .onConflictDoUpdate({
+          target: [siteUsageDaily.siteId, siteUsageDaily.day, siteUsageDaily.metric],
+          set: { value: sql`excluded.value`, updatedAt: sql`(datetime('now'))` },
+        }),
+    )
   }
+  if (statements.length === 1) await statements[0]!
+  else await db.batch(statements as [typeof statements[number], ...typeof statements])
 }
 
 /** Test hook: forget isolate-level state. */

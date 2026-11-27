@@ -6,7 +6,7 @@ import { COOKIE_BANNER_KEY, parseCookieBannerSettings } from '../../shared/lib/c
 import type { H3Event } from 'h3'
 import { and, eq, inArray } from 'drizzle-orm'
 import { siteSettings, themes } from '@nuxflow/db/schema'
-import { useDb } from './db'
+import { useDb, useReplicaDb } from './db'
 import { getThemeCSS } from './cf-theme-kv'
 import { resolveStringSetting } from './settings'
 import { type ActiveTheme, resolveActiveTheme } from './theme-cache'
@@ -49,7 +49,7 @@ export async function loadSiteThemeCss(event: H3Event, siteId: string, previewId
   if (!isPreview) {
     // isolate cache -> KV -> D1 (resolveActiveTheme in theme-cache.ts).
     active = await resolveActiveTheme(event, siteId, async () => {
-      const row = await useDb(event).query.themes.findFirst({
+      const row = await useReplicaDb(event).query.themes.findFirst({
         where: and(eq(themes.siteId, siteId), eq(themes.isActive, true)),
         columns: { id: true, hasCss: true, packageName: true, cssVersion: true },
       })
@@ -87,7 +87,7 @@ export async function loadSiteAppearance(event: H3Event, siteId: string): Promis
   const cached = getCachedAppearance(siteId)
   if (cached) return cached
 
-  const rows = await useDb(event)
+  const rows = await useReplicaDb(event)
     .select({ key: siteSettings.key, value: siteSettings.value })
     .from(siteSettings)
     .where(and(

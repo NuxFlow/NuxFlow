@@ -1,10 +1,18 @@
 import { siteSettings } from '@nuxflow/db/schema'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Db } from './db'
+import { createIsolateCache } from './isolate-cache'
 
 export const COMMENTS_ENABLED_KEY = 'comments.enabled'
 export const COMMENTS_AUTO_CLOSE_DAYS_KEY = 'comments.auto_close_days'
 export const MAX_AUTO_CLOSE_DAYS = 3650
+
+const commentSettingsCache = createIsolateCache<CommentSettings>(30_000)
+
+export function clearCommentSettingsCache(siteId?: string): void {
+  if (siteId) commentSettingsCache.delete(siteId)
+  else commentSettingsCache.clear()
+}
 
 export interface CommentSettings {
   /** Site-wide switch. Defaults to true when unset so existing sites are unaffected. */
@@ -21,6 +29,9 @@ export function parseAutoCloseDays(value: unknown): number {
 }
 
 export async function getCommentSettings(db: Db, siteId: string): Promise<CommentSettings> {
+  const cached = commentSettingsCache.get(siteId)
+  if (cached) return cached
+
   const rows = await db
     .select({ key: siteSettings.key, value: siteSettings.value })
     .from(siteSettings)
@@ -34,7 +45,9 @@ export async function getCommentSettings(db: Db, siteId: string): Promise<Commen
   const enabled = rawEnabled !== false && rawEnabled !== 'false'
   const autoCloseDays = parseAutoCloseDays(byKey.get(COMMENTS_AUTO_CLOSE_DAYS_KEY))
 
-  return { enabled, autoCloseDays }
+  const result = { enabled, autoCloseDays }
+  commentSettingsCache.set(siteId, result)
+  return result
 }
 
 /**

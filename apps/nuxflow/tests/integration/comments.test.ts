@@ -9,6 +9,7 @@ import { ulid } from 'ulid'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
+  useReplicaDb: () => getCurrentTestDb(),
   getD1: () => null,
 }))
 
@@ -33,6 +34,7 @@ const { default: patchHandler } = await import('../../server/api/v1/comments/[id
 const { default: deleteHandler } = await import('../../server/api/v1/comments/[id].delete')
 const { default: publicListHandler } = await import('../../server/api/v1/content/[id]/comments.get')
 const { default: postHandler } = await import('../../server/api/v1/content/[id]/comments.post')
+const { clearCommentSettingsCache } = await import('../../server/utils/comment-settings')
 
 const SITE = 'site-comments-01'
 const OTHER_SITE = 'site-comments-02'
@@ -372,10 +374,12 @@ describe('POST /api/v1/content/:id/comments', () => {
   it('rejects new comments site-wide when comments.enabled is false', async () => {
     const db = getCurrentTestDb()
     await db.insert(siteSettings).values({ id: ulid(), siteId: SITE, key: 'comments.enabled', value: false })
+    clearCommentSettingsCache(SITE)
     try {
       await expect((postHandler as Handler)(guestPost(itemId))).rejects.toMatchObject({ statusCode: 403 })
     } finally {
       await db.delete(siteSettings).where(and(eq(siteSettings.siteId, SITE), eq(siteSettings.key, 'comments.enabled')))
+      clearCommentSettingsCache(SITE)
     }
   })
 
@@ -387,12 +391,14 @@ describe('POST /api/v1/content/:id/comments', () => {
     const recentItemId = await seedContentItem(db, SITE, typeId, { publishedAt: recentDate })
 
     await db.insert(siteSettings).values({ id: ulid(), siteId: SITE, key: 'comments.auto_close_days', value: 30 })
+    clearCommentSettingsCache(SITE)
     try {
       await expect((postHandler as Handler)(guestPost(oldItemId))).rejects.toMatchObject({ statusCode: 403 })
       const ok = await (postHandler as Handler)(guestPost(recentItemId)) as { status: string }
       expect(ok.status).toBe('pending')
     } finally {
       await db.delete(siteSettings).where(and(eq(siteSettings.siteId, SITE), eq(siteSettings.key, 'comments.auto_close_days')))
+      clearCommentSettingsCache(SITE)
     }
   })
 })

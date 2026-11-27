@@ -2,6 +2,7 @@ import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { getCfBindings } from './cf-env'
 import { getPoolId } from './control-plane'
+import { createIsolateCache } from './isolate-cache'
 
 // KVNamespace is a global ambient type from worker-configuration.d.ts — no import needed.
 
@@ -35,29 +36,29 @@ const VERSION_CACHE_TTL_SECONDS = 30
 // busy isolate would otherwise pay a billed KV read for it every few seconds per site.
 // KV itself takes up to about a minute to show a new value everywhere, so 15 s here barely
 // moves the worst case; the isolate that made the edit sees the new version at once.
-const ISOLATE_TTL_MS = 15_000
+const ISOLATE_TTL_MS = 30_000
 // KV accepts at most one write per second to the same key.
 const MIN_WRITE_INTERVAL_MS = 1_100
 
-const isolateCache = new Map<string, { value: string; expires: number }>()
-const lastWriteAt = new Map<string, number>()
+const isolateCache = createIsolateCache<string>(ISOLATE_TTL_MS)
+const lastWriteAt = createIsolateCache<number>(60_000)
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 export async function readCacheVersion(kv: KVNamespace | null, siteId: string): Promise<string> {
   const cached = isolateCache.get(siteId)
-  if (cached && cached.expires > Date.now()) return cached.value
+  if (cached !== undefined) return cached
   if (!kv) return FALLBACK_CACHE_VERSION
 
   let value: string
   try {
     value = (await kv.get(keyFor(siteId), { cacheTtl: VERSION_CACHE_TTL_SECONDS })) ?? FALLBACK_CACHE_VERSION
   } catch (err) {
-    // Never break a page over this: keep using the last known version (or the fallback).
+    // Never break a page over this: keep using the fallback.
     console.error('[cache-version] read failed', err)
-    return cached?.value ?? FALLBACK_CACHE_VERSION
+    return FALLBACK_CACHE_VERSION
   }
-  isolateCache.set(siteId, { value, expires: Date.now() + ISOLATE_TTL_MS })
+  isolateCache.set(siteId, value)
   return value
 }
 
@@ -85,7 +86,7 @@ export async function bumpCacheVersionInKv(kv: KVNamespace | null, siteId: strin
     try {
       lastWriteAt.set(siteId, Date.now())
       await kv.put(keyFor(siteId), value)
-      isolateCache.set(siteId, { value, expires: Date.now() + ISOLATE_TTL_MS })
+      isolateCache.set(siteId, value)
       return true
     } catch (err) {
       // Most likely another isolate wrote the same key within the same second.

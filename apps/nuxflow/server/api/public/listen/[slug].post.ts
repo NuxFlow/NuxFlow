@@ -2,7 +2,8 @@ import { defineEventHandler, getRouterParam, setHeader } from 'h3'
 import { createWorkersAI } from 'workers-ai-provider'
 import { generateSpeech } from 'ai'
 import { useReplicaDb } from '../../../utils/db'
-import { getWorkersAiBinding } from '../../../utils/cf-env'
+import { getCfBindings, getWorkersAiBinding, waitUntil } from '../../../utils/cf-env'
+import { sha256Hex } from '../../../utils/buffer'
 import { callAiOrThrow } from '../../../utils/ai-sdk'
 import { assertAiAllowance, recordAiCall, speechCredits } from '../../../utils/ai-allowance'
 import { extractPlainText } from '../../../utils/tiptap-text'
@@ -51,7 +52,7 @@ export default defineEventHandler(async (event) => {
       eq(contentItems.status, 'published'),
       eq(contentItems.visibility, 'public'),
     ),
-    columns: { content: true, locale: true },
+    columns: { id: true, content: true, locale: true },
   })
   if (!item) throw notFound('Content not found')
 
@@ -67,6 +68,22 @@ export default defineEventHandler(async (event) => {
   const text = extractPlainText(item.content).slice(0, MAX_TEXT_LENGTH)
   if (!text) throw validationError('This page has no readable article text.')
 
+  const { r2 } = getCfBindings(event)
+  const textHash = (await sha256Hex(text)).slice(0, 24)
+  const cacheKey = `_private/${siteId}/tts/${item.id}/${textHash}.mp3`
+  if (r2) {
+    try {
+      const cached = await r2.get(cacheKey)
+      if (cached) {
+        setHeader(event, 'Content-Type', 'audio/mpeg')
+        setHeader(event, 'Cache-Control', 'public, max-age=86400')
+        return new Uint8Array(await cached.arrayBuffer())
+      }
+    } catch {
+      // Cache read failure falls through to speech synthesis.
+    }
+  }
+
   const workersai = createWorkersAI({ binding: ai })
   // Workers AI, so platform-paid; charged by length (speech has no tokens). Visitors set
   // it off, so it uses the visitor AI allowance, never the team's.
@@ -78,6 +95,13 @@ export default defineEventHandler(async (event) => {
     text,
     voice: 'asteria',
   }))
+
+  if (r2) {
+    waitUntil(
+      event,
+      r2.put(cacheKey, audio.uint8Array, { httpMetadata: { contentType: 'audio/mpeg' } }).catch(() => {}),
+    )
+  }
 
   setHeader(event, 'Content-Type', 'audio/mpeg')
   setHeader(event, 'Cache-Control', 'private, max-age=3600')

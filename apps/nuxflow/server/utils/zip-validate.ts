@@ -57,6 +57,12 @@ export function validateZipArchive(
     }
 
     const uncompressedSize = view.getUint32(currentOffset + 24, true)
+    if (uncompressedSize === 0xFFFFFFFF) {
+      throw httpError({
+        status: 413,
+        message: 'Decompression limit exceeded: ZIP64 archives are not supported',
+      })
+    }
     const nameLen = view.getUint16(currentOffset + 28, true)
     const extraLen = view.getUint16(currentOffset + 30, true)
     const commentLen = view.getUint16(currentOffset + 32, true)

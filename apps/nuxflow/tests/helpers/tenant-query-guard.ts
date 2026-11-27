@@ -189,7 +189,7 @@ export const ALLOWLIST: AllowlistEntry[] = [
   },
   {
     file: 'server/scheduled/prune-old-data.ts',
-    tables: ['ai_generation_jobs', 'appointments', 'audit_logs', 'chat_conversations', 'consent_logs', 'crawler_hits', 'email_log', 'email_messages', 'event_rsvps', 'mailing_list_subscribers', 'notifications', 'orders', 'plugin_storage', 'site_auth_codes', 'site_invitations', 'site_sessions', 'site_usage_daily', 'starter_installs'],
+    tables: ['ai_generation_jobs', 'appointments', 'audit_logs', 'chat_conversations', 'consent_logs', 'crawler_hits', 'email_log', 'email_messages', 'event_rsvps', 'mailing_list_subscribers', 'not_found_logs', 'notifications', 'orders', 'plugin_storage', 'site_auth_codes', 'site_invitations', 'site_sessions', 'site_usage_daily', 'starter_installs'],
     reason: 'Nightly retention clean-up for every site.',
   },
   {

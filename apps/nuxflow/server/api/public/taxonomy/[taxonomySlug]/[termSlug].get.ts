@@ -1,7 +1,7 @@
 import { defineEventHandler, getQuery, getRouterParam, setHeader } from 'h3'
 import { useReplicaDb } from '../../../../utils/db'
 import { taxonomyTerms } from '@nuxflow/db/schema'
-import { asc, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { withEdgeCache } from '../../../../utils/edge-cache'
 import { parsePagination } from '../../../../utils/pagination'
 import { getPublicItemsForTerms, getTermAncestors, resolvePublicTermFilter } from '../../../../utils/taxonomy'
@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
       taxonomy.isHierarchical
         ? db.select({ slug: taxonomyTerms.slug, name: taxonomyTerms.name })
             .from(taxonomyTerms)
-            .where(eq(taxonomyTerms.parentId, term.id))
+            .where(and(eq(taxonomyTerms.taxonomyId, taxonomy.id), eq(taxonomyTerms.parentId, term.id)))
             .orderBy(asc(taxonomyTerms.sortOrder), asc(taxonomyTerms.name))
         : Promise.resolve([]),
     ])

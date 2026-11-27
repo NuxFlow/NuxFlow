@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { ShopStatus } from '#shared/lib/shop-types'
 import type { ContentTypesResponse } from '#shared/lib/content-type-types'
-import type { PublicSite } from '#shared/lib/public-site-types'
 import { parseEpisode, type EpisodeType } from '#shared/lib/podcast'
 import type { CustomFieldValues } from '#shared/lib/custom-fields'
 import { eventDay, floatingDate, todayIn, utcToZoned, zonedToUtc, type EventRecurrence } from '@nuxflow/canvas/events'
@@ -135,7 +134,7 @@ const { data: contentTypesData } = useFetch<ContentTypesResponse>('/api/v1/conte
 const fieldDefs = computed(() => contentTypesData.value?.types.find(t => t.slug === activeTypeSlug.value)?.fields ?? [])
 
 // Podcast episodes (Settings → Podcast): items of the podcast's content type get an audio panel.
-const { data: publicSite } = useFetch<PublicSite>('/api/public/site', { key: 'nuxflow-public-site', server: false })
+const { data: publicSite } = usePublicSite({ server: false })
 const isEpisodeType = computed(() => Boolean(publicSite.value?.podcast) && publicSite.value?.podcast?.contentType === activeTypeSlug.value)
 
 // Client proofing: a saved page with a gallery that lets clients pick favourites shows their picks.

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { PublicSite } from '#shared/lib/public-site-types'
 import { computed, ref, watch, watchEffect } from 'vue'
 import { spacingToCss, type SpacingValue } from '@nuxflow/canvas'
 import { formFilePartName, signatureFile } from '#shared/lib/form-files'
@@ -116,10 +115,7 @@ function next() {
   goTo(stepIndex.value + 1)
 }
 
-const { data: _siteData } = useFetch<PublicSite>('/api/public/site', {
-  key: 'nuxflow-turnstile-key',
-  headers: useRequestHeaders(['host']),
-})
+const { data: _siteData } = usePublicSite()
 const turnstileSiteKey = computed(() => _siteData.value?.turnstileSiteKey ?? '')
 const hasTurnstile = computed(() => Boolean(turnstileSiteKey.value))
 const turnstileToken = ref('')

@@ -1,15 +1,21 @@
-import { defineEventHandler, getHeaders, getRouterParam, setHeader } from 'h3'
-import { getCfBindings } from '../../../utils/cf-env'
+import { defineEventHandler, getHeaders, getRequestURL, getRouterParam, setHeader } from 'h3'
+import { getCfBindings, getCloudflareContext, waitUntil } from '../../../utils/cf-env'
+import { getEdgeCache } from '../../../utils/edge-cache'
 
 // Serves MEDIA_BUCKET objects through this Worker — the zero-config R2 path (see the
 // binding-only branch in getActiveProvider). Used when a site has the R2 binding but no
 // public bucket URL configured; with a public URL, media is served straight from R2 and
 // this route is never linked to.
 
-// Media uploads are keyed `<siteId>/<ULID>.<ext>` (upload.post.ts) and never rewritten in
-// place, so they can be cached forever. Anything else in the bucket (theme assets under
-// `<siteId>/themes/...`, which a re-import can overwrite) gets a short cache instead.
-const IMMUTABLE_UPLOAD_KEY = /^[^/]+\/[0-9A-HJKMNP-TV-Z]{26}\.[a-z0-9]{1,10}$/i
+// Content-addressed / ULID-immutable keys never rewritten in place, so they can be cached
+// forever:
+// - <siteId>/<ULID>.<ext> (direct upload)
+// - <siteId>/<ULID>-<width>w.<ext> (responsive srcset variant)
+// - <siteId>/wp-<24hex>.<ext> (WordPress import)
+// - <siteId>/starters/<ULID>/... (starter install)
+// - <siteId>/themes/<ULID>/... (theme install)
+// Overwritable paths (e.g. non-ULID theme assets) get a short 5-minute cache instead.
+const IMMUTABLE_UPLOAD_KEY = /^[^/]+\/(?:[0-9A-HJKMNP-TV-Z]{26}(?:-\d+w)?\.[a-z0-9]{1,10}|wp-[0-9a-f]{24}\.[a-z0-9]{1,10}|(?:starters|themes)\/[0-9A-HJKMNP-TV-Z]{26}\/.+)$/i
 
 function decodeKey(raw: string): string | null {
   try {
@@ -41,6 +47,56 @@ export default defineEventHandler(async (event) => {
     if (value !== undefined) requestHeaders.set(name, value)
   }
 
+  const isRangeRequest = requestHeaders.has('range')
+  const cf = getCloudflareContext(event)
+  const cacheReq = (cf?.request && !isRangeRequest)
+    ? new Request(getRequestURL(event).toString(), { method: 'GET' })
+    : null
+
+  if (cacheReq && event.method === 'GET') {
+    try {
+      const cached = await getEdgeCache().match(cacheReq)
+      if (cached) {
+        const etag = cached.headers.get('etag')
+        const ifNoneMatch = requestHeaders.get('if-none-match')
+        if (etag && ifNoneMatch === etag) {
+          return new Response(null, { status: 304, headers: cached.headers })
+        }
+        return cached
+      }
+    } catch {
+      // Cache read failure falls through to R2.
+    }
+  }
+
+  if (event.method === 'HEAD') {
+    const headObj = typeof r2.head === 'function'
+      ? await r2.head(key)
+      : await r2.get(key, { onlyIf: requestHeaders })
+    if (!headObj) throw notFound()
+    const maybeBody = (headObj as { body?: ReadableStream | null }).body
+    if (maybeBody) {
+      void maybeBody.cancel().catch(() => {})
+    }
+
+    const headers = new Headers()
+    headObj.writeHttpMetadata(headers)
+    headers.set('ETag', headObj.httpEtag)
+    headers.set('Accept-Ranges', 'bytes')
+    headers.set('Cache-Control', IMMUTABLE_UPLOAD_KEY.test(key)
+      ? 'public, max-age=31536000, immutable'
+      : 'public, max-age=300')
+    headers.set('Content-Security-Policy', 'sandbox; default-src \'none\'; style-src \'unsafe-inline\'')
+    headers.set('X-Content-Type-Options', 'nosniff')
+    headers.set('Content-Length', String(headObj.size))
+
+    const ifNoneMatch = requestHeaders.get('if-none-match')
+    if (ifNoneMatch && ifNoneMatch === headObj.httpEtag) {
+      return new Response(null, { status: 304, headers })
+    }
+    return new Response(null, { status: 200, headers })
+  }
+
   // onlyIf honours If-None-Match/If-Modified-Since (a failed precondition returns the
   // object without a body → 304); range honours Range for audio/video seeking.
   const object = await r2.get(key, { onlyIf: requestHeaders, range: requestHeaders })
@@ -66,7 +122,7 @@ export default defineEventHandler(async (event) => {
 
   let status = 200
   const range = object.range as { offset?: number; length?: number; suffix?: number } | undefined
-  if (range && requestHeaders.has('range')) {
+  if (range && isRangeRequest) {
     const offset = range.suffix !== undefined ? object.size - range.suffix : (range.offset ?? 0)
     const length = range.length ?? object.size - offset
     headers.set('Content-Range', `bytes ${offset}-${offset + length - 1}/${object.size}`)
@@ -76,5 +132,11 @@ export default defineEventHandler(async (event) => {
     headers.set('Content-Length', String(object.size))
   }
 
-  return new Response(event.method === 'HEAD' ? null : object.body, { status, headers })
+  if (cacheReq && status === 200 && object.body) {
+    const [toVisitor, toCache] = object.body.tee()
+    waitUntil(event, getEdgeCache().put(cacheReq, new Response(toCache, { status: 200, headers })).catch(() => {}))
+    return new Response(toVisitor, { status, headers })
+  }
+
+  return new Response(object.body, { status, headers })
 })

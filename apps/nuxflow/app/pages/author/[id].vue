@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { PublicPostCard } from '#shared/lib/listing-types'
-import type { PublicSite } from '#shared/lib/public-site-types'
 import { NuxImage } from '@nuxflow/canvas'
 
 interface AuthorArchiveResponse {
@@ -24,7 +23,7 @@ const router = useRouter()
 const authorId = computed(() => String(route.params.id ?? ''))
 const page = computed(() => Math.max(1, Number(route.query.page) || 1))
 
-const { data: site } = await useFetch<PublicSite>('/api/public/site', { headers: useRequestHeaders(['host']) })
+const { data: site } = await usePublicSite()
 const postsPerPage = computed(() => site.value?.postsPerPage ?? 10)
 
 const { data, error } = await useFetch<AuthorArchiveResponse>(() => `/api/public/authors/${encodeURIComponent(authorId.value)}`, {

@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm'
 import { requireRole } from '../../utils/permissions'
 import { applyBackup, parseBackupJson, rewriteImageUrls } from '../../utils/backup'
 import type { NuxFlowBackup, RestoreOptions } from '../../utils/backup'
+import { assertContentLength } from '../../utils/validate'
 import { unzipSync } from 'fflate'
 import { getActiveProvider, providerForFile } from '../../utils/media-providers/index'
 import { decodeDataUri } from '../../utils/media-migration'
@@ -65,6 +66,7 @@ export default defineEventHandler(async (event) => {
       ['content', 'taxonomies', 'menus', 'forms', 'settings', 'site', 'themes', 'plugins', 'users', 'membershipTiers', 'redirects'].includes(w),
   )
 
+  assertContentLength(event, MAX_UPLOAD_BYTES + 1024 * 1024, 'Backup file exceeds 100 MB limit')
   const formData = await readMultipartFormData(event)
   const file = formData?.find(f => f.name === 'file')
   if (!file) throw badRequest('No file uploaded')

@@ -182,7 +182,7 @@ export interface MovedFile {
 
 /** Where a site's files are in an R2 bucket: media and theme files, and received mail (inbound-email.ts). */
 const FILE_PREFIXES = (siteId: string) => [`${siteId}/`, `_private/${siteId}/`]
-const FILE_PAGE = 50
+const FILE_PAGE = 500
 const FILE_PUT_TIMEOUT_MS = 5 * 60_000
 
 const PAGE_ROWS = 200

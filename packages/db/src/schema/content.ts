@@ -142,6 +142,8 @@ export const contentItems = sqliteTable('content_items', {
   // For a timetable filtered by teacher or room, and for finding a room booked twice.
   index('idx_content_items_event_teacher').on(t.siteId, t.eventTeacherId).where(sql`event_teacher_id is not null`),
   index('idx_content_items_event_room').on(t.siteId, t.eventRoomId).where(sql`event_room_id is not null`),
+  index('idx_content_items_published_updated').on(t.updatedAt).where(sql`${t.status} = 'published'`),
+  index('idx_content_items_preview_token').on(t.siteId, t.previewToken).where(sql`${t.previewToken} IS NOT NULL`),
 ])
 
 // One-to-one appointments (apps/nuxflow/server/utils/appointments.ts): a visitor books a time
@@ -208,6 +210,7 @@ export const availabilityFeeds = sqliteTable('availability_feeds', {
 }, (t) => [
   index('idx_availability_feeds_item').on(t.contentItemId),
   index('idx_availability_feeds_site').on(t.siteId),
+  index('idx_availability_feeds_synced').on(t.lastSyncedAt),
 ])
 
 // Nights an item can't be booked: from a followed calendar (feed_id set, replaced on each
@@ -225,6 +228,7 @@ export const availabilityBlocks = sqliteTable('availability_blocks', {
 }, (t) => [
   index('idx_availability_blocks_item').on(t.contentItemId, t.startDate),
   index('idx_availability_blocks_site').on(t.siteId),
+  index('idx_availability_blocks_site_feed').on(t.siteId, t.feedId),
 ])
 
 // A client's favourites in a Gallery block with "Let clients pick favourites" (client
@@ -357,6 +361,7 @@ export const contentRevisions = sqliteTable('content_revisions', {
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_content_revisions_item').on(t.itemId),
+  index('idx_content_revisions_item_kind_created').on(t.itemId, t.kind, t.createdAt, t.id),
 ])
 
 // Target of ON DELETE CASCADE from taxonomyTerms.taxonomyId below — same landmine as
@@ -492,7 +497,9 @@ export const comments = sqliteTable('comments', {
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_comments_item').on(t.itemId),
+  index('idx_comments_item_status_created').on(t.itemId, t.status, t.createdAt),
   index('idx_comments_site_status').on(t.siteId, t.status),
+  index('idx_comments_site_status_created').on(t.siteId, t.status, t.createdAt),
   // Covers comments/[id].delete.ts's reparenting UPDATE (WHERE site_id = ? AND
   // parent_id = ?) — without this, promoting a deleted comment's replies to top-level is a
   // full per-site scan on every comment delete, which matters more here than for

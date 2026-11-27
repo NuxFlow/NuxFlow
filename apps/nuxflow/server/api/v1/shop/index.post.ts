@@ -2,8 +2,9 @@ import { defineEventHandler, getHeader, readMultipartFormData } from 'h3'
 import { z } from 'zod'
 import { requireRole } from '../../../utils/permissions'
 import { writeAuditLog } from '../../../utils/audit'
+import { assertContentLength } from '../../../utils/validate'
 import { saveShopSettings, shopConfigSchema } from '../../../utils/shop'
-import { removeVariantFile, uploadVariantFile } from '../../../utils/shop-downloads'
+import { MAX_DOWNLOAD_BYTES, removeVariantFile, uploadVariantFile } from '../../../utils/shop-downloads'
 
 const bodySchema = z.discriminatedUnion('action', [
   // The shop switch, and/or its settings (admins only).
@@ -21,11 +22,13 @@ const bodySchema = z.discriminatedUnion('action', [
 export default defineEventHandler(async (event) => {
   if (getHeader(event, 'content-type')?.startsWith('multipart/form-data')) {
     const { userId } = await requireRole(event, 'editor')
+    assertContentLength(event, MAX_DOWNLOAD_BYTES + 1024 * 1024, 'File exceeds 100 MB limit')
     const parts = await readMultipartFormData(event) ?? []
     const variantId = parts.find(p => p.name === 'variantId')?.data.toString()
     const file = parts.find(p => p.name === 'file' && p.filename)
     if (!variantId || !file) validationError('Choose a file to upload.')
-    const stored = await uploadVariantFile(event, variantId, { name: file.filename!, type: file.type, data: new Uint8Array(file.data) })
+    const dataView = new Uint8Array(file.data.buffer, file.data.byteOffset, file.data.byteLength)
+    const stored = await uploadVariantFile(event, variantId, { name: file.filename!, type: file.type, data: dataView })
     await writeAuditLog(event, userId, { action: 'update', resource: 'product_variant', resourceId: variantId, after: stored })
     return stored
   }

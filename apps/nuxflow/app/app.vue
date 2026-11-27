@@ -1,15 +1,7 @@
 <script setup lang="ts">
-import type { PublicSite } from '#shared/lib/public-site-types'
 import { businessContextKey, imageTransformsEnabledKey } from '@nuxflow/canvas'
 
-const { data: siteInfo } = useFetch<PublicSite>('/api/public/site', {
-  // Explicit key so dynamic-plugins.client.ts can read this same response back out of
-  // the Nuxt payload cache (via useNuxtData) instead of issuing its own separate fetch
-  // just to check `hasPlugins` — see that plugin for why this works despite plugins
-  // running before this component's own <script setup>.
-  key: 'nuxflow-public-site',
-  headers: useRequestHeaders(['host']),
-})
+const { data: siteInfo } = usePublicSite()
 
 // Provided once at the app root and inject()ed by every NuxImage.vue instance — see
 // image-transforms.ts's own doc comment for why this can't be each image's own fetch.

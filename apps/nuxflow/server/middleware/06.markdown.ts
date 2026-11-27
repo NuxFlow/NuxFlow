@@ -70,40 +70,51 @@ export default defineEventHandler(async (event) => {
     return 'Not found\n'
   }
 
-  const slugPath = pagePath === '/' ? 'home' : pagePath.slice(1)
-  const { locale, slug } = await parseLocalePath(db, siteId, slugPath)
-  const page = await findPublishedPage(db, siteId, slug, locale)
-  // Gated/private content never has a public Markdown form. For a negotiated request,
+  const cached = await withEdgeCacheKey<{ markdown: string; htmlUrl: string; noindex: boolean } | null>(
+    event,
+    `${url.origin}${markdownCachePath(pagePath)}`,
+    3600,
+    async () => {
+      const slugPath = pagePath === '/' ? 'home' : pagePath.slice(1)
+      const { locale, slug } = await parseLocalePath(db, siteId, slugPath)
+      const page = await findPublishedPage(db, siteId, slug, locale)
+      if (!page || page.visibility !== 'public') return null
+
+      const site = event.context.siteDomain
+      const base = siteBaseUrl(seo, site, url.origin)
+      const htmlPath = await itemPublicPath(db, siteId, page)
+      const htmlUrl = `${base}${htmlPath}`
+      const author = page.authorId
+        ? await db.query.users.findFirst({ where: eq(users.id, page.authorId), columns: { name: true } })
+        : null
+      const markdown = pageToMarkdown({
+        title: page.seoTitle || page.title,
+        url: htmlUrl,
+        description: page.seoDescription || page.excerpt,
+        author: author?.name,
+        locale: page.locale,
+        publishedAt: toIsoDateTime(page.publishedAt),
+        updatedAt: toIsoDateTime(page.updatedAt),
+      }, page.content)
+      return {
+        markdown,
+        htmlUrl,
+        noindex: seo.noindex || robotsSaysNoindex(page.metaRobots),
+      }
+    },
+  )
+
+  // Gated/private or missing content never has a public Markdown form. For a negotiated request,
   // fall through so the HTML route answers exactly as it would for a browser (402/404).
-  if (!page || page.visibility !== 'public') return explicit ? notFoundResponse() : undefined
-
-  const site = event.context.siteDomain
-  const base = siteBaseUrl(seo, site, url.origin)
-  const htmlPath = await itemPublicPath(db, siteId, page)
-  const htmlUrl = `${base}${htmlPath}`
-
-  const markdown = await withEdgeCacheKey(event, `${url.origin}${markdownCachePath(pagePath)}`, 3600, async () => {
-    const author = page.authorId
-      ? await db.query.users.findFirst({ where: eq(users.id, page.authorId), columns: { name: true } })
-      : null
-    return pageToMarkdown({
-      title: page.seoTitle || page.title,
-      url: htmlUrl,
-      description: page.seoDescription || page.excerpt,
-      author: author?.name,
-      locale: page.locale,
-      publishedAt: toIsoDateTime(page.publishedAt),
-      updatedAt: toIsoDateTime(page.updatedAt),
-    }, page.content)
-  })
+  if (!cached) return explicit ? notFoundResponse() : undefined
 
   setHeader(event, 'Content-Type', 'text/markdown; charset=utf-8')
   setHeader(event, 'Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400')
   setHeader(event, 'Content-Signal', contentSignal(seo))
   // The HTML page is the canonical document; this is an alternate representation.
-  setHeader(event, 'Link', `<${htmlUrl}>; rel="canonical"`)
+  setHeader(event, 'Link', `<${cached.htmlUrl}>; rel="canonical"`)
   // Same token estimate header Cloudflare's Markdown for Agents sends (≈4 chars/token).
-  setHeader(event, 'X-Markdown-Tokens', String(Math.ceil(markdown.length / 4)))
-  if (seo.noindex || robotsSaysNoindex(page.metaRobots)) setHeader(event, 'X-Robots-Tag', 'noindex')
-  return markdown
+  setHeader(event, 'X-Markdown-Tokens', String(Math.ceil(cached.markdown.length / 4)))
+  if (cached.noindex) setHeader(event, 'X-Robots-Tag', 'noindex')
+  return cached.markdown
 })

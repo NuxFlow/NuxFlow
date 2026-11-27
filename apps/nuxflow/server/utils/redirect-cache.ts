@@ -1,7 +1,10 @@
+import type { H3Event } from 'h3'
 import { redirects } from '@nuxflow/db/schema'
 import { and, eq, sql } from 'drizzle-orm'
 import { createIsolateCache } from './isolate-cache'
-import type { Db } from './db'
+import { createCounterBuffer } from './counter-buffer'
+import { waitUntil } from './cf-env'
+import { useDb, type Db } from './db'
 
 export type RedirectEntry = { id: string; to: string; statusCode: number; matchedQuery?: boolean }
 
@@ -33,7 +36,7 @@ interface RedirectStore {
 // the same row was being fetched from D1 twice per browser page load. 30s matches the
 // site-domain cache TTL in 02.multi-site.ts; redirect create/delete routes clear the
 // affected site's entry immediately so a same-isolate caller never has to wait out the TTL.
-const _cache = createIsolateCache<RedirectStore>(30_000)
+const _cache = createIsolateCache<RedirectStore>(30_000, 200)
 
 export function clearRedirectCache(siteId?: string): void {
   if (siteId) _cache.delete(siteId)
@@ -190,6 +193,44 @@ export async function findRedirect(db: Db, siteId: string, path: string, search 
     if (matched) return matched
   }
   return null
+}
+
+interface PendingRedirectHit {
+  siteId: string
+  redirectId: string
+  hits: number
+}
+
+const pendingRedirectHits = createCounterBuffer<PendingRedirectHit>({ flushIntervalMs: 60_000, maxPending: 100 })
+
+/** Buffers redirect hit counts in-isolate and flushes batched updates via waitUntil. */
+export function queueRedirectHit(event: H3Event, siteId: string, redirectId: string): void {
+  const due = pendingRedirectHits.add(
+    `${siteId}|${redirectId}`,
+    () => ({ siteId, redirectId, hits: 0 }),
+    (entry) => { entry.hits++ },
+  )
+  if (!due) return
+  waitUntil(event, flushRedirectHits(useDb(event), pendingRedirectHits.take()).catch((err) => {
+    console.error('[redirects] Failed to flush redirect hits:', err)
+  }))
+}
+
+export async function flushRedirectHits(db: Db, batch: PendingRedirectHit[]): Promise<void> {
+  if (!batch.length) return
+  for (let i = 0; i < batch.length; i += 25) {
+    const chunk = batch.slice(i, i + 25)
+    const statements = chunk.map(h =>
+      db.update(redirects)
+        .set({
+          hitCount: sql`${redirects.hitCount} + ${h.hits}`,
+          lastUsedAt: sql`(datetime('now'))`,
+        })
+        .where(and(eq(redirects.siteId, h.siteId), eq(redirects.id, h.redirectId))),
+    )
+    if (statements.length === 1) await statements[0]!
+    else await db.batch(statements as [typeof statements[number], ...typeof statements])
+  }
 }
 
 /** Increments hit_count and updates last_used_at for a matched redirect (best-effort, backgrounded via waitUntil). */

@@ -8,7 +8,7 @@ import type { PublicSiteInfo } from '~/utils/seo'
 // hierarchical taxonomy, with counts (a parent's count includes its sub-terms').
 const props = defineProps<{ taxonomySlug: string }>()
 
-const { data: site } = await useFetch<PublicSite>('/api/public/site', { headers: useRequestHeaders(['host']) })
+const { data: site } = await usePublicSite()
 const { data, error } = await useFetch<TaxonomyOverview>(() => `/api/public/taxonomy/${props.taxonomySlug}`, { headers: useRequestHeaders(['host']) })
 
 if (error.value) {

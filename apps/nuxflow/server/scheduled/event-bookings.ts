@@ -4,10 +4,12 @@ import { eventRsvps, sites } from '@nuxflow/db/schema'
 import { useDb } from '../utils/db'
 import { createSystemEvent } from '../utils/system-event'
 import { expireHold, sendBookingReminder, type RsvpRow } from '../utils/event-rsvp'
+import { IN_LIST_CHUNK } from '../utils/db-helpers'
+import { chunk } from '../../shared/lib/array'
 import type { ScheduledCloudflareContext } from './publish-scheduled'
 
 /** Most bookings handled per run. Whatever's left waits for the next hour. */
-const BATCH = 200
+const BATCH = 75
 
 /** How far ahead of a date its reminder goes out. */
 const REMINDER_MS = 24 * 3_600_000
@@ -50,10 +52,13 @@ export async function sweepEventBookings(cloudflare?: ScheduledCloudflareContext
   if (lapsed.length === 0 && reminders.length === 0) return { expired: 0, reminded: 0 }
 
   const siteIds = [...new Set([...lapsed, ...reminders].map(r => r.siteId))]
-  const domains = new Map((await db.query.sites.findMany({
-    where: inArray(sites.id, siteIds.slice(0, 90)),
-    columns: { id: true, domain: true },
-  })).map(s => [s.id, s.domain]))
+  const domainRows = (await Promise.all(chunk(siteIds, IN_LIST_CHUNK).map(ids =>
+    db.query.sites.findMany({
+      where: inArray(sites.id, ids),
+      columns: { id: true, domain: true },
+    }),
+  ))).flat()
+  const domains = new Map(domainRows.map(s => [s.id, s.domain]))
 
   const eventFor = (siteId: string) => {
     const domain = domains.get(siteId)
