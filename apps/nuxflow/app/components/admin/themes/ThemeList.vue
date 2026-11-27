@@ -15,7 +15,7 @@ const defaultIsActive = computed(() => !anyDbThemeActive.value)
 
 async function activate(id: string) {
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/themes/${id}/activate`, { method: 'POST' })
+    await $fetch<Record<string, unknown>>(`/api/v1/themes/${id}/activate`, { method: 'POST' })
     await refresh()
   }, { successTitle: 'Theme activated', errorTitle: "Couldn't activate theme", key: `activate:${id}` })
 }
@@ -30,7 +30,7 @@ async function preview(id: string) {
 
 async function resetToDefault() {
   await run(async () => {
-    await $fetch<unknown>('/api/v1/themes/reset', { method: 'POST' })
+    await $fetch<Record<string, unknown>>('/api/v1/themes/reset', { method: 'POST' })
     await refresh()
   }, { successTitle: 'Reverted to default theme', errorTitle: "Couldn't reset theme", key: 'reset' })
 }
@@ -58,7 +58,7 @@ async function confirmDeleteTheme() {
 
   deleteModalOpen.value = false
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/themes/${theme.id}`, {
+    await $fetch<Record<string, unknown>>(`/api/v1/themes/${theme.id}`, {
       method: 'DELETE',
       query: { deleteDemo: deleteDemo ? 'true' : 'false' },
     })
@@ -128,7 +128,7 @@ async function uploadTheme() {
 
 async function importDemoContent(themeId: string) {
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/themes/${themeId}/demo-import`, {
+    await $fetch<Record<string, unknown>>(`/api/v1/themes/${themeId}/demo-import`, {
       method: 'POST',
       body: { what: ['content', 'taxonomies', 'menus', 'forms', 'settings', 'redirects'], conflictMode: 'archive' },
     })
@@ -184,13 +184,13 @@ async function saveCSS() {
   const nextThumb = editThumbnail.value.trim()
   await run(async () => {
     const cssUrl: string = `/api/v1/themes/${id}/css`
-    await $fetch<unknown>(cssUrl, {
+    await $fetch<Record<string, unknown>>(cssUrl, {
       method: 'PATCH',
       body: { css: editCss.value },
     })
     if (nextThumb !== prevThumb) {
       const metaUrl: string = `/api/v1/themes/${id}`
-      await $fetch<unknown>(metaUrl, {
+      await $fetch<Record<string, unknown>>(metaUrl, {
         method: 'PATCH',
         body: { thumbnail: nextThumb || null },
       })

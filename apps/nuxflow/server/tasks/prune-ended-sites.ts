@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { pruneEndedSites } from '../scheduled/prune-ended-sites'
 
 export default defineTask({

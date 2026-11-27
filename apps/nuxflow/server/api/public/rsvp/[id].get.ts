@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam, setHeader } from 'h3'
 import { getPublicRsvpEvent, publicRsvpState } from '../../../utils/event-rsvp'
 import { useDb } from '../../../utils/db'
 import { requireSiteId } from '../../../utils/site-context'

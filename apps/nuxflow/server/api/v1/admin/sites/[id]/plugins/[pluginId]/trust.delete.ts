@@ -1,3 +1,4 @@
+import { defineEventHandler, getHeader, getRouterParam } from 'h3'
 import { useDb } from '../../../../../../../utils/db'
 import { requireSuperAdmin } from '../../../../../../../utils/permissions'
 import { dynamicPluginTrust, sites, auditLogs } from '@nuxflow/db/schema'

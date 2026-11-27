@@ -1,3 +1,4 @@
+import { defineEventHandler, getRequestURL, getResponseHeader, setResponseHeaders } from 'h3'
 import { baselineSecurityHeaders } from '../utils/security-headers'
 
 // Runs after 03.accounts-routing.ts (alphabetical within the 03 group), so the accounts

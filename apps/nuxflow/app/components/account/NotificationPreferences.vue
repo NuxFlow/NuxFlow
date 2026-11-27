@@ -9,7 +9,7 @@ watch(data, (d) => { prefs.value = d ? d.preferences.map(p => ({ ...p })) : [] }
 const saving = computed(() => isRunning('save'))
 async function save() {
   await run(async () => {
-    await $fetch<unknown>('/api/v1/account/notification-preferences', {
+    await $fetch<Record<string, unknown>>('/api/v1/account/notification-preferences', {
       method: 'PUT',
       body: { preferences: prefs.value.map(p => ({ type: p.type, email: p.email, push: p.push })) },
     })

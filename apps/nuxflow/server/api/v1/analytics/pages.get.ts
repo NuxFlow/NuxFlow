@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { requireAuth } from '../../../utils/permissions'
 import { loadPageViewsMap } from '../../../utils/analytics-report'
 import { requireSiteId } from '../../../utils/site-context'

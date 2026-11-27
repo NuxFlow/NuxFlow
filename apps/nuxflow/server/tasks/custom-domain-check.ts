@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { checkCustomDomains } from '../scheduled/custom-domain-check'
 
 export default defineTask({

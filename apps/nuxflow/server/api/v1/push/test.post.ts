@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { requireRole } from '../../../utils/permissions'
 import { sendPushToUser } from '../../../utils/webpush'
 import { validationError, httpError } from '../../../utils/response'

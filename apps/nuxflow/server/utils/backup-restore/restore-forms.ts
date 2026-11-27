@@ -4,7 +4,7 @@ import { forms } from '@nuxflow/db/schema'
 import type { FormField } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import type { Db } from '../db'
-import type { NuxFlowBackup, RestoreOptions, RestoreResult } from '../backup-types'
+import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 import { archiveSuffix, freeArchiveSlug } from './shared'
 
 export async function restoreForms(

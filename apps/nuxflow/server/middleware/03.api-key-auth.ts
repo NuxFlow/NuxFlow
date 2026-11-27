@@ -1,3 +1,4 @@
+import { defineEventHandler, getHeader } from 'h3'
 import { sha256Hex } from '../utils/buffer'
 import { useDb } from '../utils/db'
 import { waitUntil } from '../utils/cf-env'

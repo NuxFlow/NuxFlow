@@ -1,3 +1,4 @@
+import { defineEventHandler, getRequestURL, setResponseHeaders, setResponseStatus } from 'h3'
 /**
  * Public read-only API CORS headers for `/api/public/**`.
  *

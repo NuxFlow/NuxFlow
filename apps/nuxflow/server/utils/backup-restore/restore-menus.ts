@@ -4,7 +4,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { menus } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import type { Db } from '../db'
-import type { NuxFlowBackup, RestoreOptions, RestoreResult } from '../backup-types'
+import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 import { archiveSuffix } from './shared'
 
 export async function restoreMenus(

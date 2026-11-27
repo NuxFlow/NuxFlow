@@ -169,7 +169,7 @@ async function dynSubmit() {
 
   await run(async () => {
     const url: string = '/api/v1/dynamic-plugins'
-    await $fetch<unknown>(url, { method: 'POST', body: payload })
+    await $fetch<Record<string, unknown>>(url, { method: 'POST', body: payload })
     await refreshDyn()
     installModal.value = false
     Object.assign(installForm, emptyForm())
@@ -188,7 +188,7 @@ async function dynResetTrust(plugin: AdminDynamicPlugin) {
   if (!ok) return
   const url: string = `/api/v1/dynamic-plugins/${plugin.id}/trust`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
     await refreshDyn()
   }, { successTitle: 'Publisher trust reset', errorTitle: "Couldn't reset publisher trust", key: `trust:${plugin.id}` })
 }
@@ -200,7 +200,7 @@ const reviewOpen = ref(false)
 async function enablePlugin(plugin: AdminDynamicPlugin, approvedPermissions: string[]) {
   const url: string = `/api/v1/dynamic-plugins/${plugin.id}/enable`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'POST', body: { approvedPermissions } })
+    await $fetch<Record<string, unknown>>(url, { method: 'POST', body: { approvedPermissions } })
     await refreshDyn()
     reviewOpen.value = false
   }, { successTitle: `${plugin.name} enabled`, errorTitle: "Couldn't enable plugin", key: 'enable' })
@@ -227,7 +227,7 @@ async function dynToggle(plugin: AdminDynamicPlugin) {
   }
   const url: string = `/api/v1/dynamic-plugins/${plugin.id}/disable`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'POST' })
+    await $fetch<Record<string, unknown>>(url, { method: 'POST' })
     await refreshDyn()
   }, { successTitle: 'Plugin disabled', errorTitle: "Couldn't disable plugin" })
 }
@@ -278,7 +278,7 @@ async function clearPluginStorage(plugin: AdminDynamicPlugin, key?: string) {
   if (!ok) return
   const url: string = `/api/v1/dynamic-plugins/${plugin.id}/settings`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'PATCH', body: { action: 'clear-storage', ...(key ? { key } : {}) } })
+    await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { action: 'clear-storage', ...(key ? { key } : {}) } })
     await refreshDyn()
     const updated = dynItems.value.find(p => p.id === plugin.id)
     if (updated) detailsPlugin.value = updated
@@ -294,7 +294,7 @@ async function dynUninstall(id: string, name: string) {
   })
   if (!ok) return
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/dynamic-plugins/${id}`, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(`/api/v1/dynamic-plugins/${id}`, { method: 'DELETE' })
     await refreshDyn()
   }, { successTitle: 'Plugin uninstalled', errorTitle: "Couldn't uninstall plugin" })
 }

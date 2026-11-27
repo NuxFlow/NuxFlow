@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { findSiteForAccounts, joinSiteAsMember } from '../../utils/accounts-sites'
 import { requireAccountsHost } from '../../utils/accounts-origin'

@@ -1,3 +1,5 @@
+import { useRuntimeConfig } from 'nitropack/runtime'
+import { getFallbackEnv } from '../utils/cf-env'
 import { useDb } from '../utils/db'
 import { aiGenerationJobs, appointments, auditLogs, contentRevisions, rateLimits, notifications, emailLog, emailMessages, crawlerHits, siteUsageDaily, siteInvitations, siteAuthCodes, siteSessions, pluginStorage, orders, chatConversations, consentLogs, eventRsvps, mailingListSubscribers, sessions, siteMoves, starterInstalls, verifications } from '@nuxflow/db/schema'
 import { and, count, eq, inArray, lt, ne, notInArray, sql, isNotNull, isNull, or } from 'drizzle-orm'
@@ -147,7 +149,7 @@ export const pruneOldData = async () => {
     limit: MAX_OVERFLOW_ITEMS_PER_RUN,
   })
   if (spam.length) {
-    const bucket = globalThis.__env__?.MEDIA_BUCKET
+    const bucket = getFallbackEnv()?.MEDIA_BUCKET
     const keys = spam.flatMap(m => [m.rawKey, ...(m.attachments ?? []).map(a => a.key)]).filter((k): k is string => !!k)
     if (bucket && keys.length) {
       // R2's bulk delete takes up to 1000 keys per call.

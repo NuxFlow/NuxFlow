@@ -46,7 +46,7 @@ const STATUS_ICON: Record<ChecklistItem['status'], { icon: string; cls: string; 
 
 async function update(body: { skip?: string; unskip?: string; hidden?: boolean }) {
   await run(async () => {
-    await $fetch<unknown>('/api/v1/site-checklist', { method: 'PATCH', body })
+    await $fetch<Record<string, unknown>>('/api/v1/site-checklist', { method: 'PATCH', body })
     await refresh()
   }, { errorTitle: "Couldn't update the checklist", key: 'update' })
 }

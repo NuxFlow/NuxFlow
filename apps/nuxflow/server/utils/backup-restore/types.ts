@@ -9,8 +9,8 @@
 
 import { ASSIGNABLE_ROLES } from '@nuxflow/db/roles'
 import { z } from 'zod'
-import type { SettingGroupId } from '../../shared/lib/setting-groups'
-import { CHAT_DOCUMENT_LIMITS } from '../../shared/lib/chatbot'
+import type { SettingGroupId } from '../../../shared/lib/setting-groups'
+import { CHAT_DOCUMENT_LIMITS } from '../../../shared/lib/chatbot'
 
 // ── Backup format types ───────────────────────────────────────────────────────
 

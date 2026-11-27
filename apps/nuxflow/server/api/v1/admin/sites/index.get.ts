@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { useDb } from '../../../../utils/db'
 import { requireSuperAdmin } from '../../../../utils/permissions'
 import { describePools } from '../../../../utils/pools'

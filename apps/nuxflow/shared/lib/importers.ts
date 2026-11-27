@@ -1,4 +1,5 @@
 import { slugify } from './slug'
+import { escapeHtml } from './html-text'
 
 /**
  * Pure, edge-safe parsers for importing content from Ghost (JSON), Markdown (.md with YAML
@@ -19,14 +20,6 @@ export interface ImportedContentItem {
   seoDescription?: string | null
   tags: string[]
   categories: string[]
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
 }
 
 function normalizeDate(raw: unknown): string | null {

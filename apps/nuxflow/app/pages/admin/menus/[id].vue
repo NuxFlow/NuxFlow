@@ -202,7 +202,7 @@ const saving = computed(() => isRunning('save'))
 
 async function save() {
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/menus/${id}`, {
+    await $fetch<Record<string, unknown>>(`/api/v1/menus/${id}`, {
       method: 'PATCH',
       body: { name: name.value, location: location.value, locale: locale.value === 'site' ? null : locale.value, items: items.value },
     })

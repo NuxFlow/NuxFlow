@@ -1,6 +1,7 @@
+import { getHeader } from 'h3'
 import type { H3Event } from 'h3'
 
-const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+export const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
 /**
  * True when a state-changing /api request carrying cookies was issued by a page on a

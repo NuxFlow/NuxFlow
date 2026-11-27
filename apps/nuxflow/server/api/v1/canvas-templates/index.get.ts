@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { and, desc, eq } from 'drizzle-orm'
 import { canvasTemplates } from '@nuxflow/db/schema'

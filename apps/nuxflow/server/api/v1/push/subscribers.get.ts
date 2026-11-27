@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { requireRole } from '../../../utils/permissions'
 import { useDb } from '../../../utils/db'
 import { pushSubscriptions, visitorPushSubscriptions } from '@nuxflow/db/schema'

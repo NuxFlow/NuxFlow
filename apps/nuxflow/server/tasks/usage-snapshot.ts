@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { snapshotUsage } from '../scheduled/usage-snapshot'
 
 export default defineTask({

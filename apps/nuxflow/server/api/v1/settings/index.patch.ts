@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { COOKIE_BANNER_KEY, parseCookieBannerSettings } from '../../../../shared/lib/cookie-banner'
 import { z } from 'zod'
 import { useDb } from '../../../utils/db'

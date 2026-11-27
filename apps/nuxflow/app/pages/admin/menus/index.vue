@@ -64,7 +64,7 @@ async function doDelete() {
   if (!deleteId.value) return
   const id = deleteId.value
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/menus/${id}`, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(`/api/v1/menus/${id}`, { method: 'DELETE' })
     deleteId.value = null
     await refresh()
   }, { successTitle: 'Menu deleted', errorTitle: "Couldn't delete menu", key: 'delete' })

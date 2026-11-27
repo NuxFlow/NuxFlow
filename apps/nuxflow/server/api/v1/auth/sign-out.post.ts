@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { isTenantHostInCentralMode } from '../../../utils/accounts-origin'
 import { destroySiteAndParentSession } from '../../../utils/site-auth'
 

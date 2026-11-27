@@ -1,3 +1,4 @@
+import { getHeader } from 'h3'
 import type { H3Event } from 'h3'
 import { resolveStringSetting, resolveBooleanSetting } from './settings'
 import { eventForSite, getPrimarySite } from './site-info'

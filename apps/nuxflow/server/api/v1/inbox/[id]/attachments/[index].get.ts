@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam, setHeaders } from 'h3'
 import { useDb } from '../../../../../utils/db'
 import { requireRole } from '../../../../../utils/permissions'
 import { getEmailMessageOrThrow } from '../../../../../utils/inbox'

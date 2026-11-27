@@ -3,15 +3,18 @@ import { resolve } from 'node:path'
 
 export default defineConfig({
   resolve: {
-    alias: {
-      '@nuxflow/db/schema': resolve(import.meta.dirname, '../../packages/db/src/schema/index.ts'),
-      '@nuxflow/db/queries': resolve(import.meta.dirname, '../../packages/db/src/queries/index.ts'),
-      '@nuxflow/db/roles': resolve(import.meta.dirname, '../../packages/db/src/roles.ts'),
-      '@nuxflow/db': resolve(import.meta.dirname, '../../packages/db/src/index.ts'),
+    alias: [
+      { find: '@nuxflow/db/schema', replacement: resolve(import.meta.dirname, '../../packages/db/src/schema/index.ts') },
+      { find: '@nuxflow/db/queries', replacement: resolve(import.meta.dirname, '../../packages/db/src/queries/index.ts') },
+      { find: '@nuxflow/db/roles', replacement: resolve(import.meta.dirname, '../../packages/db/src/roles.ts') },
+      { find: '@nuxflow/db', replacement: resolve(import.meta.dirname, '../../packages/db/src/index.ts') },
       // Nuxt's alias for shared/ — app code must use it (a relative import of shared/lib
       // from app/utils breaks the production build).
-      '#shared': resolve(import.meta.dirname, 'shared'),
-    },
+      { find: '#shared', replacement: resolve(import.meta.dirname, 'shared') },
+      // Forward explicit `h3` / `nitropack/runtime` server imports to globalThis test doubles.
+      { find: /^h3$/, replacement: resolve(import.meta.dirname, 'tests/helpers/h3-stub.ts') },
+      { find: /^nitropack\/runtime$/, replacement: resolve(import.meta.dirname, 'tests/helpers/nitropack-runtime-stub.ts') },
+    ],
   },
   test: {
     name: 'integration',

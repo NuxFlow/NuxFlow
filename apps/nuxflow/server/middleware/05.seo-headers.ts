@@ -1,3 +1,4 @@
+import { defineEventHandler, getHeader, getRequestURL, sendRedirect, setHeader } from 'h3'
 import { useDb } from '../utils/db'
 import { contentSignal, detectCrawler, getSeoSettings, isNoindexPath, siteBaseUrl } from '../utils/seo'
 import { recordCrawlerHit } from '../utils/crawler-tracking'

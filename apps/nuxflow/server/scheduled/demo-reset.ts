@@ -1,5 +1,5 @@
 import { useDb } from '../utils/db'
-import { getCfBindings } from '../utils/cf-env'
+import { getCfBindings, getFallbackEnv } from '../utils/cf-env'
 import { deleteR2Prefix } from '../utils/site-deletion'
 import {
   sites,
@@ -355,7 +355,7 @@ export const demoFirstBoot = async () => {
     // Migrations otherwise only run on a web request (00.migrate.ts), so a brand-new demo
     // database would have no tables to seed until someone visits — and that visitor would
     // meet the setup wizard (refused in demo mode, demoBlockReason()).
-    if (globalThis.__env__) await ensureMigrations(createSystemEvent({ env: globalThis.__env__ }))
+    if (getFallbackEnv()) await ensureMigrations(createSystemEvent({ env: getFallbackEnv() }))
     const db = useDb()
     const [existing] = await db.select({ id: sites.id }).from(sites).limit(1)
     if (existing) return { skipped: true, reason: 'already seeded' }
@@ -374,8 +374,8 @@ export const demoFirstBoot = async () => {
 // makes a new site id, so nothing would ever clean up yesterday's uploads otherwise.
 // A failure is logged, never fatal: the reseed matters more than the leftovers.
 async function emptyDemoBucket(): Promise<void> {
-  if (!globalThis.__env__) return
-  const { r2 } = getCfBindings(createSystemEvent({ env: globalThis.__env__ }))
+  if (!getFallbackEnv()) return
+  const { r2 } = getCfBindings(createSystemEvent({ env: getFallbackEnv() }))
   if (!r2) return
   try {
     await deleteR2Prefix(r2, '')

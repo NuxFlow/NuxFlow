@@ -49,7 +49,7 @@ const dayOptions = [
 async function saveSchedule() {
   const url: string = '/api/v1/backup/schedule'
   await run(async () => {
-    await $fetch<unknown>(url, {
+    await $fetch<Record<string, unknown>>(url, {
       method: 'PUT',
       body: {
         enabled: scheduleForm.enabled,
@@ -65,7 +65,7 @@ async function saveSchedule() {
 async function runSnapshotNow() {
   const url: string = '/api/v1/backup/snapshots'
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'POST' })
+    await $fetch<Record<string, unknown>>(url, { method: 'POST' })
     await refreshSchedule()
   }, { successTitle: 'Backup snapshot saved', errorTitle: "Couldn't create backup snapshot", key: 'run-snapshot' })
 }

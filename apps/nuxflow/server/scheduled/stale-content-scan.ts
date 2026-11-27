@@ -1,3 +1,5 @@
+import { useRuntimeConfig } from 'nitropack/runtime'
+import { getFallbackEnv } from '../utils/cf-env'
 import { useDb } from '../utils/db'
 import { contentItems, notifications, siteSettings } from '@nuxflow/db/schema'
 import { and, eq, lt, sql } from 'drizzle-orm'
@@ -91,7 +93,7 @@ export const scanStaleContent = async () => {
 
   // Through sendNotification, so the author's email/push preferences for this type apply and
   // the bell links to the item. Tasks have no request: each site gets a system event.
-  const env = globalThis.__env__
+  const env = getFallbackEnv()
   for (const { item, staleDays } of toNotify) {
     await sendNotification({
       siteId: item.siteId,

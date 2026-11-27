@@ -1,9 +1,10 @@
+import { getHeader } from 'h3'
 import type { H3Event } from 'h3'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { accounts, notifications, sites } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
 import { createSystemEvent } from './system-event'
-import { getCfEnv, getExecutionContext, waitUntil } from './cf-env'
+import { getCfEnv, getExecutionContext, waitUntil, getFallbackEnv } from './cf-env'
 import { sendNotification } from './notify'
 import { getSiteInfo } from './site-info'
 import { getSiteBranding } from './accounts-sites'
@@ -42,7 +43,7 @@ export async function siteEventForRequest(event: H3Event): Promise<H3Event | nul
   // email defaults (sender address, absolute links) are derived from this host.
   const site = await getSiteInfo(event, siteId)
   return createSystemEvent({
-    env: getCfEnv(event) ?? globalThis.__env__,
+    env: getCfEnv(event) ?? getFallbackEnv(),
     ctx: getExecutionContext(event) ?? undefined,
     siteId,
     host: site?.domain ?? host.split(':')[0],

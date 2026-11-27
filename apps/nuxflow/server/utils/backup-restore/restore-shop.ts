@@ -7,8 +7,8 @@ import type { Db } from '../db'
 import { saveSetting, resolveBooleanSetting } from '../settings'
 import { planIncludes } from '../hosting-plans'
 import { ensureShopContent, SHOP_ENABLED_KEY } from '../shop'
-import { addRestoreWarning } from '../backup-types'
-import type { NuxFlowBackup, RestoreOptions, RestoreResult } from '../backup-types'
+import { addRestoreWarning } from './types'
+import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 
 /**
  * Class passes, matched by name like membership tiers (they're restored with them). What

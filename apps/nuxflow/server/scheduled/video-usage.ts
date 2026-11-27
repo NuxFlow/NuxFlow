@@ -1,3 +1,4 @@
+import { getFallbackEnv } from '../utils/cf-env'
 import { useDb } from '../utils/db'
 import { createSystemEvent } from '../utils/system-event'
 import { syncVideoWatchUsage } from '../utils/video-usage'
@@ -8,5 +9,5 @@ import { syncVideoWatchUsage } from '../utils/video-usage'
  * this install runs as a hosting platform with videos in the platform's Stream account.
  */
 export const videoUsage = async () => {
-  return syncVideoWatchUsage(useDb(), (siteId, host) => createSystemEvent({ env: globalThis.__env__, siteId, host }))
+  return syncVideoWatchUsage(useDb(), (siteId, host) => createSystemEvent({ env: getFallbackEnv(), siteId, host }))
 }

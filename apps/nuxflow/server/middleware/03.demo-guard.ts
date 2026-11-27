@@ -1,3 +1,4 @@
+import { defineEventHandler, getHeader, getRequestURL, setHeader } from 'h3'
 import { DEMO_MAX_BODY_BYTES, demoBlockReason, isDemoMode } from '../utils/demo-mode'
 
 // The public demo's request guard (see utils/demo-mode.ts). Does nothing unless the Worker

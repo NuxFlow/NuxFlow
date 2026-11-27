@@ -1,3 +1,5 @@
+import { defineEventHandler, setHeader } from 'h3'
+import { useStorage } from 'nitropack/runtime'
 // Serves the Vue runtime build bundled into the Worker via nitro.serverAssets (see
 // nuxt.config.ts) — used only inside the sandboxed plugin iframe
 // (_nuxflow/plugin-frame/[pluginId]/[blockType].get.ts imports this by URL). Not

@@ -1,3 +1,4 @@
+import { getFallbackEnv } from '../utils/cf-env'
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, notInArray, or } from 'drizzle-orm'
 import { eventRsvps, sites } from '@nuxflow/db/schema'
 import { useDb } from '../utils/db'
@@ -57,7 +58,7 @@ export async function sweepEventBookings(cloudflare?: ScheduledCloudflareContext
   const eventFor = (siteId: string) => {
     const domain = domains.get(siteId)
     if (!domain) return null
-    const event = createSystemEvent({ env: cloudflare?.env ?? globalThis.__env__, ctx: cloudflare?.context, siteId, host: domain })
+    const event = createSystemEvent({ env: cloudflare?.env ?? getFallbackEnv(), ctx: cloudflare?.context, siteId, host: domain })
     event.context.publicOrigin = `https://${domain}`
     return event
   }

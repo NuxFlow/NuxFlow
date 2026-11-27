@@ -1,3 +1,4 @@
+import { defineEventHandler, getHeader, readFormData } from 'h3'
 import { transcribe } from 'ai'
 import { createWorkersAI } from 'workers-ai-provider'
 import { requireRole } from '../../../utils/permissions'

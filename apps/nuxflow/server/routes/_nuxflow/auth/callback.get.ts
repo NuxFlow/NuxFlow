@@ -1,3 +1,4 @@
+import { defineEventHandler, getQuery, sendRedirect, setResponseHeaders, setResponseStatus } from 'h3'
 import type { H3Event } from 'h3'
 import { consumeSiteAuthCode, createSiteSession, readSiteSignInState, siteCallbackUrl } from '../../../utils/site-auth'
 import { getSiteInfo } from '../../../utils/site-info'

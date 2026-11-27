@@ -3,11 +3,14 @@ import { resolve } from 'node:path'
 
 export default defineConfig({
   resolve: {
-    alias: {
+    alias: [
       // Nuxt's alias for shared/ — app code must use it (a relative import of shared/lib
       // from app/utils breaks the production build).
-      '#shared': resolve(import.meta.dirname, 'shared'),
-    },
+      { find: '#shared', replacement: resolve(import.meta.dirname, 'shared') },
+      // Forward explicit `h3` / `nitropack/runtime` server imports to globalThis test doubles.
+      { find: /^h3$/, replacement: resolve(import.meta.dirname, 'tests/helpers/h3-stub.ts') },
+      { find: /^nitropack\/runtime$/, replacement: resolve(import.meta.dirname, 'tests/helpers/nitropack-runtime-stub.ts') },
+    ],
   },
   test: {
     name: 'unit',

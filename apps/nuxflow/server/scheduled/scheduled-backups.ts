@@ -1,3 +1,4 @@
+import { getFallbackEnv } from '../utils/cf-env'
 import { eq } from 'drizzle-orm'
 import { siteSettings, sites } from '@nuxflow/db/schema'
 import { useDb } from '../utils/db'
@@ -41,7 +42,7 @@ export const runScheduledBackups = async (now = new Date()): Promise<ScheduledBa
     const config = normalizeBackupSchedule(row.value)
     if (!isBackupDue(config, now)) continue
 
-    const event = createSystemEvent({ env: globalThis.__env__, siteId: row.siteId, host: row.domain })
+    const event = createSystemEvent({ env: getFallbackEnv(), siteId: row.siteId, host: row.domain })
     try {
       await createSiteBackupSnapshot(event, row.siteId, 'scheduled', null)
       created.push(row.siteId)

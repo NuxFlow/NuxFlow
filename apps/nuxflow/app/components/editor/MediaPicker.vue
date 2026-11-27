@@ -143,7 +143,7 @@ async function uploadPicked(e: Event) {
       const stored = await $fetch<{ id: string; url: string; width: number | null; height: number | null }>('/api/v1/media/upload', { method: 'POST', body: fd })
       if (folderId.value !== 'all' && folderId.value !== 'none') {
         const url: string = `/api/v1/media/${stored.id}`
-        await $fetch<unknown>(url, { method: 'PATCH', body: { folderId: folderId.value } })
+        await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { folderId: folderId.value } })
       }
       done.push(stored)
     }

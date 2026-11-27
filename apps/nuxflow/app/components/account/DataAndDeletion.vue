@@ -15,7 +15,7 @@ async function deleteAccount() {
   needsReauth.value = false
   const done = await run(async () => {
     try {
-      await $fetch<unknown>('/api/v1/account', { method: 'DELETE' })
+      await $fetch<Record<string, unknown>>('/api/v1/account', { method: 'DELETE' })
     }
     catch (e) {
       if ((e as { data?: { data?: { code?: string } } })?.data?.data?.code === 'reauth_required') {

@@ -1,3 +1,5 @@
+import { getRequestURL } from 'h3'
+import { defineNitroPlugin } from 'nitropack/runtime'
 import { getCfBindings } from '../utils/cf-env'
 import { loadSiteThemeCss } from '../utils/site-styles'
 import { errorMessage } from '../utils/errors'

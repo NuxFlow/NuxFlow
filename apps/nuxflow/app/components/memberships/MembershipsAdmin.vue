@@ -149,9 +149,9 @@ async function saveTier() {
       paddleProductId: tierForm.paddleProductId || (isEdit ? '' : undefined),
     }
     if (editingTier.value) {
-      await $fetch<unknown>(`/api/v1/memberships/${editingTier.value.id}`, { method: 'PATCH', body })
+      await $fetch<Record<string, unknown>>(`/api/v1/memberships/${editingTier.value.id}`, { method: 'PATCH', body })
     } else {
-      await $fetch<unknown>('/api/v1/memberships', { method: 'POST', body })
+      await $fetch<Record<string, unknown>>('/api/v1/memberships', { method: 'POST', body })
     }
     await refreshTiers()
     showTierModal.value = false
@@ -166,7 +166,7 @@ async function deleteTier(tier: AdminTier) {
   })
   if (!ok) return
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/memberships/${tier.id}`, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(`/api/v1/memberships/${tier.id}`, { method: 'DELETE' })
     await refreshTiers()
   }, { successTitle: 'Tier deleted', errorTitle: "Couldn't delete tier" })
 }

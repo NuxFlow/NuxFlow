@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { sendAppointmentReminders } from '../scheduled/appointment-reminders'
 import type { ScheduledCloudflareContext } from '../scheduled/publish-scheduled'
 

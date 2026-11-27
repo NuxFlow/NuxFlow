@@ -22,8 +22,8 @@ const blockStart = ref('')
 const blockEnd = ref('')
 const blockNote = ref('')
 
-function post<T>(body: Record<string, unknown>) {
-  return $fetch<T>('/_nuxflow/availability', { method: 'POST', body: { item: props.itemId, ...body } })
+function post<T extends object>(body: Record<string, unknown>) {
+  return $fetch<Record<string, unknown>>('/_nuxflow/availability', { method: 'POST', body: { item: props.itemId, ...body } }) as Promise<T>
 }
 
 async function addFeed() {

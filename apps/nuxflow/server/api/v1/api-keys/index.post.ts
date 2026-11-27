@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { sha256Hex } from '../../../utils/buffer'
 import { useDb } from '../../../utils/db'

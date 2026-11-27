@@ -1,3 +1,4 @@
+import { defineEventHandler, getHeaders, getRouterParam, setHeader } from 'h3'
 import { getCfBindings } from '../../../utils/cf-env'
 
 // Serves MEDIA_BUCKET objects through this Worker — the zero-config R2 path (see the

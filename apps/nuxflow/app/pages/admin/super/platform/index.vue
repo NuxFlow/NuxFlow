@@ -33,7 +33,7 @@ const webhookSecret = ref('')
 
 async function save(body: Record<string, unknown>, message: string): Promise<boolean> {
   const done = await run(async () => {
-    await $fetch<unknown>('/api/v1/admin/platform', { method: 'PUT', body })
+    await $fetch<Record<string, unknown>>('/api/v1/admin/platform', { method: 'PUT', body })
     await refresh()
     return true
   }, { successTitle: message, errorTitle: "Couldn't save", key: 'save' })

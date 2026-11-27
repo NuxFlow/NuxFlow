@@ -85,7 +85,7 @@ async function saveSettings() {
       downloadLimit: Number(form.downloadLimit),
       downloadDays: Number(form.downloadDays),
     }
-    await $fetch<unknown, string>('/api/v1/shop', { method: 'POST', body: { action: 'settings', config } })
+    await $fetch<Record<string, unknown>, string>('/api/v1/shop', { method: 'POST', body: { action: 'settings', config } })
     await refresh()
   }, { key: 'save', successTitle: 'Shop settings saved', errorTitle: 'Couldn\'t save the shop settings' })
 }

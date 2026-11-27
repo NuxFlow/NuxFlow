@@ -185,7 +185,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     },
     async deleteTemplate(id) {
       const url: string = `/api/v1/canvas-templates/${id}`
-      await call(() => $fetch<unknown>(url, { method: 'DELETE' }), 'Could not delete template')
+      await call(() => $fetch<Record<string, unknown>>(url, { method: 'DELETE' }), 'Could not delete template')
     },
     // Lazy, so visitors never download admin-only components.
     mediaPicker: defineAsyncComponent(() => import('~/components/editor/MediaPicker.vue')),

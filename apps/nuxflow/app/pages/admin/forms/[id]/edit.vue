@@ -180,7 +180,7 @@ async function save() {
       await navigateTo(`/admin/forms/${result.id}/edit`, { replace: true })
     } else {
       const url: string = `/api/v1/forms/${id}`
-      await $fetch<unknown>(url, { method: 'PATCH', body })
+      await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body })
     }
   }, { successTitle: 'Form saved', errorTitle: "Couldn't save the form", key: 'save' })
 }

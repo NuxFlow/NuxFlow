@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { rateLimit } from '../../../utils/rate-limit'
 import { registerAccountForSite } from '../../../utils/registration'

@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader } from 'h3'
 import { z } from 'zod'
 import { useDb } from '../../utils/db'
 import { requireRole } from '../../utils/permissions'

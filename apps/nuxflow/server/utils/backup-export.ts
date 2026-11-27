@@ -3,6 +3,7 @@
 // uses. See backup-types.ts for the NuxFlowBackup shape this produces, and
 // backup-restore/ for the corresponding restore-side logic.
 
+import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { useDb } from './db'
 import {
@@ -31,7 +32,7 @@ import { parseCapabilitiesText } from './plugin-package'
 import type {
   NuxFlowBackup, BackupTheme, BackupDynamicPlugin, BackupUserRole, BackupMembershipTier,
   BackupTaxonomy, BackupTerm, BackupContentItem, BackupProduct, BackupAvailability,
-} from './backup-types'
+} from './backup-restore/types'
 
 // A plugin's settings minus its secret fields — those are encrypted under this deployment's
 // key, so they couldn't be decrypted elsewhere anyway, and a backup is a plain file.

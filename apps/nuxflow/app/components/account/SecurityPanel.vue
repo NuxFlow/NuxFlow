@@ -24,7 +24,7 @@ async function changePassword() {
   }
 
   await runChangePassword(async () => {
-    await $fetch<unknown>('/api/auth/change-password', {
+    await $fetch<Record<string, unknown>>('/api/auth/change-password', {
       method: 'POST',
       body: {
         currentPassword: security.value.currentPassword,

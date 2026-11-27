@@ -48,9 +48,9 @@ async function save() {
     }
     if (props.taxonomy) {
       const url: string = `/api/v1/taxonomies/${props.taxonomy.id}`
-      await $fetch<unknown>(url, { method: 'PATCH', body })
+      await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body })
     } else {
-      await $fetch<unknown>('/api/v1/taxonomies', { method: 'POST', body })
+      await $fetch<Record<string, unknown>>('/api/v1/taxonomies', { method: 'POST', body })
     }
     open.value = false
     emit('saved')

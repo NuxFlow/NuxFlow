@@ -43,7 +43,7 @@ async function save() {
   // The form holds defaults until the settings load — saving those would overwrite every SEO setting.
   if (loadError.value) return
   await run(async () => {
-    await $fetch<unknown>('/api/v1/settings', { method: 'PATCH', body: { settings: seoFormToSettings(form) } })
+    await $fetch<Record<string, unknown>>('/api/v1/settings', { method: 'PATCH', body: { settings: seoFormToSettings(form) } })
     await refreshSettings()
   }, { successTitle: 'SEO settings saved', errorTitle: "Couldn't save settings", key: 'save' })
 }

@@ -69,7 +69,7 @@ const { run, isRunning } = useAdminAction()
 
 async function setStatus(row: AdminRsvp, status: 'confirmed' | 'waitlist' | 'cancelled') {
   const url: string = `/api/v1/rsvps/${row.id}`
-  await run(() => $fetch<unknown, string>(url, { method: 'PATCH', body: { status } }), {
+  await run(() => $fetch<Record<string, unknown>, string>(url, { method: 'PATCH', body: { status } }), {
     key: `row:${row.id}`,
     successTitle: `${row.name} is now: ${statusLabel[status]}`,
     errorTitle: `Couldn't update ${row.name}`,
@@ -79,7 +79,7 @@ async function setStatus(row: AdminRsvp, status: 'confirmed' | 'waitlist' | 'can
 
 async function markPaid(row: AdminRsvp) {
   const url: string = `/api/v1/rsvps/${row.id}`
-  await run(() => $fetch<unknown, string>(url, { method: 'PATCH', body: { paymentStatus: 'paid' } }), {
+  await run(() => $fetch<Record<string, unknown>, string>(url, { method: 'PATCH', body: { paymentStatus: 'paid' } }), {
     key: `row:${row.id}`,
     successTitle: `${row.name} marked as paid at the door`,
     errorTitle: `Couldn't mark ${row.name} as paid`,
@@ -114,7 +114,7 @@ async function erase() {
   const row = eraseRow.value
   if (!row) return
   const url: string = `/api/v1/rsvps/${row.id}`
-  await run(() => $fetch<unknown, string>(url, { method: 'DELETE' }), {
+  await run(() => $fetch<Record<string, unknown>, string>(url, { method: 'DELETE' }), {
     key: 'erase',
     successTitle: `${row.name}'s details were erased`,
     errorTitle: `Couldn't erase ${row.name}'s details`,
@@ -129,7 +129,7 @@ const addForm = reactive({ name: '', email: '', seats: 1 })
 
 async function addPerson() {
   await run(async () => {
-    await $fetch<unknown, string>('/api/v1/rsvps', { method: 'POST', body: { action: 'add', event: id.value, date: date.value || undefined, ...addForm, seats: Number(addForm.seats) } })
+    await $fetch<Record<string, unknown>, string>('/api/v1/rsvps', { method: 'POST', body: { action: 'add', event: id.value, date: date.value || undefined, ...addForm, seats: Number(addForm.seats) } })
     addOpen.value = false
     Object.assign(addForm, { name: '', email: '', seats: 1 })
     await refresh()

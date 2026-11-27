@@ -26,7 +26,7 @@ const offWithWait = computed(() => form.mode === 'off' && form.codeWaitsForConse
 
 async function save() {
   await run(async () => {
-    await $fetch<unknown>('/api/v1/settings', { method: 'PATCH', body: { settings: { [COOKIE_BANNER_KEY]: { ...form } } } })
+    await $fetch<Record<string, unknown>>('/api/v1/settings', { method: 'PATCH', body: { settings: { [COOKIE_BANNER_KEY]: { ...form } } } })
     await refresh()
   }, { key: 'save', successTitle: 'Cookie settings saved', errorTitle: 'Couldn\'t save the cookie settings' })
 }

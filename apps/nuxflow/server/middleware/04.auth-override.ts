@@ -1,4 +1,4 @@
-import { toWebRequest } from 'h3'
+import { toWebRequest, defineEventHandler, getRequestHeaders, getRequestURL } from 'h3'
 import { rateLimit } from '../utils/rate-limit'
 import { authRequestContext } from '../utils/auth-request-context'
 import { AUTH_PATH_ALERTS, alertForAuthPath } from '../utils/security-alerts'

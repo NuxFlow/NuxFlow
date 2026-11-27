@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader } from 'h3'
 import { useDb } from '../utils/db'
 import { getSeoSettings } from '../utils/seo'
 

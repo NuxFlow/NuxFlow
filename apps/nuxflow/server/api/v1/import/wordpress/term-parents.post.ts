@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { eq } from 'drizzle-orm'
 import { taxonomyTerms } from '@nuxflow/db/schema'

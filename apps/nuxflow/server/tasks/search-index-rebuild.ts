@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { rebuildSearchIndex } from '../scheduled/search-index-rebuild'
 import type { ScheduledCloudflareContext } from '../scheduled/publish-scheduled'
 

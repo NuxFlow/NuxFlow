@@ -92,7 +92,7 @@ async function deleteRedirect(r: AdminRedirect) {
   if (!ok) return
   const url: string = `/api/v1/redirects/${r.id}`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
     if (editing.value === r.id) resetForm()
     await refreshRedirects()
   }, { successTitle: 'Redirect deleted', errorTitle: "Couldn't delete redirect", key: `delete:${r.id}` })
@@ -127,7 +127,7 @@ function makeRedirectFrom404(entry: NotFoundEntry) {
 async function dismiss404(path: string) {
   const url: string = '/api/v1/redirects'
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'POST', body: { action: 'dismiss-404', path } })
+    await $fetch<Record<string, unknown>>(url, { method: 'POST', body: { action: 'dismiss-404', path } })
     await refreshRedirects()
   }, { errorTitle: "Couldn't dismiss 404 entry", key: `dismiss:${path}` })
 }
@@ -141,7 +141,7 @@ async function clear404Log() {
   if (!ok) return
   const url: string = '/api/v1/redirects'
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'POST', body: { action: 'clear-404' } })
+    await $fetch<Record<string, unknown>>(url, { method: 'POST', body: { action: 'clear-404' } })
     await refreshRedirects()
   }, { successTitle: '404 log cleared', errorTitle: "Couldn't clear 404 log", key: 'clear404' })
 }

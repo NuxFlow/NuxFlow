@@ -102,7 +102,7 @@ async function deleteSelected() {
   if (!sub) return
   const url: string = `/api/v1/forms/${id}/submissions/${sub.id}`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
     confirmingDelete.value = false
     selectedId.value = null
     extra.value = []

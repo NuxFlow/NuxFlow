@@ -1,3 +1,5 @@
+import { defineEventHandler } from 'h3'
+import { useRuntimeConfig } from 'nitropack/runtime'
 import { useDb } from '../../../../utils/db'
 import { requireSuperAdmin } from '../../../../utils/permissions'
 import { hostingEndedRetentionDays, hostingSignupOptions, hostingSignupsOpen, isHostingPlatform } from '../../../../utils/hosting-platform'

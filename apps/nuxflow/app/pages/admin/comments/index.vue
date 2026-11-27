@@ -81,7 +81,7 @@ async function saveCommentSettings() {
 
 async function setStatus(id: string, status: AdminComment['status']) {
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/comments/${id}`, { method: 'PATCH', body: { status } })
+    await $fetch<Record<string, unknown>>(`/api/v1/comments/${id}`, { method: 'PATCH', body: { status } })
     await refresh()
   }, { errorTitle: "Couldn't update comment status", key: id })
 }
@@ -94,7 +94,7 @@ async function deleteComment(id: string) {
   })
   if (!ok) return
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/comments/${id}`, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(`/api/v1/comments/${id}`, { method: 'DELETE' })
     await refresh()
   }, { errorTitle: "Couldn't delete comment", key: id })
 }

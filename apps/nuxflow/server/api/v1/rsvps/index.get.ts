@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader } from 'h3'
 import { z } from 'zod'
 import { and, asc, eq } from 'drizzle-orm'
 import { eventRsvps } from '@nuxflow/db/schema'

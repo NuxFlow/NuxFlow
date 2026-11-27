@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { useDb } from '../../../utils/db'
 import { requireAuth } from '../../../utils/permissions'
 import { menus } from '@nuxflow/db/schema'

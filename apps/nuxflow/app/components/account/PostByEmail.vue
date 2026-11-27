@@ -16,14 +16,14 @@ async function generate(rotate: boolean) {
     if (!ok) return
   }
   await run(async () => {
-    await $fetch<unknown>('/api/v1/account/post-address', { method: 'POST' })
+    await $fetch<Record<string, unknown>>('/api/v1/account/post-address', { method: 'POST' })
     await refresh()
   }, { errorTitle: "Couldn't create the address" })
 }
 
 async function disable() {
   await run(async () => {
-    await $fetch<unknown>('/api/v1/account/post-address', { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>('/api/v1/account/post-address', { method: 'DELETE' })
     await refresh()
   }, { errorTitle: "Couldn't turn it off" })
 }

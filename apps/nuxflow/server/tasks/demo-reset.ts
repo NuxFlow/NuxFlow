@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { demoFirstBoot } from '../scheduled/demo-reset'
 
 export default defineTask({

@@ -1,8 +1,9 @@
 import type { H3Event } from 'h3'
+import { useEvent } from 'nitropack/runtime'
 import { drizzle } from 'drizzle-orm/d1'
 import * as schema from '@nuxflow/db/schema'
 import { httpError } from './response'
-import { getCfEnv } from './cf-env'
+import { getCfEnv, getFallbackEnv } from './cf-env'
 
 export type Db = ReturnType<typeof drizzle<typeof schema>>
 
@@ -65,7 +66,7 @@ function resolveD1Binding(event?: H3Event): unknown {
   // eslint-disable-next-line no-empty
   try { eventD1 = getCfEnv(event ?? useEvent())?.DB } catch {}
 
-  const d1 = eventD1 ?? globalThis.__env__?.DB ?? _d1
+  const d1 = eventD1 ?? getFallbackEnv()?.DB ?? _d1
 
   if (!d1) {
     throw httpError({

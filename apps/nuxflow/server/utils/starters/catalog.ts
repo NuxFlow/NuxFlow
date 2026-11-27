@@ -1,6 +1,7 @@
 // The starter-site catalog: fetched from the configured URL, its Ed25519 signature checked
 // against a pinned key, cached per isolate. A catalog that can't be fetched or doesn't verify
 // is reported as an error and simply leaves the built-in starters — never a failed page.
+import { useRuntimeConfig } from 'nitropack/runtime'
 import {
   catalogSigningInput,
   starterCatalogFileSchema,

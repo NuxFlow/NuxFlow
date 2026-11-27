@@ -1,3 +1,4 @@
+import { defineEventHandler, getHeader, readRawBody } from 'h3'
 import type Stripe from 'stripe'
 import { HOSTING_WEBHOOK_SECRET_KEY, hostingContext, isHostingStripeObject, syncHostingSubscription } from '../../../utils/hosting-billing'
 import { getStripeProvider } from '../../../utils/payments/resolve'

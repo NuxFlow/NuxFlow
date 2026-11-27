@@ -1,3 +1,4 @@
+import { getHeader, getRequestURL, parseCookies } from 'h3'
 import type { H3Event } from 'h3'
 import { isGdprCountry } from '@nuxflow/canvas/consent'
 import { isTrackingParam, stripQueryParams } from '../../shared/lib/tracking-params'

@@ -38,7 +38,7 @@ async function generateVapidKeys() {
 }
 
 async function sendTestPush() {
-  await runTestPush(() => $fetch<unknown>('/api/v1/push/test', { method: 'POST' }), {
+  await runTestPush(() => $fetch<Record<string, unknown>>('/api/v1/push/test', { method: 'POST' }), {
     successTitle: 'Test notification sent',
     errorTitle: "Couldn't send test notification",
   })

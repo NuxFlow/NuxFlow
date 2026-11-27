@@ -3,7 +3,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { contentTypes, taxonomies, taxonomyContentTypes, taxonomyTerms } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import type { Db } from '../db'
-import type { BackupTerm, NuxFlowBackup, RestoreOptions, RestoreResult } from '../backup-types'
+import type { BackupTerm, NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 
 /**
  * parentSlug links from a (user-editable) backup that would form a cycle are dropped —

@@ -1,4 +1,4 @@
-import { sendStream } from 'h3'
+import { sendStream, defineEventHandler, setHeader } from 'h3'
 import { z } from 'zod'
 import { Zip, ZipDeflate, ZipPassThrough } from 'fflate'
 import { requireRole } from '../../utils/permissions'

@@ -5,7 +5,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { membershipTiers } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import type { Db } from '../db'
-import type { NuxFlowBackup, RestoreOptions, RestoreResult } from '../backup-types'
+import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 
 export async function restoreMembershipTiers(
   db: Db,

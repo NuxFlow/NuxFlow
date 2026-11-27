@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { requireRole } from '../../../../utils/permissions'
 import { parseBody } from '../../../../utils/validate'
 import { z } from 'zod'

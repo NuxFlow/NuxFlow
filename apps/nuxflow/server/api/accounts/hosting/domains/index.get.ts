@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { hostingContext } from '../../../../utils/hosting-billing'
 import { domainPanel, ownedHostedSite } from '../../../../utils/hosting-domains'

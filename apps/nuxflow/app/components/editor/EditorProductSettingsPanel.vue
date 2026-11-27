@@ -47,7 +47,7 @@ async function uploadFile(v: ProductFormVariant, event: Event) {
 
 async function removeFile(v: ProductFormVariant) {
   await run(async () => {
-    await $fetch<unknown, string>('/api/v1/shop', { method: 'POST', body: { action: 'remove-file', variantId: v.id } })
+    await $fetch<Record<string, unknown>, string>('/api/v1/shop', { method: 'POST', body: { action: 'remove-file', variantId: v.id } })
     v.fileName = null
     v.fileSize = null
   }, { key: `file:${v.id}`, successTitle: 'File removed', errorTitle: "Couldn't remove the file" })

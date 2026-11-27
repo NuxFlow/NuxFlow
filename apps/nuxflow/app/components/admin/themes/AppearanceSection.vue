@@ -62,7 +62,7 @@ function changedAppearance(): Record<string, string | boolean> {
 
 async function saveAppearance() {
   await run(async () => {
-    await $fetch<unknown>('/api/v1/settings', {
+    await $fetch<Record<string, unknown>>('/api/v1/settings', {
       method: 'PATCH',
       // Only what changed: the form shows defaults for unset values, and saving those
       // turned on the accent colour and fonts for sites that never chose them.

@@ -1,3 +1,4 @@
+import { defineNitroPlugin } from 'nitropack/runtime'
 import { handleInboundEmail } from '../utils/inbound-email'
 
 /**

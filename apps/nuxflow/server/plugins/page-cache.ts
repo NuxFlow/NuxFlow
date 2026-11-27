@@ -1,3 +1,5 @@
+import { getResponseHeader, setResponseHeader } from 'h3'
+import { defineNitroPlugin } from 'nitropack/runtime'
 import { getEdgeCache } from '../utils/edge-cache'
 import { isPageCacheEligible, PAGE_BROWSER_CACHE_CONTROL, pageCacheRequest, PAGE_CACHE_TTL_SECONDS } from '../utils/page-cache'
 import { getCloudflareContext, getExecutionContext } from '../utils/cf-env'

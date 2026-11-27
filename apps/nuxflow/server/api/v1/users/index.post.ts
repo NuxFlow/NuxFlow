@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { requireSiteId } from '../../../utils/site-context'
 import { z } from 'zod'
 import { pendingInvitationInsert } from '../../../utils/invitations'

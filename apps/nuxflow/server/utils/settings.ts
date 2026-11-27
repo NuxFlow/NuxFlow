@@ -1,3 +1,4 @@
+import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { useDb, type Db } from './db'
 import { isHostingPlatform } from './hosting-platform'

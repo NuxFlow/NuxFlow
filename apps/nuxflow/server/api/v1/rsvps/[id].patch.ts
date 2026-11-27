@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam } from 'h3'
 import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
 import { eventRsvps } from '@nuxflow/db/schema'

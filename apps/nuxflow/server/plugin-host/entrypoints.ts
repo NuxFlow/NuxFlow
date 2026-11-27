@@ -1,3 +1,4 @@
+import { setFallbackEnv } from '../utils/cf-env'
 // The two loopback entrypoints dynamic plugins are handed (see server/utils/plugin-runtime.ts),
 // exported from the Worker by server/cloudflare-entry.ts so they appear in `ctx.exports`.
 //
@@ -19,7 +20,7 @@ export class NuxflowPluginHost extends WorkerEntrypoint<Record<string, unknown>,
     // Same as Nitro's own handlers: utilities that read the env without an event (e.g.
     // useRuntimeConfig's env overrides) find it here even in an isolate that hasn't served
     // a request yet.
-    globalThis.__env__ = this.env as NuxFlowCloudflareEnv
+    setFallbackEnv(this.env as NuxFlowCloudflareEnv)
     const props = this.ctx.props
     const ctx: PluginCallContext = {
       event: createSystemEvent({ env: this.env, ctx: this.ctx, siteId: props.siteId, host: props.host }),

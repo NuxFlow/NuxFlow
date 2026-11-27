@@ -1,3 +1,4 @@
+import { appendResponseHeader, defineEventHandler, getHeader, getRequestURL, setHeader, setResponseStatus } from 'h3'
 import { users } from '@nuxflow/db/schema'
 import { eq } from 'drizzle-orm'
 import { useReplicaDb } from '../utils/db'

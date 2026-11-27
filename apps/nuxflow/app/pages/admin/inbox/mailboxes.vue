@@ -26,7 +26,7 @@ function useSuggestion(s: { localPart: string; name: string }) {
 
 async function create() {
   await run(async () => {
-    await $fetch<unknown>('/api/v1/mailboxes', {
+    await $fetch<Record<string, unknown>>('/api/v1/mailboxes', {
       method: 'POST',
       body: { localPart: form.localPart, name: form.name, forwardTo: form.forwardTo || null, notify: form.notify },
     })
@@ -38,7 +38,7 @@ async function create() {
 async function update(m: Mailbox, patch: Partial<Pick<Mailbox, 'name' | 'forwardTo' | 'notify' | 'enabled'>>) {
   const url: string = `/api/v1/mailboxes/${m.id}`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'PATCH', body: patch })
+    await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: patch })
     await refresh()
   }, { errorTitle: "Couldn't update the address", key: m.id })
 }
@@ -80,7 +80,7 @@ async function remove(m: Mailbox) {
   if (!ok) return
   const url: string = `/api/v1/mailboxes/${m.id}`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
     await refresh()
   }, { errorTitle: "Couldn't delete the address", key: m.id })
 }

@@ -1,3 +1,4 @@
+import { getHeader } from 'h3'
 import type { H3Event } from 'h3'
 import { z } from 'zod'
 import { and, eq, ne, sql } from 'drizzle-orm'

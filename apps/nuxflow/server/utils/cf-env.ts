@@ -16,8 +16,23 @@ export type CloudflareRequestContext = NonNullable<H3EventContext['cloudflare']>
  * `event.context.cloudflare` on Nitro v2, `event.req.runtime.cloudflare` on Nitro v3
  * (Nuxt 5), so that upgrade changes these two functions and nothing else.
  */
-export function getCloudflareContext(event: H3Event | null | undefined): CloudflareRequestContext | undefined {
+export function getCloudflareContext(event: H3Event | { context?: H3EventContext } | null | undefined): CloudflareRequestContext | undefined {
   return event?.context?.cloudflare
+}
+
+/**
+ * Fallback access to the Worker's env outside an HTTP request (cron tasks, RPC
+ * entrypoints, or synthetic events). Isolated here so the Nitro v3 / Workers move from
+ * `globalThis.__env__` to `import { env } from 'cloudflare:workers'` changes only these
+ * two functions.
+ */
+export function getFallbackEnv(): NuxFlowCloudflareEnv | undefined {
+  return globalThis.__env__
+}
+
+/** Stores the Worker's env for RPC entrypoints that run outside Nitro's fetch handler. */
+export function setFallbackEnv(env: NuxFlowCloudflareEnv): void {
+  globalThis.__env__ = env
 }
 
 /** Attaches a Cloudflare context to an event that didn't arrive over HTTP (system-event.ts). */
@@ -67,16 +82,15 @@ export function getCfBindings(event: H3Event): CfBindings {
  * guaranteed to run until the response is returned — once the isolate is free to be
  * reused for the next request, an in-flight fire-and-forget promise can be torn down
  * before it resolves, and its `.catch()` never even runs, so the failure isn't just
- * unhandled, it's invisible. Falls back to awaiting inline wherever `ctx.waitUntil` isn't
- * present (unit/integration tests, non-Workers environments), matching the equivalent
- * fallback in `withEdgeCache`.
+ * unhandled, it's invisible. Outside Workers (unit/integration tests), attaches a `.catch`
+ * handler so rejected background promises are logged rather than silently swallowed.
  */
 export function waitUntil(event: H3Event, promise: Promise<unknown>): void {
   const ctx = getExecutionContext(event)
   if (ctx) {
     ctx.waitUntil(promise)
   } else {
-    void promise
+    void promise.catch(err => console.error('[waitUntil] background task failed:', err))
   }
 }
 

@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { DEFAULT_STARTER_ID } from '../../../utils/starters/builtin'
 import { hostingContext, startHostingCheckout } from '../../../utils/hosting-billing'

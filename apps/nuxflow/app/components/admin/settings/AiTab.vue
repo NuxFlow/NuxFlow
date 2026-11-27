@@ -54,7 +54,7 @@ watch(() => ai.value.provider, (next, prev) => {
 const { run, isRunning } = useAdminAction()
 async function save() {
   await run(async () => {
-    await $fetch<unknown>('/api/v1/settings', {
+    await $fetch<Record<string, unknown>>('/api/v1/settings', {
       method: 'PATCH',
       // Ollama's address and model only for Ollama: the form shows example values for them,
       // which used to be saved for every provider.
@@ -78,7 +78,7 @@ async function test() {
   testResult.value = null
   testError.value = ''
   try {
-    await $fetch<unknown>('/api/v1/ai/improve', { method: 'POST', body: { text: 'Hello world' } })
+    await $fetch<Record<string, unknown>>('/api/v1/ai/improve', { method: 'POST', body: { text: 'Hello world' } })
     testResult.value = 'ok'
   }
   catch (err) {

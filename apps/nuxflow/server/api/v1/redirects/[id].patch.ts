@@ -1,3 +1,4 @@
+import { defineEventHandler, getRouterParam } from 'h3'
 import { redirects } from '@nuxflow/db/schema'
 import { eq } from 'drizzle-orm'
 import { useDb } from '../../../utils/db'

@@ -1,3 +1,4 @@
+import { defineEventHandler, getQuery, sendRedirect } from 'h3'
 import { accountsUrl, isTenantHostInCentralMode } from '../../../utils/accounts-origin'
 import { beginSiteSignIn, safeReturnPath } from '../../../utils/site-auth'
 

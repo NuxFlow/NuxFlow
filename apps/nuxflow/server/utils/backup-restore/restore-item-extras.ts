@@ -17,9 +17,9 @@ import { httpErrorStatus } from '../errors'
 import { isValidIsoDate } from '../../../shared/lib/ical-import'
 import { chunk } from '../../../shared/lib/array'
 import { noteLimit } from './plan-limits'
-import { addRestoreWarning } from '../backup-types'
+import { addRestoreWarning } from './types'
 import type { WrittenItem } from './restore-content'
-import type { BackupContentItem, BackupProduct, BackupProductVariant, NuxFlowBackup, RestoreOptions, RestoreResult } from '../backup-types'
+import type { BackupContentItem, BackupProduct, BackupProductVariant, NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 
 export async function restoreItemExtras(
   event: H3Event,

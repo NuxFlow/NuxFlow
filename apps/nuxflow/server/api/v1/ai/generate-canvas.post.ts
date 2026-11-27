@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import type { CanvasBlockData } from '@nuxflow/canvas'
 import { requireRole } from '../../../utils/permissions'

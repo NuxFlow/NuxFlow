@@ -123,7 +123,7 @@ function setTermName(taxSlug: string, termSlug: string, val: string) {
 async function saveTranslations() {
   const cleaned = parseSiteTranslations(translations.value)
   await run(async () => {
-    await $fetch<unknown>('/api/v1/settings', {
+    await $fetch<Record<string, unknown>>('/api/v1/settings', {
       method: 'PATCH',
       body: { settings: { [SITE_TRANSLATIONS_KEY]: cleaned } },
     })

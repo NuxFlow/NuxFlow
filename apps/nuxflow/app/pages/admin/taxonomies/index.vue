@@ -85,7 +85,7 @@ async function deleteTaxonomy() {
   if (!target) return
   const url: string = `/api/v1/taxonomies/${target.id}`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
     if (activeId.value === target.id) selectTaxonomy(null)
     deleteTaxonomyTarget.value = null
     await refresh()
@@ -116,7 +116,7 @@ async function quickAdd() {
   }
   const url: string = `/api/v1/taxonomies/${tax.id}/terms`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'POST', body: { name } })
+    await $fetch<Record<string, unknown>>(url, { method: 'POST', body: { name } })
     quickName.value = ''
     await refreshAll()
   }, { errorTitle: "Couldn't add the term", key: 'quickAdd' })
@@ -136,7 +136,7 @@ async function deleteTerm() {
   if (!tax || !target) return
   const url: string = `/api/v1/taxonomies/${tax.id}/terms/${target.id}`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
     deleteTermTarget.value = null
     await refreshAll()
   }, { successTitle: `${target.name} deleted`, errorTitle: "Couldn't delete the term", key: 'deleteTerm' })
@@ -163,7 +163,7 @@ async function move(term: AdminTerm, direction: -1 | 1) {
     await Promise.all(ordered.map((t, i) => {
       if (t.sortOrder === i) return Promise.resolve()
       const url: string = `/api/v1/taxonomies/${tax.id}/terms/${t.id}`
-      return $fetch<unknown>(url, { method: 'PATCH', body: { sortOrder: i } })
+      return $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { sortOrder: i } })
     }))
     await loadTerms()
   }, { errorTitle: "Couldn't reorder", key: 'reorder' })
@@ -236,7 +236,7 @@ async function mergeTerms() {
   if (!tax || !src || !mergeTargetId.value) return
   const url: string = `/api/v1/taxonomies/${tax.id}/terms/merge`
   await run(async () => {
-    await $fetch<unknown>(url, { method: 'POST', body: { sourceTermId: src.id, targetTermId: mergeTargetId.value } })
+    await $fetch<Record<string, unknown>>(url, { method: 'POST', body: { sourceTermId: src.id, targetTermId: mergeTargetId.value } })
     mergeSource.value = null
     mergeTargetId.value = ''
     selectedTermIds.value = new Set()

@@ -1,3 +1,4 @@
+import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { and, eq, inArray, or } from 'drizzle-orm'
 import { videoAssets } from '@nuxflow/db/schema'

@@ -174,7 +174,7 @@ async function onDrop(day: string) {
   if (!dates) return
   // A plain string: see the matching comment in admin/content/[id].vue's save().
   const url: string = `/api/v1/content/${item.id}`
-  await run(() => $fetch<unknown, string>(url, { method: 'PATCH', body: { ...dates, expectedVersion: item.version } }), {
+  await run(() => $fetch<Record<string, unknown>, string>(url, { method: 'PATCH', body: { ...dates, expectedVersion: item.version } }), {
     successTitle: `Moved to ${dayLabel(day)}`,
     errorTitle: `Couldn't move "${item.title}"`,
   })

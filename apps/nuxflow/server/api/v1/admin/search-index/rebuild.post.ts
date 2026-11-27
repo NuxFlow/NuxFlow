@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { requireSuperAdmin } from '../../../../utils/permissions'
 import { useDb } from '../../../../utils/db'
 import { writeAuditLog } from '../../../../utils/audit'

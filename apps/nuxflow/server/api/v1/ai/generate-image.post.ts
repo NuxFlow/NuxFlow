@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { storeMediaFile } from '../../../utils/media-upload'
 import { requireRole } from '../../../utils/permissions'

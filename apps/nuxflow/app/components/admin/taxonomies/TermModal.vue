@@ -72,10 +72,10 @@ async function save() {
     }
     if (props.term) {
       const url: string = `/api/v1/taxonomies/${props.taxonomy.id}/terms/${props.term.id}`
-      await $fetch<unknown>(url, { method: 'PATCH', body })
+      await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body })
     } else {
       const url: string = `/api/v1/taxonomies/${props.taxonomy.id}/terms`
-      await $fetch<unknown>(url, { method: 'POST', body })
+      await $fetch<Record<string, unknown>>(url, { method: 'POST', body })
     }
     open.value = false
     emit('saved')

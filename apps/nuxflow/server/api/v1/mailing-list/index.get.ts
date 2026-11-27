@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { and, desc, eq, gte, inArray, or, sql } from 'drizzle-orm'
 import { mailingListSubscribers, siteUsageDaily } from '@nuxflow/db/schema'

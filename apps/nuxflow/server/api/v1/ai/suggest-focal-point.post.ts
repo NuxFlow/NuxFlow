@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { generateObject } from 'ai'
 import { and, eq } from 'drizzle-orm'

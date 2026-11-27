@@ -12,7 +12,7 @@ import { seedSite, seedContentType, seedContentItem } from '../helpers/seed'
 import { contentTaxonomyTerms, taxonomies, taxonomyContentTypes, taxonomyTerms } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import type { NuxFlowBackup, RestoreOptions, RestoreResult } from '../../server/utils/backup-types'
+import type { NuxFlowBackup, RestoreOptions, RestoreResult } from '../../server/utils/backup-restore/types'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),

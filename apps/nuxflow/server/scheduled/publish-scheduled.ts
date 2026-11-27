@@ -1,3 +1,4 @@
+import { getFallbackEnv } from '../utils/cf-env'
 import { useDb } from '../utils/db'
 import { contentItems, sites } from '@nuxflow/db/schema'
 import { and, eq, isNotNull, lte, notInArray, or, sql } from 'drizzle-orm'
@@ -64,7 +65,7 @@ export const publishScheduled = async (cloudflare?: ScheduledCloudflareContext) 
     // archives — start a new cache version per affected site so those show them within
     // about a minute, not after the cache's hour-long lifetime. Tasks run without a
     // request, so the KV binding comes from the env Nitro sets on globalThis.
-    const kv = globalThis.__env__?.PLUGIN_KV ?? null
+    const kv = getFallbackEnv()?.PLUGIN_KV ?? null
     for (const siteId of new Set(due.map(item => item.siteId))) {
       await bumpCacheVersionInKv(kv, siteId)
     }
@@ -82,7 +83,7 @@ export const publishScheduled = async (cloudflare?: ScheduledCloudflareContext) 
       } catch (err) {
         console.error(`[publish-scheduled] IndexNow notification failed for site ${siteId}:`, err)
       }
-      const env = cloudflare?.env ?? globalThis.__env__
+      const env = cloudflare?.env ?? getFallbackEnv()
       const event = createSystemEvent({ env, ctx: cloudflare?.context, siteId })
       const publishedAt = new Date().toISOString()
       for (const item of items) {

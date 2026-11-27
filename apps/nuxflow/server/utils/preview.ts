@@ -1,3 +1,4 @@
+import { getCookie } from 'h3'
 import type { H3Event } from 'h3'
 import { and, eq, gt } from 'drizzle-orm'
 import { contentItems } from '@nuxflow/db/schema'

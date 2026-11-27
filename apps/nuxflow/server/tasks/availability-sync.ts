@@ -1,3 +1,4 @@
+import { defineTask } from 'nitropack/runtime'
 import { syncAvailabilityFeeds } from '../scheduled/availability-sync'
 
 export default defineTask({

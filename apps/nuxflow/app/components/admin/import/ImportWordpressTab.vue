@@ -55,10 +55,10 @@ function onWpFile(e: Event) {
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
-async function step<T>(url: string, body: Record<string, unknown>): Promise<T> {
+async function step<T extends object>(url: string, body: Record<string, unknown>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await $fetch<T>(url, { method: 'POST', body }) as T
+      return await $fetch<Record<string, unknown>>(url, { method: 'POST', body }) as T
     }
     catch (err: unknown) {
       const e = err as { statusCode?: number; data?: { message?: string }; message?: string }

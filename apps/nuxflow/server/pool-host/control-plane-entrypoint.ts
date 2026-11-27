@@ -1,3 +1,4 @@
+import { setFallbackEnv } from '../utils/cf-env'
 // The control plane's private entrypoint for its member pools (server/utils/control-plane.ts),
 // exported from the Worker by server/cloudflare-entry.ts. Only a Worker with a service
 // binding to this one can call it — each pool's `CONTROL_PLANE` binding, which
@@ -17,7 +18,7 @@ type EventInput<F> = F extends (event: H3Event, input: infer I) => unknown ? I :
 
 export class NuxflowControlPlane extends WorkerEntrypoint<Record<string, unknown>> {
   private async run<T>(name: string, fn: (event: H3Event) => Promise<T>): Promise<T> {
-    globalThis.__env__ = this.env as NuxFlowCloudflareEnv
+    setFallbackEnv(this.env as NuxFlowCloudflareEnv)
     try {
       // A member pool has no accounts to answer for — a binding pointing at one is a mistake.
       if (isMemberPool()) throw new Error('This Worker is a member pool, not a control plane.')

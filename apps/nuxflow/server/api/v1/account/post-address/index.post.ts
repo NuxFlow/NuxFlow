@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { ulid } from 'ulid'
 import { and, eq } from 'drizzle-orm'
 import { mailboxes } from '@nuxflow/db/schema'

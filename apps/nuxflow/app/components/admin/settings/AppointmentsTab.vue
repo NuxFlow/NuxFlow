@@ -57,7 +57,7 @@ async function save() {
       .map(b => ({ date: b.date, start: b.start, end: b.end, ...(b.note.trim() ? { note: b.note.trim() } : {}) })),
   }
   await run(async () => {
-    await $fetch<unknown>('/api/v1/settings', { method: 'PATCH', body: { settings: { [KEY]: body } } })
+    await $fetch<Record<string, unknown>>('/api/v1/settings', { method: 'PATCH', body: { settings: { [KEY]: body } } })
     await refresh()
   }, { successTitle: 'Appointment hours saved', errorTitle: 'Couldn\'t save the appointment hours', key: 'save' })
 }

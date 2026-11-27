@@ -36,7 +36,7 @@ async function confirmDelete() {
   const row = deleteTarget.value
   if (!row) return
   await run(async () => {
-    await $fetch<unknown>(`/api/v1/forms/${row.id}`, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(`/api/v1/forms/${row.id}`, { method: 'DELETE' })
     deleteTarget.value = null
     await refresh()
   }, { successTitle: 'Form deleted', errorTitle: "Couldn't delete the form", key: `delete:${row.id}` })

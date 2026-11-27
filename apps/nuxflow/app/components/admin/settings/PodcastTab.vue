@@ -22,7 +22,7 @@ const feedUrl = computed(() => `https://${data.value?.site?.domain ?? 'your-site
 
 async function save() {
   await run(async () => {
-    await $fetch<unknown>('/api/v1/settings', { method: 'PATCH', body: { settings: { [KEY]: { ...form } } } })
+    await $fetch<Record<string, unknown>>('/api/v1/settings', { method: 'PATCH', body: { settings: { [KEY]: { ...form } } } })
     await refresh()
   }, { successTitle: 'Podcast settings saved', errorTitle: 'Couldn\'t save the podcast settings', key: 'save' })
 }

@@ -1,3 +1,4 @@
+import { defineNitroPlugin } from 'nitropack/runtime'
 import { countUsage } from '../utils/usage'
 
 // Counts server renders per site (server/utils/usage.ts) — every page Nuxt builds on the

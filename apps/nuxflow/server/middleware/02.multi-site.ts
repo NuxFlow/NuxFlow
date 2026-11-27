@@ -1,3 +1,4 @@
+import { defineEventHandler, getHeader, getRequestURL, sendRedirect, setHeader, setResponseStatus } from 'h3'
 import { useDb } from '../utils/db'
 import { isAccountsHost } from '../utils/accounts-origin'
 import { hasSuperAdminRole, isSiteTeamMember } from '../utils/permissions'

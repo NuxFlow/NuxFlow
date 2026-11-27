@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader, setResponseStatus } from 'h3'
 import { poolConfigProblem } from '../utils/pool-config'
 
 export default defineEventHandler((event) => {

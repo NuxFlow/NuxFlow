@@ -1,3 +1,4 @@
+import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import PostalMime, { type Address, type Attachment, type Email } from 'postal-mime'
 import { z } from 'zod'

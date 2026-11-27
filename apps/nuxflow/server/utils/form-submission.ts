@@ -1,3 +1,4 @@
+import { getHeader } from 'h3'
 import type { H3Event } from 'h3'
 import { and, eq } from 'drizzle-orm'
 import { formSubmissions } from '@nuxflow/db/schema'
@@ -9,6 +10,7 @@ import { dispatchPluginHook } from './plugin-hooks'
 import { sendTemplatedEmail } from './email-template'
 import { notifySiteRole, siteNotificationEmail } from './notify'
 import { formValueText, publicSubmissionData, type IncomingFormFile } from './form-files'
+import { EMAIL_RE } from '../../shared/lib/email'
 import { formatFileSize, storedFormFiles } from '../../shared/lib/form-files'
 import { hiddenFieldNames, parseShowIf } from '../../shared/lib/form-logic'
 import type { PublicFormField } from '../../shared/lib/form-types'
@@ -25,7 +27,6 @@ const MAX_FIELD_VALUE_LENGTH = 10_000
 // A drawn signature arrives as a PNG data URL, far longer than any typed answer.
 const MAX_SIGNATURE_LENGTH = 300_000
 const MAX_CHECKBOX_VALUES = 100
-const EMAIL_RE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 /** True when nothing was answered: no value, blank text, or no ticked boxes. */

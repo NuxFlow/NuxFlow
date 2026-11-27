@@ -1,3 +1,4 @@
+import { defineEventHandler, getQuery } from 'h3'
 import { z } from 'zod'
 import { useDb } from '../../../utils/db'
 import { getContentTypeBySlugOrThrow } from '../../../utils/content-queries'

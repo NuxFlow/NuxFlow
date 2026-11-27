@@ -1,3 +1,4 @@
+import { getFallbackEnv } from '../utils/cf-env'
 import { useDb } from '../utils/db'
 import { createSystemEvent } from '../utils/system-event'
 import { saveSetting } from '../utils/settings'
@@ -12,7 +13,7 @@ const RUN_BUDGET = 300
  * server/utils/chatbot-index.ts). Three grouped queries when nothing changed.
  */
 export const indexChatbots = async (cloudflare?: ScheduledCloudflareContext) => {
-  const env = cloudflare?.env ?? globalThis.__env__
+  const env = cloudflare?.env ?? getFallbackEnv()
   if (!env) return 'no bindings'
   const db = useDb()
   const candidates = await sitesNeedingChatIndex(createSystemEvent({ env, ctx: cloudflare?.context }), db)

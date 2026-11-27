@@ -1,3 +1,4 @@
+import { getHeader } from 'h3'
 import type { H3Event } from 'h3'
 import { useDb } from './db'
 import { sendTemplatedEmail } from './email-template'

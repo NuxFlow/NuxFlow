@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { asc, count, eq } from 'drizzle-orm'
 import { contentItems, contentTypes } from '@nuxflow/db/schema'
 import { useDb } from '../../../utils/db'

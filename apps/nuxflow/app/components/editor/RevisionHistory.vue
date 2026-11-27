@@ -113,7 +113,7 @@ async function restore(revisionId: string, scope: 'full' | 'content' = 'full') {
   })
   if (!ok) return
   const done = await run(async () => {
-    await $fetch<unknown>(`/api/v1/content/${props.contentId}/revisions/${revisionId}/restore`, {
+    await $fetch<Record<string, unknown>>(`/api/v1/content/${props.contentId}/revisions/${revisionId}/restore`, {
       method: 'POST',
       body: { scope },
     })

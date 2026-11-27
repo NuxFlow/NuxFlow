@@ -1,6 +1,6 @@
 // ── Redirects restore ─────────────────────────────────────────────────────────
 import type { Db } from '../db'
-import type { NuxFlowBackup, RestoreOptions, RestoreResult } from '../backup-types'
+import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 import { redirectRuleSchema, saveRedirects, type RedirectRule } from '../redirects'
 
 // Goes through the same validation and saveRedirects() (one rule per normalized source

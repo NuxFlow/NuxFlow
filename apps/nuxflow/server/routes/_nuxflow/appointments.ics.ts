@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader } from 'h3'
 import { and, asc, eq, gte, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { buildIcsCalendar } from '@nuxflow/canvas/events'

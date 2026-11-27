@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { requireRole } from '../../../utils/permissions'
 import { ANALYTICS_RANGES, type AnalyticsFilters, type AnalyticsRange } from '../../../utils/analytics'

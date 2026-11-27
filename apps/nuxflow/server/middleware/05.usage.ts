@@ -1,3 +1,4 @@
+import { defineEventHandler, getRequestURL } from 'h3'
 import { isPageCachePath } from '../utils/page-cache'
 import { countUsage } from '../utils/usage'
 

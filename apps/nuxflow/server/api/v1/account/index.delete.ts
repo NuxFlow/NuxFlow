@@ -1,3 +1,4 @@
+import { appendResponseHeader, defineEventHandler } from 'h3'
 import { useDb } from '../../../utils/db'
 import { hasSuperAdminRole } from '../../../utils/permissions'
 import { getOrCreateBetterAuth } from '../../../utils/better-auth'

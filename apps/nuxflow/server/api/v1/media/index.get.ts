@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { useDb } from '../../../utils/db'
 import { parseQuery } from '../../../utils/validate'

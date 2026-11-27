@@ -1,3 +1,4 @@
+import { defineEventHandler } from 'h3'
 import { requireRole } from '../../../utils/permissions'
 import { loadEmailConfig } from '../../../utils/email'
 import { resolveStringSetting, saveSetting } from '../../../utils/settings'

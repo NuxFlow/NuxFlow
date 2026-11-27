@@ -1,3 +1,4 @@
+import { defineEventHandler, setHeader } from 'h3'
 import { z } from 'zod'
 import { strToU8, zipSync } from 'fflate'
 import { and, eq } from 'drizzle-orm'
