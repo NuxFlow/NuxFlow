@@ -1,5 +1,5 @@
 import { CONSENT_NEEDED_ATTR } from '../../shared/lib/cookie-banner'
-import { appearanceValues, loadSiteAppearance, safeSiteColor } from '../utils/site-styles'
+import { appearanceValues, loadSiteAppearance } from '../utils/site-styles'
 import { accentReadabilityCss, appearanceCss, parseColorMode, siteFontsHref } from '../../shared/lib/theme-customizer'
 import { escapeHtml } from '../../shared/lib/html-text'
 import { errorMessage } from '../utils/errors'
@@ -83,11 +83,10 @@ export default defineNitroPlugin((nitro) => {
       const path = getRequestURL(event).pathname
       const isAdmin = path.startsWith('/admin')
 
-      if (isAdmin) {
-        const color = safeSiteColor(appearance.primaryColor)
-        if (color) html.head.push(`<style data-nuxflow-appearance>:root{--nuxflow-primary:${color}}</style>`)
-      }
-      else {
+      // Admin pages (/admin/*) have their own independent theme (accent, neutral tone,
+      // and light/dark mode) managed by app/plugins/admin-theme.ts — never bleed the
+      // public site's brand color or fonts into the admin shell.
+      if (!isAdmin) {
         const colorMode = parseColorMode(appearance.darkMode)
         if (colorMode !== 'auto') html.htmlAttrs.push(`data-color-mode-forced="${colorMode}"`)
 

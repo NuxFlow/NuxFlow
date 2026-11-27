@@ -179,20 +179,15 @@ const totalPages = computed(() => Math.max(1, Math.ceil(data.value.total / data.
 </script>
 
 <template>
-  <div class="max-w-7xl mx-auto space-y-6">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Inbox</h1>
-        <p class="text-sm text-gray-500 mt-0.5">
-          Email sent to this site's addresses
-          <template v-if="data.unread"> · {{ data.unread }} unread</template>
-        </p>
-      </div>
-      <div class="flex items-center gap-2">
-        <UButton icon="i-lucide-pen-square" @click="composeOpen = true">Compose</UButton>
-        <UButton v-if="isAdmin" to="/admin/inbox/mailboxes" variant="outline" icon="i-lucide-at-sign">Addresses</UButton>
-      </div>
-    </div>
+  <AdminPage
+    title="Inbox"
+    :description="`Email sent to this site's addresses${data.unread ? ` · ${data.unread} unread` : ''}`"
+    width="wide"
+  >
+    <template #actions>
+      <UButton icon="i-lucide-pen-square" @click="composeOpen = true">Compose</UButton>
+      <UButton v-if="isAdmin" to="/admin/inbox/mailboxes" variant="outline" color="neutral" icon="i-lucide-at-sign">Addresses</UButton>
+    </template>
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load the inbox')" />
 
@@ -333,5 +328,5 @@ const totalPages = computed(() => Math.max(1, Math.ceil(data.value.total / data.
     </div>
 
     <AdminInboxComposeModal v-model:open="composeOpen" :mailboxes="mailboxData.mailboxes" @sent="onComposed" />
-  </div>
+  </AdminPage>
 </template>

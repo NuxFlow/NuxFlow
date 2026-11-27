@@ -77,9 +77,12 @@ const columns = [
 </script>
 
 <template>
-  <div class="space-y-6">
-    <UButton v-if="siteRole.can('admin')" to="/admin/settings" icon="i-lucide-arrow-left" variant="link" color="neutral" size="sm" class="px-0">Settings</UButton>
-    <h1 class="text-xl font-bold text-gray-900 dark:text-white">API Keys</h1>
+  <AdminPage
+    title="API Keys"
+    :back-to="siteRole.can('admin') ? '/admin/settings' : undefined"
+    back-label="Settings"
+    width="default"
+  >
 
     <!-- New key shown once -->
     <UAlert
@@ -159,5 +162,5 @@ const columns = [
         </template>
       </UTable>
     </UCard>
-  </div>
+  </AdminPage>
 </template>

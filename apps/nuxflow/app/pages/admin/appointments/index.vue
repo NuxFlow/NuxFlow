@@ -139,25 +139,23 @@ async function cancel(a: AdminAppointment) {
 </script>
 
 <template>
-  <div class="max-w-5xl mx-auto space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-xl font-bold text-gray-900 dark:text-white">Appointments</h1>
-        <p class="text-sm text-gray-500 dark:text-gray-400">
-          One-to-one bookings from Book an Appointment blocks and phone bookings. Set hours, days off or blocked hours in
-          <NuxtLink to="/admin/settings" class="underline">Settings → Appointments</NuxtLink>.
-        </p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <UButton size="sm" icon="i-lucide-plus" @click="openAdd">New appointment</UButton>
-        <UButton size="sm" :variant="showCalendarSync ? 'soft' : 'outline'" color="neutral" icon="i-lucide-calendar-sync" @click="showCalendarSync = !showCalendarSync">
-          Calendar sync
-        </UButton>
-        <UButton size="sm" :variant="scope === 'upcoming' ? 'solid' : 'outline'" @click="scope = 'upcoming'">Upcoming</UButton>
-        <UButton size="sm" :variant="scope === 'past' ? 'solid' : 'outline'" @click="scope = 'past'">Past</UButton>
-        <UButton size="sm" variant="ghost" icon="i-lucide-refresh-cw" :loading="pending" aria-label="Refresh appointments" @click="refresh()" />
-      </div>
-    </div>
+  <AdminPage width="default">
+    <template #title>
+      <h1 class="text-xl font-semibold tracking-tight text-highlighted">Appointments</h1>
+      <p class="text-sm text-muted">
+        One-to-one bookings from Book an Appointment blocks and phone bookings. Set hours, days off or blocked hours in
+        <NuxtLink to="/admin/settings?tab=Appointments" class="underline text-primary">Settings → Appointments</NuxtLink>.
+      </p>
+    </template>
+    <template #actions>
+      <UButton size="sm" icon="i-lucide-plus" @click="openAdd">New appointment</UButton>
+      <UButton size="sm" :variant="showCalendarSync ? 'soft' : 'outline'" color="neutral" icon="i-lucide-calendar-sync" @click="showCalendarSync = !showCalendarSync">
+        Calendar sync
+      </UButton>
+      <UButton size="sm" :variant="scope === 'upcoming' ? 'solid' : 'outline'" @click="scope = 'upcoming'">Upcoming</UButton>
+      <UButton size="sm" :variant="scope === 'past' ? 'solid' : 'outline'" @click="scope = 'past'">Past</UButton>
+      <UButton size="sm" variant="ghost" color="neutral" icon="i-lucide-refresh-cw" :loading="pending" aria-label="Refresh appointments" @click="refresh()" />
+    </template>
 
     <!-- Staff calendar subscribe + busy-time import -->
     <UCard v-if="showCalendarSync">
@@ -263,5 +261,5 @@ async function cancel(a: AdminAppointment) {
         </div>
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>

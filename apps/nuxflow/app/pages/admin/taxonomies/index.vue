@@ -246,14 +246,14 @@ async function mergeTerms() {
 </script>
 
 <template>
-  <div class="max-w-6xl mx-auto space-y-6">
-    <div class="flex items-center justify-between gap-3">
-      <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Categories &amp; tags</h1>
-        <p class="text-sm text-gray-500 mt-0.5">Manage categories, tags, and your own custom groupings (taxonomies) for your content</p>
-      </div>
+  <AdminPage
+    title="Categories & tags"
+    description="Manage categories, tags, and your own custom groupings (taxonomies) for your content."
+    width="wide"
+  >
+    <template #actions>
       <UButton icon="i-lucide-plus" @click="openTaxonomyModal(null)">New taxonomy</UButton>
-    </div>
+    </template>
 
     <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
       <!-- Taxonomy list -->
@@ -503,5 +503,5 @@ async function mergeTerms() {
         <UButton :loading="merging" :disabled="!mergeTargetId" icon="i-lucide-git-merge" @click="mergeTerms">Merge</UButton>
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>

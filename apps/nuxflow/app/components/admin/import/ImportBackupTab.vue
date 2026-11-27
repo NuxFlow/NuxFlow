@@ -121,12 +121,12 @@ async function downloadBackup() {
     <UCard>
       <template #header>
         <div class="flex items-center gap-3">
-          <div class="w-9 h-9 rounded-lg bg-green-50 dark:bg-green-900/30 flex items-center justify-center">
-            <UIcon name="i-lucide-database-backup" class="w-5 h-5 text-green-600 dark:text-green-400" />
+          <div class="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+            <UIcon name="i-lucide-database-backup" class="w-5 h-5 text-primary" />
           </div>
           <div>
-            <p class="font-semibold text-sm text-gray-900 dark:text-white">Download backup</p>
-            <p class="text-xs text-gray-400">Download your whole site as one .zip file</p>
+            <p class="font-semibold text-sm text-highlighted">Download backup</p>
+            <p class="text-xs text-muted">Download your whole site as one .zip file</p>
           </div>
         </div>
       </template>

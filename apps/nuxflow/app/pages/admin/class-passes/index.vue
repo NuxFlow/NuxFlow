@@ -258,14 +258,14 @@ const holdingColumns = [
 </script>
 
 <template>
-  <div class="max-w-5xl mx-auto space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-xl font-bold text-gray-900 dark:text-white">Class passes</h1>
-        <p class="text-sm text-gray-500 dark:text-gray-400">Blocks of sessions people buy without an account, and use on any paid event that allows them.</p>
-      </div>
+  <AdminPage
+    title="Class passes"
+    description="Blocks of sessions people buy without an account, and use on any paid event that allows them."
+    width="default"
+  >
+    <template #actions>
       <UButton size="sm" icon="i-lucide-plus" @click="newPass">New pass</UButton>
-    </div>
+    </template>
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load class passes')" />
 
@@ -433,5 +433,5 @@ const holdingColumns = [
         <UButton color="error" :loading="isRunning('erase')" @click="confirmErase">Erase</UButton>
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>

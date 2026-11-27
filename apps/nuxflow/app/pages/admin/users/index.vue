@@ -122,11 +122,10 @@ const columns = [
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex items-center justify-between">
-      <h1 class="text-xl font-bold text-gray-900 dark:text-white">Users</h1>
+  <AdminPage title="Users" width="wide">
+    <template #actions>
       <UButton icon="i-lucide-user-plus" @click="showInvite = true">Invite user</UButton>
-    </div>
+    </template>
 
     <UCard>
       <div class="flex flex-wrap items-center gap-2 pb-3">
@@ -268,5 +267,5 @@ const columns = [
         </div>
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>

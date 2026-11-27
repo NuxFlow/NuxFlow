@@ -56,11 +56,10 @@ const columns = [
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex items-center justify-between">
-      <h1 class="text-xl font-bold text-gray-900 dark:text-white">Forms</h1>
+  <AdminPage title="Forms" width="wide">
+    <template #actions>
       <UButton to="/admin/forms/new/edit" icon="i-lucide-plus">New form</UButton>
-    </div>
+    </template>
 
     <UCard>
       <UTable :data="items" :columns="columns">
@@ -115,5 +114,5 @@ const columns = [
         <UButton color="error" :loading="!!deleteTarget && isRunning(`delete:${deleteTarget.id}`)" @click="confirmDelete">Delete form</UButton>
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>

@@ -196,23 +196,20 @@ async function cancelDate() {
 </script>
 
 <template>
-  <div class="max-w-5xl mx-auto space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <UButton :to="`/admin/content/${id}`" variant="ghost" icon="i-lucide-arrow-left" size="sm" aria-label="Back to the event" />
-        <div class="min-w-0">
-          <h1 class="text-xl font-bold text-gray-900 dark:text-white truncate">{{ data?.event.title ?? 'Attendees' }}</h1>
-          <p v-if="data" class="text-sm text-gray-500 dark:text-gray-400">{{ when }}</p>
-        </div>
-      </div>
-      <div class="flex items-center gap-2">
-        <!-- Not useAdminAction(): a plain download link, which the browser handles itself. -->
-        <UButton :href="csvUrl" external variant="outline" color="neutral" size="sm" icon="i-lucide-download">Export CSV</UButton>
-        <UButton variant="outline" size="sm" icon="i-lucide-mail" :disabled="confirmedOnDate === 0" @click="openEmailModal">Email attendees</UButton>
-        <UButton size="sm" icon="i-lucide-user-plus" @click="addOpen = true">Add someone</UButton>
-        <UButton size="sm" variant="outline" color="error" icon="i-lucide-calendar-x" @click="cancelDateOpen = true">{{ data?.dates ? 'Cancel this date' : 'Cancel event' }}</UButton>
-      </div>
-    </div>
+  <AdminPage
+    :title="data?.event.title ?? 'Attendees'"
+    :description="data ? when : undefined"
+    :back-to="`/admin/content/${id}`"
+    back-label="Back to event"
+    width="default"
+  >
+    <template #actions>
+      <!-- Not useAdminAction(): a plain download link, which the browser handles itself. -->
+      <UButton :href="csvUrl" external variant="outline" color="neutral" size="sm" icon="i-lucide-download">Export CSV</UButton>
+      <UButton variant="outline" color="neutral" size="sm" icon="i-lucide-mail" :disabled="confirmedOnDate === 0" @click="openEmailModal">Email attendees</UButton>
+      <UButton size="sm" icon="i-lucide-user-plus" @click="addOpen = true">Add someone</UButton>
+      <UButton size="sm" variant="outline" color="error" icon="i-lucide-calendar-x" @click="cancelDateOpen = true">{{ data?.dates ? 'Cancel this date' : 'Cancel event' }}</UButton>
+    </template>
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load the attendee list')" />
     <UAlert
@@ -325,5 +322,5 @@ async function cancelDate() {
         <UButton color="error" :loading="isRunning('erase')" @click="erase">Erase</UButton>
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>

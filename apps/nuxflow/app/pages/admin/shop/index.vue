@@ -92,11 +92,11 @@ async function saveSettings() {
 </script>
 
 <template>
-  <div class="max-w-3xl mx-auto space-y-6">
-    <div>
-      <h1 class="text-xl font-bold text-gray-900 dark:text-white">Shop</h1>
-      <p class="text-sm text-gray-500 dark:text-gray-400">Sell physical and digital products from your site. People pay on Stripe's checkout, into your own Stripe account.</p>
-    </div>
+  <AdminPage
+    title="Shop"
+    description="Sell physical and digital products from your site. People pay on Stripe's checkout, into your own Stripe account."
+    width="narrow"
+  >
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load the shop')" />
 
@@ -198,5 +198,5 @@ async function saveSettings() {
         </form>
       </UCard>
     </template>
-  </div>
+  </AdminPage>
 </template>

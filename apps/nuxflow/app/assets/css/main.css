@@ -108,17 +108,17 @@ body {
 }
 
 /* ───────────────────────────────────────────
-   Sidebar nav active state
+   Sidebar nav active state (uses Nuxt UI v4's active admin primary token)
    ─────────────────────────────────────────── */
 .nav-active {
-  background: color-mix(in srgb, var(--nuxflow-primary, #00dc82) 12%, transparent);
-  color: color-mix(in srgb, var(--nuxflow-primary, #00dc82) 55%, #000000);
+  background: color-mix(in srgb, var(--ui-primary) 12%, transparent);
+  color: var(--ui-primary);
   font-weight: 600;
 }
 
 .dark .nav-active {
-  background: color-mix(in srgb, var(--nuxflow-primary, #00dc82) 14%, transparent);
-  color: var(--nuxflow-primary, #00dc82);
+  background: color-mix(in srgb, var(--ui-primary) 16%, transparent);
+  color: var(--ui-primary);
 }
 
 /* ───────────────────────────────────────────

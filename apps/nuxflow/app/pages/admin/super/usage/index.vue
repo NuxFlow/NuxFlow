@@ -101,17 +101,15 @@ const hovered = ref<{ metric: UsageMetric; index: number } | null>(null)
 </script>
 
 <template>
-  <div class="max-w-6xl mx-auto space-y-6">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Usage</h1>
-        <p class="text-sm text-gray-500 mt-0.5">What each site uses, per calendar month (UTC)</p>
-      </div>
-      <div class="flex items-center gap-2">
-        <UInput v-model="month" type="month" aria-label="Month" />
-        <UButton variant="ghost" icon="i-lucide-refresh-cw" :loading="pending" @click="() => refresh()">Refresh</UButton>
-      </div>
-    </div>
+  <AdminPage
+    title="Usage"
+    description="What each site uses, per calendar month (UTC)."
+    width="wide"
+  >
+    <template #actions>
+      <UInput v-model="month" type="month" aria-label="Month" size="sm" />
+      <UButton variant="ghost" color="neutral" size="sm" icon="i-lucide-refresh-cw" :loading="pending" @click="() => refresh()">Refresh</UButton>
+    </template>
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load usage')" />
 
@@ -220,5 +218,5 @@ const hovered = ref<{ metric: UsageMetric; index: number } | null>(null)
         (— means no total has been taken yet). CPU time can't be measured from inside the Worker; renders are the stand-in.
       </p>
     </template>
-  </div>
+  </AdminPage>
 </template>

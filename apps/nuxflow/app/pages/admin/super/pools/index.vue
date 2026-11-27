@@ -70,33 +70,34 @@ entrypoint = "NuxflowPoolAdmin"`
 </script>
 
 <template>
-  <div class="max-w-4xl mx-auto space-y-6">
-    <div class="flex items-start justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Pools</h1>
-        <p class="text-sm text-gray-500 mt-0.5">Groups of sites on their own Worker and database, run from this control panel</p>
-      </div>
-      <div class="flex gap-2">
-        <UButton variant="ghost" icon="i-lucide-refresh-cw" :loading="status === 'pending'" @click="refresh()">Refresh</UButton>
-        <UButton
-          variant="outline"
-          icon="i-lucide-route"
-          :loading="isRunning('routing')"
-          :disabled="!data?.pools.length"
-          @click="updateRouting"
-        >
-          Update routing
-        </UButton>
-        <UButton
-          icon="i-lucide-send"
-          :loading="isRunning('send')"
-          :disabled="!data?.pools.length"
-          @click="sendSettings"
-        >
-          Send platform settings
-        </UButton>
-      </div>
-    </div>
+  <AdminPage
+    title="Pools"
+    description="Groups of sites on their own Worker and database, run from this control panel."
+    width="default"
+  >
+    <template #actions>
+      <UButton variant="ghost" color="neutral" size="sm" icon="i-lucide-refresh-cw" :loading="status === 'pending'" @click="refresh()">Refresh</UButton>
+      <UButton
+        variant="outline"
+        color="neutral"
+        size="sm"
+        icon="i-lucide-route"
+        :loading="isRunning('routing')"
+        :disabled="!data?.pools.length"
+        @click="updateRouting"
+      >
+        Update routing
+      </UButton>
+      <UButton
+        size="sm"
+        icon="i-lucide-send"
+        :loading="isRunning('send')"
+        :disabled="!data?.pools.length"
+        @click="sendSettings"
+      >
+        Send platform settings
+      </UButton>
+    </template>
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load pools')" />
 
@@ -209,5 +210,5 @@ entrypoint = "NuxflowPoolAdmin"`
         </div>
       </UCard>
     </template>
-  </div>
+  </AdminPage>
 </template>

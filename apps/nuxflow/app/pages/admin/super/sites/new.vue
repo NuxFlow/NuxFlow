@@ -116,11 +116,12 @@ const canCreate = computed(() => central && !!form.name.trim() && !!domain.value
 </script>
 
 <template>
-  <div class="max-w-2xl space-y-6">
-    <div class="flex items-center gap-3">
-      <UButton to="/admin/super/sites" variant="ghost" icon="i-lucide-arrow-left" size="sm" />
-      <h1 class="text-xl font-bold text-gray-900 dark:text-white">New Site</h1>
-    </div>
+  <AdminPage
+    title="New site"
+    back-to="/admin/super/sites"
+    back-label="All sites"
+    width="narrow"
+  >
 
     <template v-if="setupUrl">
       <UCard>
@@ -245,5 +246,5 @@ const canCreate = computed(() => central && !!form.name.trim() && !!domain.value
         </UButton>
       </div>
     </template>
-  </div>
+  </AdminPage>
 </template>

@@ -53,13 +53,11 @@ function continueInstall() {
 </script>
 
 <template>
-  <div class="space-y-6">
-    <div>
-      <h1 class="text-xl font-bold text-gray-900 dark:text-white">Starter sites</h1>
-      <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-        Ready-made sites to start from. Switching keeps your current pages and posts as drafts, so nothing is lost.
-      </p>
-    </div>
+  <AdminPage
+    title="Starter sites"
+    description="Ready-made sites to start from. Switching keeps your current pages and posts as drafts, so nothing is lost."
+    width="wide"
+  >
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load the starter sites')" />
 
@@ -131,5 +129,5 @@ function continueInstall() {
     />
 
     <AdminStartersInstallModal v-model:open="modalOpen" :starter="chosen" :resume="resume" @changed="refresh()" />
-  </div>
+  </AdminPage>
 </template>

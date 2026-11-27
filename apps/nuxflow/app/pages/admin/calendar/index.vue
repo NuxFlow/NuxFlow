@@ -183,21 +183,18 @@ async function onDrop(day: string) {
 </script>
 
 <template>
-  <div class="p-6 max-w-7xl mx-auto">
-    <!-- Header -->
-    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-      <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Calendar</h1>
-        <p v-if="data" class="text-xs text-gray-400 mt-0.5">Dates and times are in {{ timeZone }}, the site's time zone.</p>
-      </div>
-      <div class="flex items-center gap-2">
-        <UButton v-if="canCreate" size="sm" icon="i-lucide-plus" @click="addOn(todayStr)">Add</UButton>
-        <UButton size="sm" variant="soft" label="Today" @click="goToday" />
-        <UButton icon="i-lucide-chevron-left" size="sm" variant="ghost" aria-label="Previous month" @click="prevMonth" />
-        <span class="text-base font-semibold w-44 text-center tabular-nums">{{ monthLabel }}</span>
-        <UButton icon="i-lucide-chevron-right" size="sm" variant="ghost" aria-label="Next month" @click="nextMonth" />
-      </div>
-    </div>
+  <AdminPage
+    title="Calendar"
+    :description="data ? `Dates and times are in ${timeZone}, the site's time zone.` : undefined"
+    width="wide"
+  >
+    <template #actions>
+      <UButton v-if="canCreate" size="sm" icon="i-lucide-plus" @click="addOn(todayStr)">Add</UButton>
+      <UButton size="sm" variant="soft" label="Today" @click="goToday" />
+      <UButton icon="i-lucide-chevron-left" size="sm" variant="ghost" color="neutral" aria-label="Previous month" @click="prevMonth" />
+      <span class="text-sm font-semibold w-40 text-center tabular-nums text-highlighted">{{ monthLabel }}</span>
+      <UButton icon="i-lucide-chevron-right" size="sm" variant="ghost" color="neutral" aria-label="Next month" @click="nextMonth" />
+    </template>
 
     <!-- View and filters -->
     <div class="flex flex-wrap items-center gap-2 mb-4">
@@ -354,5 +351,5 @@ async function onDrop(day: string) {
     </div>
 
     <AdminCalendarNewItemModal v-model:open="newItemOpen" :day="newItemDay" />
-  </div>
+  </AdminPage>
 </template>

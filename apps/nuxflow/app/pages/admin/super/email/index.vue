@@ -56,14 +56,14 @@ const columns = [
 </script>
 
 <template>
-  <div class="max-w-5xl mx-auto space-y-6">
-    <div class="flex items-end justify-between gap-3">
-      <div>
-        <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Email log</h1>
-        <p class="text-sm text-gray-500 mt-0.5">Outbound email across every site, from NuxFlow's own send log</p>
-      </div>
-      <UButton variant="ghost" icon="i-lucide-refresh-cw" :loading="pending" @click="() => refresh()">Refresh</UButton>
-    </div>
+  <AdminPage
+    title="Email log"
+    description="Outbound email across every site, from NuxFlow's own send log."
+    width="default"
+  >
+    <template #actions>
+      <UButton variant="ghost" color="neutral" size="sm" icon="i-lucide-refresh-cw" :loading="pending" @click="() => refresh()">Refresh</UButton>
+    </template>
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load email usage')" />
 
@@ -160,5 +160,5 @@ const columns = [
         </div>
       </UCard>
     </template>
-  </div>
+  </AdminPage>
 </template>

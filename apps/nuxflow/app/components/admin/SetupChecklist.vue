@@ -61,43 +61,43 @@ async function update(body: { skip?: string; unskip?: string; hidden?: boolean }
       </UButton>
     </div>
 
-    <div v-else class="glass rounded-2xl overflow-hidden">
+    <div v-else class="bg-default border border-default rounded-xl overflow-hidden">
       <!-- Header -->
       <button
         type="button"
-        class="w-full flex items-center gap-3 p-4 text-left"
+        class="w-full flex items-center gap-3 p-4 text-left cursor-pointer hover:bg-elevated/40 transition-colors"
         :aria-expanded="expanded"
         @click="expanded = !expanded"
       >
         <div
-          class="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-          :class="allEssentialDone ? 'bg-green-500/10' : summary!.problems ? 'bg-red-500/10' : 'bg-amber-500/10'"
+          class="w-10 h-10 rounded-lg flex items-center justify-center shrink-0"
+          :class="allEssentialDone ? 'bg-primary/10' : summary!.problems ? 'bg-red-500/10' : 'bg-amber-500/10'"
         >
           <UIcon
             :name="allEssentialDone ? 'i-lucide-rocket' : 'i-lucide-list-checks'"
             class="w-5 h-5"
-            :class="allEssentialDone ? 'text-green-500' : summary!.problems ? 'text-red-500' : 'text-amber-500'"
+            :class="allEssentialDone ? 'text-primary' : summary!.problems ? 'text-red-500' : 'text-amber-500'"
           />
         </div>
         <div class="flex-1 min-w-0">
-          <p class="text-sm font-semibold text-gray-900 dark:text-white">
+          <p class="text-sm font-semibold text-highlighted">
             <template v-if="allEssentialDone">Your site is set up</template>
             <template v-else>Finish setting up your site</template>
           </p>
-          <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+          <p class="text-xs text-muted mt-0.5">
             <template v-if="summary!.problems">{{ summary!.problems }} thing{{ summary!.problems === 1 ? ' needs' : 's need' }} fixing · </template>
             <template v-if="summary!.essentialOpen">{{ summary!.essentialOpen }} essential step{{ summary!.essentialOpen === 1 ? '' : 's' }} left · </template>
             <template v-else-if="summary!.recommendedOpen">{{ summary!.recommendedOpen }} recommended step{{ summary!.recommendedOpen === 1 ? '' : 's' }} left · </template>
             {{ summary!.done }} of {{ summary!.total }} done
           </p>
-          <div class="mt-2 h-1.5 rounded-full bg-gray-200 dark:bg-gray-800 overflow-hidden" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100">
-            <div class="h-full rounded-full transition-all" :class="allEssentialDone ? 'bg-green-500' : 'bg-primary-500'" :style="{ width: `${progress}%` }" />
+          <div class="mt-2 h-1.5 rounded-full bg-elevated overflow-hidden" role="progressbar" :aria-valuenow="progress" aria-valuemin="0" aria-valuemax="100">
+            <div class="h-full rounded-full transition-all bg-primary" :style="{ width: `${progress}%` }" />
           </div>
         </div>
-        <UIcon :name="expanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="w-4 h-4 text-gray-400 shrink-0" />
+        <UIcon :name="expanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'" class="w-4 h-4 text-muted shrink-0" />
       </button>
 
-      <div v-if="expanded" class="border-t border-gray-100 dark:border-gray-800 px-4 pb-4">
+      <div v-if="expanded" class="border-t border-default px-4 pb-4">
         <p v-if="!allEssentialDone" class="text-xs text-gray-500 dark:text-gray-400 pt-3">
           Your site works without these, but it won't work <em>well</em>. They're checked live, so each one ticks itself off once it's done.
         </p>

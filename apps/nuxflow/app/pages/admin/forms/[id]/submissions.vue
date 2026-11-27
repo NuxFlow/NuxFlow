@@ -141,17 +141,16 @@ async function downloadCsv() {
 </script>
 
 <template>
-  <div class="space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <UButton to="/admin/forms" variant="ghost" icon="i-lucide-arrow-left" size="sm" aria-label="Back to forms" />
-        <h1 class="text-xl font-bold text-gray-900 dark:text-white truncate">{{ form?.name ?? 'Form' }} — Submissions</h1>
-      </div>
-      <div class="flex gap-2">
-        <UButton v-if="form && !isBuiltInContact" :to="`/admin/forms/${id}/edit`" variant="ghost" icon="i-lucide-pencil" size="sm">Edit form</UButton>
-        <UButton variant="outline" icon="i-lucide-download" size="sm" :loading="exporting" :disabled="!submissions.length" @click="downloadCsv">Export CSV</UButton>
-      </div>
-    </div>
+  <AdminPage
+    :title="`${form?.name ?? 'Form'} — Submissions`"
+    back-to="/admin/forms"
+    back-label="Forms"
+    width="wide"
+  >
+    <template #actions>
+      <UButton v-if="form && !isBuiltInContact" :to="`/admin/forms/${id}/edit`" variant="ghost" color="neutral" icon="i-lucide-pencil" size="sm">Edit form</UButton>
+      <UButton variant="outline" color="neutral" icon="i-lucide-download" size="sm" :loading="exporting" :disabled="!submissions.length" @click="downloadCsv">Export CSV</UButton>
+    </template>
 
     <UAlert
       v-if="isBuiltInContact"
@@ -275,5 +274,5 @@ async function downloadCsv() {
         <UButton color="error" :loading="isRunning('delete')" @click="deleteSelected">Delete</UButton>
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>

@@ -227,9 +227,8 @@ async function saveCSS() {
           </div>
           <UBadge
             v-if="defaultIsActive"
-            variant="outline"
-            color="success"
-            class="!text-emerald-700 dark:!text-emerald-300 !bg-emerald-50 dark:!bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800"
+            variant="subtle"
+            color="primary"
             size="xs"
           >
             Active
@@ -338,9 +337,8 @@ async function saveCSS() {
             </UButton>
             <UBadge
               v-if="theme.isActive"
-              variant="outline"
-              color="success"
-              class="!text-emerald-700 dark:!text-emerald-300 !bg-emerald-50 dark:!bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800"
+              variant="subtle"
+              color="primary"
               size="xs"
             >
               Active

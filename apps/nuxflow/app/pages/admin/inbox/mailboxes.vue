@@ -92,12 +92,13 @@ async function copy(text: string) {
 </script>
 
 <template>
-  <div class="max-w-4xl mx-auto space-y-6">
-    <div>
-      <UButton to="/admin/inbox" size="xs" variant="ghost" icon="i-lucide-arrow-left" class="mb-2">Inbox</UButton>
-      <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Inbox addresses</h1>
-      <p class="text-sm text-gray-500 mt-0.5">Addresses this site receives email at. New addresses work immediately — no DNS change per address.</p>
-    </div>
+  <AdminPage
+    title="Inbox addresses"
+    description="Addresses this site receives email at. New addresses work immediately — no DNS change per address."
+    back-to="/admin/inbox"
+    back-label="Inbox"
+    width="default"
+  >
 
     <UCard>
       <template #header><p class="text-sm font-semibold text-gray-900 dark:text-white">Addresses</p></template>
@@ -203,5 +204,5 @@ async function copy(text: string) {
         </div>
       </div>
     </UCard>
-  </div>
+  </AdminPage>
 </template>

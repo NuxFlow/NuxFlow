@@ -25,16 +25,19 @@ const adminAccess = useAdminAccessState()
 // Close mobile drawer on navigation
 watch(() => route.path, () => { sidebarOpen.value = false })
 
+const isSuperAdminRoute = computed(() => route.path === '/admin/super' || route.path.startsWith('/admin/super/'))
+const { data: publicSite } = useNuxtData<{ name?: string }>('nuxflow-public-site')
+const siteName = computed(() => publicSite.value?.name || '')
 // "Ask AI" (AdminAssistantPanel), for authors and up: each answer uses the team's AI
 // allowance, which viewers (read-only) can't otherwise spend. Off in the public demo.
 const assistant = useAssistantState()
-const showAssistant = computed(() => roleAtLeast(adminAccess.value?.role, 'author') && !adminAccess.value?.demo)
+const showAssistant = computed(() => roleAtLeast(adminAccess.value?.role, 'author') && !adminAccess.value?.demo && adminAccess.value?.features?.ai !== false)
 const commandPaletteOpen = ref(false)
 </script>
 
 <template>
-  <div class="mesh-bg relative flex h-screen overflow-hidden">
-    <a href="#admin-main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-white focus:text-gray-900 focus:shadow-lg focus:ring-2 focus:ring-primary-500">Skip to content</a>
+  <div class="relative flex h-screen overflow-hidden bg-default text-default">
+    <a href="#admin-main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-default focus:text-highlighted focus:shadow-lg focus:ring-2 focus:ring-primary">Skip to content</a>
     <!-- Mobile backdrop -->
     <Transition
       enter-active-class="transition-opacity duration-200"
@@ -51,9 +54,8 @@ const commandPaletteOpen = ref(false)
 
     <!-- Desktop sidebar -->
     <aside
-      class="glass-xl shrink-0 relative z-20 overflow-hidden transition-[width] duration-200 hidden md:block"
+      class="bg-elevated/50 border-r border-default shrink-0 relative z-20 overflow-hidden transition-[width] duration-200 hidden md:block"
       :class="sidebarCollapsed ? 'w-[60px]' : 'w-64'"
-      style="border-right: 1px solid var(--glass-xl-border);"
     >
       <AdminSidebar
         :collapsed="sidebarCollapsed"
@@ -72,8 +74,7 @@ const commandPaletteOpen = ref(false)
     >
       <aside
         v-if="sidebarOpen"
-        class="glass-xl fixed inset-y-0 left-0 w-64 z-40 overflow-hidden md:hidden"
-        style="border-right: 1px solid var(--glass-xl-border);"
+        class="bg-default border-r border-default shadow-xl fixed inset-y-0 left-0 w-64 z-40 overflow-hidden md:hidden"
       >
         <AdminSidebar :collapsed="false" @toggle-collapse="sidebarOpen = false" />
       </aside>
@@ -81,28 +82,40 @@ const commandPaletteOpen = ref(false)
 
     <!-- Main content area -->
     <div class="flex flex-col flex-1 min-w-0 overflow-auto">
-      <!-- Glass header -->
-      <header
-        class="glass h-16 shrink-0 px-4 md:px-6 flex items-center justify-between sticky top-0 z-10"
-        style="border-bottom: 1px solid var(--glass-border);"
-      >
-        <div class="flex items-center gap-3">
+      <!-- Top header -->
+      <header class="bg-default/80 backdrop-blur-md border-b border-default h-16 shrink-0 px-4 md:px-6 flex items-center justify-between gap-3 sticky top-0 z-10">
+        <div class="flex items-center gap-2.5 min-w-0">
           <UButton
             class="md:hidden"
             variant="ghost"
+            color="neutral"
             size="sm"
             icon="i-lucide-menu"
             aria-label="Open navigation"
             @click="sidebarOpen = true"
           />
+          <UBadge
+            v-if="isSuperAdminRoute"
+            color="warning"
+            variant="subtle"
+            size="sm"
+            icon="i-lucide-shield"
+            class="shrink-0"
+          >
+            Server Admin
+          </UBadge>
+          <span v-else-if="siteName" class="hidden sm:inline-flex items-center gap-1.5 text-xs font-medium text-muted truncate">
+            <UIcon name="i-lucide-globe" class="size-3.5 shrink-0" />
+            <span class="truncate max-w-48">{{ siteName }}</span>
+          </span>
           <!-- Each page has its own heading; an empty one here was read out on every page. -->
           <slot name="header">
-            <h1 v-if="$slots.title" class="text-base font-semibold text-gray-900 dark:text-white">
+            <h1 v-if="$slots.title" class="text-sm font-semibold text-highlighted truncate">
               <slot name="title" />
             </h1>
           </slot>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-2 shrink-0">
           <slot name="actions" />
           <UButton
             size="sm"
@@ -113,7 +126,7 @@ const commandPaletteOpen = ref(false)
             data-testid="admin-search-open"
             @click="commandPaletteOpen = true"
           >
-            <span class="hidden sm:inline text-gray-500 dark:text-gray-400">Search…</span>
+            <span class="hidden sm:inline text-muted">Search…</span>
             <UKbd value="meta" size="sm" class="hidden md:inline-flex" />
             <UKbd value="K" size="sm" class="hidden md:inline-flex" />
           </UButton>
@@ -132,12 +145,12 @@ const commandPaletteOpen = ref(false)
             <AdminNotificationBell />
           </ClientOnly>
           <ClientOnly>
-            <AdminColorModeToggle />
+            <AdminThemePopover />
           </ClientOnly>
         </div>
       </header>
 
-      <main id="admin-main" tabindex="-1" class="flex-1 p-4 md:p-6 overflow-auto bg-white dark:bg-transparent focus:outline-none">
+      <main id="admin-main" tabindex="-1" class="flex-1 p-4 md:p-6 overflow-auto bg-default focus:outline-none">
         <UAlert
           v-if="adminAccess?.demo"
           class="mb-4"

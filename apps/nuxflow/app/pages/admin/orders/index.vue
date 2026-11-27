@@ -219,31 +219,31 @@ async function confirmRefund() {
 </script>
 
 <template>
-  <div class="max-w-6xl mx-auto space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-xl font-bold text-gray-900 dark:text-white">Orders</h1>
-        <p class="text-sm text-gray-500 dark:text-gray-400">Everything people have paid for on this site: shop orders, bookings, class passes and memberships bought in one go.</p>
-      </div>
-      <div class="flex items-center rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden text-xs">
+  <AdminPage
+    title="Orders"
+    description="Everything people have paid for on this site: shop orders, bookings, class passes and memberships bought in one go."
+    width="wide"
+  >
+    <template #actions>
+      <div class="flex items-center rounded-lg border border-default overflow-hidden text-xs">
         <button
           type="button"
-          class="px-3 py-1.5 font-medium transition-colors"
-          :class="activeView === 'orders' ? 'bg-primary-600 text-white' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'"
+          class="px-3 py-1.5 font-medium transition-colors cursor-pointer"
+          :class="activeView === 'orders' ? 'bg-primary text-inverted' : 'text-muted hover:bg-elevated'"
           @click="activeView = 'orders'"
         >
           Orders
         </button>
         <button
           type="button"
-          class="px-3 py-1.5 font-medium transition-colors"
-          :class="activeView === 'customers' ? 'bg-primary-600 text-white' : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'"
+          class="px-3 py-1.5 font-medium transition-colors cursor-pointer"
+          :class="activeView === 'customers' ? 'bg-primary text-inverted' : 'text-muted hover:bg-elevated'"
           @click="activeView = 'customers'"
         >
           Customers
         </button>
       </div>
-    </div>
+    </template>
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load orders')" />
 
@@ -427,5 +427,5 @@ async function confirmRefund() {
         <UButton type="submit" form="refund-form" color="error" :loading="isRunning('refund')" :disabled="refundMinor <= 0 || refundMinor > refundLeft">Refund {{ detail ? money(Math.min(refundMinor, refundLeft), detail.order.currency) : '' }}</UButton>
       </template>
     </UModal>
-  </div>
+  </AdminPage>
 </template>
