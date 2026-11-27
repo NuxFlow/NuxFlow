@@ -136,4 +136,5 @@ export const siteDomains = sqliteTable('site_domains', {
 }, t => [
   uniqueIndex('idx_site_domains_hostname').on(t.hostname),
   index('idx_site_domains_site').on(t.siteId),
+  index('idx_site_domains_pending_custom').on(t.lastCheckedAt).where(sql`${t.kind} = 'custom' AND ${t.cfCustomHostnameId} IS NOT NULL AND ${t.liveNotifiedAt} IS NULL`),
 ])

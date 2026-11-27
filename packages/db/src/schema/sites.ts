@@ -54,6 +54,7 @@ export const sites = sqliteTable('sites', {
 }, (t) => [
   // At most one primary site.
   uniqueIndex('idx_sites_primary').on(t.isPrimary).where(sql`${t.isPrimary} = 1`),
+  index('idx_sites_closed').on(t.id).where(sql`${t.status} = 'suspended' OR ${t.moveState} IS NOT NULL`),
 ])
 
 export const siteSettings = sqliteTable('site_settings', {
@@ -63,7 +64,7 @@ export const siteSettings = sqliteTable('site_settings', {
   value: text('value', { mode: 'json' }).$type<unknown>(),
   updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
-  index('idx_site_settings_site_key').on(t.siteId, t.key),
+  uniqueIndex('idx_site_settings_site_key').on(t.siteId, t.key),
   // Finding every site with a setting switched on (the chatbot index task, every minute).
   index('idx_site_settings_key').on(t.key, t.siteId),
   // A site's inbound email handle routes mail for <handle>+<mailbox>@<platform domain>

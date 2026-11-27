@@ -117,7 +117,9 @@ export async function storeMediaFile(
   const needsBytes = mimeType === 'image/jpeg' || mimeType === 'image/tiff' || mimeType === 'image/png' || mimeType === 'image/gif' || mimeType === 'image/webp' || mimeType === 'image/avif' || mimeType === 'image/svg+xml'
   if (needsBytes) {
     try {
-      const buf = await file.arrayBuffer()
+      const buf = mimeType === 'image/svg+xml'
+        ? await file.arrayBuffer()
+        : await file.slice(0, 131_072).arrayBuffer()
       if (mimeType === 'image/jpeg' || mimeType === 'image/tiff') {
         try {
           const exif = extractExif(buf)

@@ -6,9 +6,10 @@ import { createSystemEvent } from '../utils/system-event'
 import { notifySiteRole } from '../utils/notify'
 import { MONTHLY_METRIC, planMax, type HostingPlan } from '../utils/hosting-plans'
 import { isHostingPlatform } from '../utils/hosting-platform'
+import { isMemberPool } from '../utils/control-plane'
 import { PLAN_LIMITS } from '../../shared/lib/hosting-plan-limits'
 import { getAiDailyCap, platformAiCreditsToday } from '../utils/ai-allowance'
-import { utcDay } from '../utils/utc-day'
+import { utcDay, utcDayAgo } from '../utils/utc-day'
 
 const THRESHOLDS = [100, 80] as const
 // Every monthly limit, plus soft limits on totals (database size) — hard totals refuse the
@@ -31,22 +32,26 @@ function formatAmount(unit: 'bytes' | 'count', n: number): string {
  * "already told" record, like stale-content-scan.ts.
  */
 export const sendPlanUsageAlerts = async (now = new Date()) => {
+  if (isMemberPool()) return { checked: 0, notified: 0 }
   const db = useDb()
   if (!(await isHostingPlatform(db))) return { checked: 0, notified: 0 }
-  const capNotified = await sendPlatformAiCapAlert(now)
   const month = utcDay(now).slice(0, 7)
   const monthStart = `${month}-01`
 
-  const limited = await db.select({ site: { id: sites.id, name: sites.name, domain: sites.domain }, plan: hostingPlans })
-    .from(sites)
-    .innerJoin(hostingPlans, eq(hostingPlans.id, sites.hostingPlanId))
-    .where(isNotNull(sites.hostingPlanId))
+  const [limited, primary] = await Promise.all([
+    db.select({ site: { id: sites.id, name: sites.name, domain: sites.domain }, plan: hostingPlans })
+      .from(sites)
+      .innerJoin(hostingPlans, eq(hostingPlans.id, sites.hostingPlanId))
+      .where(isNotNull(sites.hostingPlanId)),
+    db.query.sites.findFirst({ where: eq(sites.isPrimary, true), columns: { id: true, domain: true } }),
+  ])
+  if (!primary) return { checked: limited.length, notified: 0 }
+  const capNotified = await sendPlatformAiCapAlert(now, primary)
   if (!limited.length) return { checked: 0, notified: capNotified }
 
-  const primary = await db.query.sites.findFirst({ where: eq(sites.isPrimary, true), columns: { id: true, domain: true } })
-  if (!primary) return { checked: limited.length, notified: capNotified }
-
-  const [latestDatabaseDay] = await db.select({ day: max(siteUsageDaily.day) }).from(siteUsageDaily).where(eq(siteUsageDaily.metric, 'database_bytes'))
+  const [latestDatabaseDay] = await db.select({ day: max(siteUsageDaily.day) })
+    .from(siteUsageDaily)
+    .where(and(eq(siteUsageDaily.metric, 'database_bytes'), gte(siteUsageDaily.day, utcDayAgo(7, now))))
   const [totals, databaseSizes, alreadySent] = await Promise.all([
     db.select({ siteId: siteUsageDaily.siteId, metric: siteUsageDaily.metric, value: sql<number>`sum(${siteUsageDaily.value})` })
       .from(siteUsageDaily)
@@ -107,11 +112,14 @@ export const sendPlanUsageAlerts = async (now = new Date()) => {
  * Tells the operator when customer sites together reach 80% or 100% of the platform's
  * daily AI credit cap (ai-allowance.ts) — once per threshold per UTC day.
  */
-export const sendPlatformAiCapAlert = async (now = new Date()): Promise<number> => {
+export const sendPlatformAiCapAlert = async (
+  now = new Date(),
+  knownPrimary?: { id: string; domain: string } | null,
+): Promise<number> => {
   const db = useDb()
   const cap = await getAiDailyCap(db)
   if (!cap) return 0
-  const primary = await db.query.sites.findFirst({ where: eq(sites.isPrimary, true), columns: { id: true, domain: true } })
+  const primary = knownPrimary ?? await db.query.sites.findFirst({ where: eq(sites.isPrimary, true), columns: { id: true, domain: true } })
   if (!primary) return 0
   const day = utcDay(now)
   const used = await platformAiCreditsToday(db, primary.id, now)

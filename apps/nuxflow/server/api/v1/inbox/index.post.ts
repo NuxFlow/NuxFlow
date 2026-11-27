@@ -28,6 +28,7 @@ import {
 import { resolveStringSetting } from '../../../utils/settings'
 import { writeAuditLog } from '../../../utils/audit'
 import { rateLimit } from '../../../utils/rate-limit'
+import { assertContentLength } from '../../../utils/validate'
 import { errorMessage } from '../../../utils/errors'
 import { created, httpError } from '../../../utils/response'
 import { requireSiteId } from '../../../utils/site-context'
@@ -211,6 +212,7 @@ async function handleCompose(event: H3Event, payload: z.infer<typeof composeSche
 export default defineEventHandler(async (event) => {
   const ct = getHeader(event, 'content-type') ?? ''
   if (ct.toLowerCase().startsWith('multipart/form-data')) {
+    assertContentLength(event, 15 * 1024 * 1024, 'Attachments cannot exceed 15 MB in total.')
     const parts = await readMultipartFormData(event)
     if (!parts) badRequest('Missing form data')
     const fields: Record<string, string> = {}

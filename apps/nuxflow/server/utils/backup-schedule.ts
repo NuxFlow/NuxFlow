@@ -115,8 +115,9 @@ export function isBackupDue(config: BackupScheduleConfig, now = new Date()): boo
   if (config.frequency === 'daily') {
     return elapsedHours >= 20
   }
-  // Weekly: run on the configured UTC dayOfWeek (if not already run within 6 days)
-  return now.getUTCDay() === config.dayOfWeek && elapsedHours >= 24 * 6
+  // Weekly: run on the configured UTC dayOfWeek (if not already run within 6 days), or
+  // catch up on any subsequent day if overdue >= 7 days so sites #16+ aren't starved.
+  return (now.getUTCDay() === config.dayOfWeek && elapsedHours >= 24 * 6) || elapsedHours >= 24 * 7
 }
 
 /**
@@ -137,8 +138,8 @@ export async function createSiteBackupSnapshot(
   const db = useDb(event)
   const backup = await buildBackup(event, siteId, { includeSecrets: false })
   const zipBytes = zipSync({
-    'backup.json': strToU8(JSON.stringify(backup, null, 2)),
-  }, { level: 6 })
+    'backup.json': strToU8(JSON.stringify(backup)),
+  }, { level: 1 })
 
   const id = ulid()
   const nowIso = new Date().toISOString()
@@ -164,8 +165,8 @@ export async function createSiteBackupSnapshot(
   const combined = [entry, ...existing]
   const kept = combined.slice(0, schedule.retentionCount)
   const dropped = combined.slice(schedule.retentionCount)
-  for (const old of dropped) {
-    await r2.delete(old.r2Key).catch(err => console.error('[backup-schedule] Failed to delete expired backup:', old.r2Key, err))
+  if (dropped.length) {
+    await r2.delete(dropped.map(old => old.r2Key)).catch(err => console.error('[backup-schedule] Failed to delete expired backups:', err))
   }
 
   await writeBackupSnapshots(db, siteId, kept)

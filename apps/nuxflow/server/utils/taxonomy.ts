@@ -350,15 +350,13 @@ export async function listPublicItems(
       title: contentItems.title,
       slug: contentItems.slug,
       locale: contentItems.locale,
-      sourceSlug: sourceItems.slug,
       excerpt: contentItems.excerpt,
       ogImage: contentItems.ogImage,
       publishedAt: contentItems.publishedAt,
       typeSlug: contentTypes.slug,
-      fields: contentItems.fields,
+      ...(opts.withFields ? { fields: contentItems.fields } : {}),
     })
       .from(contentItems)
-      .leftJoin(sourceItems, eq(sourceItems.id, contentItems.sourceItemId))
       .leftJoin(contentTypes, eq(contentTypes.id, contentItems.typeId))
       .where(where)
       // A custom-field sort (field-filters.ts) comes first; newest first breaks ties.
@@ -369,10 +367,9 @@ export async function listPublicItems(
   const defaultLocale = site?.locale || 'en'
   return {
     total: Number(countRow?.total ?? 0),
-    items: rows.map(({ locale, sourceSlug, fields, ...r }) => ({
+    items: rows.map(({ locale, ...r }) => ({
       ...r,
-      ...(opts.withFields ? { fields } : {}),
-      path: publicPathForItem({ slug: r.slug, locale, sourceSlug }, defaultLocale),
+      path: publicPathForItem({ slug: r.slug, locale, sourceSlug: null }, defaultLocale),
     })),
   }
 }
@@ -452,6 +449,7 @@ export async function getPublicTermCounts(db: Db, siteId: string, taxonomyId: st
 /** Public terms of one item, grouped for display (categories vs tags). */
 export async function getPublicItemTerms(db: Db, siteId: string, itemId: string) {
   return db.select({
+    termId: taxonomyTerms.id,
     taxonomySlug: taxonomies.slug,
     taxonomyName: taxonomies.name,
     isHierarchical: taxonomies.isHierarchical,

@@ -1,7 +1,7 @@
 import { defineEventHandler, setHeader } from 'h3'
 import { and, asc, eq } from 'drizzle-orm'
 import { classPasses } from '@nuxflow/db/schema'
-import { useDb } from '../../../utils/db'
+import { useReplicaDb } from '../../../utils/db'
 import { requireSiteId } from '../../../utils/site-context'
 import { bookingPaymentsReady } from '../../../utils/class-passes'
 import type { PublicClassPass } from '../../../../shared/lib/membership-types'
@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'Cache-Control', 'private, no-store')
   const siteId = requireSiteId(event)
   const [passes, canBuy] = await Promise.all([
-    useDb(event).query.classPasses.findMany({
+    useReplicaDb(event).query.classPasses.findMany({
       where: and(eq(classPasses.siteId, siteId), eq(classPasses.isActive, true)),
       orderBy: [asc(classPasses.price)],
       columns: { id: true, name: true, description: true, credits: true, price: true, currency: true, validDays: true },

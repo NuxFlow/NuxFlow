@@ -23,9 +23,11 @@ vi.mock('../../server/utils/rate-limit', () => ({
 }))
 
 const mockGetWorkersAiBinding = vi.fn()
+const mockGetCfBindings = vi.fn().mockReturnValue({ r2: null, kv: null, loader: null })
 vi.mock('../../server/utils/cf-env', async importOriginal => ({
   ...(await importOriginal<typeof CfEnv>()),
   getWorkersAiBinding: (...args: unknown[]) => mockGetWorkersAiBinding(...args),
+  getCfBindings: (...args: unknown[]) => mockGetCfBindings(...args),
 }))
 
 const mockGenerateSpeech = vi.fn()
@@ -117,6 +119,23 @@ describe('POST /api/public/listen/:slug', () => {
     expect(result).toBe(audioBytes)
     const [callArgs] = mockGenerateSpeech.mock.calls.at(-1) as [{ text: string }]
     expect(callArgs.text).toContain('This is the article body.')
+  })
+
+  it('serves cached TTS audio from R2 without invoking Workers AI', async () => {
+    const cachedBytes = new Uint8Array([9, 8, 7, 6])
+    mockGetWorkersAiBinding.mockReturnValue({ run: vi.fn() })
+    mockGetCfBindings.mockReturnValueOnce({
+      r2: {
+        get: vi.fn().mockResolvedValue({ arrayBuffer: async () => cachedBytes.buffer }),
+        put: vi.fn().mockResolvedValue(undefined),
+      },
+      kv: null,
+      loader: null,
+    })
+    const callsBefore = mockGenerateSpeech.mock.calls.length
+    const result = await (listenHandler as HandlerFn)(mkEvent('real-article'))
+    expect(result).toEqual(cachedBytes)
+    expect(mockGenerateSpeech.mock.calls.length).toBe(callsBefore)
   })
 
   it('returns 403 when frontend.show_listen is switched off for the site', async () => {

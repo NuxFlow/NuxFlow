@@ -1,7 +1,7 @@
 import { defineEventHandler, setHeader } from 'h3'
 import { COOKIE_BANNER_KEY, parseCookieBannerSettings, publicCookieBanner } from '../../../shared/lib/cookie-banner'
 import type { H3Event } from 'h3'
-import { useDb } from '../../utils/db'
+import { useReplicaDb } from '../../utils/db'
 import { sites, siteSettings, dynamicPlugins, taxonomies } from '@nuxflow/db/schema'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { withEdgeCache } from '../../utils/edge-cache'
@@ -12,7 +12,8 @@ import { getSeoSettings, siteBaseUrl } from '../../utils/seo'
 import { getActiveLocales } from '../../utils/locale-cache'
 import { absoluteUrl } from '../../utils/media-url'
 import { getAnalyticsEngine, getWorkersAiBinding } from '../../utils/cf-env'
-import { planIncludes } from '../../utils/hosting-plans'
+import { getSitePlan } from '../../utils/hosting-plans'
+import { planFeature } from '../../../shared/lib/hosting-plan-limits'
 import { SIGNUP_SETTING_KEY } from '../../utils/mailing-list'
 import { parseSignupSettings, publicSignupSettings } from '../../../shared/lib/signup-prompt'
 import { parseBusinessInfo } from '@nuxflow/canvas/business'
@@ -31,7 +32,7 @@ const FRONTEND_KEYS = [
   'frontend.show_listen', 'frontend.show_share_buttons', 'frontend.logo_size',
   'auth.allow_public_registration', 'appearance.favicon_url', 'appearance.logo_url',
   'appearance.logo_dark_url', 'appearance.logo_alt', 'appearance.footer_text',
-  'appearance.show_footer_social', 'integrations.turnstile_site_key',
+  'appearance.show_footer_social', 'integrations.turnstile_site_key', 'push.vapid_public_key',
   'layout.header_block', 'layout.footer_block', 'media.enable_image_transformations',
   SIGNUP_SETTING_KEY, SHOP_ENABLED_KEY, SHOP_CONFIG_KEY, BUSINESS_SETTING_KEY,
   PODCAST_SETTING_KEY, CHATBOT_SETTING_KEY, COOKIE_BANNER_KEY, SITE_TRANSLATIONS_KEY,
@@ -40,40 +41,34 @@ const FRONTEND_KEYS = [
 const CACHE_MAX_AGE = 300
 
 async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite> {
-  const db = useDb(event)
-  const site = await db.query.sites.findFirst({
-    where: eq(sites.id, siteId),
-    columns: { name: true, domain: true, locale: true, timezone: true },
-  })
-  if (!site) notFound()
-
-  const rows = await db.query.siteSettings.findMany({
-    where: and(eq(siteSettings.siteId, siteId), inArray(siteSettings.key, [...FRONTEND_KEYS])),
-  })
-
-  const kvMap = Object.fromEntries(rows.map(r => [r.key, r.value]))
-
-  // Cheap existence check (LIMIT 1 via findFirst) mirroring dynamic-plugins.client.ts's
-  // own `p.isActive && p.hasClient` filter — this is *exactly* the condition under which
-  // that plugin would find anything worth registering, so it can safely skip its own
-  // `$fetch('/api/public/dynamic-plugins')` when this is false. See that file and this
-  // route's edge-cache purge notes on the install/enable/disable/delete routes for why a
-  // stale `true → false` transition can't happen but `false → true` must purge promptly.
-  const activePlugin = await db.query.dynamicPlugins.findFirst({
-    where: and(eq(dynamicPlugins.siteId, siteId), eq(dynamicPlugins.isActive, true), eq(dynamicPlugins.hasClient, true)),
-    columns: { id: true },
-  })
-
-  const [seo, locales, taxonomyRows, transformsIncluded, shopIncluded, chatbotIncludedInPlan] = await Promise.all([
+  const db = useReplicaDb(event)
+  const [site, rows, activePlugin, seo, locales, taxonomyRows, plan] = await Promise.all([
+    db.query.sites.findFirst({
+      where: eq(sites.id, siteId),
+      columns: { name: true, domain: true, locale: true, timezone: true },
+    }),
+    db.query.siteSettings.findMany({
+      where: and(eq(siteSettings.siteId, siteId), inArray(siteSettings.key, [...FRONTEND_KEYS])),
+      columns: { key: true, value: true },
+    }),
+    // Cheap existence check (LIMIT 1 via findFirst) mirroring dynamic-plugins.client.ts's
+    // own `p.isActive && p.hasClient` filter.
+    db.query.dynamicPlugins.findFirst({
+      where: and(eq(dynamicPlugins.siteId, siteId), eq(dynamicPlugins.isActive, true), eq(dynamicPlugins.hasClient, true)),
+      columns: { id: true },
+    }),
     getSeoSettings(db, siteId),
     getActiveLocales(db, siteId),
     db.select({ slug: taxonomies.slug, name: taxonomies.name }).from(taxonomies)
       .where(eq(taxonomies.siteId, siteId)).orderBy(asc(taxonomies.name)),
-    // A site moved to a plan without them stops using them even if the setting is still on.
-    planIncludes(db, siteId, 'imageTransformations'),
-    planIncludes(db, siteId, 'shop'),
-    planIncludes(db, siteId, 'chatbot'),
+    getSitePlan(db, siteId),
   ])
+  if (!site) notFound()
+
+  const kvMap = Object.fromEntries(rows.map(r => [r.key, r.value]))
+  const transformsIncluded = !plan || plan[planFeature('imageTransformations').column] === true
+  const shopIncluded = !plan || plan[planFeature('shop').column] === true
+  const chatbotIncludedInPlan = !plan || plan[planFeature('chatbot').column] === true
   const shopOn = shopIncluded && settingToBoolean(kvMap[SHOP_ENABLED_KEY])
   const shopConfig = parseShopConfig(kvMap[SHOP_CONFIG_KEY])
   const canonicalBase = siteBaseUrl(seo, site.domain)
@@ -114,6 +109,7 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
     showFooterSocial: (kvMap['appearance.show_footer_social'] as boolean | undefined) !== false,
     canonicalBase,
     turnstileSiteKey: (kvMap['integrations.turnstile_site_key'] as string | undefined) || null,
+    vapidPublicKey: (typeof kvMap['push.vapid_public_key'] === 'string' && kvMap['push.vapid_public_key'].trim()) ? kvMap['push.vapid_public_key'].trim() : null,
     // Block id (from the block registry — see useBlockRegistry.ts) that a
     // dynamic plugin registered to own this layout region, e.g. 'my-theme/header'.
     // Unset/unresolvable → the layout falls back to the built-in component.

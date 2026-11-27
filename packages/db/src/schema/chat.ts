@@ -98,6 +98,7 @@ export const chatMessages = sqliteTable('chat_messages', {
   reviewedAt: text('reviewed_at'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
+  index('idx_chat_messages_site').on(t.siteId),
   index('idx_chat_messages_conversation').on(t.conversationId, t.createdAt),
   index('idx_chat_messages_review').on(t.siteId, t.createdAt).where(sql`role = 'assistant' AND reviewed_at IS NULL AND (unanswered = 1 OR rating = -1)`),
 ])

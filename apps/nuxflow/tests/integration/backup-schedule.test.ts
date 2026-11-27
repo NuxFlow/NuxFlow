@@ -32,8 +32,10 @@ const fakeR2 = {
       }),
     }
   }),
-  delete: vi.fn(async (key: string) => {
-    r2Store.delete(key)
+  delete: vi.fn(async (keys: string | string[]) => {
+    for (const key of Array.isArray(keys) ? keys : [keys]) {
+      r2Store.delete(key)
+    }
   }),
 }
 

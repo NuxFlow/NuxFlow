@@ -46,6 +46,7 @@ export const auditLogs = sqliteTable('audit_logs', {
   index('idx_audit_logs_site_created').on(t.siteId, t.createdAt),
   index('idx_audit_logs_resource').on(t.resource, t.resourceId),
   index('idx_audit_logs_site_user').on(t.siteId, t.userId),
+  index('idx_audit_logs_created').on(t.createdAt),
 ])
 
 export const notifications = sqliteTable('notifications', {
@@ -60,6 +61,9 @@ export const notifications = sqliteTable('notifications', {
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_notifications_user_site').on(t.userId, t.siteId),
+  index('idx_notifications_site_type_created').on(t.siteId, t.type, t.createdAt),
+  index('idx_notifications_type_created').on(t.type, t.createdAt),
+  index('idx_notifications_created').on(t.createdAt),
 ])
 
 /**
@@ -85,7 +89,21 @@ export const rateLimits = sqliteTable('rate_limits', {
   key: text('key').primaryKey(),
   count: integer('count').notNull().default(0),
   resetAt: text('reset_at').notNull(),
-})
+}, (t) => [
+  index('idx_rate_limits_reset').on(t.resetAt),
+])
+
+export const notFoundLogs = sqliteTable('not_found_logs', {
+  siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
+  path: text('path').notNull(),
+  hits: integer('hits').notNull().default(1),
+  lastReferer: text('last_referer'),
+  firstSeenAt: text('first_seen_at').notNull().default(sql`(datetime('now'))`),
+  lastSeenAt: text('last_seen_at').notNull().default(sql`(datetime('now'))`),
+}, (t) => [
+  primaryKey({ columns: [t.siteId, t.path] }),
+  index('idx_not_found_logs_site_hits').on(t.siteId, t.hits, t.lastSeenAt),
+])
 
 // Only used by a member pool (NUXT_POOL_ID set — see apps/nuxflow/server/utils/control-plane.ts):
 // the platform settings its control plane sends it, since a pool has no primary site to
@@ -332,6 +350,7 @@ export const siteUsageDaily = sqliteTable('site_usage_daily', {
 }, (t) => [
   primaryKey({ columns: [t.siteId, t.day, t.metric] }),
   index('idx_site_usage_daily_day').on(t.day),
+  index('idx_site_usage_daily_metric_day').on(t.metric, t.day),
 ])
 
 // Daily per-site hit counts for known search-engine and AI crawlers (see
@@ -374,6 +393,7 @@ export const consentLogs = sqliteTable('consent_logs', {
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_consent_logs_site_created').on(t.siteId, t.createdAt),
+  index('idx_consent_logs_created').on(t.createdAt),
 ])
 
 // Virtual FTS5 table, backfill, and sync triggers — created via raw SQL in migration,

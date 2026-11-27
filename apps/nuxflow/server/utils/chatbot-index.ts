@@ -245,12 +245,6 @@ async function replaceSourceChunks(
 
 // ── Which sites need work ─────────────────────────────────────────────────────────────
 
-/** Sites with the chatbot switched on (the stored JSON's `enabled`), for the task. */
-function enabledSiteIds(db: Db) {
-  return db.select({ siteId: siteSettings.siteId }).from(siteSettings)
-    .where(and(eq(siteSettings.key, CHATBOT_SETTING_KEY), sql`json_extract(${siteSettings.value}, '$.enabled') = 1`))
-}
-
 export interface ChatIndexCandidate {
   siteId: string
   domain: string
@@ -272,20 +266,25 @@ export function chatIndexStamp(model: string, settings: ChatbotSettings, content
 export async function sitesNeedingChatIndex(event: H3Event, db: Db): Promise<ChatIndexCandidate[]> {
   const info = await getSearchIndexInfo(event)
   if (!info?.model || !info.dimensions) return []
-  const enabled = enabledSiteIds(db)
-  const [siteRows, settingRows, stampRows, contentRows, knowledgeRows] = await Promise.all([
-    db.select({ id: sites.id, domain: sites.domain, status: sites.status, moveState: sites.moveState }).from(sites).where(inArray(sites.id, enabled)),
+
+  // Short-circuit before running 4 multi-table queries when 0 sites have chatbot enabled.
+  const settingRows = await db.select({ siteId: siteSettings.siteId, value: siteSettings.value })
+    .from(siteSettings)
+    .where(and(eq(siteSettings.key, CHATBOT_SETTING_KEY), sql`json_extract(${siteSettings.value}, '$.enabled') = 1`))
+  if (!settingRows.length) return []
+
+  const enabledIds = settingRows.map(r => r.siteId)
+  const [siteRows, stampRows, contentRows, knowledgeRows] = await Promise.all([
+    db.select({ id: sites.id, domain: sites.domain, status: sites.status, moveState: sites.moveState }).from(sites).where(inArray(sites.id, enabledIds)),
     db.select({ siteId: siteSettings.siteId, value: siteSettings.value }).from(siteSettings)
-      .where(and(eq(siteSettings.key, CHATBOT_SETTING_KEY), inArray(siteSettings.siteId, enabled))),
-    db.select({ siteId: siteSettings.siteId, value: siteSettings.value }).from(siteSettings)
-      .where(and(eq(siteSettings.key, CHATBOT_INDEX_STAMP_KEY), inArray(siteSettings.siteId, enabled))),
+      .where(and(eq(siteSettings.key, CHATBOT_INDEX_STAMP_KEY), inArray(siteSettings.siteId, enabledIds))),
     db.select({ siteId: contentItems.siteId, n: sql<number>`count(*)`, latest: sql<string | null>`max(${contentItems.updatedAt})` })
       .from(contentItems)
-      .where(and(inArray(contentItems.siteId, enabled), eq(contentItems.status, 'published'), eq(contentItems.visibility, 'public')))
+      .where(and(inArray(contentItems.siteId, enabledIds), eq(contentItems.status, 'published'), eq(contentItems.visibility, 'public')))
       .groupBy(contentItems.siteId),
     db.select({ siteId: chatKnowledge.siteId, n: sql<number>`count(*)`, latest: sql<string | null>`max(${chatKnowledge.updatedAt})` })
       .from(chatKnowledge)
-      .where(inArray(chatKnowledge.siteId, enabled))
+      .where(inArray(chatKnowledge.siteId, enabledIds))
       .groupBy(chatKnowledge.siteId),
   ])
   const settingsBy = new Map(settingRows.map(r => [r.siteId, parseChatbotSettings(r.value)]))

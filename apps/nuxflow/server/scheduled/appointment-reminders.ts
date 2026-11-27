@@ -4,15 +4,20 @@ import { sites } from '@nuxflow/db/schema'
 import { useDb } from '../utils/db'
 import { createSystemEvent } from '../utils/system-event'
 import { dueReminders, sendAppointmentReminder } from '../utils/appointments'
+import { IN_LIST_CHUNK } from '../utils/db-helpers'
+import { chunk } from '../../shared/lib/array'
 import type { ScheduledCloudflareContext } from './publish-scheduled'
 
 /** Hourly, across every site: day-before reminders for one-to-one appointments. */
 export async function sendAppointmentReminders(cloudflare?: ScheduledCloudflareContext) {
   const db = useDb()
-  const due = await dueReminders(db)
+  const due = (await dueReminders(db)).slice(0, 75)
   if (due.length === 0) return { reminded: 0 }
-  const siteIds = [...new Set(due.map(r => r.siteId))].slice(0, 90)
-  const domains = new Map((await db.query.sites.findMany({ where: inArray(sites.id, siteIds), columns: { id: true, domain: true } })).map(s => [s.id, s.domain]))
+  const siteIds = [...new Set(due.map(r => r.siteId))]
+  const domainRows = (await Promise.all(chunk(siteIds, IN_LIST_CHUNK).map(ids =>
+    db.query.sites.findMany({ where: inArray(sites.id, ids), columns: { id: true, domain: true } }),
+  ))).flat()
+  const domains = new Map(domainRows.map(s => [s.id, s.domain]))
 
   let reminded = 0
   for (const row of due) {

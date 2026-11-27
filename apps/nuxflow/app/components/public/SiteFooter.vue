@@ -20,7 +20,7 @@ function href(item: MenuItem | MenuLink) {
 
 // "Cookie settings" reopens the cookie banner (PublicCookieConsent listens for the link). Only
 // in the browser, where the page's consent marker can be read, and only when the banner applies.
-const { data: site } = useFetch<PublicSite>('/api/public/site', { key: 'nuxflow-public-site', headers: useRequestHeaders(['host']) })
+const { data: site } = usePublicSite()
 const showCookieLink = ref(false)
 onMounted(() => {
   showCookieLink.value = cookieBannerApplies(site.value?.cookieBanner, document.documentElement)

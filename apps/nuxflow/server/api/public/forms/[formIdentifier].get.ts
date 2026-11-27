@@ -1,6 +1,6 @@
 import { defineEventHandler, getRouterParam, setHeader } from 'h3'
 import type { H3Event } from 'h3'
-import { useDb } from '../../../utils/db'
+import { useReplicaDb } from '../../../utils/db'
 import { getFormBySlugOrThrow } from '../../../utils/resource-queries'
 import { notFound } from '../../../utils/response'
 import type { FormField } from '@nuxflow/db/schema'
@@ -8,7 +8,7 @@ import { withEdgeCache } from '../../../utils/edge-cache'
 import { publicFormField } from '../../../utils/form-submission'
 
 async function loadForm(event: H3Event, siteId: string, formIdentifier: string) {
-  const db = useDb(event)
+  const db = useReplicaDb(event)
   const form = await getFormBySlugOrThrow(db, siteId, formIdentifier, 'Form not found')
   if (form.status !== 'active') notFound('Form not found')
 

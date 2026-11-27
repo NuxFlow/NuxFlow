@@ -1,7 +1,6 @@
 import { defineEventHandler, getRequestURL, sendRedirect, setHeader, setResponseStatus } from 'h3'
-import { useDb } from '../utils/db'
-import { findRedirect, recordRedirectHit, redirectTarget } from '../utils/redirect-cache'
-import { waitUntil } from '../utils/cf-env'
+import { useReplicaDb } from '../utils/db'
+import { findRedirect, queueRedirectHit, redirectTarget } from '../utils/redirect-cache'
 
 export default defineEventHandler(async (event) => {
   const siteId = event.context.siteId
@@ -13,11 +12,11 @@ export default defineEventHandler(async (event) => {
   const path = url.pathname
   if (path.startsWith('/api') || path.startsWith('/admin') || path.startsWith('/_')) return
 
-  const db = useDb(event)
+  const db = useReplicaDb(event)
   const redirect = await findRedirect(db, siteId, path, url.search)
   if (!redirect) return
 
-  waitUntil(event, recordRedirectHit(db, siteId, redirect.id).catch(() => {}))
+  queueRedirectHit(event, siteId, redirect.id)
 
   if (redirect.statusCode === 410) {
     // Gone: tells crawlers to drop the URL immediately rather than retrying a 404.

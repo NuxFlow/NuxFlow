@@ -68,9 +68,7 @@ cpu_ms = 300000
 # NUXT_OLLAMA_MODEL =
 
 [triggers]
-# publish-scheduled runs every minute; prune-old-data runs nightly at 3 AM UTC;
-# reconcile-stuck-videos runs hourly
-crons = ["* * * * *", "0 3 * * *", "0 * * * *"]
+crons = ["* * * * *", "*/5 * * * *", "0 * * * *", "15 * * * *", "30 * * * *", "0 2 * * *", "0 3 * * *", "30 3 * * *", "0 4 * * *"]
 
 # Workers Logs — included at no extra cost on both Free and Paid plans (no separate
 # observability add-on required), so there's no reason to leave this off. Several
@@ -82,7 +80,7 @@ crons = ["* * * * *", "0 3 * * *", "0 * * * *"]
 # high-traffic deployment starts approaching the plan's monthly log-event allowance.
 [observability]
 enabled = true
-head_sampling_rate = 1
+head_sampling_rate = 0.1
 
 # Dynamic plugin KV store — run to create:
 #   wrangler kv namespace create PLUGIN_KV

@@ -495,6 +495,10 @@ export async function loadImageBytesForAi(event: H3Event, url: string, fallbackM
     if (!r2) throw new Error('Media bucket binding (MEDIA_BUCKET) is not available')
     const object = await r2.get(key)
     if (!object) throw new Error('Image not found in the media bucket')
+    if (object.size > MAX_AI_IMAGE_BYTES) {
+      await object.body?.cancel().catch(() => {})
+      throw new Error(`Image exceeds ${Math.floor(MAX_AI_IMAGE_BYTES / (1024 * 1024))} MB AI limit`)
+    }
     return { data: new Uint8Array(await object.arrayBuffer()), mediaType: object.httpMetadata?.contentType || fallbackMediaType }
   }
 

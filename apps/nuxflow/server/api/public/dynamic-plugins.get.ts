@@ -1,5 +1,5 @@
 import { defineEventHandler, setHeader } from 'h3'
-import { useDb } from '../../utils/db'
+import { useReplicaDb } from '../../utils/db'
 import { dynamicPlugins } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { withEdgeCache } from '../../utils/edge-cache'
@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'Cache-Control', `public, max-age=${CACHE_MAX_AGE}, stale-while-revalidate=300`)
 
   return withEdgeCache(event, CACHE_MAX_AGE, async () => {
-    const db = useDb(event)
+    const db = useReplicaDb(event)
     // Switched-off plugins (and ones with no block code) aren't anyone's business: their
     // block definitions stay private until an admin turns them on.
     const rows = await db.query.dynamicPlugins.findMany({

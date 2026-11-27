@@ -1,5 +1,5 @@
 import { defineEventHandler, setHeader } from 'h3'
-import { useDb } from '../utils/db'
+import { useReplicaDb } from '../utils/db'
 import { getSeoSettings } from '../utils/seo'
 
 /**
@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const siteId = event.context.siteId
   if (!siteId) throw notFound()
 
-  const seo = await getSeoSettings(useDb(event), siteId)
+  const seo = await getSeoSettings(useReplicaDb(event), siteId)
   if (!seo.indexnowEnabled || !seo.indexnowKey) throw notFound()
 
   setHeader(event, 'Content-Type', 'text/plain; charset=UTF-8')

@@ -7,6 +7,7 @@ import { rateLimit } from '../../utils/rate-limit'
 import { parseQuery } from '../../utils/validate'
 import { parsePagination } from '../../utils/pagination'
 import { withPublicPaths } from '../../utils/seo'
+import { getActiveLocales } from '../../utils/locale-cache'
 import { requireSiteId } from '../../utils/site-context'
 import { searchIndexPaged } from '../../utils/search'
 import type { SearchExcerptSegment, SearchResponse } from '../../../shared/lib/search-types'
@@ -53,16 +54,14 @@ export default defineEventHandler(async (event) => {
   // one is enabled (see useReplicaDb in server/utils/db.ts).
   const db = useReplicaDb(event)
 
-  const [siteTypes, localeRows] = await Promise.all([
+  const [siteTypes, activeLocales] = await Promise.all([
     db.select({ slug: contentTypes.slug, name: contentTypes.name })
       .from(contentTypes)
       .where(eq(contentTypes.siteId, siteId))
       .orderBy(asc(contentTypes.name)),
-    db.selectDistinct({ locale: contentItems.locale })
-      .from(contentItems)
-      .where(and(eq(contentItems.siteId, siteId), eq(contentItems.status, 'published'), eq(contentItems.visibility, 'public'))),
+    getActiveLocales(db, siteId),
   ])
-  const locales = localeRows.map(r => r.locale).filter((l): l is string => Boolean(l)).sort()
+  const locales = [...activeLocales].sort()
 
   if (!q || q.length < 2 || q.length > 200) {
     return { results: [], total: 0, page, limit, hasMore: false, types: siteTypes, locales } satisfies SearchResponse

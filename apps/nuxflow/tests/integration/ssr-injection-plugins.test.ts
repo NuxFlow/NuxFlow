@@ -20,6 +20,7 @@ import { and, eq } from 'drizzle-orm'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
+  useReplicaDb: () => getCurrentTestDb(),
   getD1: () => null,
 }))
 
@@ -88,6 +89,8 @@ describe('site-settings-resolver', () => {
     const db = getCurrentTestDb()
     await db.delete(siteSettings).where(eq(siteSettings.siteId, SITE))
     clearAppearanceCache(SITE)
+    const { clearSettingsCache } = await import('../../server/utils/settings')
+    clearSettingsCache()
   })
 
   it('does nothing without a resolved site', async () => {

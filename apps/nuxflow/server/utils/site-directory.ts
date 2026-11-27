@@ -27,7 +27,10 @@ export type { DirectoryConflict, DirectorySyncResult } from '../../shared/lib/po
 
 interface Entry { hostname: string; poolId: string; poolSiteId: string }
 
-export async function syncSiteDirectory(event: H3Event): Promise<DirectorySyncResult> {
+export async function syncSiteDirectory(
+  event: H3Event,
+  opts: { reconcileKv?: boolean } = {},
+): Promise<DirectorySyncResult> {
   const kv = getCfBindings(event).kv
   if (!kv) throw httpError({ status: 503, message: 'The PLUGIN_KV binding is missing, so the router\'s copy of the directory can\'t be written.' })
   const db = useDb(event)
@@ -86,12 +89,15 @@ export async function syncSiteDirectory(event: H3Event): Promise<DirectorySyncRe
   const current = new Map(existing.map(row => [row.hostname, row]))
   const added: string[] = []
   const removed: string[] = []
-  // KV is what the router actually reads, so every sync checks it too (a KV read is far
-  // cheaper than a write) — a key lost or never written is put back, not just a row change.
+  const reconcileKv = opts.reconcileKv ?? true
   for (const entry of target.values()) {
     const row = current.get(entry.hostname)
     const rowCurrent = !!row && row.poolId === entry.poolId && row.poolSiteId === entry.poolSiteId
-    if (await kv.get(directoryKey(entry.hostname)) !== entry.poolId) await kv.put(directoryKey(entry.hostname), entry.poolId)
+    if (reconcileKv) {
+      if (await kv.get(directoryKey(entry.hostname)) !== entry.poolId) await kv.put(directoryKey(entry.hostname), entry.poolId)
+    } else if (!rowCurrent) {
+      await kv.put(directoryKey(entry.hostname), entry.poolId)
+    }
     if (rowCurrent) continue
     await db.insert(siteDirectory).values(entry)
       .onConflictDoUpdate({ target: siteDirectory.hostname, set: { poolId: entry.poolId, poolSiteId: entry.poolSiteId, updatedAt: sql`(datetime('now'))` } })

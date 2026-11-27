@@ -10,17 +10,23 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   const user = useSessionUserState()
   if (user.value === undefined) {
-    try {
-      // 'cookie' is required here — unlike 00.setup-guard.global.ts's fetch (which
-      // doesn't need the session cookie), omitting it would make every SSR
-      // render silently resolve as logged-out while still looking correct via
-      // client-side navigation alone.
-      const res = await $fetch<{ user: SessionUser | null }>('/api/v1/auth/session', {
-        headers: useRequestHeaders(['cookie', 'host']),
-      })
-      user.value = res.user
-    } catch {
+    const cookieHeader = import.meta.server ? (useRequestHeaders(['cookie']).cookie ?? '') : ''
+    const hasSessionCookie = !import.meta.server || cookieHeader.includes('nuxflow_site') || cookieHeader.includes('better-auth.session_token')
+    if (!hasSessionCookie) {
       user.value = null
+    } else {
+      try {
+        // 'cookie' is required here — unlike 00.setup-guard.global.ts's fetch (which
+        // doesn't need the session cookie), omitting it would make every SSR
+        // render silently resolve as logged-out while still looking correct via
+        // client-side navigation alone.
+        const res = await $fetch<{ user: SessionUser | null }>('/api/v1/auth/session', {
+          headers: useRequestHeaders(['cookie', 'host']),
+        })
+        user.value = res.user
+      } catch {
+        user.value = null
+      }
     }
   }
 

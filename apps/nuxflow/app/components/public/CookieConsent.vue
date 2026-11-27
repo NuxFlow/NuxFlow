@@ -18,10 +18,7 @@ import type { PublicSite } from '#shared/lib/public-site-types'
 // - A page with its own GDPR block (CanvasBlockGdpr) sets a flag first and this stays away;
 //   both write the same nuxflow_consent cookie.
 
-const { data: site } = useFetch<PublicSite>('/api/public/site', {
-  key: 'nuxflow-public-site',
-  headers: useRequestHeaders(['host']),
-})
+const { data: site } = usePublicSite()
 const banner = computed(() => site.value?.cookieBanner ?? DEFAULT_COOKIE_BANNER)
 const gdprBlockPresent = useState(GDPR_BLOCK_STATE_KEY, () => false)
 

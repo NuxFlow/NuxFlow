@@ -10,14 +10,22 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   const needsSetup = useNeedsSetup()
   if (needsSetup.value === null) {
-    try {
-      const status = await $fetch<{ needsSetup: boolean }>('/api/v1/setup/status', {
-        headers: useRequestHeaders(['host']),
-      })
-      needsSetup.value = status.needsSetup
+    if (import.meta.server) {
+      const setupCompleted = useRequestEvent()?.context?.setupCompleted
+      if (typeof setupCompleted === 'boolean') {
+        needsSetup.value = !setupCompleted
+      }
     }
-    catch {
-      needsSetup.value = false
+    if (needsSetup.value === null) {
+      try {
+        const status = await $fetch<{ needsSetup: boolean }>('/api/v1/setup/status', {
+          headers: useRequestHeaders(['host']),
+        })
+        needsSetup.value = status.needsSetup
+      }
+      catch {
+        needsSetup.value = false
+      }
     }
   }
 

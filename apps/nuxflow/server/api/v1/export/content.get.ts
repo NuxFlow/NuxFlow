@@ -1,7 +1,7 @@
-import { defineEventHandler, setHeader } from 'h3'
+import { defineEventHandler, sendStream, setHeader } from 'h3'
 import { z } from 'zod'
-import { strToU8, zipSync } from 'fflate'
-import { and, eq } from 'drizzle-orm'
+import { strToU8, Zip, ZipDeflate } from 'fflate'
+import { and, asc, eq, gt } from 'drizzle-orm'
 import { contentItems, contentTypes } from '@nuxflow/db/schema'
 import { useDb } from '../../../utils/db'
 import { parseQuery } from '../../../utils/validate'
@@ -9,6 +9,10 @@ import { requireRole } from '../../../utils/permissions'
 import { requireSiteId } from '../../../utils/site-context'
 import { writeAuditLog } from '../../../utils/audit'
 import { pageToMarkdown } from '../../../utils/markdown'
+import { waitUntil } from '../../../utils/cf-env'
+
+const EXPORT_CHUNK_SIZE = 500
+const EXPORT_MAX_ITEMS = 20_000
 
 const querySchema = z.object({
   format: z.enum(['json', 'csv', 'markdown']).default('json'),
@@ -28,25 +32,114 @@ export default defineEventHandler(async (event) => {
   const typeSlugById = new Map(types.map(t => [t.id, t.slug]))
   const matchedType = type ? types.find(t => t.slug === type) : undefined
 
-  // Capped rather than paginated — this is a "download everything" export, so silently
-  // paging would drop content. The cap exists only to keep the response within the
-  // isolate's memory ceiling on very large sites.
-  const items = type && !matchedType
-    ? []
-    : await db.query.contentItems.findMany({
-        where: matchedType
-          ? and(eq(contentItems.siteId, siteId), eq(contentItems.typeId, matchedType.id))
-          : eq(contentItems.siteId, siteId),
-        limit: 20_000,
+  const baseWhere = matchedType
+    ? and(eq(contentItems.siteId, siteId), eq(contentItems.typeId, matchedType.id))
+    : eq(contentItems.siteId, siteId)
+
+  // Keyset pagination in chunks of 500 keeps D1 query memory & Worker heap bounded.
+  async function* iterateContentChunks() {
+    if (type && !matchedType) return
+    let cursor: string | null = null
+    let yielded = 0
+    while (yielded < EXPORT_MAX_ITEMS) {
+      const batchSize = Math.min(EXPORT_CHUNK_SIZE, EXPORT_MAX_ITEMS - yielded)
+      const rows: (typeof contentItems.$inferSelect)[] = await db.query.contentItems.findMany({
+        where: cursor ? and(baseWhere, gt(contentItems.id, cursor)) : baseWhere,
+        orderBy: [asc(contentItems.id)],
+        limit: batchSize,
       })
+      if (!rows.length) break
+      yield rows
+      yielded += rows.length
+      if (rows.length < batchSize) break
+      cursor = rows[rows.length - 1]!.id
+    }
+  }
+
+  const suffix = type ? `-${type.replace(/[^\w-]/g, '')}` : ''
+
+  if (format === 'markdown') {
+    setHeader(event, 'Content-Type', 'application/zip')
+    setHeader(event, 'Content-Disposition', `attachment; filename="content-export${suffix}-markdown.zip"`)
+
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
+    const writer = writable.getWriter()
+    let pending: Promise<void> = Promise.resolve()
+    let zipError: Error | null = null
+    const zip = new Zip((err, chunk) => {
+      if (err) {
+        zipError = err
+        return
+      }
+      pending = pending.then(() => writer.write(chunk))
+    })
+
+    waitUntil(event, (async () => {
+      let exportedCount = 0
+      const usedPaths = new Set<string>()
+      try {
+        for await (const chunkRows of iterateContentChunks()) {
+          for (const item of chunkRows) {
+            exportedCount++
+            const typeSlug = sanitizePathSegment(typeSlugById.get(item.typeId) ?? 'content')
+            const safeSlug = sanitizePathSegment(item.slug || item.id)
+            const localeTag = item.locale && item.locale !== 'en' ? `.${sanitizePathSegment(item.locale)}` : ''
+            let path = `${typeSlug}/${safeSlug}${localeTag}.md`
+            let n = 2
+            while (usedPaths.has(path)) {
+              path = `${typeSlug}/${safeSlug}${localeTag}-${n++}.md`
+            }
+            usedPaths.add(path)
+
+            const url = typeSlug === 'page'
+              ? `/${item.slug}`
+              : typeSlug === 'post'
+                ? `/blog/${item.slug}`
+                : `/${typeSlug}/${item.slug}`
+            const md = pageToMarkdown({
+              title: item.title,
+              url,
+              description: item.seoDescription || item.excerpt,
+              publishedAt: item.publishedAt,
+              updatedAt: item.updatedAt,
+              locale: item.locale,
+            }, item.content)
+
+            const entry = new ZipDeflate(path, { level: 1 })
+            zip.add(entry)
+            entry.push(strToU8(md), true)
+            await pending
+            if (zipError) throw zipError
+          }
+        }
+        zip.end()
+        await pending
+        if (zipError) throw zipError
+        await writer.close()
+        await writeAuditLog(event, userId, {
+          action: 'export',
+          resource: 'content',
+          after: { format, type: type ?? 'all', count: exportedCount },
+        })
+      } catch (err) {
+        console.error('[export/content] Streaming markdown zip failed:', err)
+        await writer.abort(err).catch(() => {})
+      }
+    })())
+
+    return sendStream(event, readable)
+  }
+
+  const items: typeof contentItems.$inferSelect[] = []
+  for await (const chunkRows of iterateContentChunks()) {
+    items.push(...chunkRows)
+  }
 
   await writeAuditLog(event, userId, {
     action: 'export',
     resource: 'content',
     after: { format, type: type ?? 'all', count: items.length },
   })
-
-  const suffix = type ? `-${type.replace(/[^\w-]/g, '')}` : ''
 
   if (format === 'csv') {
     const header = [
@@ -82,42 +175,6 @@ export default defineEventHandler(async (event) => {
     setHeader(event, 'Content-Type', 'text/csv; charset=utf-8')
     setHeader(event, 'Content-Disposition', `attachment; filename="content-export${suffix}.csv"`)
     return [header, ...rows].join('\n')
-  }
-
-  if (format === 'markdown') {
-    const files: Record<string, Uint8Array> = {}
-    const usedPaths = new Set<string>()
-    for (const item of items) {
-      const typeSlug = sanitizePathSegment(typeSlugById.get(item.typeId) ?? 'content')
-      const safeSlug = sanitizePathSegment(item.slug || item.id)
-      const localeTag = item.locale && item.locale !== 'en' ? `.${sanitizePathSegment(item.locale)}` : ''
-      let path = `${typeSlug}/${safeSlug}${localeTag}.md`
-      let n = 2
-      while (usedPaths.has(path)) {
-        path = `${typeSlug}/${safeSlug}${localeTag}-${n++}.md`
-      }
-      usedPaths.add(path)
-
-      const url = typeSlug === 'page'
-        ? `/${item.slug}`
-        : typeSlug === 'post'
-          ? `/blog/${item.slug}`
-          : `/${typeSlug}/${item.slug}`
-      const md = pageToMarkdown({
-        title: item.title,
-        url,
-        description: item.seoDescription || item.excerpt,
-        publishedAt: item.publishedAt,
-        updatedAt: item.updatedAt,
-        locale: item.locale,
-      }, item.content)
-      files[path] = strToU8(md)
-    }
-
-    const archive = zipSync(files, { level: 6 })
-    setHeader(event, 'Content-Type', 'application/zip')
-    setHeader(event, 'Content-Disposition', `attachment; filename="content-export${suffix}-markdown.zip"`)
-    return archive
   }
 
   // Strip internal preview secrets and page password hashes before exporting JSON.

@@ -257,4 +257,13 @@ export async function seedSetting(db: TestDb, siteId: string, key: string, value
     value,
     updatedAt: sql`(datetime('now'))`,
   }).onConflictDoNothing()
+
+  try {
+    const mod = await import('../../server/utils/settings')
+    if (typeof mod.clearSettingsCache === 'function') {
+      mod.clearSettingsCache()
+    }
+  } catch {
+    // Partially mocked settings module in tests that don't export clearSettingsCache.
+  }
 }

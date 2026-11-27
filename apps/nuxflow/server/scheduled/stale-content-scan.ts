@@ -1,8 +1,8 @@
 import { useRuntimeConfig } from 'nitropack/runtime'
 import { getFallbackEnv } from '../utils/cf-env'
 import { useDb } from '../utils/db'
-import { contentItems, notifications, siteSettings } from '@nuxflow/db/schema'
-import { and, eq, lt, sql } from 'drizzle-orm'
+import { contentItems, notifications, siteSettings, sites } from '@nuxflow/db/schema'
+import { and, eq, isNotNull, lt, notInArray, or, sql } from 'drizzle-orm'
 import { sendNotification } from '../utils/notify'
 import { createSystemEvent } from '../utils/system-event'
 
@@ -55,12 +55,42 @@ export const scanStaleContent = async () => {
   const earliestCutoff = new Date(nowMs - minThreshold * 86_400_000).toISOString().replace('T', ' ').slice(0, 19)
   const cooldownCutoff = new Date(nowMs - RENOTIFY_COOLDOWN_DAYS * 86_400_000).toISOString().replace('T', ' ').slice(0, 19)
 
+  // Fetch recently notified items FIRST so we can exclude them in SQL and never let the
+  // same 50 notified items occupy the LIMIT 50 window for 30 days.
+  const recentlyNotified = await db.query.notifications.findMany({
+    where: and(
+      eq(notifications.type, 'stale_content'),
+      sql`datetime(${notifications.createdAt}) > datetime(${cooldownCutoff})`,
+    ),
+    columns: { data: true },
+  })
+  const alreadyNotifiedIds = [
+    ...new Set(
+      recentlyNotified
+        .map(n => (n.data as { contentItemId?: string } | null)?.contentItemId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  ]
+
+  const disabledSiteIds = [...staleDaysBySite.entries()]
+    .filter(([, days]) => days === 0)
+    .map(([siteId]) => siteId)
+  const closedSubquery = db.select({ id: sites.id }).from(sites).where(or(eq(sites.status, 'suspended'), isNotNull(sites.moveState)))
+
   const candidateItems = await db.query.contentItems.findMany({
-    where: and(eq(contentItems.status, 'published'), lt(contentItems.updatedAt, earliestCutoff)),
+    where: and(
+      eq(contentItems.status, 'published'),
+      lt(contentItems.updatedAt, earliestCutoff),
+      isNotNull(contentItems.authorId),
+      notInArray(contentItems.siteId, closedSubquery),
+      disabledSiteIds.length && disabledSiteIds.length <= 90 ? notInArray(contentItems.siteId, disabledSiteIds) : undefined,
+      alreadyNotifiedIds.length && alreadyNotifiedIds.length <= 90 ? notInArray(contentItems.id, alreadyNotifiedIds) : undefined,
+    ),
     columns: { id: true, siteId: true, authorId: true, title: true, slug: true, updatedAt: true },
-    limit: MAX_ITEMS_PER_RUN,
+    limit: MAX_ITEMS_PER_RUN * 2,
   })
 
+  const alreadyNotifiedSet = new Set(alreadyNotifiedIds)
   const staleItems = candidateItems
     .map(item => ({ item, staleDays: staleDaysBySite.get(item.siteId) ?? defaultStaleDays }))
     .filter(({ item, staleDays }) => {
@@ -71,24 +101,9 @@ export const scanStaleContent = async () => {
 
   if (!staleItems.length) return { flagged: 0, notified: 0 }
 
-  // One query for every recent stale-content notification (across every site — this task
-  // runs instance-wide, not per-site) rather than one existence-check query per stale item.
-  const recentlyNotified = await db.query.notifications.findMany({
-    where: and(
-      eq(notifications.type, 'stale_content'),
-      sql`datetime(${notifications.createdAt}) > datetime(${cooldownCutoff})`,
-    ),
-    columns: { data: true },
-  })
-  const alreadyNotifiedIds = new Set(
-    recentlyNotified
-      .map(n => (n.data as { contentItemId?: string } | null)?.contentItemId)
-      .filter((id): id is string => Boolean(id)),
-  )
-
   // authorId is nullable (author account may have been deleted since — see users.ts's
   // ON DELETE SET NULL) — nothing to notify in that case.
-  const toNotify = staleItems.filter(({ item }) => item.authorId && !alreadyNotifiedIds.has(item.id))
+  const toNotify = staleItems.filter(({ item }) => item.authorId && !alreadyNotifiedSet.has(item.id)).slice(0, MAX_ITEMS_PER_RUN)
   if (!toNotify.length) return { flagged: staleItems.length, notified: 0 }
 
   // Through sendNotification, so the author's email/push preferences for this type apply and

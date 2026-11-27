@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { TermArchive } from '#shared/lib/listing-types'
-import type { PublicSite } from '#shared/lib/public-site-types'
 import { localizeSiteName, localizeTaxonomyName, localizeTermName } from '#shared/lib/site-translations'
 import { NuxImage } from '@nuxflow/canvas'
 
@@ -17,7 +16,7 @@ const PER_PAGE = 10
 // locales identify the translated case up front (no wasted taxonomy lookup); anything else
 // that isn't a real taxonomy archive falls back to the content page renderer, which 404s
 // properly if there's no content either.
-const { data: site } = await useFetch<PublicSite>('/api/public/site', { headers: useRequestHeaders(['host']) })
+const { data: site } = await usePublicSite()
 const isLocalePath = (site.value?.locales ?? []).includes(taxonomySlug)
 
 const { data, error } = await useFetch<TermArchive>(`/api/public/taxonomy/${taxonomySlug}/${termSlug}`, {

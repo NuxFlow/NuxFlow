@@ -8,7 +8,7 @@ import type { Db } from './types'
  * Contact, Privacy…). `termIds` narrows the feed to items tagged with any of them (a
  * per-term feed), of any type, matching that term's archive page.
  */
-export async function getPublishedPostsForFeed(db: Db, siteId: string, limit = 20, termIds?: string[]) {
+export async function getPublishedPostsForFeed(db: Db, siteId: string, limit = 20, termIds?: string[], includeContent = true) {
   return db
     .select({
       id: contentItems.id,
@@ -17,7 +17,7 @@ export async function getPublishedPostsForFeed(db: Db, siteId: string, limit = 2
       locale: contentItems.locale,
       sourceItemId: contentItems.sourceItemId,
       excerpt: contentItems.excerpt,
-      content: contentItems.content,
+      ...(includeContent ? { content: contentItems.content } : {}),
       ogImage: contentItems.ogImage,
       publishedAt: contentItems.publishedAt,
       updatedAt: contentItems.updatedAt,

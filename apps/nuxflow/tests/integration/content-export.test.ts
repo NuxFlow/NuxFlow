@@ -138,8 +138,9 @@ describe('GET /api/v1/export/content', () => {
   })
 
   it('exports a Markdown ZIP with frontmatter and converted content', async () => {
-    const archive = await (exportHandler as Handler)(adminEvent({ format: 'markdown' })) as Uint8Array
-    expect(archive).toBeInstanceOf(Uint8Array)
+    const stream = await (exportHandler as Handler)(adminEvent({ format: 'markdown' })) as ReadableStream<Uint8Array>
+    expect(stream).toBeInstanceOf(ReadableStream)
+    const archive = new Uint8Array(await new Response(stream).arrayBuffer())
     const files = unzipSync(archive)
     expect(Object.keys(files).sort()).toEqual(['page/about.md', 'post/launch-day.fr.md'])
 

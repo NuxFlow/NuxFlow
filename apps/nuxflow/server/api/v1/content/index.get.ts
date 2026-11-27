@@ -125,7 +125,7 @@ export default defineEventHandler(async (event) => {
 
   if (query.updatedAfter) {
     const items = await db.query.contentItems.findMany({
-      where, orderBy: [desc(contentItems.updatedAt)], columns,
+      where, orderBy: [desc(contentItems.updatedAt)], columns, limit: 500,
     })
     return { items, type, page, limit } satisfies ContentListResponse
   }

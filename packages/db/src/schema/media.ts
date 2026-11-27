@@ -41,6 +41,8 @@ export const media = sqliteTable('media', {
 }, (t) => [
   index('idx_media_site_folder').on(t.siteId, t.folderId),
   index('idx_media_folder').on(t.folderId),
+  index('idx_media_site_url').on(t.siteId, t.url),
+  index('idx_media_site_created').on(t.siteId, t.createdAt),
 ])
 
 export const mediaFolders = sqliteTable('media_folders', {
@@ -93,4 +95,7 @@ export const videoAssets = sqliteTable('video_assets', {
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_video_assets_site').on(t.siteId),
+  index('idx_video_assets_site_stream').on(t.siteId, t.cloudflareStreamId),
+  index('idx_video_assets_stuck').on(t.status, t.createdAt).where(sql`${t.status} IN ('processing', 'uploading')`),
+  index('idx_video_assets_platform').on(t.siteId).where(sql`${t.streamAccount} = 'platform'`),
 ])

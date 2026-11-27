@@ -1,6 +1,6 @@
 import { defineEventHandler, getRouterParam } from 'h3'
 import { requireSiteId } from '../../../../utils/site-context'
-import { useDb } from '../../../../utils/db'
+import { useReplicaDb } from '../../../../utils/db'
 import { requireRole } from '../../../../utils/permissions'
 import { getContentItemOrThrow } from '../../../../utils/content-queries'
 import { checkContentAccess } from '../../../../utils/content-access'
@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
   const itemId = getRouterParam(event, 'id')!
 
-  const db = useDb(event)
+  const db = useReplicaDb(event)
 
   // Pending/spam comments are for moderators only — the same editor floor as the
   // moderation routes (api/v1/comments/**). Any site role used to be enough, which showed
@@ -56,6 +56,7 @@ export default defineEventHandler(async (event) => {
       canModerate ? inArray(comments.status, ['approved', 'pending']) : eq(comments.status, 'approved'),
     ))
     .orderBy(desc(comments.createdAt))
+    .limit(200)
 
   return { comments: rows }
 })

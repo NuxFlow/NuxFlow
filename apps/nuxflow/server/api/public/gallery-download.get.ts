@@ -2,6 +2,7 @@ import { sendStream, defineEventHandler, setHeader } from 'h3'
 import { Zip, ZipPassThrough } from 'fflate'
 import { z } from 'zod'
 import { rateLimit } from '../../utils/rate-limit'
+import { waitUntil } from '../../utils/cf-env'
 import {
   MAX_GALLERY_ZIP_BYTES,
   MAX_GALLERY_ZIP_FILES,
@@ -77,7 +78,7 @@ export default defineEventHandler(async (event) => {
     pending = pending.then(() => writer.write(chunk))
   })
 
-  void (async () => {
+  waitUntil(event, (async () => {
     try {
       let total = 0
       for (const file of files) {
@@ -86,18 +87,22 @@ export default defineEventHandler(async (event) => {
         const entry = new ZipPassThrough(file.name)
         zip.add(entry)
         const reader = body.getReader()
-        for (;;) {
-          const { done, value } = await reader.read()
-          if (done) break
-          total += value.byteLength
-          // The size column is what the pre-check trusted; stop if the files disagree.
-          if (total > MAX_GALLERY_ZIP_BYTES) throw new Error('Gallery exceeds the download size limit.')
-          entry.push(value)
+        try {
+          for (;;) {
+            const { done, value } = await reader.read()
+            if (done) break
+            total += value.byteLength
+            // The size column is what the pre-check trusted; stop if the files disagree.
+            if (total > MAX_GALLERY_ZIP_BYTES) throw new Error('Gallery exceeds the download size limit.')
+            entry.push(value)
+            await pending
+            if (zipError) throw zipError
+          }
+          entry.push(new Uint8Array(0), true)
           await pending
-          if (zipError) throw zipError
+        } finally {
+          await reader.cancel().catch(() => {})
         }
-        entry.push(new Uint8Array(0), true)
-        await pending
       }
       zip.end()
       await pending
@@ -110,7 +115,7 @@ export default defineEventHandler(async (event) => {
       console.error('[gallery-download] Streaming the zip failed:', err)
       await writer.abort(err).catch(() => {})
     }
-  })()
+  })())
 
   return sendStream(event, readable)
 })

@@ -24,10 +24,7 @@ import {
 // - on phones it's always a small bar at the bottom, never a full-screen takeover
 // - closing it keeps it away for `hideDays`
 
-const { data: site } = useFetch<PublicSite>('/api/public/site', {
-  key: 'nuxflow-public-site',
-  headers: useRequestHeaders(['host']),
-})
+const { data: site } = usePublicSite()
 
 const { loggedIn } = useUserSession()
 const route = useRoute()

@@ -10,9 +10,7 @@ const logoHeightClass = computed(() => {
   return 'h-8'
 })
 
-const { data: site } = await useFetch<PublicSite>('/api/public/site', {
-  headers: useRequestHeaders(['host']),
-})
+const { data: site } = await usePublicSite()
 // The page's language's own menu when it has one (or the site's, with links to that
 // language's translations) — see /api/public/menus/[location].
 const menuLocaleQuery = useMenuLocaleQuery()

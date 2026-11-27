@@ -16,7 +16,7 @@ export const syncPoolDirectory = async () => {
   const event = createSystemEvent({ env: getFallbackEnv() })
   if (!poolBindings(event).length) return { skipped: 'no pools' }
   if (!(await isHostingPlatform(useDb(event)))) return { skipped: 'hosting off' }
-  const result = await syncSiteDirectory(event)
+  const result = await syncSiteDirectory(event, { reconcileKv: false })
   if (result.conflicts.length || result.unreachable.length) {
     console.warn('[pool-directory-sync]', JSON.stringify({ conflicts: result.conflicts, unreachable: result.unreachable }))
   }

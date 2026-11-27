@@ -1,5 +1,6 @@
 <script setup lang="ts">
 const { isSupported, isSubscribed, isLoading, error: pushError, subscribe, refreshStatus } = usePushNotifications()
+const { data: site } = usePublicSite()
 
 // Cookie persists the "maybe later" dismissal for 30 days
 const dismissed = useCookie('nuxflow_push_dismissed', { maxAge: 60 * 60 * 24 * 30 })
@@ -20,12 +21,9 @@ onMounted(async () => {
   const iosPrompt = isIosSafariOutsideStandalone() && !isSupported.value
   if (!isSupported.value && !iosPrompt) return
 
-  // Only show if VAPID is configured on this site
-  try {
-    const { publicKey } = await $fetch<{ publicKey: string | null }>('/api/v1/push/vapid-public-key')
-    if (!publicKey) return
-    vapidConfigured.value = true
-  } catch { return }
+  // Only show if VAPID is configured on this site (bundled in /api/public/site)
+  if (!site.value?.vapidPublicKey) return
+  vapidConfigured.value = true
 
   if (iosPrompt) {
     iosNeedsInstall.value = true

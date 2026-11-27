@@ -22,6 +22,7 @@ export async function deleteSiteFromControlPlane(
   event: H3Event,
   siteId: string,
   actorUserId: string | null,
+  opts: { skipSync?: boolean } = {},
 ): Promise<SiteDeletionResult | null> {
   await assertSiteNotMoving(useDb(event), siteId)
 
@@ -45,7 +46,7 @@ export async function deleteSiteFromControlPlane(
   // The pool can't reach Cloudflare, so the site's own domains are removed from it here.
   const leftoverDomains = await removePoolSiteDomains(event, pool.poolId, siteId)
   const result = await callPool(pool.stub.deleteSite({ protocol: POOL_PROTOCOL, siteId, actorUserId }), `pool ${pool.poolId}`)
-  await syncSiteDirectory(event)
+  if (!opts.skipSync) await syncSiteDirectory(event)
   // The pool erased its copies of the site's people; their accounts are here, and go too
   // when nothing else needs them (as for this Worker's own sites).
   if (result.people) await deleteUnneededAccounts(event, siteId, result.people)

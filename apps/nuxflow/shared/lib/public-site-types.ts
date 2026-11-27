@@ -58,6 +58,8 @@ export interface PublicSite {
   showFooterSocial: boolean
   /** Empty when Turnstile isn't set up: forms then skip the challenge. */
   turnstileSiteKey: string | null
+  /** VAPID public key for browser push notifications, or null when unconfigured. */
+  vapidPublicKey: string | null
   /** A dynamic plugin's block that replaces the built-in header or footer (Admin → Themes). */
   headerBlockId: string | null
   footerBlockId: string | null

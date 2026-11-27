@@ -84,8 +84,9 @@ describe('07.page-cache middleware (read side)', () => {
 
     const event = mkEvent() as unknown as { _responseHeaders: Record<string, string>; _status?: number }
     const result = await (pageCacheMiddleware as MiddlewareFn)(event as unknown as H3Event)
+    const body = result instanceof ReadableStream ? await new Response(result).text() : result
 
-    expect(result).toBe('<html>cached page</html>')
+    expect(body).toBe('<html>cached page</html>')
     expect(event._status).toBe(200)
     expect(event._responseHeaders['Content-Type']).toBe('text/html; charset=utf-8')
     expect(event._responseHeaders['X-NuxFlow-Page-Cache']).toBe('HIT')
@@ -118,8 +119,9 @@ describe('07.page-cache middleware (read side)', () => {
     vi.stubGlobal('caches', { default: { match } })
 
     const result = await (pageCacheMiddleware as MiddlewareFn)(mkEvent({ cookies: { _ga: 'GA1.1', nuxflow_consent: '%7B%7D' } }))
+    const body = result instanceof ReadableStream ? await new Response(result).text() : result
 
-    expect(result).toBe('<html>cached</html>')
+    expect(body).toBe('<html>cached</html>')
   })
 
   it('falls through gracefully when cache.match() throws', async () => {

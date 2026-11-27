@@ -1,6 +1,6 @@
 import { useDb } from '../utils/db'
 import { videoAssets } from '@nuxflow/db/schema'
-import { and, count, eq, lt, or } from 'drizzle-orm'
+import { and, eq, lt, or } from 'drizzle-orm'
 
 // Cloudflare Stream processing normally finishes within minutes. A video_assets row
 // stuck at status:'processing' past this TTL means the registration lookup succeeded
@@ -27,15 +27,8 @@ export const reconcileStuckVideos = async () => {
     and(eq(videoAssets.status, 'uploading'), lt(videoAssets.createdAt, uploadCutoff)),
   )
 
-  const [row] = await db
-    .select({ value: count() })
-    .from(videoAssets)
-    .where(where)
-
-  const reconciled = row?.value ?? 0
-  if (reconciled > 0) {
-    await db.update(videoAssets).set({ status: 'failed' }).where(where)
-  }
+  const res = await db.update(videoAssets).set({ status: 'failed' }).where(where)
+  const reconciled = Number((res as { meta?: { changes?: number }; rowsAffected?: number }).meta?.changes ?? (res as { rowsAffected?: number }).rowsAffected ?? 0)
 
   return { reconciled }
 }

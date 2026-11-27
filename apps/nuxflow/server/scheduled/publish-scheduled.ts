@@ -37,6 +37,7 @@ export const publishScheduled = async (cloudflare?: ScheduledCloudflareContext) 
   const due = await db.query.contentItems.findMany({
     where,
     columns: { id: true, siteId: true, slug: true, title: true, excerpt: true, seoDescription: true, locale: true, sourceItemId: true, typeId: true, metaRobots: true, visibility: true },
+    limit: 50,
   })
 
   if (due.length > 0) {

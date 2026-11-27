@@ -42,7 +42,7 @@ export async function getThemeCSS(event: H3Event, siteId: string, themeId: strin
   // resolving a base theme by id alone) falls back to reading it here.
   const version = knownVersion ?? await getThemeCssVersion(event, siteId, themeId)
 
-  const raw = await kv.get(themeCssKey(siteId, themeId, version))
+  const raw = await kv.get(themeCssKey(siteId, themeId, version), { cacheTtl: 86400 })
   // Sanitize on read too (not just on write), so nothing that reached KV by any other
   // route is ever injected unsanitized — cached sanitized so this cost is paid once per
   // TTL window (60s) instead of on every single SSR request.

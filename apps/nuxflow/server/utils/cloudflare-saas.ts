@@ -48,6 +48,7 @@ async function call<T>(cfg: SaasConfig, method: string, path: string, body?: unk
     method,
     headers: { 'authorization': `Bearer ${cfg.apiToken}`, 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(10_000),
   })
   let json: { success?: boolean, result?: T, errors?: { code: number, message: string }[] }
   try {

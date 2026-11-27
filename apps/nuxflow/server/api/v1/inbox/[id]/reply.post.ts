@@ -6,7 +6,7 @@ import { emailMessages, mailboxes } from '@nuxflow/db/schema'
 import { useDb } from '../../../../utils/db'
 import { scopedById } from '../../../../utils/db-helpers'
 import { requireRole } from '../../../../utils/permissions'
-import { parseBody } from '../../../../utils/validate'
+import { assertContentLength, parseBody } from '../../../../utils/validate'
 import { getEmailMessageOrThrow, storeOutboundAttachments, textToEmailHtml, validateOutboundAttachments, type MultipartFilePart } from '../../../../utils/inbox'
 import { loadEmailConfig, sendEmailWithConfig, escapeHtml, type EmailOutboundAttachment } from '../../../../utils/email'
 import { parseRecipient, makeSnippet, CATCH_ALL_LOCAL_PART, MAX_REPLY_RECIPIENTS, MAX_TYPED_CC } from '../../../../utils/inbound-email'
@@ -39,6 +39,7 @@ async function parseReplyPayload(event: Parameters<typeof parseBody>[0]): Promis
   if (!ct.toLowerCase().startsWith('multipart/form-data')) {
     return { body: await parseBody(event, bodySchema), attachments: [] }
   }
+  assertContentLength(event, 15 * 1024 * 1024, 'Attachments cannot exceed 15 MB in total.')
   const parts = await readMultipartFormData(event)
   if (!parts) badRequest('Missing form data')
   const fields: Record<string, string> = {}

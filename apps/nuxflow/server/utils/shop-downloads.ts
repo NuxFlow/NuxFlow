@@ -103,6 +103,9 @@ export function downloadState(line: { downloads: number }, paidAt: string, limit
  * so two clicks at once can't get past the limit.
  */
 export async function serveDownload(event: H3Event, lineId: string, token: string): Promise<Response> {
+  if (event.method === 'HEAD') {
+    httpError({ status: 405, message: 'Method not allowed' })
+  }
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const valid = /^[0-9a-f]{64}$/.test(token) && constantTimeEqualHex(await downloadToken(siteId, lineId), token)

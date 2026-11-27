@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { PublicSite } from '#shared/lib/public-site-types'
 import type { PublicPage } from '#shared/lib/public-page-types'
 
 // `cookie` is forwarded so a draft-preview cookie (api/preview/[token].get.ts) reaches the
@@ -11,7 +10,7 @@ const { data: page, error: pageError } = await useFetch<PublicPage>('/api/public
 // screen as any other page, rendered by PublicContentPage. Only a missing homepage (404)
 // gets the "nothing here yet" page below.
 const homepageGated = computed(() => [401, 402].includes(pageError.value?.statusCode ?? 0))
-const { data: site } = await useFetch<PublicSite>('/api/public/site', { headers: useRequestHeaders(['host']) })
+const { data: site } = await usePublicSite()
 
 const hasCustomContent = computed(() =>
   page.value !== null && page.value?.content !== null && page.value?.content !== undefined,

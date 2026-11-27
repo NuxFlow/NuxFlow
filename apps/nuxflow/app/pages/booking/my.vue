@@ -1,14 +1,10 @@
 <script setup lang="ts">
 import type { MyBookings } from '#shared/lib/booking-types'
-import type { PublicSite } from '#shared/lib/public-site-types'
 // Someone's bookings and passes, with no account: an emailed, signed link is what proves
 // the address. Without one, the page offers to send it.
 useSeoMeta({ title: 'My bookings and passes', robots: 'noindex,nofollow' })
 
-const { data: site } = useFetch<PublicSite>('/api/public/site', {
-  key: 'nuxflow-public-site',
-  headers: useRequestHeaders(['host']),
-})
+const { data: site } = usePublicSite()
 
 const route = useRoute()
 const linkEmail = computed(() => (typeof route.query.email === 'string' ? route.query.email : ''))

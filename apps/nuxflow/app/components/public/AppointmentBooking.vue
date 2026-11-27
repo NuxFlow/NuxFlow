@@ -14,10 +14,7 @@ const props = defineProps<{ block: string; askPhone?: boolean }>()
 /** The free times, plus the intake form the route adds when the page asks for one. */
 type FreeTimes = AppointmentFreeTimes & { intake: PublicIntakeForm | null }
 
-const { data: site } = useFetch<PublicSite>('/api/public/site', {
-  key: 'nuxflow-public-site',
-  headers: useRequestHeaders(['host']),
-})
+const { data: site } = usePublicSite()
 const { user } = useUserSession()
 const uid = useId()
 

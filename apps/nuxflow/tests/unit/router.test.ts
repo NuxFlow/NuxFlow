@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
-import { pickTarget, DIRECTORY_CACHE_TTL_SECONDS, type RouterEnv } from '../../../../packages/router/src/route'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { pickTarget, resetDirectoryCache, DIRECTORY_CACHE_TTL_SECONDS, type RouterEnv } from '../../../../packages/router/src/route'
 import { directoryKey, normalizeHostname } from '../../shared/lib/pool-id'
 
 function fetcher(name: string) {
@@ -17,6 +17,10 @@ function env(directory: Record<string, string>, extra: Record<string, unknown> =
 const req = (url: string) => new Request(url)
 
 describe('front-door router', () => {
+  beforeEach(() => {
+    resetDirectoryCache()
+  })
+
   it('sends an address in the directory to its pool', async () => {
     const { env: e } = env({ [directoryKey('client.example')]: 'clientx' })
     const { poolId, target } = await pickTarget(req('https://client.example/about'), e)
@@ -55,5 +59,16 @@ describe('front-door router', () => {
   it('normalizes host names like the directory does', () => {
     expect(normalizeHostname(' Shop.Example.COM.:443 ')).toBe('shop.example.com')
     expect(directoryKey('WWW.Example.com')).toBe('pool-route:www.example.com')
+  })
+
+  it('caches directory lookups in isolate memory and skips KV for shared immutable assets', async () => {
+    const { env: e, get } = env({ [directoryKey('cached.example')]: 'clientx' })
+    await pickTarget(req('https://cached.example/page-1'), e)
+    await pickTarget(req('https://cached.example/page-2'), e)
+    expect(get).toHaveBeenCalledTimes(1)
+
+    const asset = await pickTarget(req('https://cached.example/_nuxt/app.js'), e)
+    expect(asset.target).toBe(e.CONTROL_PLANE)
+    expect(get).toHaveBeenCalledTimes(1)
   })
 })

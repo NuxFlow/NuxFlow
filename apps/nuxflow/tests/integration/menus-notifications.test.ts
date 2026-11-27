@@ -16,6 +16,7 @@ import type * as CfEnv from '../../server/utils/cf-env'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
+  useReplicaDb: () => getCurrentTestDb(),
   getD1: () => null,
 }))
 

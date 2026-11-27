@@ -77,18 +77,22 @@ export default defineEventHandler(async (event) => {
     const entry = new ZipPassThrough(path)
     zip.add(entry)
     const reader = body.getReader()
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      limit.bytes += value.byteLength
-      // The size column is what the pre-check above trusted; stop if the files disagree.
-      if (limit.bytes > MAX_RAW_MEDIA_BYTES) throw new Error('Backup exceeds 100 MB of media.')
-      entry.push(value)
+    try {
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        limit.bytes += value.byteLength
+        // The size column is what the pre-check above trusted; stop if the files disagree.
+        if (limit.bytes > MAX_RAW_MEDIA_BYTES) throw new Error('Backup exceeds 100 MB of media.')
+        entry.push(value)
+        await pending
+        if (zipError) throw zipError
+      }
+      entry.push(new Uint8Array(0), true)
       await pending
-      if (zipError) throw zipError
+    } finally {
+      await reader.cancel().catch(() => {})
     }
-    entry.push(new Uint8Array(0), true)
-    await pending
   }
 
   // Opens a media file for reading, or returns null to leave it out (zipPath stays null).
@@ -136,9 +140,9 @@ export default defineEventHandler(async (event) => {
       }
 
       // Last, so it records the zipPath of every file that made it in.
-      const json = new ZipDeflate('backup.json', { level: 6 })
+      const json = new ZipDeflate('backup.json', { level: 1 })
       zip.add(json)
-      json.push(new TextEncoder().encode(JSON.stringify(backup, null, 2)), true)
+      json.push(new TextEncoder().encode(JSON.stringify(backup)), true)
       zip.end()
       await pending
       if (zipError) throw zipError

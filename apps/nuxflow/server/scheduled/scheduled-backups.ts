@@ -1,5 +1,5 @@
 import { getFallbackEnv } from '../utils/cf-env'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNull } from 'drizzle-orm'
 import { siteSettings, sites } from '@nuxflow/db/schema'
 import { useDb } from '../utils/db'
 import { createSystemEvent } from '../utils/system-event'
@@ -32,15 +32,18 @@ export const runScheduledBackups = async (now = new Date()): Promise<ScheduledBa
   })
     .from(siteSettings)
     .innerJoin(sites, eq(sites.id, siteSettings.siteId))
-    .where(eq(siteSettings.key, BACKUP_SCHEDULE_KEY))
+    .where(and(eq(siteSettings.key, BACKUP_SCHEDULE_KEY), eq(sites.status, 'active'), isNull(sites.moveState)))
+
+  const due = rows
+    .map(row => ({ row, config: normalizeBackupSchedule(row.value) }))
+    .filter(({ config }) => isBackupDue(config, now))
+    .sort((a, b) => (a.config.lastRunAt ?? '').localeCompare(b.config.lastRunAt ?? ''))
 
   const created: string[] = []
   const failed: Array<{ siteId: string; error: string }> = []
 
-  for (const row of rows) {
+  for (const { row, config } of due) {
     if (created.length + failed.length >= MAX_BACKUPS_PER_RUN) break
-    const config = normalizeBackupSchedule(row.value)
-    if (!isBackupDue(config, now)) continue
 
     const event = createSystemEvent({ env: getFallbackEnv(), siteId: row.siteId, host: row.domain })
     try {

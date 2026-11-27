@@ -12,16 +12,26 @@ export type Db = ReturnType<typeof drizzle<typeof schema>>
 // so later calls (e.g. from scheduled tasks with no live event) can still
 // find a binding via the globalThis fallback below.
 let _d1: unknown = null
+const _dbCache = new WeakMap<object, Db>()
 
 // Pass the H3Event explicitly so Cloudflare D1 binding is always accessible —
 // useEvent() does not reliably propagate event context in CF Workers utility functions.
 export function useDb(event?: H3Event): Db {
   const d1 = resolveD1Binding(event)
+  const cached = _dbCache.get(d1 as object)
+  if (cached) return cached
   // d1 is read from several untyped sources in resolveD1Binding (event context, globalThis
   // fallback, module cache) — TS can't prove it's a real D1Database through that chain, but
   // the caller-facing guarantee (throw inside resolveD1Binding if absent) is the actual
   // safety check.
-  return drizzle(d1 as D1Database, { schema })
+  const db = drizzle(d1 as D1Database, { schema })
+  _dbCache.set(d1 as object, db)
+  return db
+}
+
+/** Populates the module-level D1 binding reference without constructing a Drizzle wrapper. */
+export function warmD1Binding(event?: H3Event): void {
+  resolveD1Binding(event)
 }
 
 // Read-replica Drizzle instance for anonymous, read-only, latency-insensitive-to-staleness
@@ -54,9 +64,13 @@ export function useDb(event?: H3Event): Db {
 // no-op wrapper that routes to the primary anyway — so this is always safe to call
 // regardless of plan/environment, and starts paying off the moment an operator enables it.
 export function useReplicaDb(event?: H3Event): Db {
+  const ctx = event?.context as { _replicaDb?: Db } | undefined
+  if (ctx?._replicaDb) return ctx._replicaDb
   const d1 = resolveD1Binding(event)
   const session = (d1 as D1Database).withSession('first-unconstrained')
-  return drizzle(session as unknown as D1Database, { schema })
+  const db = drizzle(session as unknown as D1Database, { schema })
+  if (ctx) ctx._replicaDb = db
+  return db
 }
 
 function resolveD1Binding(event?: H3Event): unknown {

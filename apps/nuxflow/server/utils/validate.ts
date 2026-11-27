@@ -1,6 +1,22 @@
-import { getQuery, getRequestURL, readBody } from 'h3'
+import { getHeader, getQuery, getRequestURL, readBody } from 'h3'
 import type { H3Event } from 'h3'
 import type { ZodSchema } from 'zod'
+
+/**
+ * Rejects requests whose declared `Content-Length` exceeds `maxBytes` before buffering
+ * the body into Worker RAM (128 MB isolate limit).
+ */
+export function assertContentLength(event: H3Event, maxBytes: number, message?: string): void {
+  const raw = getHeader(event, 'content-length')
+  if (!raw) return
+  const len = Number(raw)
+  if (Number.isFinite(len) && len > maxBytes) {
+    throw httpError({
+      status: 413,
+      message: message ?? `Request body exceeds ${Math.floor(maxBytes / (1024 * 1024))} MB limit`,
+    })
+  }
+}
 
 export async function parseBody<T>(event: H3Event, schema: ZodSchema<T>): Promise<T> {
   const body = await readBody(event)
