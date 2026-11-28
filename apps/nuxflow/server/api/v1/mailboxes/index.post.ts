@@ -10,6 +10,7 @@ import { isValidMailboxLocalPart } from '../../../utils/inbox'
 import { writeAuditLog } from '../../../utils/audit'
 import { created, conflict } from '../../../utils/response'
 import { requireSiteId } from '../../../utils/site-context'
+import { requirePlanFeature } from '../../../utils/hosting-plans'
 
 const bodySchema = z.object({
   localPart: z.string().trim().toLowerCase().min(1).max(64),
@@ -20,6 +21,7 @@ const bodySchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'admin')
+  await requirePlanFeature(event, 'inbox')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const body = await parseBody(event, bodySchema)

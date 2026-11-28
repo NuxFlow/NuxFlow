@@ -7,7 +7,8 @@ import { auditLogs, contentTypes, hostingPlans, hostingSubscriptions, sites, use
 import { useDb, type Db } from './db'
 import { isHostingPlatform } from './hosting-platform'
 import { ENDED_SUBSCRIPTION_STATUSES } from './hosting-hold'
-import { refreshSitesAfterPlanChange, type HostingPlan } from './hosting-plans'
+import { getPlanAllowedFeatures, refreshSitesAfterPlanChange, type HostingPlan } from './hosting-plans'
+import { SITE_FEATURE_KEYS } from '../../shared/lib/site-features'
 import { accountsUrl, isAccountsHost, isCentralAuth } from './accounts-origin'
 import { eventForSite, getPrimarySite, type SiteInfo } from './site-info'
 import { resolveStripeProvider, getStripeProvider } from './payments/resolve'
@@ -223,11 +224,19 @@ export async function listPublicPlans(db: Db): Promise<PublicHostingPlan[]> {
         maxVideoMinutes: p.maxVideoMinutes,
         maxVideoMinutesWatchedPerMonth: p.maxVideoMinutesWatchedPerMonth,
       },
-      features: {
-        imageTransformations: p.allowImageTransformations === true,
-        chatbot: p.allowChatbot === true,
-        shop: p.allowShop === true,
-      },
+      features: (() => {
+        const allowed = getPlanAllowedFeatures(p)
+        const modules = allowed
+          ? SITE_FEATURE_KEYS.filter(k => allowed[k])
+          : [...SITE_FEATURE_KEYS]
+        return {
+          imageTransformations: p.allowImageTransformations === true,
+          chatbot: allowed ? allowed.chatbot : true,
+          shop: allowed ? allowed.shop : true,
+          modules,
+          allowedFeatures: allowed,
+        }
+      })(),
     }))
 }
 

@@ -10,7 +10,7 @@ import { getCfBindings } from '../../../../utils/cf-env'
 import { requireSiteId } from '../../../../utils/site-context'
 import { getClientIp } from '../../../../utils/client-ip'
 import { isDemoMode, DEMO_DISABLED_MESSAGE } from '../../../../utils/demo-mode'
-import { checkPlanLimit } from '../../../../utils/hosting-plans'
+import { checkPlanLimit, requirePlanFeature } from '../../../../utils/hosting-plans'
 import { noticePlanLimitOnce } from '../../../../utils/plan-limit-notice'
 import {
   FORM_SUBMIT_MAX_BODY_BYTES,
@@ -35,6 +35,7 @@ const bodySchema = z.object({
 // intake forms (server/utils/form-submission.ts); files are this route's own.
 export default defineEventHandler(async (event) => {
   await rateLimit(event, { limit: 10, windowMs: 60_000, keyPrefix: 'form-submit' })
+  await requirePlanFeature(event, 'forms')
 
   const db = useDb(event)
   const siteId = requireSiteId(event)

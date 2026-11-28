@@ -41,7 +41,7 @@ vi.mock('../../server/utils/better-auth', () => ({
   clearBetterAuthCache: () => {},
 }))
 
-const { checkPlanLimit, assertWithinPlan, clearHostingPlanCache, limitForRole, planIncludes, planUsage } = await import('../../server/utils/hosting-plans')
+const { checkPlanLimit, assertWithinPlan, clearHostingPlanCache, limitForRole, planIncludes, planUsage, requirePlanFeature } = await import('../../server/utils/hosting-plans')
 const { requireAiSdkModel, withUsageCounting } = await import('../../server/utils/ai-sdk')
 const { sendEmailWithConfig } = await import('../../server/utils/email')
 const { registerAccountForSite } = await import('../../server/utils/registration')
@@ -336,7 +336,7 @@ describe("the site owner's usage card", () => {
   it('shows nothing on the unlimited plan, and only the limits a plan sets plus features', async () => {
     expect(await (sitePlan as Handler)(ev({ session: tenantAdmin() }))).toEqual({ plan: null, limits: [], features: [] })
 
-    await useLimits({ maxAiCallsPerMonth: 100, maxViewsPerMonth: 5000, allowShop: true })
+    await useLimits({ maxAiCallsPerMonth: 100, maxViewsPerMonth: 5000, allowedFeatures: { shop: true } })
     await setMonthUsage('ai_credits', 40)
     const summary = await (sitePlan as Handler)(ev({ session: tenantAdmin() })) as {
       limits: { key: string; used: number; max: number; kind: string }[]
@@ -347,9 +347,9 @@ describe("the site owner's usage card", () => {
     expect(summary.limits[1]).toMatchObject({ kind: 'soft' })
     expect(summary.features).toEqual(expect.arrayContaining([
       expect.objectContaining({ key: 'shop', included: true }),
-      expect.objectContaining({ key: 'chatbot', included: false }),
       expect.objectContaining({ key: 'imageTransformations', included: false }),
     ]))
+    expect(summary.features.some(f => f.key === 'chatbot')).toBe(false)
   })
 })
 
@@ -442,6 +442,16 @@ describe('visitor AI, inbound email storage, image resizing and database size', 
     await expect(save(true)).resolves.toBeDefined()
     expect(await planIncludes(db, TENANT, 'imageTransformations')).toBe(false)
     await saveSetting(ev(), 'media.enable_image_transformations', null)
+
+    // CMS module entitlements: null = all modules allowed; explicit map restricts excluded ones.
+    await useLimits({ allowedFeatures: null })
+    expect(await planIncludes(db, TENANT, 'events')).toBe(true)
+    await expect(requirePlanFeature(ev(), 'events')).resolves.toBeUndefined()
+
+    await useLimits({ allowedFeatures: { blog: true, forms: true } })
+    expect(await planIncludes(db, TENANT, 'blog')).toBe(true)
+    expect(await planIncludes(db, TENANT, 'events')).toBe(false)
+    await expect(requirePlanFeature(ev(), 'events')).rejects.toMatchObject({ statusCode: 403, data: { code: 'plan_feature', feature: 'events' } })
   })
 
   it('reads database size from the latest nightly snapshot and tells the operator at 80%', async () => {

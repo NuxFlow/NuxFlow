@@ -30,7 +30,7 @@ function switchWorkspace(mode: 'site' | 'server') {
 }
 
 const inboxUnread = useInboxUnreadState()
-const canSeeInbox = computed(() => (roleAtLeast(access.value?.role, 'editor') || !!access.value?.isSuperAdmin) && access.value?.features?.audience !== false)
+const canSeeInbox = computed(() => (roleAtLeast(access.value?.role, 'editor') || !!access.value?.isSuperAdmin) && access.value?.features?.inbox !== false)
 onMounted(() => {
   if (canSeeInbox.value) void fetchInboxUnread()
 })

@@ -274,8 +274,8 @@ crons = ["* * * * *", "0 3 * * *", "0 * * * *"]
 ```
 
 - Every minute: publish scheduled content, and add pages to the smart search index after that index changes.
-- Nightly at 3 AM UTC: prune old logs and revisions, flag stale content, and record each site's usage totals (see [Usage](multi-site.md#usage)).
-- Hourly: release booking places whose time has run out and send the day-before reminders, mark failed video uploads, and, on a hosting platform, check sites against their monthly limits (see [Hosting plans](multi-site.md#hosting-plans)), check customers' own domains, count video minutes watched and update the routing to member pools.
+- Nightly at 3 AM UTC: prune old logs and revisions, flag stale content, and record each site's usage totals (see [Usage](hosting-platform.md#usage)).
+- Hourly: release booking places whose time has run out and send the day-before reminders, mark failed video uploads, and, on a hosting platform, check sites against their monthly limits (see [Hosting plans](hosting-platform.md#hosting-plans)), check customers' own domains, count video minutes watched and update the routing to member pools.
 
 After deploying, confirm all three are active in **Workers & Pages → nuxflow → Settings → Triggers → Cron Triggers**.
 

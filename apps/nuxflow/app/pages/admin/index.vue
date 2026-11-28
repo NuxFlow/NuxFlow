@@ -34,7 +34,7 @@ const homepage = computed(() => homepageData.value?.homepage ?? null)
 // Each card and quick action only for roles that can open what it links to.
 const { can } = useSiteRole()
 const access = useAdminAccessState()
-const audienceEnabled = computed(() => access.value?.features?.audience !== false)
+const formsEnabled = computed(() => access.value?.features?.forms !== false)
 
 const statCards = computed(() => [
   {
@@ -59,7 +59,7 @@ const statCards = computed(() => [
     value: stats.value?.newSubmissions ?? 0,
     to: '/admin/forms',
     minRole: 'editor' as const,
-    visible: audienceEnabled.value,
+    visible: formsEnabled.value,
   },
   {
     label: 'Team members',
@@ -143,7 +143,7 @@ const statCards = computed(() => [
       <div class="flex flex-wrap gap-2.5">
         <UButton v-if="can('author')" to="/admin/content/new" icon="i-lucide-plus">New page</UButton>
         <UButton v-if="can('author')" to="/admin/media" variant="outline" color="neutral" icon="i-lucide-upload">Upload media</UButton>
-        <UButton v-if="can('editor') && audienceEnabled" to="/admin/forms/new/edit" variant="outline" color="neutral" icon="i-lucide-list-plus">New form</UButton>
+        <UButton v-if="can('editor') && formsEnabled" to="/admin/forms/new/edit" variant="outline" color="neutral" icon="i-lucide-list-plus">New form</UButton>
         <UButton v-if="can('admin')" to="/admin/features" variant="outline" color="neutral" icon="i-lucide-blocks">Features</UButton>
         <UButton v-if="can('admin')" to="/admin/settings" variant="outline" color="neutral" icon="i-lucide-settings">Settings</UButton>
         <UButton to="/" target="_blank" variant="outline" color="neutral" icon="i-lucide-external-link">View site</UButton>

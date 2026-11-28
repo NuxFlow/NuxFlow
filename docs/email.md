@@ -79,7 +79,7 @@ If the mail arrived through the platform domain (option B), the reply goes out f
 
 Message details and text go in D1. The original message and its attachments go in your R2 bucket (`MEDIA_BUCKET`) under a private `_private/` prefix that the public media route never serves. Every key also ends in a random suffix, in case a public r2.dev or custom domain is attached to the bucket. Without an R2 bucket, messages are still received, but attachments can't be downloaded.
 
-**On a hosting platform**, received mail counts towards the site's plan: the original message and its attachments count towards **Storage**, and the plan can set **Emails received a month**. Over that, new mail isn't kept until the 1st (forwarding still works); when storage is full, new mail still arrives but its attachments aren't kept. The site's admins get one notice each month when either happens. See [Hosting plans](./multi-site.md#hosting-plans).
+**On a hosting platform**, received mail counts towards the site's plan: the original message and its attachments count towards **Storage**, and the plan can set **Emails received a month**. Over that, new mail isn't kept until the 1st (forwarding still works); when storage is full, new mail still arrives but its attachments aren't kept. The site's admins get one notice each month when either happens. See [Hosting plans](./hosting-platform.md#hosting-plans).
 
 ---
 

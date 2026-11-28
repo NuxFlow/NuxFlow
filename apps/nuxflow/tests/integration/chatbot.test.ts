@@ -375,7 +375,7 @@ describe('hosting plans', () => {
     await seedSetting(db(), PRIMARY, 'platform.hosting_enabled', true)
     clearHostingPlatformCache()
     const planId = ulid()
-    await db().insert(hostingPlans).values({ id: planId, name: 'Basic' })
+    await db().insert(hostingPlans).values({ id: planId, name: 'Basic', allowedFeatures: { blog: true, forms: true } })
     await db().update(sites).set({ hostingPlanId: planId }).where(eq(sites.id, SITE))
     clearHostingPlanCache()
 
@@ -386,7 +386,7 @@ describe('hosting plans', () => {
     await expect((patchSettings as Handler)(ev({ userId: adminId, body: { settings: { [CHATBOT_SETTING_KEY]: { ...DEFAULT_CHATBOT_SETTINGS, enabled: true } } } })))
       .rejects.toMatchObject({ statusCode: 403, data: { code: 'plan_feature', feature: 'chatbot' } })
 
-    await db().update(hostingPlans).set({ allowChatbot: true }).where(eq(hostingPlans.id, planId))
+    await db().update(hostingPlans).set({ allowedFeatures: { blog: true, forms: true, chatbot: true } }).where(eq(hostingPlans.id, planId))
     clearHostingPlanCache()
     await (patchSettings as Handler)(ev({ userId: adminId, body: { settings: { [CHATBOT_SETTING_KEY]: { ...DEFAULT_CHATBOT_SETTINGS, enabled: true } } } }))
     expect((await getChatbotSettings(ev())).enabled).toBe(true)

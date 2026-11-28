@@ -2,6 +2,8 @@
 // their own domains): /api/accounts/hosting/** (server/utils/hosting-billing.ts,
 // hosting-domains.ts). Import-free.
 
+import type { SiteFeatureKey, SiteFeatures } from './site-features'
+
 /** A plan on sale (listPublicPlans()). A price is null when it can't be bought that way. */
 export interface PublicHostingPlan {
   id: string
@@ -34,6 +36,8 @@ export interface PublicHostingPlan {
     imageTransformations: boolean
     chatbot: boolean
     shop: boolean
+    modules: SiteFeatureKey[]
+    allowedFeatures: SiteFeatures | null
   }
 }
 

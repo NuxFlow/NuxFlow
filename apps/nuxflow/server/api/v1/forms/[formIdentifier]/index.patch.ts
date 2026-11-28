@@ -8,6 +8,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { getFormByIdOrThrow } from '../../../../utils/resource-queries'
 import { purgeEdgeCache } from '../../../../utils/edge-cache'
 import { requireSiteId } from '../../../../utils/site-context'
+import { requirePlanFeature } from '../../../../utils/hosting-plans'
 import { assertFormSlugAvailable, formFieldsSchema, formNotificationsSchema, formRedirectSchema, formSlugSchema } from '../../../../utils/form-defs'
 
 const bodySchema = z.object({
@@ -22,6 +23,7 @@ const bodySchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'editor')
+  await requirePlanFeature(event, 'forms')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const formIdentifier = getRouterParam(event, 'formIdentifier')!

@@ -9,7 +9,7 @@ import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { notifySiteRole } from '../../../utils/notify'
 import { waitUntil } from '../../../utils/cf-env'
-import { assertWithinPlan } from '../../../utils/hosting-plans'
+import { assertWithinPlan, requirePlanFeature } from '../../../utils/hosting-plans'
 import { requireSiteId } from '../../../utils/site-context'
 
 // Installs a signed plugin package. Every artifact is checksum-verified and the Ed25519
@@ -18,6 +18,7 @@ import { requireSiteId } from '../../../utils/site-context'
 // for and approves it when enabling (enable.post.ts).
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRoleOrApiKey(event, 'admin', 'manage:plugins')
+  await requirePlanFeature(event, 'plugins')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const body = await parseBody(event, pluginPackageSchema)

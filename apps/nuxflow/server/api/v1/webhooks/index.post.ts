@@ -4,6 +4,7 @@ import { ulid } from 'ulid'
 import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
 import { requireSiteId } from '../../../utils/site-context'
+import { requirePlanFeature } from '../../../utils/hosting-plans'
 import { parseBody } from '../../../utils/validate'
 import { writeAuditLog } from '../../../utils/audit'
 import {
@@ -28,6 +29,7 @@ const bodySchema = z.object({
 
 export default defineEventHandler(async (event): Promise<OutgoingWebhookCreateResponse> => {
   const { userId } = await requireRole(event, 'admin')
+  await requirePlanFeature(event, 'developer')
   const siteId = requireSiteId(event)
   const body = await parseBody(event, bodySchema)
 

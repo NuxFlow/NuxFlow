@@ -5,10 +5,12 @@ import { resolveStringSetting, saveSetting } from '../../../utils/settings'
 import { writeAuditLog } from '../../../utils/audit'
 import { purgeEdgeCache } from '../../../utils/edge-cache'
 import { canSendListEmail, SIGNUP_SETTING_KEY } from '../../../utils/mailing-list'
+import { requirePlanFeature } from '../../../utils/hosting-plans'
 import { signupSettingsSchema } from '../../../../shared/lib/signup-prompt'
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'admin')
+  await requirePlanFeature(event, 'mailing_list')
   const settings = await parseBody(event, signupSettingsSchema)
 
   // List mail only goes through a third-party provider (mailing-list.ts) — without one,

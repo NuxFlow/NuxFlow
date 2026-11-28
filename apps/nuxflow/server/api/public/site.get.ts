@@ -12,7 +12,7 @@ import { getSeoSettings, siteBaseUrl } from '../../utils/seo'
 import { getActiveLocales } from '../../utils/locale-cache'
 import { absoluteUrl } from '../../utils/media-url'
 import { getAnalyticsEngine, getWorkersAiBinding } from '../../utils/cf-env'
-import { getSitePlan } from '../../utils/hosting-plans'
+import { getPlanAllowedFeatures, getSitePlan } from '../../utils/hosting-plans'
 import { planFeature } from '../../../shared/lib/hosting-plan-limits'
 import { SIGNUP_SETTING_KEY } from '../../utils/mailing-list'
 import { parseSignupSettings, publicSignupSettings } from '../../../shared/lib/signup-prompt'
@@ -66,9 +66,10 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
   if (!site) notFound()
 
   const kvMap = Object.fromEntries(rows.map(r => [r.key, r.value]))
+  const allowedFeatures = getPlanAllowedFeatures(plan)
   const transformsIncluded = !plan || plan[planFeature('imageTransformations').column] === true
-  const shopIncluded = !plan || plan[planFeature('shop').column] === true
-  const chatbotIncludedInPlan = !plan || plan[planFeature('chatbot').column] === true
+  const shopIncluded = !allowedFeatures || allowedFeatures.shop === true
+  const chatbotIncludedInPlan = !allowedFeatures || allowedFeatures.chatbot === true
   const shopOn = shopIncluded && settingToBoolean(kvMap[SHOP_ENABLED_KEY])
   const shopConfig = parseShopConfig(kvMap[SHOP_CONFIG_KEY])
   const canonicalBase = siteBaseUrl(seo, site.domain)

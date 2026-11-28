@@ -8,6 +8,7 @@ import { formatEventWhen } from '@nuxflow/canvas/events'
 import { getPublicRsvpEvent, RSVP_MAX_SEATS, slotOf, submitRsvp } from '../../../utils/event-rsvp'
 import { useDb } from '../../../utils/db'
 import { requireSiteId } from '../../../utils/site-context'
+import { requirePlanFeature } from '../../../utils/hosting-plans'
 import { getIntakeForm, intakeFields } from '../../../utils/booking-intake'
 import { checkFormAnswers, saveFormSubmission } from '../../../utils/form-submission'
 
@@ -30,6 +31,7 @@ const bodySchema = z.object({
 // A visitor's booking from the event page.
 export default defineEventHandler(async (event) => {
   await rateLimit(event, { limit: 5, windowMs: 60_000, keyPrefix: 'event-rsvp' })
+  await requirePlanFeature(event, 'events')
   const body = await parseBody(event, bodySchema)
   if (body.website) return { status: 'pending' }
 

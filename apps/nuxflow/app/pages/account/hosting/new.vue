@@ -68,8 +68,17 @@ function features(plan: PublicHostingPlan): string[] {
   if (f?.chatbot) {
     out.push(l.maxChatCreditsPerMonth == null ? 'Website chatbot' : `Website chatbot (${l.maxChatCreditsPerMonth.toLocaleString()} credits a month)`)
   }
+  if (f?.modules?.includes('events')) out.push('Events & class passes')
+  if (f?.modules?.includes('appointments')) out.push('1-on-1 appointments')
+  if (f?.modules?.includes('memberships')) out.push('Paid memberships')
+  if (f?.modules?.includes('multilingual')) out.push('Multilingual translations')
+  if (f?.modules?.includes('inbox')) out.push('Team inbox')
+  if (f?.modules?.includes('mailing_list')) out.push('Mailing list')
+  if (f?.modules?.includes('developer')) out.push('API keys, webhooks & custom types')
   if (f?.imageTransformations) out.push('Automatic image resizing')
-  if (l.maxPlugins !== 0) out.push(l.maxPlugins == null ? 'Plugins' : `Up to ${l.maxPlugins} ${l.maxPlugins === 1 ? 'plugin' : 'plugins'}`)
+  if (f?.modules?.includes('plugins') && l.maxPlugins !== 0) {
+    out.push(l.maxPlugins == null ? 'Plugins' : `Up to ${l.maxPlugins} ${l.maxPlugins === 1 ? 'plugin' : 'plugins'}`)
+  }
   if (l.maxCustomDomains !== 0) out.push(l.maxCustomDomains === 1 ? 'Connect your own domain' : l.maxCustomDomains == null ? 'Connect your own domains' : `Up to ${l.maxCustomDomains} of your own domains`)
   out.push('Free SSL, backups you can take with you')
   return out

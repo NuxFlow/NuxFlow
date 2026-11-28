@@ -13,6 +13,7 @@ import { rethrowAsProviderError } from '../../../utils/errors'
 import { rateLimit } from '../../../utils/rate-limit'
 import { writeAuditLog } from '../../../utils/audit'
 import { requireSiteId } from '../../../utils/site-context'
+import { requirePlanFeature } from '../../../utils/hosting-plans'
 import { withPendingOrder } from '../../../utils/orders'
 import { toMinorUnits } from '../../../../shared/lib/money'
 
@@ -27,6 +28,7 @@ export default defineEventHandler(async (event) => {
   // free-tier path) — same cost profile as the other external-API-calling mutation routes
   // in this codebase (ai-*, user-invite), which all rate-limit themselves.
   await rateLimit(event, { limit: 10, windowMs: 60_000, keyPrefix: 'membership-checkout' })
+  await requirePlanFeature(event, 'memberships')
   const session = await requireSession(event)
   const siteId = requireSiteId(event)
   const body = await parseBody(event, bodySchema)

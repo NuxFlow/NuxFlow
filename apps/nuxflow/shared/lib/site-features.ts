@@ -2,14 +2,17 @@ export const SITE_FEATURES_KEY = 'admin.features'
 
 export const SITE_FEATURE_KEYS = [
   'blog',
+  'multilingual',
+  'forms',
+  'inbox',
+  'mailing_list',
+  'chatbot',
   'events',
   'appointments',
   'shop',
   'memberships',
-  'audience',
-  'chatbot',
-  'multilingual',
   'ai',
+  'plugins',
   'developer',
 ] as const
 
@@ -33,6 +36,46 @@ export const SITE_FEATURE_DEFINITIONS: readonly SiteFeatureDefinition[] = [
     icon: 'i-lucide-newspaper',
     category: 'publishing',
     includes: ['Posts', 'Categories & tags', 'Comments', 'Podcast settings'],
+  },
+  {
+    key: 'multilingual',
+    label: 'Multilingual & Translations',
+    description: 'Publish translated versions of pages and posts across multiple languages.',
+    icon: 'i-lucide-languages',
+    category: 'publishing',
+    includes: ['Translations settings'],
+  },
+  {
+    key: 'forms',
+    label: 'Forms',
+    description: 'Build custom multi-step and conditional forms and review visitor submissions.',
+    icon: 'i-lucide-list-checks',
+    category: 'engagement',
+    includes: ['Forms'],
+  },
+  {
+    key: 'inbox',
+    label: 'Team Inbox',
+    description: 'Receive inbound email at site addresses, reply from the dashboard, and post by email.',
+    icon: 'i-lucide-inbox',
+    category: 'engagement',
+    includes: ['Inbox', 'Inbox addresses'],
+  },
+  {
+    key: 'mailing_list',
+    label: 'Mailing List',
+    description: 'Collect newsletter subscribers and manage your site mailing list.',
+    icon: 'i-lucide-mail-plus',
+    category: 'engagement',
+    includes: ['Mailing list'],
+  },
+  {
+    key: 'chatbot',
+    label: 'Site Chatbot',
+    description: 'Add an AI-powered chat widget trained on your pages, opening hours, and FAQs.',
+    icon: 'i-lucide-bot-message-square',
+    category: 'engagement',
+    includes: ['Chatbot'],
   },
   {
     key: 'events',
@@ -67,30 +110,6 @@ export const SITE_FEATURE_DEFINITIONS: readonly SiteFeatureDefinition[] = [
     includes: ['Memberships'],
   },
   {
-    key: 'audience',
-    label: 'Forms, Inbox & Mailing List',
-    description: 'Build custom forms, receive email in the team inbox, and grow a subscriber mailing list.',
-    icon: 'i-lucide-messages-square',
-    category: 'engagement',
-    includes: ['Inbox', 'Forms', 'Mailing list'],
-  },
-  {
-    key: 'chatbot',
-    label: 'Site Chatbot',
-    description: 'Add an AI-powered chat widget trained on your pages, opening hours, and FAQs.',
-    icon: 'i-lucide-bot-message-square',
-    category: 'engagement',
-    includes: ['Chatbot'],
-  },
-  {
-    key: 'multilingual',
-    label: 'Multilingual & Translations',
-    description: 'Publish translated versions of pages and posts across multiple languages.',
-    icon: 'i-lucide-languages',
-    category: 'publishing',
-    includes: ['Translations settings'],
-  },
-  {
     key: 'ai',
     label: 'AI Assistant & Generator',
     description: 'Draft pages with AI and use the Ask AI helper in the admin header.',
@@ -99,25 +118,36 @@ export const SITE_FEATURE_DEFINITIONS: readonly SiteFeatureDefinition[] = [
     includes: ['Generate with AI', 'Ask AI helper', 'AI settings'],
   },
   {
+    key: 'plugins',
+    label: 'Plugins',
+    description: 'Install and run custom Worker plugins on your site.',
+    icon: 'i-lucide-puzzle',
+    category: 'advanced',
+    includes: ['Plugins'],
+  },
+  {
     key: 'developer',
     label: 'Developer Tools',
-    description: 'Manage custom content types, plugins, API keys, webhooks, and the audit log.',
+    description: 'Manage custom content types, API keys, webhooks, and the audit log.',
     icon: 'i-lucide-code-2',
     category: 'advanced',
-    includes: ['Content types', 'Plugins', 'API keys', 'Webhooks', 'Audit log'],
+    includes: ['Content types', 'API keys', 'Webhooks', 'Audit log'],
   },
 ] as const
 
 export const DEFAULT_SITE_FEATURES: SiteFeatures = {
   blog: true,
+  multilingual: true,
+  forms: true,
+  inbox: true,
+  mailing_list: true,
+  chatbot: true,
   events: true,
   appointments: true,
   shop: true,
   memberships: true,
-  audience: true,
-  chatbot: true,
-  multilingual: true,
   ai: true,
+  plugins: true,
   developer: true,
 }
 
@@ -137,14 +167,17 @@ export const SITE_FEATURE_PRESETS: readonly SiteFeaturePreset[] = [
     icon: 'i-lucide-feather',
     features: {
       blog: false,
+      multilingual: false,
+      forms: false,
+      inbox: false,
+      mailing_list: false,
+      chatbot: false,
       events: false,
       appointments: false,
       shop: false,
       memberships: false,
-      audience: false,
-      chatbot: false,
-      multilingual: false,
       ai: false,
+      plugins: false,
       developer: false,
     },
   },
@@ -155,14 +188,17 @@ export const SITE_FEATURE_PRESETS: readonly SiteFeaturePreset[] = [
     icon: 'i-lucide-newspaper',
     features: {
       blog: true,
+      multilingual: false,
+      forms: true,
+      inbox: false,
+      mailing_list: true,
+      chatbot: false,
       events: false,
       appointments: false,
       shop: false,
       memberships: false,
-      audience: true,
-      chatbot: false,
-      multilingual: false,
       ai: true,
+      plugins: false,
       developer: false,
     },
   },
@@ -173,14 +209,17 @@ export const SITE_FEATURE_PRESETS: readonly SiteFeaturePreset[] = [
     icon: 'i-lucide-briefcase',
     features: {
       blog: true,
+      multilingual: false,
+      forms: true,
+      inbox: true,
+      mailing_list: false,
+      chatbot: true,
       events: true,
       appointments: true,
       shop: false,
       memberships: false,
-      audience: true,
-      chatbot: true,
-      multilingual: false,
       ai: true,
+      plugins: false,
       developer: false,
     },
   },
@@ -204,6 +243,35 @@ export function parseSiteFeatures(raw: unknown): SiteFeatures {
   const obj = raw as Record<string, unknown>
   for (const key of SITE_FEATURE_KEYS) {
     if (typeof obj[key] === 'boolean') result[key] = obj[key]
+  }
+  return result
+}
+
+/**
+ * Parses `hosting_plans.allowed_features`. `null` or `undefined` means all modules are
+ * allowed (unlimited / legacy plan). When an explicit map is provided, missing or invalid
+ * keys default to `false` (opt-in per plan).
+ */
+export function parsePlanAllowedFeatures(raw: unknown): SiteFeatures | null {
+  if (raw == null) return null
+  const result = Object.fromEntries(SITE_FEATURE_KEYS.map(k => [k, false])) as SiteFeatures
+  if (typeof raw !== 'object' || Array.isArray(raw)) return result
+  const obj = raw as Record<string, unknown>
+  for (const key of SITE_FEATURE_KEYS) {
+    if (obj[key] === true) result[key] = true
+  }
+  return result
+}
+
+/**
+ * Intersects a site's `admin.features` toggles with its hosting plan's allowed modules.
+ * When `planFeatures` is `null` (no plan or unlimited), all site toggles pass through.
+ */
+export function intersectSiteFeatures(siteFeatures: SiteFeatures, planFeatures: SiteFeatures | null): SiteFeatures {
+  if (planFeatures === null) return { ...siteFeatures }
+  const result = {} as SiteFeatures
+  for (const key of SITE_FEATURE_KEYS) {
+    result[key] = Boolean(siteFeatures[key] && planFeatures[key])
   }
   return result
 }
