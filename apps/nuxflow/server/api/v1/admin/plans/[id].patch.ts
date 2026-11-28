@@ -32,8 +32,10 @@ export default defineEventHandler(async (event) => {
     .where(eq(hostingPlans.id, id))
     .returning()
   clearHostingPlanCache()
-  // A yes/no feature is baked into the sites' cached public JSON — clear theirs.
-  if (PLAN_FEATURES.some(f => body[f.column] !== undefined && body[f.column] !== existing[f.column])) {
+  // A yes/no feature or module entitlement is baked into cached public JSON / admin access — clear theirs.
+  const featuresChanged = PLAN_FEATURES.some(f => body[f.column] !== undefined && body[f.column] !== existing[f.column])
+    || (body.allowedFeatures !== undefined && JSON.stringify(body.allowedFeatures) !== JSON.stringify(existing.allowedFeatures))
+  if (featuresChanged) {
     const onPlan = await db.select({ id: sites.id }).from(sites).where(eq(sites.hostingPlanId, id))
     await refreshSitesAfterPlanChange(event, onPlan.map(s => s.id))
   }

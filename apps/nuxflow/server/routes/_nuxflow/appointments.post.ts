@@ -4,6 +4,7 @@ import { isForeignOriginRequest } from '../../utils/csrf'
 import { ulid } from 'ulid'
 import { requireRole } from '../../utils/permissions'
 import { requireSiteId } from '../../utils/site-context'
+import { requirePlanFeature } from '../../utils/hosting-plans'
 import { rateLimit } from '../../utils/rate-limit'
 import { verifyTurnstile } from '../../utils/turnstile'
 import { getClientIp } from '../../utils/client-ip'
@@ -62,6 +63,7 @@ const bodySchema = z.discriminatedUnion('action', [
 export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
   if (isForeignOriginRequest(event)) throw forbidden('Appointments can only be booked from this site')
+  await requirePlanFeature(event, 'appointments')
   const body = await parseBody(event, bodySchema)
 
   if (body.action === 'team-sync-calendar') {

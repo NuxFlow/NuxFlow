@@ -79,14 +79,14 @@ export const ADMIN_NAV: AdminNavItem[] = [
   // The page asks video/configured, which is author+.
   { label: 'Videos', to: '/admin/media/videos', icon: 'i-lucide-video', group: 'media', minRole: 'author' },
 
-  { label: 'Inbox', to: '/admin/inbox', icon: 'i-lucide-inbox', minRole: 'editor', feature: 'audience', group: 'audience' },
-  { label: 'Inbox addresses', to: '/admin/inbox/mailboxes', icon: 'i-lucide-at-sign', minRole: 'admin', feature: 'audience', hidden: true, group: 'audience', highlights: '/admin/inbox' },
+  { label: 'Inbox', to: '/admin/inbox', icon: 'i-lucide-inbox', minRole: 'editor', feature: 'inbox', group: 'audience' },
+  { label: 'Inbox addresses', to: '/admin/inbox/mailboxes', icon: 'i-lucide-at-sign', minRole: 'admin', feature: 'inbox', hidden: true, group: 'audience', highlights: '/admin/inbox' },
   { label: 'Comments', to: '/admin/comments', icon: 'i-lucide-message-circle', minRole: 'editor', feature: 'blog', group: 'audience' },
-  { label: 'Forms', to: '/admin/forms', icon: 'i-lucide-list-checks', minRole: 'editor', feature: 'audience', group: 'audience' },
+  { label: 'Forms', to: '/admin/forms', icon: 'i-lucide-list-checks', minRole: 'editor', feature: 'forms', group: 'audience' },
   // Admin only: settings, plus visitors' conversations and the details they left.
   { label: 'Chatbot', to: '/admin/chatbot', icon: 'i-lucide-bot-message-square', minRole: 'admin', feature: 'chatbot', group: 'audience' },
   // Admin only: it's a list of visitors' email addresses (personal data).
-  { label: 'Mailing list', to: '/admin/mailing-list', icon: 'i-lucide-mail-plus', minRole: 'admin', feature: 'audience', group: 'audience' },
+  { label: 'Mailing list', to: '/admin/mailing-list', icon: 'i-lucide-mail-plus', minRole: 'admin', feature: 'mailing_list', group: 'audience' },
 
   { label: 'Products', to: PRODUCTS_TO, icon: 'i-lucide-shopping-bag', minRole: 'editor', shopOnly: true, feature: 'shop', group: 'sales' },
   { label: 'Orders', to: '/admin/orders', icon: 'i-lucide-receipt', minRole: 'admin', feature: 'shop', group: 'sales' },
@@ -103,7 +103,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   // Editors get Redirects and the SEO audit; the settings tabs on that page are admin-only
   // (PATCH /api/v1/settings requires admin).
   { label: 'SEO', to: '/admin/seo', icon: 'i-lucide-search', minRole: 'editor', group: 'site' },
-  { label: 'Plugins', to: '/admin/plugins', icon: 'i-lucide-puzzle', minRole: 'admin', feature: 'developer', group: 'site' },
+  { label: 'Plugins', to: '/admin/plugins', icon: 'i-lucide-puzzle', minRole: 'admin', feature: 'plugins', group: 'site' },
 
   { label: 'Features', to: '/admin/features', icon: 'i-lucide-blocks', minRole: 'admin', group: 'administration' },
   { label: 'Users', to: '/admin/users', icon: 'i-lucide-users', minRole: 'admin', group: 'administration' },
@@ -169,10 +169,11 @@ export function navGroupOf(to: string | undefined): AdminNavGroup | undefined {
   return [...ADMIN_NAV, ...SUPER_ADMIN_NAV].find(item => item.to === to)?.group
 }
 
-export function canAccessNavItem(item: AdminNavItem, access: { role: Role | null; isSuperAdmin: boolean; hostingPlatform?: boolean; shop?: boolean; features?: Partial<SiteFeatures> } | null | undefined): boolean {
+export function canAccessNavItem(item: AdminNavItem, access: { role: Role | null; isSuperAdmin: boolean; hostingPlatform?: boolean; shop?: boolean; features?: Partial<SiteFeatures>; planFeatures?: Partial<SiteFeatures> | null } | null | undefined): boolean {
   if (!isTeamRole(access?.role) && !access?.isSuperAdmin) return false
   if (item.hostingOnly && !access?.hostingPlatform) return false
   if (item.shopOnly && !access?.shop) return false
+  if (item.feature && access?.planFeatures && access.planFeatures[item.feature] === false) return false
   if (item.superAdminOnly) return access?.isSuperAdmin ?? false
   return roleAtLeast(access?.role, item.minRole ?? 'viewer')
 }

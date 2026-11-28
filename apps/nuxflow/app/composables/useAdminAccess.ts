@@ -12,8 +12,10 @@ export interface AdminAccess {
   demo?: boolean
   /** Whether AI features are enabled and configured for this site. */
   ai?: { available: boolean; reason?: 'disabled' | 'demo' | 'unconfigured' }
-  /** Optional admin feature modules toggled on/off in Admin → Features. */
+  /** Optional admin feature modules toggled on/off (plan ∩ Admin → Features). */
   features?: SiteFeatures
+  /** Optional admin feature modules allowed by the site's hosting plan (`null` = all). */
+  planFeatures?: SiteFeatures | null
 }
 
 // Same useState null-sentinel pattern as 01.session.global.ts's auth:user — fetched once

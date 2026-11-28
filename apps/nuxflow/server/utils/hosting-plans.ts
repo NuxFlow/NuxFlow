@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import { and, count, desc, eq, gt, gte, ne, notInArray, sql } from 'drizzle-orm'
 import { contentItems, dynamicPlugins, emailMessages, formSubmissions, hostingPlans, media, products, productVariants, siteDomains, siteInvitations, sites, siteUsageDaily, userSiteRoles, videoAssets } from '@nuxflow/db/schema'
 import { PLAN_FEATURES, PLAN_LIMITS, planFeature, planLimit, type PlanFeatureKey, type PlanLimitKey } from '../../shared/lib/hosting-plan-limits'
+import { parsePlanAllowedFeatures, SITE_FEATURE_DEFINITIONS, type SiteFeatureKey, type SiteFeatures } from '../../shared/lib/site-features'
 import { useDb, type Db } from './db'
 import { createIsolateCache } from './isolate-cache'
 import { pendingUsage, type UsageEventMetric } from './usage'
@@ -82,13 +83,35 @@ export const MONTHLY_METRIC: Record<'ai' | 'visitor_ai' | 'chat_ai' | 'emails' |
 }
 
 /**
- * Does the site's plan include a yes/no feature? No plan (the built-in unlimited one, or
- * the hosting-platform switch off) includes everything.
+ * Returns the CMS module map for a plan (`null` = all modules allowed).
+ */
+export function getPlanAllowedFeatures(plan: HostingPlan | null): SiteFeatures | null {
+  if (!plan) return null
+  return parsePlanAllowedFeatures(plan.allowedFeatures)
+}
+
+/**
+ * Does the site's plan include a feature or infrastructure add-on? No plan (the built-in
+ * unlimited one, or the hosting-platform switch off) includes everything.
  */
 export async function planIncludes(db: Db, siteId: string, key: PlanFeatureKey): Promise<boolean> {
   const plan = await getSitePlan(db, siteId)
   if (!plan) return true
-  return plan[planFeature(key).column] === true
+  if (key === 'imageTransformations') return plan[planFeature(key).column] === true
+  const allowed = getPlanAllowedFeatures(plan)
+  return allowed === null ? true : allowed[key] === true
+}
+
+/**
+ * Throws a 403 (`data.code: 'plan_feature'`) when the site's hosting plan excludes a
+ * CMS module. Self-hosted installs and sites without a plan always pass.
+ */
+export async function requirePlanFeature(event: H3Event, key: SiteFeatureKey): Promise<void> {
+  const siteId = event.context.siteId
+  if (!siteId) return
+  if (await planIncludes(useDb(event), siteId, key)) return
+  const label = SITE_FEATURE_DEFINITIONS.find(f => f.key === key)?.label ?? key
+  throw forbidden(`${label} is not included in your plan. Ask about a bigger plan.`, { code: 'plan_feature', feature: key })
 }
 
 // Roles that are audience, not staff. super_admin is the platform operator's own grant
@@ -239,10 +262,17 @@ export async function sitePlanSummary(db: Db, siteId: string): Promise<SitePlanS
     return max !== null && max !== 0
   })
   const used = await Promise.all(limited.map(l => planUsage(db, siteId, l.key)))
+  const allowed = getPlanAllowedFeatures(plan)
+  const moduleFeatures = allowed
+    ? SITE_FEATURE_DEFINITIONS.filter(f => allowed[f.key]).map(f => ({ key: f.key, label: f.label, included: true }))
+    : []
   return {
     plan: { id: plan.id, name: plan.name, description: plan.description },
     limits: limited.map((l, i) => ({ key: l.key, label: l.label, kind: l.kind, monthly: l.monthly, unit: l.unit, used: used[i]!, max: planMax(plan, l.key)! })),
-    features: PLAN_FEATURES.map(f => ({ key: f.key, label: f.label, included: plan[f.column] === true })),
+    features: [
+      ...PLAN_FEATURES.map(f => ({ key: f.key, label: f.label, included: plan[f.column] === true })),
+      ...moduleFeatures,
+    ],
   }
 }
 

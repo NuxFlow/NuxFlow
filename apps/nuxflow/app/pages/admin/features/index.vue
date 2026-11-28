@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   DEFAULT_SITE_FEATURES,
+  intersectSiteFeatures,
   parseSiteFeatures,
   SITE_FEATURE_DEFINITIONS,
   SITE_FEATURE_PRESETS,
@@ -32,9 +33,18 @@ const CATEGORIES = [
   { key: 'advanced', label: 'AI & Developer Tools' },
 ] as const
 
-function modulesIn(category: (typeof CATEGORIES)[number]['key']) {
-  return SITE_FEATURE_DEFINITIONS.filter(m => m.category === category)
+const planFeatures = computed(() => access.value?.planFeatures ?? null)
+
+function isAllowedByPlan(key: SiteFeatureKey): boolean {
+  return !planFeatures.value || planFeatures.value[key] !== false
 }
+
+function modulesIn(category: (typeof CATEGORIES)[number]['key']) {
+  return SITE_FEATURE_DEFINITIONS.filter(m => m.category === category && isAllowedByPlan(m.key))
+}
+
+const visibleCategories = computed(() => CATEGORIES.filter(c => modulesIn(c.key).length > 0))
+const availableDefinitions = computed(() => SITE_FEATURE_DEFINITIONS.filter(m => isAllowedByPlan(m.key)))
 
 async function persist(next: SiteFeatures, message: string) {
   await run(async () => {
@@ -43,12 +53,18 @@ async function persist(next: SiteFeatures, message: string) {
       body: { settings: { [SITE_FEATURES_KEY]: next } },
     })
     // Update shared admin access immediately so the sidebar and settings tabs reflect the change live.
-    if (access.value) access.value = { ...access.value, features: { ...next } }
+    if (access.value) {
+      access.value = {
+        ...access.value,
+        features: intersectSiteFeatures(next, planFeatures.value),
+      }
+    }
     await refresh()
   }, { key: 'save', successTitle: message, errorTitle: "Couldn't update features" })
 }
 
 async function toggleModule(key: SiteFeatureKey, value: boolean) {
+  if (!isAllowedByPlan(key)) return
   const prev = features[key]
   features[key] = value
   const def = SITE_FEATURE_DEFINITIONS.find(m => m.key === key)
@@ -61,11 +77,13 @@ async function toggleModule(key: SiteFeatureKey, value: boolean) {
 }
 
 async function applyPreset(preset: (typeof SITE_FEATURE_PRESETS)[number]) {
-  Object.assign(features, preset.features)
+  for (const mod of availableDefinitions.value) {
+    features[mod.key] = preset.features[mod.key]
+  }
   await persist({ ...features }, `Applied "${preset.label}" preset`)
 }
 
-const enabledCount = computed(() => Object.values(features).filter(Boolean).length)
+const enabledCount = computed(() => availableDefinitions.value.filter(m => features[m.key]).length)
 </script>
 
 <template>
@@ -76,7 +94,7 @@ const enabledCount = computed(() => Object.values(features).filter(Boolean).leng
   >
     <template #actions>
       <UBadge color="neutral" variant="subtle" size="md">
-        {{ enabledCount }} of {{ SITE_FEATURE_DEFINITIONS.length }} active
+        {{ enabledCount }} of {{ availableDefinitions.length }} active
       </UBadge>
     </template>
 
@@ -110,7 +128,7 @@ const enabledCount = computed(() => Object.values(features).filter(Boolean).leng
     </section>
 
     <!-- Categorized module cards -->
-    <section v-for="category in CATEGORIES" :key="category.key" class="space-y-3">
+    <section v-for="category in visibleCategories" :key="category.key" class="space-y-3">
       <h2 class="text-xs font-semibold uppercase tracking-wider text-muted">{{ category.label }}</h2>
       <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div

@@ -43,10 +43,10 @@ export const hostingPlans = sqliteTable('hosting_plans', {
   // Hard monthly limit: minutes of the operator's Stream video watched (0 = none). Counted
   // hourly from Stream's analytics; at the limit the site's Stream videos pause until the 1st.
   maxVideoMinutesWatchedPerMonth: integer('max_video_minutes_watched_per_month').default(0),
-  // Yes/no features (shared/lib/hosting-plan-limits.ts, PLAN_FEATURES). Off by default.
+  // Infrastructure / Cloudflare add-ons (shared/lib/hosting-plan-limits.ts, PLAN_FEATURES). Off by default.
   allowImageTransformations: integer('allow_image_transformations', { mode: 'boolean' }).notNull().default(false),
-  allowShop: integer('allow_shop', { mode: 'boolean' }).notNull().default(false),
-  allowChatbot: integer('allow_chatbot', { mode: 'boolean' }).notNull().default(false),
+  // CMS module entitlements (shared/lib/site-features.ts, SITE_FEATURE_KEYS). Null = all modules allowed.
+  allowedFeatures: text('allowed_features', { mode: 'json' }).$type<Record<string, boolean> | null>(),
   // Selling the plan (the hosting-platform sign-up, apps/nuxflow/server/utils/hosting-billing.ts).
   // Prices are in major units (5 = £5); null = not offered at that interval. NuxFlow
   // creates the Stripe product/prices from these and keeps their ids here — a changed

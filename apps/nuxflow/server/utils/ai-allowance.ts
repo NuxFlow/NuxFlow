@@ -4,7 +4,7 @@ import { siteUsageDaily } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
 import { createIsolateCache } from './isolate-cache'
 import { isHostingPlatform } from './hosting-platform'
-import { checkPlanLimit, getSitePlan, planLimitMessage, type PlanCheck } from './hosting-plans'
+import { checkPlanLimit, getSitePlan, planIncludes, planLimitMessage, type PlanCheck } from './hosting-plans'
 import { countUsage, pendingUsage } from './usage'
 import { getPrimarySite, isPrimarySite } from './site-info'
 import { getPlatformSetting } from './control-plane'
@@ -127,6 +127,7 @@ export async function platformAiCreditsToday(db: Db, primarySiteId: string | nul
 export type AiAllowanceCheck =
   | { allowed: true }
   | { allowed: false, reason: 'plan', plan: PlanCheck }
+  | { allowed: false, reason: 'plan_feature', feature: 'ai' }
   | { allowed: false, reason: 'platform', used: number, max: number }
   | { allowed: false, reason: 'no_plan' }
 
@@ -134,9 +135,12 @@ export const PLATFORM_AI_CAP_MESSAGE = 'AI is paused for today: the platform\'s 
 
 export const NO_PLAN_AI_MESSAGE = "The platform's AI isn't included with this site, because it has no hosting plan. To use AI now, add your own AI key in Settings → AI."
 
+export const PLAN_FEATURE_AI_MESSAGE = 'AI Assistant & Generator is not included in your plan. Ask about a bigger plan.'
+
 export function aiAllowanceMessage(check: Exclude<AiAllowanceCheck, { allowed: true }>): string {
   if (check.reason === 'platform') return PLATFORM_AI_CAP_MESSAGE
   if (check.reason === 'no_plan') return NO_PLAN_AI_MESSAGE
+  if (check.reason === 'plan_feature') return PLAN_FEATURE_AI_MESSAGE
   return planLimitMessage(check.plan.key, check.plan.max ?? 0)
 }
 
@@ -156,6 +160,9 @@ export async function checkAiAllowance(event: H3Event, credits = 1, trigger: AiT
   // back only by the daily cap — e.g. a site created by hand in Super Admin → Sites with the
   // plan left unset. No plan means no AI the platform pays for; the site's own key still works.
   if (!(await getSitePlan(db, siteId))) return { allowed: false, reason: 'no_plan' }
+  if (trigger === 'team' && !(await planIncludes(db, siteId, 'ai'))) {
+    return { allowed: false, reason: 'plan_feature', feature: 'ai' }
+  }
   const plan = await checkPlanLimit(db, siteId, PLAN_KEY[trigger], credits)
   if (!plan.allowed) return { allowed: false, reason: 'plan', plan }
 
@@ -187,6 +194,7 @@ export function allowanceForbidden(source: Exclude<AiAllowanceCheck, { allowed: 
   const check = source instanceof AiAllowanceError ? source.check : source
   const message = aiAllowanceMessage(check)
   if (check.reason === 'plan') return forbidden(message, { code: 'plan_limit', limit: check.plan.key, used: check.plan.used, max: check.plan.max })
+  if (check.reason === 'plan_feature') return forbidden(message, { code: 'plan_feature', feature: check.feature })
   if (check.reason === 'no_plan') return forbidden(message, { code: 'plan_limit', limit: 'ai', used: 0, max: 0 })
   return forbidden(message, { code: 'platform_ai_cap', used: check.used, max: check.max })
 }

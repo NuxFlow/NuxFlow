@@ -10,6 +10,7 @@ import { ulid } from 'ulid'
 import { alertInBackground } from '../../../utils/security-alerts'
 import { randomToken } from '../../../../shared/lib/base64'
 import { requireSiteId } from '../../../utils/site-context'
+import { requirePlanFeature } from '../../../utils/hosting-plans'
 
 const bodySchema = z.object({
   name: z.string().min(1).max(100),
@@ -21,6 +22,7 @@ const bodySchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const { userId, role } = await requireRole(event, 'author')
+  await requirePlanFeature(event, 'developer')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const body = await parseBody(event, bodySchema)

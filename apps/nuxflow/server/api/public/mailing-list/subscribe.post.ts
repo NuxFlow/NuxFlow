@@ -4,6 +4,7 @@ import { rateLimit } from '../../../utils/rate-limit'
 import { verifyTurnstile } from '../../../utils/turnstile'
 import { signUp } from '../../../utils/mailing-list'
 import { getClientIp } from '../../../utils/client-ip'
+import { requirePlanFeature } from '../../../utils/hosting-plans'
 
 const bodySchema = z.object({
   email: z.string().trim().max(254).email(),
@@ -19,6 +20,7 @@ const bodySchema = z.object({
 // Public signup for the site's mailing list — the popup and the Signup box block.
 export default defineEventHandler(async (event) => {
   await rateLimit(event, { limit: 5, windowMs: 60_000, keyPrefix: 'mailing-list-subscribe' })
+  await requirePlanFeature(event, 'mailing_list')
   const body = await parseBody(event, bodySchema)
 
   if (body.website) return { status: 'pending', reward: null }

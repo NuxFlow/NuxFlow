@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import type { AdminSitesResponse } from '#shared/lib/admin-site-types'
 import { PLAN_FEATURES, PLAN_LIMITS, type PlanFeatureColumn, type PlanLimitColumn } from '#shared/lib/hosting-plan-limits'
+import {
+  DEFAULT_SITE_FEATURES,
+  parsePlanAllowedFeatures,
+  SITE_FEATURE_DEFINITIONS,
+  SITE_FEATURE_KEYS,
+  SITE_FEATURE_PRESETS,
+  type SiteFeatureKey,
+  type SiteFeatures,
+} from '#shared/lib/site-features'
 import type { AdminHostingPlan } from '#shared/lib/super-admin-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -44,6 +53,12 @@ function includedFeatures(plan: AdminHostingPlan) {
   return PLAN_FEATURES.filter(f => plan[f.column])
 }
 
+function includedModules(plan: AdminHostingPlan) {
+  const allowed = parsePlanAllowedFeatures(plan.allowedFeatures)
+  if (!allowed) return [...SITE_FEATURE_DEFINITIONS]
+  return SITE_FEATURE_DEFINITIONS.filter(m => allowed[m.key])
+}
+
 // ── Editor ────────────────────────────────────────────────────────────────────
 const isEditOpen = ref(false)
 const editingId = ref<string | null>(null)
@@ -66,7 +81,14 @@ const form = reactive({
   // MB or GB, for each limit measured in bytes.
   units: {} as Record<PlanLimitColumn, 'MB' | 'GB'>,
   features: {} as Record<PlanFeatureColumn, boolean>,
+  allowedFeatures: { ...DEFAULT_SITE_FEATURES } as SiteFeatures,
 })
+
+function setPlanModules(next: Partial<SiteFeatures>) {
+  for (const key of SITE_FEATURE_KEYS) {
+    form.allowedFeatures[key] = next[key] === true
+  }
+}
 
 function openEditor(plan?: AdminHostingPlan) {
   editingId.value = plan?.id ?? null
@@ -88,6 +110,16 @@ function openEditor(plan?: AdminHostingPlan) {
       : l.unit === 'bytes' ? String(+(value / (form.units[l.column] === 'GB' ? GB : MB)).toFixed(2)) : String(value)
   }
   for (const f of PLAN_FEATURES) form.features[f.column] = plan?.[f.column] ?? false
+  const parsedModules = plan ? parsePlanAllowedFeatures(plan.allowedFeatures) : null
+  if (parsedModules) {
+    Object.assign(form.allowedFeatures, parsedModules)
+  } else if (plan) {
+    // Existing unlimited/legacy plan: all modules checked.
+    Object.assign(form.allowedFeatures, DEFAULT_SITE_FEATURES)
+  } else {
+    // New plan: start with basic publishing & forms so paid modules are opt-in.
+    setPlanModules({ blog: true, forms: true })
+  }
   saveError.value = ''
   isEditOpen.value = true
 }
@@ -156,6 +188,7 @@ async function savePlan() {
       currency: form.currency,
       trialDays,
       defaultPoolId: form.defaultPool === HERE ? null : form.defaultPool,
+      allowedFeatures: { ...form.allowedFeatures },
       ...limits,
       ...form.features,
     }
@@ -238,7 +271,20 @@ async function deletePlan() {
             </template>
           </dl>
           <p v-if="!setLimits(plan).length" class="text-sm text-gray-400">No limits set — works like Unlimited.</p>
-          <div v-if="includedFeatures(plan).length" class="flex flex-wrap gap-1.5">
+          <div class="flex flex-wrap gap-1.5">
+            <UBadge
+              v-if="includedModules(plan).length === SITE_FEATURE_DEFINITIONS.length"
+              size="sm"
+              variant="subtle"
+              color="primary"
+              icon="i-lucide-blocks"
+            >
+              All {{ SITE_FEATURE_DEFINITIONS.length }} CMS modules
+            </UBadge>
+            <template v-else>
+              <UBadge v-for="m in includedModules(plan)" :key="m.key" size="sm" variant="subtle" color="neutral" icon="i-lucide-check">{{ m.label }}</UBadge>
+              <span v-if="!includedModules(plan).length" class="text-xs text-gray-400">Core CMS only (no optional modules)</span>
+            </template>
             <UBadge v-for="f in includedFeatures(plan)" :key="f.key" size="sm" variant="subtle" color="neutral" icon="i-lucide-check">{{ f.label }}</UBadge>
           </div>
           <div class="flex justify-end gap-1.5 pt-1">
@@ -327,9 +373,39 @@ async function deletePlan() {
           </div>
 
           <div class="space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p class="text-sm font-semibold text-gray-900 dark:text-white">Included CMS modules</p>
+                <p class="text-xs text-gray-500">Excluded modules are hidden from the site's admin sidebar, Admin → Features, and API.</p>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <UButton
+                  v-for="preset in SITE_FEATURE_PRESETS"
+                  :key="preset.id"
+                  size="xs"
+                  variant="soft"
+                  color="neutral"
+                  @click="setPlanModules(preset.features)"
+                >
+                  {{ preset.label }}
+                </UButton>
+              </div>
+            </div>
+            <div class="grid gap-2.5 sm:grid-cols-2">
+              <UCheckbox
+                v-for="m in SITE_FEATURE_DEFINITIONS"
+                :key="m.key"
+                v-model="form.allowedFeatures[m.key as SiteFeatureKey]"
+                :label="m.label"
+                :description="m.includes.join(', ')"
+              />
+            </div>
+          </div>
+
+          <div class="space-y-3">
             <div>
-              <p class="text-sm font-semibold text-gray-900 dark:text-white">Included features</p>
-              <p class="text-xs text-gray-500">Features that cost you money per use. Off unless ticked.</p>
+              <p class="text-sm font-semibold text-gray-900 dark:text-white">Cloudflare add-ons</p>
+              <p class="text-xs text-gray-500">Infrastructure features that cost you money per use. Off unless ticked.</p>
             </div>
             <UCheckbox v-for="f in PLAN_FEATURES" :key="f.key" v-model="form.features[f.column]" :label="f.label" :description="f.hint" />
           </div>

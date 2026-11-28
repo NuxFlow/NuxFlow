@@ -7,6 +7,7 @@ import { rateLimit } from '../../../utils/rate-limit'
 import { verifyTurnstile } from '../../../utils/turnstile'
 import { getClientIp } from '../../../utils/client-ip'
 import { requireSiteId } from '../../../utils/site-context'
+import { requirePlanFeature } from '../../../utils/hosting-plans'
 import { createPassCheckout } from '../../../utils/class-passes'
 
 const bodySchema = z.object({
@@ -21,6 +22,7 @@ const bodySchema = z.object({
 // Buying a class pass, with no account: the address given is the one the pass belongs to.
 export default defineEventHandler(async (event) => {
   await rateLimit(event, { limit: 5, windowMs: 60_000, keyPrefix: 'class-pass-checkout' })
+  await requirePlanFeature(event, 'events')
   const body = await parseBody(event, bodySchema)
   if (body.website) return { url: null }
 

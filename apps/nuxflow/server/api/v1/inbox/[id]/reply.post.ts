@@ -15,6 +15,7 @@ import { rateLimit } from '../../../../utils/rate-limit'
 import { errorMessage } from '../../../../utils/errors'
 import { created, httpError } from '../../../../utils/response'
 import { requireSiteId } from '../../../../utils/site-context'
+import { requirePlanFeature } from '../../../../utils/hosting-plans'
 import { getSiteInfo } from '../../../../utils/site-info'
 
 const bodySchema = z.object({
@@ -86,6 +87,7 @@ async function parseReplyPayload(event: Parameters<typeof parseBody>[0]): Promis
  */
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'editor')
+  await requirePlanFeature(event, 'inbox')
   await rateLimit(event, { keyPrefix: `inbox-reply:${userId}`, limit: 60, windowMs: 3_600_000 })
   const db = useDb(event)
   const siteId = requireSiteId(event)

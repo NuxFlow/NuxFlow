@@ -49,6 +49,7 @@ export type AdminHostingPlan = {
   defaultPoolId: string | null
   stripePriceMonthlyId: string | null
   stripePriceYearlyId: string | null
+  allowedFeatures: Record<string, boolean> | null
 } & Record<PlanLimitColumn, number | null> & Record<PlanFeatureColumn, boolean>
 
 // ── Database size (GET /api/v1/admin/db-stats, server/utils/d1-stats.ts)

@@ -7,6 +7,7 @@ import { created } from '../../../utils/response'
 import { forms } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import { requireSiteId } from '../../../utils/site-context'
+import { requirePlanFeature } from '../../../utils/hosting-plans'
 import { assertFormSlugAvailable, formFieldsSchema, formNotificationsSchema, formRedirectSchema, formSlugSchema } from '../../../utils/form-defs'
 
 const bodySchema = z.object({
@@ -22,6 +23,7 @@ const bodySchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'editor')
+  await requirePlanFeature(event, 'forms')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const body = await parseBody(event, bodySchema)

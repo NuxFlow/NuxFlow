@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { PLAN_FEATURES, PLAN_LIMITS } from '../../shared/lib/hosting-plan-limits'
+import { SITE_FEATURE_KEYS } from '../../shared/lib/site-features'
 import { POOL_ID_RE } from '../../shared/lib/pool-id'
 
 // One nullable, non-negative whole number per limit (null = unlimited), keyed by the
@@ -8,7 +9,7 @@ const limitFields = Object.fromEntries(
   PLAN_LIMITS.map(l => [l.column, z.number().int().min(0).max(Number.MAX_SAFE_INTEGER).nullable().optional()]),
 ) as Record<typeof PLAN_LIMITS[number]['column'], z.ZodOptional<z.ZodNullable<z.ZodNumber>>>
 
-// One on/off switch per yes/no feature, keyed by its hosting_plans column.
+// One on/off switch per infrastructure add-on, keyed by its hosting_plans column.
 const featureFields = Object.fromEntries(
   PLAN_FEATURES.map(f => [f.column, z.boolean().optional()]),
 ) as Record<typeof PLAN_FEATURES[number]['column'], z.ZodOptional<z.ZodBoolean>>
@@ -27,6 +28,7 @@ export const planBodySchema = z.object({
   trialDays: z.number().int().min(0).max(90).optional(),
   // The member pool a sign-up on this plan gets its site in (pool-sites.ts); null = here.
   defaultPoolId: z.string().regex(POOL_ID_RE, 'Not a pool name').nullable().optional(),
+  allowedFeatures: z.record(z.enum(SITE_FEATURE_KEYS), z.boolean()).nullable().optional(),
   ...limitFields,
   ...featureFields,
 })

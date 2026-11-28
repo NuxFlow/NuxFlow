@@ -6,6 +6,7 @@ import { classPasses } from '@nuxflow/db/schema'
 import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
 import { requireSiteId } from '../../../utils/site-context'
+import { requirePlanFeature } from '../../../utils/hosting-plans'
 import { writeAuditLog } from '../../../utils/audit'
 import { created } from '../../../utils/response'
 import { grantPass, sendPassPurchasedEmail } from '../../../utils/class-passes'
@@ -32,6 +33,7 @@ const bodySchema = z.discriminatedUnion('action', [
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'admin')
+  await requirePlanFeature(event, 'events')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const body = await parseBody(event, bodySchema)

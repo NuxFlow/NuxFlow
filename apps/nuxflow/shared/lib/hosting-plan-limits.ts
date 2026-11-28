@@ -1,3 +1,5 @@
+import type { SiteFeatureKey } from './site-features'
+
 /**
  * The limits a hosting plan can set — shared by the server (enforcement, usage) and the
  * admin UI (plan editor, usage card), so names and units can't drift apart. Each maps to a
@@ -38,19 +40,17 @@ export function planLimit(key: PlanLimitKey) {
 }
 
 /**
- * Yes/no features a plan can include, each a boolean `hosting_plans` column (default off).
- * A site with no plan — and every site while the hosting-platform switch is off — has
- * every feature.
+ * Infrastructure / Cloudflare add-ons a plan can include, each a boolean `hosting_plans`
+ * column (default off). A site with no plan — and every site while the hosting-platform
+ * switch is off — has every add-on.
  */
 export const PLAN_FEATURES = [
   { key: 'imageTransformations', column: 'allowImageTransformations', label: 'Image resizing (Cloudflare Image Transformations)', hint: 'Lets the site resize and convert images on the fly. Billed to your Cloudflare zone: 5,000 unique transformations a month free, then $0.50 per 1,000.' },
-  { key: 'chatbot', column: 'allowChatbot', label: 'Chatbot', hint: 'Lets the site switch on a chat bubble that answers visitors from the site’s own pages and takes their details as leads. Its AI is limited by “Chat AI credits a month”.' },
-  { key: 'shop', column: 'allowShop', label: 'Shop', hint: 'Lets the site sell products: the Shop switch, product pages, the cart and checkout. Payments go to the customer’s own Stripe account; you never handle their money.' },
 ] as const
 
-export type PlanFeatureKey = typeof PLAN_FEATURES[number]['key']
+export type PlanFeatureKey = typeof PLAN_FEATURES[number]['key'] | SiteFeatureKey
 export type PlanFeatureColumn = typeof PLAN_FEATURES[number]['column']
 
-export function planFeature(key: PlanFeatureKey) {
+export function planFeature(key: typeof PLAN_FEATURES[number]['key']) {
   return PLAN_FEATURES.find(f => f.key === key)!
 }

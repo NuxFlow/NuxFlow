@@ -10,7 +10,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { ADMIN_NAV, ADMIN_NAV_GROUPS, SUPER_ADMIN_NAV, activeNavTo, canAccessNavItem, findNavRule, groupNavItems, isNavItemEnabled, isTeamRole, navGroupOf, roleAtLeast, type Role } from '../../app/utils/admin-nav'
-import { DEFAULT_SITE_FEATURES, parseSiteFeatures } from '../../shared/lib/site-features'
+import { DEFAULT_SITE_FEATURES, intersectSiteFeatures, parsePlanAllowedFeatures, parseSiteFeatures } from '../../shared/lib/site-features'
 import { safeNextPath } from '../../app/composables/useAccounts'
 import { evaluateArithmeticExpression } from '../../app/utils/safe-math'
 import { formatBytes, formatDuration, formatPrice } from '../../app/utils/format'
@@ -207,6 +207,33 @@ describe('admin-nav', () => {
       shop: false,
       ai: false,
     })
+  })
+
+  it('parses hosting_plans.allowed_features as null when unset and opt-in when set', () => {
+    expect(parsePlanAllowedFeatures(null)).toBeNull()
+    expect(parsePlanAllowedFeatures(undefined)).toBeNull()
+    const parsed = parsePlanAllowedFeatures({ blog: true, forms: true, shop: 'nope' })
+    expect(parsed?.blog).toBe(true)
+    expect(parsed?.forms).toBe(true)
+    expect(parsed?.shop).toBe(false)
+    expect(parsed?.events).toBe(false)
+  })
+
+  it('intersects site features with plan allowed features', () => {
+    const site = { ...DEFAULT_SITE_FEATURES, blog: false }
+    expect(intersectSiteFeatures(site, null)).toEqual(site)
+    const plan = parsePlanAllowedFeatures({ blog: true, forms: true })!
+    const intersected = intersectSiteFeatures(site, plan)
+    expect(intersected.blog).toBe(false)
+    expect(intersected.forms).toBe(true)
+    expect(intersected.shop).toBe(false)
+  })
+
+  it('blocks nav access when a module is excluded by the hosting plan', () => {
+    const shop = findNavRule('/admin/shop')!
+    expect(canAccessNavItem(shop, { role: 'admin', isSuperAdmin: false, planFeatures: null })).toBe(true)
+    expect(canAccessNavItem(shop, { role: 'admin', isSuperAdmin: false, planFeatures: { shop: true } })).toBe(true)
+    expect(canAccessNavItem(shop, { role: 'admin', isSuperAdmin: false, planFeatures: { shop: false } })).toBe(false)
   })
 })
 
