@@ -7558,7 +7558,7 @@ var themeCommand = defineCommand({
 var main = defineCommand({
   meta: {
     name: "nuxflow",
-    version: true ? "1.0.0-beta.0" : "dev",
+    version: true ? "2.0.0-beta.4" : "dev",
     description: "NuxFlow CLI \u2014 scaffold plugins, themes, and more"
   },
   subCommands: {
