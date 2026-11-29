@@ -1,6 +1,6 @@
 import { defineEventHandler, getRouterParam } from 'h3'
 import { useDb } from '../../../../utils/db'
-import { requireRole } from '../../../../utils/permissions'
+import { requireRoleOrApiKey } from '../../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../../utils/audit'
 import { clearActiveThemeCache } from '../../../../utils/theme-cache'
 import { getThemeByIdOrThrow } from '../../../../utils/resource-queries'
@@ -12,7 +12,7 @@ import { waitUntil } from '../../../../utils/cf-env'
 import { requireSiteId } from '../../../../utils/site-context'
 
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'admin')
+  const { userId } = await requireRoleOrApiKey(event, 'admin', 'manage:themes')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const id = getRouterParam(event, 'id')!

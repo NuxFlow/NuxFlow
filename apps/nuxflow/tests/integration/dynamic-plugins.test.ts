@@ -352,3 +352,24 @@ describe('DELETE /api/v1/dynamic-plugins/:id/trust', () => {
     expect(newTrust!.publisherPublicKey).toBe(keyB.publicKeyB64Url)
   })
 })
+
+describe('GET /api/v1/dynamic-plugins (API key auth)', () => {
+  it('allows an admin API key with manage:plugins scope and rejects one without it', async () => {
+    const allowedEvent = createMockEvent({
+      siteId: SITE,
+      apiKeyUserId: adminId,
+      apiKeyRole: 'admin',
+      apiKeyScopes: ['manage:plugins'],
+    })
+    const res = await (listHandler as HandlerFn)(allowedEvent) as { plugins: unknown[] }
+    expect(Array.isArray(res.plugins)).toBe(true)
+
+    const wrongScopeEvent = createMockEvent({
+      siteId: SITE,
+      apiKeyUserId: adminId,
+      apiKeyRole: 'admin',
+      apiKeyScopes: ['manage:themes'],
+    })
+    await expect((listHandler as HandlerFn)(wrongScopeEvent)).rejects.toMatchObject({ statusCode: 403 })
+  })
+})

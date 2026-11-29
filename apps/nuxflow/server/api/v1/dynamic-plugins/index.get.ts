@@ -1,6 +1,6 @@
 import { defineEventHandler } from 'h3'
 import { useDb } from '../../../utils/db'
-import { requireRole } from '../../../utils/permissions'
+import { requireRoleOrApiKey } from '../../../utils/permissions'
 import { parseCapabilitiesText } from '../../../utils/plugin-package'
 import { missingRequiredPluginSettings } from '../../../utils/plugin-settings'
 import { sha256Hex } from '../../../utils/buffer'
@@ -17,7 +17,7 @@ async function formatKeyFingerprint(publicKey: string): Promise<string | null> {
 }
 
 export default defineEventHandler(async (event): Promise<AdminDynamicPluginsResponse> => {
-  await requireRole(event, 'admin')
+  await requireRoleOrApiKey(event, 'admin', 'manage:plugins')
   const db = useDb(event)
   const siteId = event.context.siteId
   if (!siteId) return { plugins: [] }

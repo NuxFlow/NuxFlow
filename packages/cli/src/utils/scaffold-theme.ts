@@ -28,14 +28,23 @@ node_modules/
 /* ─────────────────────────────────────────────────────────────────────────────
    Appearance settings bridge
    ─────────────────────────────────────────────────────────────────────────────
-   Two custom properties are injected automatically into every public page from
-   Admin → Themes → Global appearance — reference them so a single admin setting can
-   drive your whole theme. Both ship with a safe fallback.
+   These custom properties are injected automatically into every public page
+   from Admin → Themes → Appearance and the Visual Customizer:
 
-     --nuxflow-primary   The "Accent colour" value chosen in the picker.
-     --nuxflow-font      The "Body font" value (font-family stack).
+     --nuxflow-primary        The "Accent colour" value chosen in the picker.
+     --nuxflow-on-primary     Text colour for anything filled with the accent:
+                              white or dark (#0f172a), whichever reads better.
+     --ui-color-primary-50…950  Nuxt UI palette mixed from the accent colour.
+     --nuxflow-font           The "Body font" value (font-family stack).
+     --nuxflow-heading-font   The "Heading font" value, when it differs.
+     --ui-radius              Corner radius (Visual Customizer).
+     --nuxflow-spacing-scale  Multiplies block top/bottom padding (default 1).
+     --nuxflow-link           Link colour in posts and text blocks.
 
-   Example: .canvas-hero a { background: var(--nuxflow-primary, #6366f1); }
+   Inline images (url("data:image/svg+xml,…"), PNG, JPEG, GIF, WebP, AVIF) are
+   allowed; every other url() and @import is removed when the theme is saved.
+
+   Example: .canvas-hero a { background: var(--nuxflow-primary, #6366f1); color: var(--nuxflow-on-primary, #ffffff); }
    ───────────────────────────────────────────────────────────────────────────── */
 
 
@@ -44,26 +53,32 @@ node_modules/
    ─────────────────────────────────────────────────────────────────────────────
    Every Canvas block renders with a semantic class on its root element. Target
    these to style pages built with the visual page builder. All blocks sit
-   inside .nux-blocks. (canvas-video has no stable wrapper class yet — inspect
-   the rendered HTML if you need to target it.)
+   inside .nux-blocks.
 
      .canvas-hero          Hero / banner section
+     .canvas-features      Feature grid section (.canvas-features-grid, .canvas-features-card)
+     .canvas-image         Image block (<figure> inside holds the image)
+     .canvas-gallery       Gallery block (.canvas-gallery-item, .canvas-gallery-caption, .canvas-gallery-picks, .canvas-gallery-download)
+     .canvas-carousel      Image carousel / slider (.canvas-carousel-caption)
+     .nux-lightbox-caption / .nux-lightbox-download  Full-screen gallery lightbox
      .canvas-text          Rich text / prose block
-     .canvas-image         Image block (figure inside holds the image)
      .canvas-columns       Multi-column layout block
-     .canvas-container     Generic container / nesting block
-     .canvas-features      Feature grid section
      .canvas-testimonial   Testimonial / quote card block
+     .canvas-menu          Menu block (.canvas-menu-section, .canvas-menu-item, .canvas-menu-price, .canvas-menu-diet)
+     .canvas-google-reviews  Google Reviews block (.canvas-google-reviews-summary, .canvas-google-review)
+     .canvas-appointment   Book an Appointment block (.canvas-appointment-days, .canvas-appointment-times, .canvas-appointment-form)
+     .canvas-availability  Availability Calendar block (.canvas-availability-month, .canvas-availability-day)
+     .canvas-hours         Opening Hours block (.canvas-hours-status, .canvas-hours-table, .canvas-hours-today)
+     .canvas-before-after  Before & After comparison slider (.canvas-before-after-frame, .canvas-before-after-handle)
+     .canvas-logos         Logo Strip block (.canvas-logos-list, .canvas-logos-item)
+     .canvas-map           Map block (.canvas-map-frame, .canvas-map-placeholder, .canvas-map-caption)
      .canvas-cta           Call-to-action banner block
      .canvas-spacer        Vertical spacer / divider block
-     .canvas-gdpr          Cookie / GDPR consent banner block
-     .canvas-footer        Footer block
-     .canvas-button        Standalone button block
-     .canvas-accordion     Accordion / FAQ block
-     .canvas-pricing       Pricing table block
-     .canvas-gallery       Image gallery block
-     .canvas-carousel      Carousel / slider block
-     .canvas-calendar      Calendar / events block
+     .canvas-calendar      Events Calendar block (.canvas-timetable, .canvas-timetable-day, .canvas-timetable-class)
+     .canvas-class-passes  Class Passes block (.canvas-class-pass)
+     .nuxflow-event-details / .nuxflow-event-rsvp  Event page details and booking form
+     .canvas-signup        Signup box block (mailing list)
+     .nuxflow-signup       Mailing-list signup popup (.nuxflow-signup--slide-in, .nuxflow-signup--modal, .nuxflow-signup-form)
 
    Canvas pages render full-width with no container — add max-width constraints
    inside your own selectors for large-screen layouts.
@@ -102,23 +117,34 @@ export NUXFLOW_API_KEY=nf_...
 # Deploy for the first time (activates automatically if no theme is active)
 nuxflow theme deploy
 
+# Activate an already-deployed theme
+nuxflow theme activate
+
 # Update CSS after making changes
 nuxflow theme update
+
+# List installed themes or pull the current CSS back to theme.css
+nuxflow theme list
+nuxflow theme pull
+
+# Remove a theme (add --delete-demo to also remove unmodified demo content)
+nuxflow theme remove
 \`\`\`
 
 The \`deployedId\` field in \`nuxflow.theme.json\` is written automatically on first deploy
-so the update command knows which theme to patch.
+so \`update\`, \`activate\`, \`pull\`, and \`remove\` know which theme to target.
 
 ## How it works
 
 The CSS in \`theme.css\` is stored in Cloudflare KV and injected into the HTML
 \`<head>\` on every server-rendered page — no redeploy required.
 
-## Bundling demo content (optional)
+## Bundling demo content & preview thumbnail (optional)
 
-A theme can ship with seed content — pages, posts, menus, forms — that the
-admin can one-click import after activating the theme (Admin → Themes →
-Import demo content). To include it:
+A theme can ship with a preview thumbnail (\`preview.jpg\` / \`thumbnail.png\`, or a
+\`"thumbnail"\` path in \`nuxflow.theme.json\`) and seed content — pages, posts, menus,
+forms — that the admin can one-click import after activating the theme (Admin → Themes →
+Import demo content). To include demo content:
 
 1. Build the pages/posts/menus/forms you want to ship on a real NuxFlow site.
 2. Export them: \`GET /api/v1/backup\` on that site (admin-only) downloads a zip
@@ -126,9 +152,8 @@ Import demo content). To include it:
 3. Copy \`backup.json\` into this folder as \`demo.json\`, and copy the \`images/\`
    folder alongside it.
 4. Run \`nuxflow theme deploy\` again — the CLI automatically zips
-   \`theme.css\` + \`theme.json\` + \`demo.json\` + \`images/\` and uploads the
-   bundle instead of a bare CSS payload whenever \`demo.json\` or \`images/\`
-   is present.
+   \`theme.css\` + \`theme.json\` + optional \`preview.*\` + \`demo.json\` + \`images/\`
+   and uploads the bundle instead of a bare CSS payload.
 
 Bundled (zip) deploys always create a new theme — the \`update\` command only
 patches CSS on an existing theme, since demo content is a one-time import, not

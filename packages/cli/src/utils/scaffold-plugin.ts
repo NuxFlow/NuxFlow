@@ -76,9 +76,23 @@ export interface Env {
   NUXFLOW: NuxflowHost
 }
 
+export type PluginHookEvent =
+  | 'content.published'
+  | 'content.updated'
+  | 'content.unpublished'
+  | 'form.submitted'
+  | 'comment.created'
+  | 'comment.approved'
+  | 'chat.lead'
+  | 'order.paid'
+  | 'booking.created'
+  | 'member.registered'
+  | 'mailing_list.subscribed'
+  | 'media.uploaded'
+
 /** Body of an event hook delivery (permission: hook:<event>), POSTed to /__nuxflow/hooks/<event>. */
-export interface NuxflowHookDelivery<T = Record<string, unknown>> {
-  event: string
+export interface NuxflowHookDelivery<T = Record<string, unknown>, E extends string = PluginHookEvent> {
+  event: E
   occurredAt: string
   data: T
 }
@@ -256,23 +270,28 @@ A NuxFlow dynamic plugin.
 ## Quick start
 
 \`\`\`bash
-# 1. Edit the plugin source
+# 1. Generate your Ed25519 publisher keypair (required before building)
+nuxflow plugin keygen
+
+# 2. Edit the plugin source
 #    src/server.ts   — Cloudflare Worker (server API)
 #    src/blocks.json — Block metadata (name, icon, fields, defaultProps)
 #    src/client.ts   — Vue render logic (runs inside a sandboxed iframe)
 
-# 2. Build
+# 3. Build
 nuxflow plugin build
 
-# 3. Create an API key on your site: Admin → Settings → API keys, with
+# 4. Create an API key on your site: Admin → Settings → API keys, with
 #    "Install and remove plugins". Environment variables keep it out of shell history:
 export NUXFLOW_SITE=https://your-site.com
 export NUXFLOW_API_KEY=nf_...
 
-# 4. Deploy (first time)
+# 5. Deploy (first time)
 nuxflow plugin deploy
+# Or export a signed JSON bundle for manual Admin UI upload:
+# nuxflow plugin pack
 
-# 5. Update after changes
+# 6. Update after changes
 nuxflow plugin build && nuxflow plugin update
 \`\`\`
 
@@ -306,7 +325,7 @@ on the site goes through \`env.NUXFLOW\`, and only for permissions listed in
 | \`notify\` | Send admins an in-app notification |
 | \`user:read\` | Know the signed-in user's id and role on its own routes |
 | \`network:api.example.com\` | Call that host over HTTPS (\`*.example.com\` for subdomains) |
-| \`hook:content.published\` | Be told about events (also \`content.updated\`, \`content.unpublished\`, \`form.submitted\`, \`comment.created\`, \`chat.lead\`) |
+| \`hook:<event>\` | Be told when something happens: \`content.published\`, \`content.updated\`, \`content.unpublished\`, \`form.submitted\`, \`comment.created\`, \`comment.approved\`, \`chat.lead\`, \`order.paid\`, \`booking.created\`, \`member.registered\`, \`mailing_list.subscribed\`, \`media.uploaded\` |
 
 An update that asks for a new permission is switched off until an admin approves it again.
 
