@@ -6,8 +6,7 @@
     [
       "@nuxflow/app",
       "@nuxflow/canvas",
-      "@nuxflow/db",
-      "create-nuxflow-app"
+      "@nuxflow/db"
     ]
   ],
   "linked": [],
