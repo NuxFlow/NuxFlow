@@ -41,10 +41,11 @@ cpu_ms = 300000
 # Central sign-in domain — REQUIRED before hosting a second site on this Worker.
 # Passwords, passkeys and account settings are then only ever handled on this origin,
 # never on a site's own domain (where that site's admins can add their own scripts).
-# Route it to this Worker like any other domain:
+# Route it to this Worker using a Route (not Custom Domain, since several Custom
+# Domains under one parent zone cause intermittent 403s):
 #   [[routes]]
-#   pattern = "accounts.example.com"
-#   custom_domain = true
+#   pattern = "accounts.example.com/*"
+#   zone_name = "example.com"
 # Then add its OAuth callback (https://accounts.example.com/api/auth/callback/google,
 # …/github) to your Google/GitHub OAuth apps. See "Hosting several sites" in
 # docs/installation.md.
@@ -53,17 +54,13 @@ cpu_ms = 300000
 # Payment and email-provider keys set here are used by the main (first-installed) site
 # only — every other site must enter its own in Settings, so tenants never take payments
 # into, or send mail through, the operator's accounts.
-# NUXT_CLOUDFLARE_IMAGES_TOKEN =
 # NUXT_CLOUDFLARE_ACCOUNT_ID =
 #
 # AI provider: workers-ai | openai | anthropic | gemini | deepseek | ollama — also
 # configurable per-site in Settings → AI, which takes priority over these. workers-ai is
 # the zero-config default (see the [ai] binding below) and needs no key.
+# Store provider API keys in Admin → Settings → AI or via `wrangler secret put`.
 # NUXT_AI_PROVIDER =
-# NUXT_OPENAI_API_KEY =
-# NUXT_ANTHROPIC_API_KEY =
-# NUXT_GEMINI_API_KEY =
-# NUXT_DEEPSEEK_API_KEY =
 # NUXT_OLLAMA_URL =
 # NUXT_OLLAMA_MODEL =
 
@@ -75,9 +72,8 @@ crons = ["* * * * *", "*/5 * * * *", "0 * * * *", "15 * * * *", "30 * * * *", "0
 # production-only D1/Workers failures documented in CLAUDE.md (see server/utils/d1-export.ts
 # and d1-stats.ts) were only diagnosable via an ad-hoc `wrangler tail` session; this makes
 # request logs (including uncaught exceptions and console output) queryable after the fact
-# in the dashboard instead of only during a live tail. head_sampling_rate = 1 logs every
-# request — fine at this project's expected self-hosted scale; lower it (e.g. 0.1) if a
-# high-traffic deployment starts approaching the plan's monthly log-event allowance.
+# in the dashboard instead of only during a live tail. head_sampling_rate = 0.1 logs 10%
+# of requests by default — raise it to 1 if you want every request logged.
 [observability]
 enabled = true
 head_sampling_rate = 0.1

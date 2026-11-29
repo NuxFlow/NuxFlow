@@ -42,7 +42,7 @@ pnpm create nuxflow-app@beta
 
 > Also works with `npm create nuxflow-app@beta` or `pnpm dlx create-nuxflow-app@beta`.
 
-The scaffolder downloads NuxFlow, generates a secure auth secret, configures your `.env`, and walks you through D1 database setup — ready to run in under two minutes.
+The scaffolder downloads NuxFlow, generates a secure auth secret, creates your local `.env` and `wrangler.toml`, and optionally installs dependencies — then run `pnpm nuxflow:install` from the project folder to provision Cloudflare D1, KV, and R2 and deploy in one command.
 
 > **Note:** The `@beta` tag is required while NuxFlow is in pre-release. Once a stable `1.0` is published the tag can be dropped.
 
@@ -68,7 +68,8 @@ You can build pages, write posts, upload images, manage menus and taxonomies, sw
 
 ### Canvas Visual Page Builder
 - **Elementor-style drag-and-drop editor** — build pages visually without writing code
-- **Built-in block types**: Hero, Text, Image, Video, Columns, Container, Features, Testimonial, CTA Banner, Spacer, GDPR Banner, Footer, Button, Accordion, Pricing Table, Gallery, Carousel, Events Calendar (with a weekly timetable view), Class Passes, Posts, Contact Form, Form, HTML, Membership Pricing
+- **Built-in block types**: Hero, Text, Image, Audio, File & PDF, Video, Video Gallery, Before & After, Logo Strip, Map, Opening Hours, Google Reviews, Columns, Container, Features, Testimonial, CTA Banner, Spacer, GDPR Banner, Footer, Button, Accordion, Pricing Table, Gallery, Carousel, Events Calendar (with a weekly timetable view), Class Passes, 1-on-1 Appointments, Availability Calendar, Menu, Posts, Products/Product, Contact Form, Form, Signup Box, Chat, HTML, Membership Pricing, and Search
+- **Starter sites** — four built-in starters plus a signed remote catalog (`starters.nuxflow.dev`) switchable anytime from Admin → Site → Starter sites
 - **Third-party blocks** — install dynamic plugins to add new block types (a countdown, a map, etc.)
 - **State-driven editing** — every property change updates live JSON, saved with a single API call
 - **Fully server-side rendered** — canvas pages are SSR'd at the edge for instant first paint and SEO
@@ -111,11 +112,13 @@ You can build pages, write posts, upload images, manage menus and taxonomies, sw
 - **IndexNow** pings on publish, plus an SEO audit and a crawler activity report
 - **Analytics** — Admin → Analytics: cookie-free page views, top pages, referrers, countries and devices per site, via Cloudflare Analytics Engine (one binding and an API token to switch on — see the installation guide). Or paste any analytics script into the head/body code settings
 
-### Forms Builder
-- **Form builder** with field types: Short text, Long text, Email, Number, Select, Radio, Checkbox, Date, File upload, Signature, Hidden, and Computed
+### Forms, Team Inbox & Mailing List
+- **Form builder** with multi-step flows, conditional field logic (`showIf`), and field types: Short text, Long text, Email, Number, Select, Radio, Checkbox, Date, File upload, Signature, Hidden, and Computed
 - **Computed fields** — real-time expression evaluation (e.g. `{{quantity}} * {{price}}`)
 - **Spam protection** via Cloudflare Turnstile plus a background AI moderation pass
 - **Submissions inbox** for every form (including the built-in contact form): unread/read/archived/spam, reply by email, **CSV export**
+- **Team Email Inbox & Post-by-Email** — receive inbound mail via Cloudflare Email Routing, reply from shared addresses, or turn emails into drafts
+- **Mailing list** — double opt-in subscriber management with slide-in/modal signup popups and the Signup box block
 - Optional email notification on submission
 
 ### Theme System & Visual Customizer
@@ -128,13 +131,15 @@ You can build pages, write posts, upload images, manage menus and taxonomies, sw
 - **Layout regions** — a plugin block can replace the built-in header or footer
 - CLI scaffolding: `npx @nuxflow/cli theme create`
 
-### Events & Class Booking
+### Events, Appointments & Availability
 - **Events** with their own pages, an admin calendar, and `.ics` calendar files
 - **Repeating classes** — daily, weekly or monthly, with a separate attendee list for each date
 - **Weekly timetable** — a view of the Events Calendar block, with optional filter buttons
 - **RSVPs and waitlists** — free bookings confirmed by an emailed link
 - **Paid bookings** — card payment through Stripe, with no account needed; a place is held during checkout
 - **Class passes** — sell blocks of sessions that belong to an email address, spent through emailed links
+- **1-on-1 appointments** — availability rules, buffers, notice windows, custom intake forms, and cancellation cut-offs
+- **Holiday-let availability calendars** — iCal sync with Airbnb, Booking.com, and manual date blocks
 - **Cancellation rules, refunds and reminders** — automatic refunds up to a cut-off you set, and an email the day before
 
 ### Shop
@@ -161,25 +166,28 @@ You can build pages, write posts, upload images, manage menus and taxonomies, sw
 - **CLI toolchain** — `nuxflow plugin keygen` · `nuxflow plugin build` · `nuxflow plugin deploy`
 - No bundled plugins — all built-in features (Canvas blocks, Contact Forms, Memberships, HTML embeds) are part of core NuxFlow
 
-### Multi-Site Management
+### Multi-Site & Hosting Platform
 - One installation manages **unlimited sites** with full data isolation
 - Per-site domain, theme, plugins, users, and content
 - All database queries scoped by `site_id`
 - **Super-admin dashboard** with cross-site stats, database size monitoring, and a whole-database export
-- Site creation wizard, plus a central sign-in domain so passwords are never typed on a tenant's own pages
+- Site creation wizard, plus a central sign-in domain (`NUXT_PUBLIC_ACCOUNTS_URL`) so passwords are never typed on a tenant's own pages
+- **Hosting Platform mode** — turn NuxFlow into a self-serve SaaS with Stripe sign-ups, 13 CMS module entitlements, hard resource limits, Cloudflare for SaaS custom domains, Member Pools (`pnpm pool:create` + `@nuxflow/router`), and canary-to-stable Release Rings (`pnpm ring:canary` / `ring:promote`)
 
 ### AI
 - **Works out of the box with Workers AI** (no API key), or bring your own **OpenAI**, **Anthropic**, **Google Gemini**, **DeepSeek**, or **Ollama**; optional Cloudflare AI Gateway for caching and logging
 - **Page and whole-site generation** — plan, review, and publish AI-built Canvas pages
+- **Site AI chatbot** — embedded chat widget or inline Chat block with document indexing, insights, and lead capture
 - **Writing tools** — improve/shorten/expand text, grammar, readability score, SEO title and description suggestions, tag suggestions, translation
 - **Images** — AI image generation, alt text, and focal points from the actual image
 - **Voice** — dictation into prompts, and "Listen to this article" on public posts
 - **Semantic search** (optional, Vectorize) alongside built-in full-text search
 
-### Headless API & MCP
+### Headless API, Webhooks & MCP
 - **Public read API** — pages, posts, menus, taxonomies, events, forms and site settings as JSON, plus RSS/Atom, sitemaps and Markdown versions of every page (see [docs/api.md](docs/api.md))
+- **Outgoing webhooks** — signed event payloads for 12 lifecycle events (content, forms, comments, orders, bookings, members, media, chat leads)
 - **MCP server** — let AI agents read, create and edit content with an API key (see [docs/mcp.md](docs/mcp.md))
-- **API keys** — named, expiring keys with `read:content` / `write:content` scopes for MCP, plus `manage:plugins` / `manage:themes` for the CLI; revoke anytime
+- **API keys** — named, expiring keys with `read:content` / `write:content` / `read:personal` / `manage:settings` scopes for MCP, plus `manage:plugins` / `manage:themes` for the CLI; revoke anytime
 - Requests without a key only ever see published, public content
 
 ### Operations & Developer Experience
@@ -255,8 +263,13 @@ For detailed information on how to install and use NuxFlow, please refer to our 
 
 - **[Installation Guide](docs/installation.md)** — Step-by-step setup for local development and Cloudflare deployment.
 - **[User Guide](docs/user-guide.md)** — A comprehensive manual for managing content and site settings.
+- **[Starter Sites](docs/starter-sites.md)** — Ready-made site bundles, switching starters, and publishing your own catalog.
+- **[Hosting Platform](docs/hosting-platform.md)** — Multi-site SaaS billing, module entitlements, resource limits, and custom domains.
+- **[Multi-Site Hosting](docs/multi-site.md)** — Run multiple isolated sites on one Worker with central sign-in.
 - **[Payments & Memberships Setup](docs/payments-setup.md)** — Configure Stripe, Lemon Squeezy, or Paddle; set up webhooks; gate content.
 - **[Shop Guide](docs/shop.md)** — Sell products and downloads: setup, delivery, tax, orders, refunds and testing.
+- **[External Plugin Development](docs/plugins.md)** — Build, sign, and deploy dynamic Worker plugins with the CLI.
+- **[Model Context Protocol (MCP)](docs/mcp.md)** — Connect AI assistants to manage content, media, and translations.
 - **[Documentation Index](docs/index.md)** — The entry point for all documentation.
 - **[Security](docs/security.md)** — Algorithms, design decisions, and infrastructure properties that protect user data.
 
@@ -396,6 +409,9 @@ pnpm dev
 # Run all unit tests
 pnpm test
 
+# Run integration tests
+pnpm test:integration
+
 # Run unit tests in watch mode
 pnpm --filter @nuxflow/app test:watch
 
@@ -446,6 +462,9 @@ nuxflow plugin deploy
 
 # Push an update
 nuxflow plugin update
+
+# Or export a signed JSON bundle for manual Admin UI upload
+nuxflow plugin pack
 ```
 
 The server verifies the Ed25519 signature and SHA-256 checksums on install and on every request. Code that fails verification is rejected before execution.
@@ -487,7 +506,7 @@ A theme is a CSS file (plus optional `theme.json` metadata and `demo.json` seed 
 ### Creating a theme
 
 ```bash
-npx @nuxflow/cli theme create my-theme
+npx @nuxflow/cli theme create --name my-theme
 ```
 
 ### Layout regions (structural theming)

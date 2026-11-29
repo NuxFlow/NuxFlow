@@ -42,7 +42,7 @@ Clone the repository and install dependencies from the repo root:
 
 ```bash
 git clone https://github.com/NuxFlow/NuxFlow.git
-cd nuxflow
+cd NuxFlow
 pnpm install
 ```
 
@@ -52,6 +52,20 @@ NuxFlow uses Wrangler for local development and edge deployment. Copy the exampl
 
 ```bash
 cp apps/nuxflow/wrangler.toml.example apps/nuxflow/wrangler.toml
+```
+
+### Create a Local `.env`
+
+`wrangler dev` reads local environment variables from `apps/nuxflow/.env`:
+
+```bash
+cp apps/nuxflow/.env.example apps/nuxflow/.env
+```
+
+Replace the `NUXT_BETTER_AUTH_SECRET` placeholder with a random value of at least 32 characters:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 ```
 
 ### Set Up the Local Database
@@ -85,7 +99,9 @@ The following scripts are available from the repo root and run across all packag
 | `pnpm lint` | Run ESLint across the monorepo |
 | `pnpm typecheck` | Run TypeScript type checking |
 | `pnpm test` | Run unit tests |
+| `pnpm test:integration` | Run integration tests |
 | `pnpm test:e2e` | Run Playwright end-to-end tests |
+| `pnpm nuxflow:install` | Provision Cloudflare D1/KV/R2, auth secret, and deploy in one command |
 
 You can also run these commands scoped to a single package using the `--filter` flag:
 
@@ -150,9 +166,8 @@ When a Worker receives its first request after a deploy (or cold start), the mig
 
 All subsequent requests skip this entirely — the result is cached in a module-level promise for the lifetime of the Worker isolate.
 
-::note
-**A database from before the squash has to be recreated.** The history was squashed into `0000_schema.sql` and `0001_search.sql` before the first release. A database built by the older files has filenames recorded that this build doesn't ship, so the migration step logs an error and applies nothing, and the app keeps running on the old tables, where anything new fails. Locally, stop the dev server and delete `apps/nuxflow/.wrangler/state/v3/d1` (your local test data goes with it). On a deployed site, download each site's backup, create a fresh D1 database and restore.
-::
+> [!NOTE]
+> **A database from before the squash has to be recreated.** The history was squashed into `0000_schema.sql` and `0001_search.sql` before the first release. A database built by the older files has filenames recorded that this build doesn't ship, so the migration step logs an error and applies nothing, and the app keeps running on the old tables, where anything new fails. Locally, stop the dev server and delete `apps/nuxflow/.wrangler/state/v3/d1` (your local test data goes with it). On a deployed site, download each site's backup, create a fresh D1 database and restore.
 
 ### Drizzle Studio
 

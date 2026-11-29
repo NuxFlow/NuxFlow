@@ -57,8 +57,9 @@ cd nuxflow
 # Install all workspace dependencies
 pnpm install
 
-# Copy environment template
+# Copy environment template and replace NUXT_BETTER_AUTH_SECRET with a 32+ character random value
 cp apps/nuxflow/.env.example apps/nuxflow/.env
+# Generate a secret with: node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
 
 # Copy wrangler config. No Cloudflare resources are needed for local development.
 cp apps/nuxflow/wrangler.toml.example apps/nuxflow/wrangler.toml
@@ -74,6 +75,7 @@ Visit `http://localhost:8787/setup` to complete onboarding.
 
 ```bash
 pnpm test           # unit tests (all packages)
+pnpm test:integration                     # integration tests
 pnpm --filter @nuxflow/app test:watch     # unit tests in watch mode
 pnpm test:e2e       # Playwright e2e (requires running dev server)
 pnpm typecheck      # TypeScript across all packages
