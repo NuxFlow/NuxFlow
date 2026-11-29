@@ -1445,8 +1445,8 @@ var require_graceful_fs = __commonJS({
       fs2.createReadStream = createReadStream;
       fs2.createWriteStream = createWriteStream;
       var fs$readFile = fs2.readFile;
-      fs2.readFile = readFile5;
-      function readFile5(path, options, cb) {
+      fs2.readFile = readFile6;
+      function readFile6(path, options, cb) {
         if (typeof options === "function")
           cb = options, options = null;
         return go$readFile(path, options, cb);
@@ -2866,7 +2866,7 @@ var require_jsonfile = __commonJS({
       }
       return obj;
     }
-    var readFile5 = universalify.fromPromise(_readFile);
+    var readFile6 = universalify.fromPromise(_readFile);
     function readFileSync(file, options = {}) {
       if (typeof options === "string") {
         options = { encoding: options };
@@ -2898,7 +2898,7 @@ var require_jsonfile = __commonJS({
       return fs.writeFileSync(file, str, options);
     }
     module2.exports = {
-      readFile: readFile5,
+      readFile: readFile6,
       readFileSync,
       writeFile: writeFile3,
       writeFileSync
@@ -3811,6 +3811,9 @@ function BD(e3, u4) {
 }
 var AD = globalThis.process.platform.startsWith("win");
 var S = /* @__PURE__ */ Symbol("clack:cancel");
+function pD(e3) {
+  return e3 === S;
+}
 function m(e3, u4) {
   const t2 = e3;
   t2.isTTY && t2.setRawMode(u4);
@@ -5230,16 +5233,20 @@ function apiError(res, data) {
   }
   return new ApiError(`API error (${res.status}): ${msg}`, res.status);
 }
+var DEFAULT_TIMEOUT_MS = 3e4;
 async function request(method, site, path, apiKey, body) {
+  const headers = {
+    Authorization: `Bearer ${apiKey}`
+  };
+  if (body !== void 0) {
+    headers["Content-Type"] = "application/json";
+  }
   const res = await fetch(`${site}${path}`, {
     method,
-    headers: {
-      "Content-Type": "application/json",
-      "Authorization": `Bearer ${apiKey}`
-    },
+    headers,
+    signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
     ...body !== void 0 ? { body: JSON.stringify(body) } : {}
   });
-  if (method === "DELETE" && res.status === 404) return {};
   const data = await readJson(res);
   if (!res.ok) throw apiError(res, data);
   return data;
@@ -5254,7 +5261,8 @@ async function apiPostZip(site, path, apiKey, filename, data) {
   form.append("file", new Blob([data]), filename);
   const res = await fetch(`${site}${path}`, {
     method: "POST",
-    headers: { "Authorization": `Bearer ${apiKey}` },
+    headers: { Authorization: `Bearer ${apiKey}` },
+    signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
     body: form
   });
   const json = await readJson(res);
@@ -5363,6 +5371,223 @@ async function signPayload(privateKeyB64Url, payload) {
   return toBase64Url(signature);
 }
 
+// src/utils/validate.ts
+var PLUGIN_ID_RE = /^[a-z0-9][\w.-]{0,99}$/i;
+var SIMPLE_PERMISSIONS = [
+  "storage",
+  "content:read",
+  "content:write",
+  "ai",
+  "notify",
+  "user:read"
+];
+var PLUGIN_HOOK_EVENTS = [
+  "content.published",
+  "content.updated",
+  "content.unpublished",
+  "form.submitted",
+  "comment.created",
+  "comment.approved",
+  "chat.lead",
+  "order.paid",
+  "booking.created",
+  "member.registered",
+  "mailing_list.subscribed",
+  "media.uploaded"
+];
+var PLUGIN_SETTING_TYPES = [
+  "text",
+  "textarea",
+  "secret",
+  "toggle",
+  "number",
+  "select",
+  "url"
+];
+var MAX_NETWORK_HOSTS = 20;
+var MAX_SETTINGS_FIELDS = 30;
+var SIMPLE_PERMISSION_SET = new Set(SIMPLE_PERMISSIONS);
+var HOOK_EVENT_SET = new Set(PLUGIN_HOOK_EVENTS);
+var SETTING_TYPE_SET = new Set(PLUGIN_SETTING_TYPES);
+var HOST_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+var SETTING_KEY_RE = /^[a-z][a-z0-9_]{0,63}$/;
+var RESERVED_TLDS = /* @__PURE__ */ new Set([
+  "localhost",
+  "local",
+  "internal",
+  "localdomain",
+  "home",
+  "lan",
+  "test",
+  "invalid",
+  "example"
+]);
+function isPlainObject2(v3) {
+  return typeof v3 === "object" && v3 !== null && !Array.isArray(v3);
+}
+function validatePluginManifest(manifest) {
+  if (typeof manifest.id !== "string" || !PLUGIN_ID_RE.test(manifest.id)) {
+    throw new Error('Plugin "id" in nuxflow.plugin.json may only use letters, digits, dots, underscores and hyphens (max 100)');
+  }
+  if (typeof manifest.name !== "string" || !manifest.name.trim() || manifest.name.length > 200) {
+    throw new Error('Plugin "name" in nuxflow.plugin.json is required (max 200 characters)');
+  }
+  if (typeof manifest.version !== "string" || !manifest.version.trim() || manifest.version.length > 50) {
+    throw new Error('Plugin "version" in nuxflow.plugin.json is required (max 50 characters)');
+  }
+}
+function validateNetworkHost(host) {
+  if (host.length > 253) return "is too long";
+  const bare = host.startsWith("*.") ? host.slice(2) : host;
+  const labels = bare.split(".");
+  if (labels.length < 2 || labels.some((l3) => !HOST_LABEL_RE.test(l3))) {
+    return "must be a domain name like api.example.com";
+  }
+  if (/^\d+$/.test(labels[labels.length - 1])) {
+    return "must be a domain name, not an IP address";
+  }
+  if (RESERVED_TLDS.has(labels[labels.length - 1])) {
+    return "must be a public domain";
+  }
+  return null;
+}
+function validatePermission(permission) {
+  if (SIMPLE_PERMISSION_SET.has(permission)) return;
+  if (permission.startsWith("network:")) {
+    const err2 = validateNetworkHost(permission.slice("network:".length));
+    if (err2) throw new Error(`Invalid permission "${permission}": host ${err2}`);
+    return;
+  }
+  if (permission.startsWith("hook:")) {
+    const event = permission.slice("hook:".length);
+    if (!HOOK_EVENT_SET.has(event)) {
+      throw new Error(`Invalid permission "${permission}": unknown event (known: ${PLUGIN_HOOK_EVENTS.join(", ")})`);
+    }
+    return;
+  }
+  throw new Error(`Unknown permission "${permission}" in nuxflow.plugin.json`);
+}
+function validateSettingDefault(type, value, options) {
+  if (value === null || value === void 0 || value === "") return null;
+  switch (type) {
+    case "toggle":
+      return typeof value === "boolean" ? null : "must be true or false";
+    case "number":
+      return typeof value === "number" && Number.isFinite(value) ? null : "must be a number";
+    case "select":
+      return typeof value === "string" && options?.some((o4) => o4.value === value) ? null : "must be one of the listed options";
+    case "url":
+      if (typeof value !== "string" || value.length > 2048) return "must be a URL";
+      try {
+        const u4 = new URL(value);
+        return u4.protocol === "https:" || u4.protocol === "http:" ? null : "must be an http(s) URL";
+      } catch {
+        return "must be a URL";
+      }
+    case "textarea":
+      return typeof value === "string" && value.length <= 2e4 ? null : "must be text (max 20,000 characters)";
+    default:
+      return typeof value === "string" && value.length <= 2e3 ? null : "must be text (max 2,000 characters)";
+  }
+}
+function validateSettingField(raw, index) {
+  const where = `settings[${index}]`;
+  if (!isPlainObject2(raw)) throw new Error(`${where} must be an object`);
+  const { key, label, type, description, required, options } = raw;
+  if (typeof key !== "string" || !SETTING_KEY_RE.test(key)) {
+    throw new Error(`${where}.key must be lower-case letters, digits and _ (starting with a letter)`);
+  }
+  if (typeof label !== "string" || !label.trim() || label.length > 120) {
+    throw new Error(`${where}.label is required (max 120 characters)`);
+  }
+  if (typeof type !== "string" || !SETTING_TYPE_SET.has(type)) {
+    throw new Error(`${where}.type must be one of ${PLUGIN_SETTING_TYPES.join(", ")}`);
+  }
+  if (description !== void 0 && (typeof description !== "string" || description.length > 500)) {
+    throw new Error(`${where}.description must be a string (max 500 characters)`);
+  }
+  if (required !== void 0 && typeof required !== "boolean") {
+    throw new Error(`${where}.required must be true or false`);
+  }
+  let parsedOptions;
+  if (type === "select") {
+    if (!Array.isArray(options) || options.length === 0 || options.length > 100) {
+      throw new Error(`${where}.options must list 1\u2013100 choices`);
+    }
+    parsedOptions = options.map((o4, i3) => {
+      if (!isPlainObject2(o4) || typeof o4.value !== "string" || typeof o4.label !== "string") {
+        throw new Error(`${where}.options[${i3}] needs a string label and value`);
+      }
+      return { label: o4.label, value: o4.value };
+    });
+  }
+  if (raw.default !== void 0) {
+    if (type === "secret") {
+      throw new Error(`${where}: a secret field can't have a default`);
+    }
+    const err2 = validateSettingDefault(type, raw.default, parsedOptions);
+    if (err2) throw new Error(`${where}.default ${err2}`);
+  }
+  return key;
+}
+function validateCapabilities(manifest) {
+  const { permissions, settings } = manifest;
+  if (permissions === void 0 && settings === void 0) return void 0;
+  if (permissions !== void 0 && (!Array.isArray(permissions) || permissions.some((p2) => typeof p2 !== "string"))) {
+    throw new Error('"permissions" in nuxflow.plugin.json must be an array of strings');
+  }
+  if (settings !== void 0 && !Array.isArray(settings)) {
+    throw new Error('"settings" in nuxflow.plugin.json must be an array');
+  }
+  if ((settings?.length ?? 0) > MAX_SETTINGS_FIELDS) {
+    throw new Error(`A plugin can declare at most ${MAX_SETTINGS_FIELDS} settings in nuxflow.plugin.json`);
+  }
+  const networkCount = (permissions ?? []).filter((p2) => p2.startsWith("network:")).length;
+  if (networkCount > MAX_NETWORK_HOSTS) {
+    throw new Error(`A plugin can ask for at most ${MAX_NETWORK_HOSTS} network hosts`);
+  }
+  for (const p2 of permissions ?? []) {
+    validatePermission(p2);
+  }
+  const seenKeys = /* @__PURE__ */ new Set();
+  for (let i3 = 0; i3 < (settings ?? []).length; i3++) {
+    const key = validateSettingField(settings[i3], i3);
+    if (seenKeys.has(key)) {
+      throw new Error(`settings: duplicate key "${key}"`);
+    }
+    seenKeys.add(key);
+  }
+  if ((permissions?.length ?? 0) === 0 && (settings?.length ?? 0) === 0) return void 0;
+  return JSON.stringify({ permissions: permissions ?? [], settings: settings ?? [] });
+}
+function validateBlockDefinitions(pluginId, text) {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err2) {
+    throw new Error(`src/blocks.json is not valid JSON: ${err2 instanceof Error ? err2.message : String(err2)}`, { cause: err2 });
+  }
+  if (!Array.isArray(parsed)) {
+    throw new TypeError("src/blocks.json must contain a JSON array");
+  }
+  for (let i3 = 0; i3 < parsed.length; i3++) {
+    const block = parsed[i3];
+    if (!isPlainObject2(block) || typeof block.id !== "string" || !block.id.trim() || typeof block.name !== "string" || !block.name.trim()) {
+      throw new TypeError(`src/blocks.json[${i3}] must be an object with non-empty string "id" and "name" fields`);
+    }
+    if (pluginId && !block.id.startsWith(`${pluginId}/`)) {
+      throw new Error(`Block id "${block.id}" in src/blocks.json must start with "${pluginId}/"`);
+    }
+  }
+}
+function assertDistMatchesManifest(manifest, dist) {
+  if (dist.id !== manifest.id || dist.version !== manifest.version) {
+    throw new Error(
+      `dist/plugin.json (${String(dist.id ?? "unknown")}@${String(dist.version ?? "unknown")}) is out of date with nuxflow.plugin.json (${manifest.id}@${manifest.version}) \u2014 run \`nuxflow plugin build\` first`
+    );
+  }
+}
+
 // src/utils/build.ts
 async function tryBuild(entryPoint, outfile, platform2, target) {
   if (!(0, import_node_fs.existsSync)(entryPoint)) return void 0;
@@ -5388,23 +5613,18 @@ async function tryBuild(entryPoint, outfile, platform2, target) {
   ]);
   return { b64, checksum };
 }
-async function readBlockDefinitions(pluginDir) {
+async function readBlockDefinitions(pluginDir, pluginId) {
   const entryPoint = (0, import_node_path2.join)(pluginDir, "src/blocks.json");
   if (!(0, import_node_fs.existsSync)(entryPoint)) return void 0;
   const text = await (0, import_promises.readFile)(entryPoint, "utf-8");
-  try {
-    const parsed = JSON.parse(text);
-    if (!Array.isArray(parsed)) throw new Error("src/blocks.json must contain a JSON array");
-  } catch (err2) {
-    throw new Error(`src/blocks.json is not valid JSON: ${err2 instanceof Error ? err2.message : String(err2)}`, { cause: err2 });
-  }
+  validateBlockDefinitions(pluginId, text);
   const [b64, checksum] = await Promise.all([
     Promise.resolve(Buffer.from(text).toString("base64")),
     computeSha256(text)
   ]);
   return { b64, checksum };
 }
-async function buildPlugin(pluginDir) {
+async function buildPlugin(pluginDir, pluginId) {
   const distDir = (0, import_node_path2.join)(pluginDir, "dist");
   await (0, import_promises.mkdir)(distDir, { recursive: true });
   const [server, client, definitions] = await Promise.all([
@@ -5421,7 +5641,7 @@ async function buildPlugin(pluginDir) {
       "browser",
       "es2020"
     ),
-    readBlockDefinitions(pluginDir)
+    readBlockDefinitions(pluginDir, pluginId)
   ]);
   return {
     ...server ? { serverModule: server.b64, serverChecksum: server.checksum } : {},
@@ -5504,9 +5724,23 @@ export interface Env {
   NUXFLOW: NuxflowHost
 }
 
+export type PluginHookEvent =
+  | 'content.published'
+  | 'content.updated'
+  | 'content.unpublished'
+  | 'form.submitted'
+  | 'comment.created'
+  | 'comment.approved'
+  | 'chat.lead'
+  | 'order.paid'
+  | 'booking.created'
+  | 'member.registered'
+  | 'mailing_list.subscribed'
+  | 'media.uploaded'
+
 /** Body of an event hook delivery (permission: hook:<event>), POSTed to /__nuxflow/hooks/<event>. */
-export interface NuxflowHookDelivery<T = Record<string, unknown>> {
-  event: string
+export interface NuxflowHookDelivery<T = Record<string, unknown>, E extends string = PluginHookEvent> {
+  event: E
   occurredAt: string
   data: T
 }
@@ -5676,23 +5910,28 @@ A NuxFlow dynamic plugin.
 ## Quick start
 
 \`\`\`bash
-# 1. Edit the plugin source
+# 1. Generate your Ed25519 publisher keypair (required before building)
+nuxflow plugin keygen
+
+# 2. Edit the plugin source
 #    src/server.ts   \u2014 Cloudflare Worker (server API)
 #    src/blocks.json \u2014 Block metadata (name, icon, fields, defaultProps)
 #    src/client.ts   \u2014 Vue render logic (runs inside a sandboxed iframe)
 
-# 2. Build
+# 3. Build
 nuxflow plugin build
 
-# 3. Create an API key on your site: Admin \u2192 Settings \u2192 API keys, with
+# 4. Create an API key on your site: Admin \u2192 Settings \u2192 API keys, with
 #    "Install and remove plugins". Environment variables keep it out of shell history:
 export NUXFLOW_SITE=https://your-site.com
 export NUXFLOW_API_KEY=nf_...
 
-# 4. Deploy (first time)
+# 5. Deploy (first time)
 nuxflow plugin deploy
+# Or export a signed JSON bundle for manual Admin UI upload:
+# nuxflow plugin pack
 
-# 5. Update after changes
+# 6. Update after changes
 nuxflow plugin build && nuxflow plugin update
 \`\`\`
 
@@ -5726,7 +5965,7 @@ on the site goes through \`env.NUXFLOW\`, and only for permissions listed in
 | \`notify\` | Send admins an in-app notification |
 | \`user:read\` | Know the signed-in user's id and role on its own routes |
 | \`network:api.example.com\` | Call that host over HTTPS (\`*.example.com\` for subdomains) |
-| \`hook:content.published\` | Be told about events (also \`content.updated\`, \`content.unpublished\`, \`form.submitted\`, \`comment.created\`, \`chat.lead\`) |
+| \`hook:<event>\` | Be told when something happens: \`content.published\`, \`content.updated\`, \`content.unpublished\`, \`form.submitted\`, \`comment.created\`, \`comment.approved\`, \`chat.lead\`, \`order.paid\`, \`booking.created\`, \`member.registered\`, \`mailing_list.subscribed\`, \`media.uploaded\` |
 
 An update that asks for a new permission is switched off until an admin approves it again.
 
@@ -5763,24 +6002,6 @@ function orExit(promise) {
 function readManifest2(dir) {
   return readManifest(dir, "nuxflow.plugin.json", "plugin");
 }
-var SIMPLE_PERMISSIONS = /* @__PURE__ */ new Set(["storage", "content:read", "content:write", "ai", "notify", "user:read"]);
-function capabilitiesText(manifest) {
-  const { permissions, settings } = manifest;
-  if (permissions === void 0 && settings === void 0) return void 0;
-  if (permissions !== void 0 && (!Array.isArray(permissions) || permissions.some((p2) => typeof p2 !== "string"))) {
-    throw new Error('"permissions" in nuxflow.plugin.json must be an array of strings');
-  }
-  if (settings !== void 0 && !Array.isArray(settings)) {
-    throw new Error('"settings" in nuxflow.plugin.json must be an array');
-  }
-  for (const p2 of permissions ?? []) {
-    if (!SIMPLE_PERMISSIONS.has(p2) && !p2.startsWith("network:") && !p2.startsWith("hook:")) {
-      throw new Error(`Unknown permission "${p2}" in nuxflow.plugin.json`);
-    }
-  }
-  if ((permissions?.length ?? 0) === 0 && (settings?.length ?? 0) === 0) return void 0;
-  return JSON.stringify({ permissions: permissions ?? [], settings: settings ?? [] });
-}
 function toKebab(s2) {
   return s2.trim().toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
 }
@@ -5794,7 +6015,7 @@ async function readPrivateKey(dir) {
   if (!(0, import_node_fs2.existsSync)(p2)) throw new Error(".nuxflow-private-key not found \u2014 run `nuxflow plugin keygen` first");
   return (await (0, import_promises3.readFile)(p2, "utf-8")).trim();
 }
-async function buildSigningPayload(manifest, dist) {
+function buildSigningPayload(manifest, dist) {
   return {
     id: manifest.id,
     version: manifest.version,
@@ -5804,42 +6025,86 @@ async function buildSigningPayload(manifest, dist) {
     ...typeof dist.capabilitiesChecksum === "string" ? { capabilitiesChecksum: dist.capabilitiesChecksum } : {}
   };
 }
+async function prepareSignedPackage(dir) {
+  const [manifest, dist] = await Promise.all([
+    orExit(readManifest2(dir)),
+    orExit(readDistJson(dir))
+  ]);
+  if (!manifest.publisherPublicKey) {
+    consola.error("No publisher public key in nuxflow.plugin.json \u2014 run `nuxflow plugin keygen` first.");
+    process.exit(1);
+  }
+  try {
+    validatePluginManifest(manifest);
+    assertDistMatchesManifest(manifest, dist);
+  } catch (e3) {
+    consola.error(e3.message);
+    process.exit(1);
+  }
+  const privateKey = await orExit(readPrivateKey(dir));
+  const signature = await signPayload(privateKey, buildSigningPayload(manifest, dist));
+  return {
+    manifest,
+    payload: {
+      ...dist,
+      publisherPublicKey: manifest.publisherPublicKey,
+      signature
+    }
+  };
+}
 var pluginCommand = defineCommand({
   meta: { description: "Manage NuxFlow dynamic plugins" },
   subCommands: {
     // ── nuxflow plugin create ───────────────────────────────────────────────
     create: defineCommand({
       meta: { description: "Scaffold a new dynamic plugin project" },
-      async run() {
+      args: {
+        name: { type: "string", description: "Plugin name (skips prompt)" },
+        description: { type: "string", description: "Short description (optional)" },
+        yes: { type: "boolean", alias: "y", description: "Skip confirmation prompt" }
+      },
+      async run({ args }) {
         Ie("NuxFlow \u2014 Create Plugin");
-        const rawName = await he({ message: "Plugin name:", placeholder: "my-plugin" });
-        if (!rawName || typeof rawName !== "string") {
+        const rawName = typeof args.name === "string" && args.name.trim() ? args.name : await he({ message: "Plugin name:", placeholder: "my-plugin" });
+        if (pD(rawName) || !rawName || typeof rawName !== "string") {
           Se("Cancelled");
           return;
         }
-        const id = toKebab(rawName);
+        const displayName = rawName.trim();
+        const id = toKebab(displayName);
         if (!id) {
           consola.error("Invalid plugin name");
           process.exit(1);
         }
-        const rawDesc = await he({
-          message: "Short description (optional):",
-          placeholder: "What does this plugin do?"
-        });
-        const description = typeof rawDesc === "string" ? rawDesc : "";
+        let description = "";
+        if (typeof args.description === "string") {
+          description = args.description.trim();
+        } else if (typeof args.name !== "string") {
+          const rawDesc = await he({
+            message: "Short description (optional):",
+            placeholder: "What does this plugin do?"
+          });
+          if (pD(rawDesc)) {
+            Se("Cancelled");
+            return;
+          }
+          description = typeof rawDesc === "string" ? rawDesc.trim() : "";
+        }
         const outDir = (0, import_node_path5.resolve)(process.cwd(), id);
         if ((0, import_node_fs2.existsSync)(outDir)) {
           consola.error(`Directory already exists: ${outDir}`);
           process.exit(1);
         }
-        const ok = await ye({ message: `Create plugin "${id}" in ./${id}/` });
-        if (!ok) {
-          Se("Cancelled");
-          return;
+        if (!args.yes) {
+          const ok = await ye({ message: `Create plugin "${displayName}" (${id}) in ./${id}/` });
+          if (pD(ok) || !ok) {
+            Se("Cancelled");
+            return;
+          }
         }
         const s2 = Y2();
         s2.start("Generating plugin files\u2026");
-        await scaffoldPlugin(outDir, id, id, description);
+        await scaffoldPlugin(outDir, id, displayName, description);
         s2.stop("Plugin files created.");
         Se(`
   Plugin ready at ./${id}/
@@ -5857,15 +6122,19 @@ var pluginCommand = defineCommand({
     // ── nuxflow plugin keygen ───────────────────────────────────────────────
     keygen: defineCommand({
       meta: { description: "Generate an Ed25519 publisher keypair for this plugin" },
-      async run() {
+      args: {
+        yes: { type: "boolean", alias: "y", description: "Overwrite existing keypair without prompting" }
+      },
+      async run({ args }) {
         Ie("NuxFlow \u2014 Generate Publisher Keypair");
         const dir = process.cwd();
         const manifest = await orExit(readManifest2(dir));
-        if (manifest.publisherPublicKey) {
+        if (manifest.publisherPublicKey && !args.yes) {
           const replace = await ye({
-            message: "A keypair already exists for this plugin. Regenerating will invalidate all existing signatures. Continue?"
+            message: "A keypair already exists for this plugin. Regenerating will invalidate all existing signatures. Continue?",
+            initialValue: false
           });
-          if (!replace) {
+          if (pD(replace) || !replace) {
             Se("Cancelled");
             return;
           }
@@ -5904,15 +6173,21 @@ var pluginCommand = defineCommand({
           consola.error("No publisher keypair found. Run `nuxflow plugin keygen` before building.");
           process.exit(1);
         }
+        try {
+          validatePluginManifest(manifest);
+        } catch (e3) {
+          consola.error(e3.message);
+          process.exit(1);
+        }
         const s2 = Y2();
         s2.start(`Building ${manifest.name} v${manifest.version}\u2026`);
         try {
-          const { serverModule, serverChecksum, clientBundle, clientChecksum, blockDefinitions, definitionsChecksum } = await buildPlugin(dir);
+          const { serverModule, serverChecksum, clientBundle, clientChecksum, blockDefinitions, definitionsChecksum } = await buildPlugin(dir, manifest.id);
           if (!serverModule && !clientBundle) {
             s2.stop("Nothing built \u2014 add src/server.ts and/or src/client.ts");
             process.exit(1);
           }
-          const capabilities = capabilitiesText(manifest);
+          const capabilities = validateCapabilities(manifest);
           if (capabilities && JSON.parse(capabilities).permissions.length > 0 && !serverModule) {
             throw new Error('Permissions need a server module \u2014 add src/server.ts or remove "permissions" from nuxflow.plugin.json');
           }
@@ -5935,7 +6210,25 @@ var pluginCommand = defineCommand({
           consola.error(e3.message);
           process.exit(1);
         }
-        Se("Ready to deploy \u2014 run `nuxflow plugin deploy`");
+        Se("Ready to deploy \u2014 run `nuxflow plugin deploy` (or `nuxflow plugin pack` for manual upload)");
+      }
+    }),
+    // ── nuxflow plugin pack ─────────────────────────────────────────────────
+    pack: defineCommand({
+      meta: { description: "Create a signed plugin JSON bundle for manual Admin UI upload" },
+      args: {
+        out: { type: "string", description: "Output file path (default: dist/plugin.signed.json)" }
+      },
+      async run({ args }) {
+        Ie("NuxFlow \u2014 Pack Signed Plugin");
+        const dir = process.cwd();
+        const outFile = (0, import_node_path5.resolve)(dir, typeof args.out === "string" && args.out.trim() ? args.out.trim() : "dist/plugin.signed.json");
+        const s2 = Y2();
+        s2.start("Signing plugin payload\u2026");
+        const { manifest, payload } = await prepareSignedPackage(dir);
+        await (0, import_promises3.writeFile)(outFile, JSON.stringify(payload, null, 2) + "\n");
+        s2.stop(`Signed ${manifest.name} v${manifest.version} \u2192 ${outFile}`);
+        Se("Upload or paste this file in Admin \u2192 Plugins \u2192 Upload plugin.");
       }
     }),
     // ── nuxflow plugin deploy ───────────────────────────────────────────────
@@ -5945,35 +6238,21 @@ var pluginCommand = defineCommand({
       async run({ args }) {
         Ie("NuxFlow \u2014 Deploy Plugin");
         const dir = process.cwd();
-        const [manifest, dist] = await Promise.all([
-          orExit(readManifest2(dir)),
-          orExit(readDistJson(dir))
-        ]);
-        if (!manifest.publisherPublicKey) {
-          consola.error("No publisher public key in nuxflow.plugin.json \u2014 run `nuxflow plugin keygen` first.");
-          process.exit(1);
-        }
-        const privateKey = await orExit(readPrivateKey(dir));
         const s2 = Y2();
         s2.start("Signing plugin payload\u2026");
-        const signingPayload = await buildSigningPayload(manifest, dist);
-        const signature = await signPayload(privateKey, signingPayload);
+        const { manifest, payload } = await prepareSignedPackage(dir);
         s2.message("Authenticating\u2026");
         const { site, apiKey } = authenticateOrExit(s2, args);
         s2.message(`Deploying ${manifest.name} v${manifest.version}\u2026`);
         try {
-          await apiPost(site, "/api/v1/dynamic-plugins", apiKey, {
-            ...dist,
-            publisherPublicKey: manifest.publisherPublicKey,
-            signature
-          });
+          await apiPost(site, "/api/v1/dynamic-plugins", apiKey, payload);
           s2.stop("Deployed!");
         } catch (e3) {
           s2.stop("Deploy failed.");
           consola.error(e3.message);
           process.exit(1);
         }
-        Se(`Plugin installed. An admin reviews its permissions and enables it in Admin \u2192 Plugins.`);
+        Se("Plugin installed. An admin reviews its permissions and enables it in Admin \u2192 Plugins.");
       }
     }),
     // ── nuxflow plugin update ───────────────────────────────────────────────
@@ -5983,23 +6262,12 @@ var pluginCommand = defineCommand({
       async run({ args }) {
         Ie("NuxFlow \u2014 Update Plugin");
         const dir = process.cwd();
-        const [manifest, dist] = await Promise.all([
-          orExit(readManifest2(dir)),
-          orExit(readDistJson(dir))
-        ]);
-        if (!manifest.publisherPublicKey) {
-          consola.error("No publisher public key in nuxflow.plugin.json \u2014 run `nuxflow plugin keygen` first.");
-          process.exit(1);
-        }
-        const privateKey = await orExit(readPrivateKey(dir));
         const s2 = Y2();
         s2.start("Signing plugin payload\u2026");
-        const signingPayload = await buildSigningPayload(manifest, dist);
-        const signature = await signPayload(privateKey, signingPayload);
+        const { manifest, payload } = await prepareSignedPackage(dir);
         s2.message("Authenticating\u2026");
         const { site, apiKey } = authenticateOrExit(s2, args);
         s2.message(`Updating ${manifest.name} to v${manifest.version}\u2026`);
-        const payload = { ...dist, publisherPublicKey: manifest.publisherPublicKey, signature };
         let result = {};
         try {
           try {
@@ -6020,26 +6288,34 @@ var pluginCommand = defineCommand({
     // ── nuxflow plugin list ─────────────────────────────────────────────────
     list: defineCommand({
       meta: { description: "List dynamic plugins installed on a NuxFlow site" },
-      args: { ...AUTH_ARGS },
+      args: {
+        json: { type: "boolean", description: "Output raw JSON" },
+        ...AUTH_ARGS
+      },
       async run({ args }) {
-        Ie("NuxFlow \u2014 Installed Plugins");
+        if (!args.json) Ie("NuxFlow \u2014 Installed Plugins");
         const s2 = Y2();
-        s2.start("Authenticating\u2026");
+        if (!args.json) s2.start("Authenticating\u2026");
         const { site, apiKey } = authenticateOrExit(s2, args);
-        s2.message("Fetching installed plugins\u2026");
+        if (!args.json) s2.message("Fetching installed plugins\u2026");
         try {
           const res = await apiGet(site, "/api/v1/dynamic-plugins", apiKey);
           const plugins = res.plugins ?? [];
+          if (args.json) {
+            console.log(JSON.stringify(plugins, null, 2));
+            return;
+          }
           s2.stop(`Found ${plugins.length} plugin${plugins.length === 1 ? "" : "s"}.`);
           if (plugins.length === 0) {
             consola.info("No dynamic plugins installed on this site.");
           } else {
             for (const p2 of plugins) {
-              consola.log(`  ${p2.id}  v${p2.version}  [${p2.isActive ? "active" : "disabled"}]  ${p2.name}`);
+              const status = p2.isActive ? "active" : p2.needsApproval ? "disabled \u2014 needs approval" : "disabled";
+              consola.log(`  ${p2.id}  v${p2.version}  [${status}]  ${p2.name}`);
             }
           }
         } catch (e3) {
-          s2.stop("Failed to list plugins.");
+          if (!args.json) s2.stop("Failed to list plugins.");
           consola.error(e3.message);
           process.exit(1);
         }
@@ -6079,6 +6355,173 @@ var pluginCommand = defineCommand({
 });
 
 // src/commands/theme.ts
+var import_promises5 = require("node:fs/promises");
+var import_node_fs4 = require("node:fs");
+var import_node_path8 = require("node:path");
+
+// src/utils/scaffold-theme.ts
+var import_fs_extra2 = __toESM(require_lib(), 1);
+var import_node_path6 = require("node:path");
+async function scaffoldTheme(dir, name) {
+  const files = {
+    ".gitignore": `node_modules/
+.DS_Store
+`,
+    "nuxflow.theme.json": JSON.stringify({ name, version: "1.0.0" }, null, 2) + "\n",
+    "theme.css": `/*
+ * ${name} \u2014 NuxFlow CSS Theme
+ *
+ * This stylesheet is injected into the <head> of every SSR page render.
+ * Use the selectors and custom properties below, or write any CSS you need.
+ *
+ * Deploy:  nuxflow theme deploy --site https://your-site.com
+ * Update:  nuxflow theme update --site https://your-site.com  (after first deploy)
+ *
+ * Full token/selector reference: themes/default/assets/css/theme.css in the
+ * NuxFlow repo (also covers admin-dashboard chrome, which this starter omits).
+ */
+
+
+/* \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+   Appearance settings bridge
+   \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+   These custom properties are injected automatically into every public page
+   from Admin \u2192 Themes \u2192 Appearance and the Visual Customizer:
+
+     --nuxflow-primary        The "Accent colour" value chosen in the picker.
+     --nuxflow-on-primary     Text colour for anything filled with the accent:
+                              white or dark (#0f172a), whichever reads better.
+     --ui-color-primary-50\u2026950  Nuxt UI palette mixed from the accent colour.
+     --nuxflow-font           The "Body font" value (font-family stack).
+     --nuxflow-heading-font   The "Heading font" value, when it differs.
+     --ui-radius              Corner radius (Visual Customizer).
+     --nuxflow-spacing-scale  Multiplies block top/bottom padding (default 1).
+     --nuxflow-link           Link colour in posts and text blocks.
+
+   Inline images (url("data:image/svg+xml,\u2026"), PNG, JPEG, GIF, WebP, AVIF) are
+   allowed; every other url() and @import is removed when the theme is saved.
+
+   Example: .canvas-hero a { background: var(--nuxflow-primary, #6366f1); color: var(--nuxflow-on-primary, #ffffff); }
+   \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+
+/* \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+   Canvas block selectors
+   \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
+   Every Canvas block renders with a semantic class on its root element. Target
+   these to style pages built with the visual page builder. All blocks sit
+   inside .nux-blocks.
+
+     .canvas-hero          Hero / banner section
+     .canvas-features      Feature grid section (.canvas-features-grid, .canvas-features-card)
+     .canvas-image         Image block (<figure> inside holds the image)
+     .canvas-gallery       Gallery block (.canvas-gallery-item, .canvas-gallery-caption, .canvas-gallery-picks, .canvas-gallery-download)
+     .canvas-carousel      Image carousel / slider (.canvas-carousel-caption)
+     .nux-lightbox-caption / .nux-lightbox-download  Full-screen gallery lightbox
+     .canvas-text          Rich text / prose block
+     .canvas-columns       Multi-column layout block
+     .canvas-testimonial   Testimonial / quote card block
+     .canvas-menu          Menu block (.canvas-menu-section, .canvas-menu-item, .canvas-menu-price, .canvas-menu-diet)
+     .canvas-google-reviews  Google Reviews block (.canvas-google-reviews-summary, .canvas-google-review)
+     .canvas-appointment   Book an Appointment block (.canvas-appointment-days, .canvas-appointment-times, .canvas-appointment-form)
+     .canvas-availability  Availability Calendar block (.canvas-availability-month, .canvas-availability-day)
+     .canvas-hours         Opening Hours block (.canvas-hours-status, .canvas-hours-table, .canvas-hours-today)
+     .canvas-before-after  Before & After comparison slider (.canvas-before-after-frame, .canvas-before-after-handle)
+     .canvas-logos         Logo Strip block (.canvas-logos-list, .canvas-logos-item)
+     .canvas-map           Map block (.canvas-map-frame, .canvas-map-placeholder, .canvas-map-caption)
+     .canvas-cta           Call-to-action banner block
+     .canvas-spacer        Vertical spacer / divider block
+     .canvas-calendar      Events Calendar block (.canvas-timetable, .canvas-timetable-day, .canvas-timetable-class)
+     .canvas-class-passes  Class Passes block (.canvas-class-pass)
+     .nuxflow-event-details / .nuxflow-event-rsvp  Event page details and booking form
+     .canvas-signup        Signup box block (mailing list)
+     .nuxflow-signup       Mailing-list signup popup (.nuxflow-signup--slide-in, .nuxflow-signup--modal, .nuxflow-signup-form)
+
+   Canvas pages render full-width with no container \u2014 add max-width constraints
+   inside your own selectors for large-screen layouts.
+
+   .nux-content wraps TipTap-rendered rich text on non-Canvas pages (blog posts,
+   simple content pages).
+   \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
+
+/* Style the hero headline with gradient text: */
+/* .canvas-hero h1 {
+  background: linear-gradient(135deg, #fff 30%, var(--nuxflow-primary, #6366f1) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+} */
+
+/* Body copy follows the admin-configured font automatically: */
+/* body { font-family: var(--nuxflow-font, system-ui, -apple-system, sans-serif); } */
+
+.nux-content a       { color: var(--nuxflow-primary, #6366f1); }
+.nux-content blockquote { border-left-color: var(--nuxflow-primary, #6366f1); }
+`,
+    "README.md": `# ${name}
+
+A NuxFlow CSS theme.
+
+## Quick start
+
+\`\`\`bash
+# Create an API key on your site first: Admin \u2192 Settings \u2192 API keys, with
+# "Upload and update themes". Then:
+export NUXFLOW_SITE=https://your-site.com
+export NUXFLOW_API_KEY=nf_...
+
+# Deploy for the first time (activates automatically if no theme is active)
+nuxflow theme deploy
+
+# Activate an already-deployed theme
+nuxflow theme activate
+
+# Update CSS after making changes
+nuxflow theme update
+
+# List installed themes or pull the current CSS back to theme.css
+nuxflow theme list
+nuxflow theme pull
+
+# Remove a theme (add --delete-demo to also remove unmodified demo content)
+nuxflow theme remove
+\`\`\`
+
+The \`deployedId\` field in \`nuxflow.theme.json\` is written automatically on first deploy
+so \`update\`, \`activate\`, \`pull\`, and \`remove\` know which theme to target.
+
+## How it works
+
+The CSS in \`theme.css\` is stored in Cloudflare KV and injected into the HTML
+\`<head>\` on every server-rendered page \u2014 no redeploy required.
+
+## Bundling demo content & preview thumbnail (optional)
+
+A theme can ship with a preview thumbnail (\`preview.jpg\` / \`thumbnail.png\`, or a
+\`"thumbnail"\` path in \`nuxflow.theme.json\`) and seed content \u2014 pages, posts, menus,
+forms \u2014 that the admin can one-click import after activating the theme (Admin \u2192 Themes \u2192
+Import demo content). To include demo content:
+
+1. Build the pages/posts/menus/forms you want to ship on a real NuxFlow site.
+2. Export them: \`GET /api/v1/backup\` on that site (admin-only) downloads a zip
+   containing \`backup.json\` + an \`images/\` folder.
+3. Copy \`backup.json\` into this folder as \`demo.json\`, and copy the \`images/\`
+   folder alongside it.
+4. Run \`nuxflow theme deploy\` again \u2014 the CLI automatically zips
+   \`theme.css\` + \`theme.json\` + optional \`preview.*\` + \`demo.json\` + \`images/\`
+   and uploads the bundle instead of a bare CSS payload.
+
+Bundled (zip) deploys always create a new theme \u2014 the \`update\` command only
+patches CSS on an existing theme, since demo content is a one-time import, not
+something that's re-synced.
+`
+  };
+  for (const [filePath, content] of Object.entries(files)) {
+    await (0, import_fs_extra2.outputFile)((0, import_node_path6.join)(dir, filePath), content);
+  }
+}
+
+// src/utils/theme-bundle.ts
 var import_promises4 = require("node:fs/promises");
 var import_node_fs3 = require("node:fs");
 var import_node_path7 = require("node:path");
@@ -6799,164 +7242,45 @@ function zipSync(data, opts) {
   return out;
 }
 
-// src/utils/scaffold-theme.ts
-var import_fs_extra2 = __toESM(require_lib(), 1);
-var import_node_path6 = require("node:path");
-async function scaffoldTheme(dir, name) {
-  const files = {
-    ".gitignore": `node_modules/
-.DS_Store
-`,
-    "nuxflow.theme.json": JSON.stringify({ name, version: "1.0.0" }, null, 2) + "\n",
-    "theme.css": `/*
- * ${name} \u2014 NuxFlow CSS Theme
- *
- * This stylesheet is injected into the <head> of every SSR page render.
- * Use the selectors and custom properties below, or write any CSS you need.
- *
- * Deploy:  nuxflow theme deploy --site https://your-site.com
- * Update:  nuxflow theme update --site https://your-site.com  (after first deploy)
- *
- * Full token/selector reference: themes/default/assets/css/theme.css in the
- * NuxFlow repo (also covers admin-dashboard chrome, which this starter omits).
- */
-
-
-/* \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-   Appearance settings bridge
-   \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-   Two custom properties are injected automatically into every public page from
-   Admin \u2192 Themes \u2192 Global appearance \u2014 reference them so a single admin setting can
-   drive your whole theme. Both ship with a safe fallback.
-
-     --nuxflow-primary   The "Accent colour" value chosen in the picker.
-     --nuxflow-font      The "Body font" value (font-family stack).
-
-   Example: .canvas-hero a { background: var(--nuxflow-primary, #6366f1); }
-   \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
-
-
-/* \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-   Canvas block selectors
-   \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
-   Every Canvas block renders with a semantic class on its root element. Target
-   these to style pages built with the visual page builder. All blocks sit
-   inside .nux-blocks. (canvas-video has no stable wrapper class yet \u2014 inspect
-   the rendered HTML if you need to target it.)
-
-     .canvas-hero          Hero / banner section
-     .canvas-text          Rich text / prose block
-     .canvas-image         Image block (figure inside holds the image)
-     .canvas-columns       Multi-column layout block
-     .canvas-container     Generic container / nesting block
-     .canvas-features      Feature grid section
-     .canvas-testimonial   Testimonial / quote card block
-     .canvas-cta           Call-to-action banner block
-     .canvas-spacer        Vertical spacer / divider block
-     .canvas-gdpr          Cookie / GDPR consent banner block
-     .canvas-footer        Footer block
-     .canvas-button        Standalone button block
-     .canvas-accordion     Accordion / FAQ block
-     .canvas-pricing       Pricing table block
-     .canvas-gallery       Image gallery block
-     .canvas-carousel      Carousel / slider block
-     .canvas-calendar      Calendar / events block
-
-   Canvas pages render full-width with no container \u2014 add max-width constraints
-   inside your own selectors for large-screen layouts.
-
-   .nux-content wraps TipTap-rendered rich text on non-Canvas pages (blog posts,
-   simple content pages).
-   \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */
-
-/* Style the hero headline with gradient text: */
-/* .canvas-hero h1 {
-  background: linear-gradient(135deg, #fff 30%, var(--nuxflow-primary, #6366f1) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-} */
-
-/* Body copy follows the admin-configured font automatically: */
-/* body { font-family: var(--nuxflow-font, system-ui, -apple-system, sans-serif); } */
-
-.nux-content a       { color: var(--nuxflow-primary, #6366f1); }
-.nux-content blockquote { border-left-color: var(--nuxflow-primary, #6366f1); }
-`,
-    "README.md": `# ${name}
-
-A NuxFlow CSS theme.
-
-## Quick start
-
-\`\`\`bash
-# Create an API key on your site first: Admin \u2192 Settings \u2192 API keys, with
-# "Upload and update themes". Then:
-export NUXFLOW_SITE=https://your-site.com
-export NUXFLOW_API_KEY=nf_...
-
-# Deploy for the first time (activates automatically if no theme is active)
-nuxflow theme deploy
-
-# Update CSS after making changes
-nuxflow theme update
-\`\`\`
-
-The \`deployedId\` field in \`nuxflow.theme.json\` is written automatically on first deploy
-so the update command knows which theme to patch.
-
-## How it works
-
-The CSS in \`theme.css\` is stored in Cloudflare KV and injected into the HTML
-\`<head>\` on every server-rendered page \u2014 no redeploy required.
-
-## Bundling demo content (optional)
-
-A theme can ship with seed content \u2014 pages, posts, menus, forms \u2014 that the
-admin can one-click import after activating the theme (Admin \u2192 Themes \u2192
-Import demo content). To include it:
-
-1. Build the pages/posts/menus/forms you want to ship on a real NuxFlow site.
-2. Export them: \`GET /api/v1/backup\` on that site (admin-only) downloads a zip
-   containing \`backup.json\` + an \`images/\` folder.
-3. Copy \`backup.json\` into this folder as \`demo.json\`, and copy the \`images/\`
-   folder alongside it.
-4. Run \`nuxflow theme deploy\` again \u2014 the CLI automatically zips
-   \`theme.css\` + \`theme.json\` + \`demo.json\` + \`images/\` and uploads the
-   bundle instead of a bare CSS payload whenever \`demo.json\` or \`images/\`
-   is present.
-
-Bundled (zip) deploys always create a new theme \u2014 the \`update\` command only
-patches CSS on an existing theme, since demo content is a one-time import, not
-something that's re-synced.
-`
-  };
-  for (const [filePath, content] of Object.entries(files)) {
-    await (0, import_fs_extra2.outputFile)((0, import_node_path6.join)(dir, filePath), content);
+// src/utils/theme-bundle.ts
+var THUMBNAIL_CANDIDATES = [
+  "preview.jpg",
+  "preview.jpeg",
+  "preview.png",
+  "preview.webp",
+  "thumbnail.jpg",
+  "thumbnail.jpeg",
+  "thumbnail.png",
+  "thumbnail.webp"
+];
+function resolveThumbnailPath(dir, manifest) {
+  if (typeof manifest.thumbnail === "string" && manifest.thumbnail.trim()) {
+    const rel = manifest.thumbnail.trim().replace(/^\/+/, "");
+    if ((0, import_node_fs3.existsSync)((0, import_node_path7.join)(dir, rel))) return rel;
   }
+  return THUMBNAIL_CANDIDATES.find((candidate) => (0, import_node_fs3.existsSync)((0, import_node_path7.join)(dir, candidate)));
 }
-
-// src/commands/theme.ts
-function readManifest3(dir) {
-  return readManifest(dir, "nuxflow.theme.json", "theme");
-}
-async function readCss(dir) {
-  const p2 = (0, import_node_path7.join)(dir, "theme.css");
-  if (!(0, import_node_fs3.existsSync)(p2)) throw new Error("theme.css not found \u2014 run this command from a theme directory");
-  return (0, import_promises4.readFile)(p2, "utf-8");
-}
-async function buildBundleZip(dir, manifest, css) {
+async function buildThemeBundleZip(dir, manifest, css) {
   const demoPath = (0, import_node_path7.join)(dir, "demo.json");
   const imagesDir = (0, import_node_path7.join)(dir, "images");
   const hasDemo = (0, import_node_fs3.existsSync)(demoPath);
   const hasImages = (0, import_node_fs3.existsSync)(imagesDir);
-  if (!hasDemo && !hasImages) return null;
+  const thumbPath = resolveThumbnailPath(dir, manifest);
+  if (!hasDemo && !hasImages && !thumbPath) return null;
+  const meta = {
+    name: manifest.name,
+    version: manifest.version,
+    ...thumbPath ? { thumbnail: thumbPath } : {}
+  };
   const files = {
     "theme.css": new TextEncoder().encode(css),
-    "theme.json": new TextEncoder().encode(JSON.stringify({ name: manifest.name, version: manifest.version }, null, 2))
+    "theme.json": new TextEncoder().encode(JSON.stringify(meta, null, 2))
   };
   if (hasDemo) {
     files["demo.json"] = new TextEncoder().encode(await (0, import_promises4.readFile)(demoPath, "utf-8"));
+  }
+  if (thumbPath) {
+    files[thumbPath] = await (0, import_promises4.readFile)((0, import_node_path7.join)(dir, thumbPath));
   }
   if (hasImages) {
     for (const entry of await (0, import_promises4.readdir)(imagesDir, { withFileTypes: true })) {
@@ -6966,30 +7290,59 @@ async function buildBundleZip(dir, manifest, css) {
   }
   return zipSync(files);
 }
+
+// src/commands/theme.ts
+function readManifest3(dir) {
+  return readManifest(dir, "nuxflow.theme.json", "theme");
+}
+async function readCss(dir) {
+  const p2 = (0, import_node_path8.join)(dir, "theme.css");
+  if (!(0, import_node_fs4.existsSync)(p2)) throw new Error("theme.css not found \u2014 run this command from a theme directory");
+  return (0, import_promises5.readFile)(p2, "utf-8");
+}
+async function resolveThemeId(argId) {
+  if (typeof argId === "string" && argId.trim()) return argId.trim();
+  const manifest = await orExit(readManifest3(process.cwd()));
+  if (!manifest.deployedId) {
+    consola.error("No deployedId in nuxflow.theme.json \u2014 pass a theme ID or run `nuxflow theme deploy` first");
+    process.exit(1);
+  }
+  return manifest.deployedId;
+}
 var themeCommand = defineCommand({
   meta: { description: "Manage NuxFlow CSS themes" },
   subCommands: {
     // ── nuxflow theme create ────────────────────────────────────────────────
     create: defineCommand({
       meta: { description: "Scaffold a new CSS theme project" },
-      async run() {
+      args: {
+        name: { type: "string", description: "Theme name (skips prompt)" },
+        yes: { type: "boolean", alias: "y", description: "Skip confirmation prompt" }
+      },
+      async run({ args }) {
         Ie("NuxFlow \u2014 Create Theme");
-        const rawName = await he({ message: "Theme name:", placeholder: "my-theme" });
-        if (!rawName || typeof rawName !== "string") {
+        const rawName = typeof args.name === "string" && args.name.trim() ? args.name : await he({ message: "Theme name:", placeholder: "my-theme" });
+        if (pD(rawName) || !rawName || typeof rawName !== "string") {
           Se("Cancelled");
           return;
         }
         const name = rawName.trim();
         const slug = name.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
-        const outDir = (0, import_node_path7.resolve)(process.cwd(), slug);
-        if ((0, import_node_fs3.existsSync)(outDir)) {
+        if (!slug) {
+          consola.error("Invalid theme name \u2014 use letters or digits");
+          process.exit(1);
+        }
+        const outDir = (0, import_node_path8.resolve)(process.cwd(), slug);
+        if ((0, import_node_fs4.existsSync)(outDir)) {
           consola.error(`Directory already exists: ${outDir}`);
           process.exit(1);
         }
-        const ok = await ye({ message: `Create theme "${name}" in ./${slug}/` });
-        if (!ok) {
-          Se("Cancelled");
-          return;
+        if (!args.yes) {
+          const ok = await ye({ message: `Create theme "${name}" in ./${slug}/` });
+          if (pD(ok) || !ok) {
+            Se("Cancelled");
+            return;
+          }
         }
         const s2 = Y2();
         s2.start("Generating theme files\u2026");
@@ -7014,11 +7367,11 @@ var themeCommand = defineCommand({
         const dir = process.cwd();
         const manifest = await orExit(readManifest3(dir));
         const css = await orExit(readCss(dir));
-        const bundleZip = await buildBundleZip(dir, manifest, css);
+        const bundleZip = await buildThemeBundleZip(dir, manifest, css);
         const s2 = Y2();
         s2.start("Authenticating\u2026");
         const { site, apiKey } = authenticateOrExit(s2, args);
-        s2.message(bundleZip ? `Uploading "${manifest.name}" v${manifest.version} (with demo content)\u2026` : `Uploading "${manifest.name}" v${manifest.version}\u2026`);
+        s2.message(bundleZip ? `Uploading "${manifest.name}" v${manifest.version} (zip bundle)\u2026` : `Uploading "${manifest.name}" v${manifest.version}\u2026`);
         try {
           const res = bundleZip ? await apiPostZip(site, "/api/v1/themes", apiKey, `${manifest.name.toLowerCase().replace(/\s+/g, "-")}.zip`, bundleZip) : await apiPost(site, "/api/v1/themes", apiKey, {
             name: manifest.name,
@@ -7027,7 +7380,7 @@ var themeCommand = defineCommand({
           });
           if (res.id) {
             const updated = { ...manifest, deployedId: res.id };
-            await (0, import_promises4.writeFile)((0, import_node_path7.join)(dir, "nuxflow.theme.json"), JSON.stringify(updated, null, 2) + "\n");
+            await (0, import_promises5.writeFile)((0, import_node_path8.join)(dir, "nuxflow.theme.json"), JSON.stringify(updated, null, 2) + "\n");
           }
           s2.stop("Deployed!");
           if (res.hasDemoContent) consola.info("Demo content uploaded \u2014 import it from Admin \u2192 Themes after activating.");
@@ -7037,7 +7390,7 @@ var themeCommand = defineCommand({
           consola.error(e3.message);
           process.exit(1);
         }
-        Se("Theme uploaded. Activate it in the NuxFlow admin \u2192 Themes.");
+        Se("Theme uploaded. Activate it in the NuxFlow admin \u2192 Themes (or `nuxflow theme activate`).");
       }
     }),
     // ── nuxflow theme update ────────────────────────────────────────────────
@@ -7058,7 +7411,7 @@ var themeCommand = defineCommand({
         const { site, apiKey } = authenticateOrExit(s2, args);
         s2.message(`Updating "${manifest.name}"\u2026`);
         try {
-          await apiPatch(site, `/api/v1/themes/${manifest.deployedId}/css`, apiKey, {
+          await apiPatch(site, `/api/v1/themes/${encodeURIComponent(manifest.deployedId)}/css`, apiKey, {
             css,
             name: manifest.name,
             version: manifest.version
@@ -7072,6 +7425,71 @@ var themeCommand = defineCommand({
         Se("Theme CSS and metadata updated \u2014 live on the next page request, no redeploy needed.");
       }
     }),
+    // ── nuxflow theme list ──────────────────────────────────────────────────
+    list: defineCommand({
+      meta: { description: "List themes installed on a NuxFlow site" },
+      args: {
+        json: { type: "boolean", description: "Output raw JSON" },
+        ...AUTH_ARGS
+      },
+      async run({ args }) {
+        if (!args.json) Ie("NuxFlow \u2014 Installed Themes");
+        const s2 = Y2();
+        if (!args.json) s2.start("Authenticating\u2026");
+        const { site, apiKey } = authenticateOrExit(s2, args);
+        if (!args.json) s2.message("Fetching installed themes\u2026");
+        try {
+          const res = await apiGet(site, "/api/v1/themes", apiKey);
+          const themes = res.themes ?? [];
+          if (args.json) {
+            console.log(JSON.stringify(themes, null, 2));
+            return;
+          }
+          s2.stop(`Found ${themes.length} theme${themes.length === 1 ? "" : "s"}.`);
+          if (themes.length === 0) {
+            consola.info("No themes installed on this site.");
+          } else {
+            for (const t2 of themes) {
+              const kind = t2.hasCss === false ? "bundled" : "css";
+              consola.log(`  ${t2.id}  v${t2.version}  [${t2.isActive ? "active" : "inactive"}]  (${kind})  ${t2.name}`);
+            }
+          }
+        } catch (e3) {
+          if (!args.json) s2.stop("Failed to list themes.");
+          consola.error(e3.message);
+          process.exit(1);
+        }
+        Se("Done.");
+      }
+    }),
+    // ── nuxflow theme pull ──────────────────────────────────────────────────
+    pull: defineCommand({
+      meta: { description: "Download a deployed CSS theme stylesheet to theme.css" },
+      args: {
+        id: { type: "positional", description: "Theme ID (defaults to deployedId in nuxflow.theme.json)", required: false },
+        out: { type: "string", description: "Output file path (default: theme.css)" },
+        ...AUTH_ARGS
+      },
+      async run({ args }) {
+        Ie("NuxFlow \u2014 Pull Theme CSS");
+        const themeId = await resolveThemeId(args.id);
+        const outPath = (0, import_node_path8.resolve)(process.cwd(), typeof args.out === "string" && args.out.trim() ? args.out.trim() : "theme.css");
+        const s2 = Y2();
+        s2.start("Authenticating\u2026");
+        const { site, apiKey } = authenticateOrExit(s2, args);
+        s2.message(`Downloading CSS for "${themeId}"\u2026`);
+        try {
+          const res = await apiGet(site, `/api/v1/themes/${encodeURIComponent(themeId)}/css`, apiKey);
+          await (0, import_promises5.writeFile)(outPath, res.css ?? "");
+          s2.stop(`Saved \u2192 ${outPath}`);
+        } catch (e3) {
+          s2.stop("Pull failed.");
+          consola.error(e3.message);
+          process.exit(1);
+        }
+        Se("Done.");
+      }
+    }),
     // ── nuxflow theme activate ──────────────────────────────────────────────
     activate: defineCommand({
       meta: { description: "Activate a deployed theme on a NuxFlow site" },
@@ -7081,15 +7499,7 @@ var themeCommand = defineCommand({
       },
       async run({ args }) {
         Ie("NuxFlow \u2014 Activate Theme");
-        let themeId = typeof args.id === "string" && args.id.trim() ? args.id.trim() : "";
-        if (!themeId) {
-          const manifest = await orExit(readManifest3(process.cwd()));
-          if (!manifest.deployedId) {
-            consola.error("No deployedId in nuxflow.theme.json \u2014 pass a theme ID or run `nuxflow theme deploy` first");
-            process.exit(1);
-          }
-          themeId = manifest.deployedId;
-        }
+        const themeId = await resolveThemeId(args.id);
         const s2 = Y2();
         s2.start("Authenticating\u2026");
         const { site, apiKey } = authenticateOrExit(s2, args);
@@ -7110,25 +7520,28 @@ var themeCommand = defineCommand({
       meta: { description: "Delete a deployed theme from a NuxFlow site" },
       args: {
         id: { type: "positional", description: "Theme ID (defaults to deployedId in nuxflow.theme.json)", required: false },
+        "delete-demo": { type: "boolean", description: "Also delete unmodified demo content imported with this theme" },
         ...AUTH_ARGS
       },
       async run({ args }) {
         Ie("NuxFlow \u2014 Remove Theme");
-        let themeId = typeof args.id === "string" && args.id.trim() ? args.id.trim() : "";
-        if (!themeId) {
-          const manifest = await orExit(readManifest3(process.cwd()));
-          if (!manifest.deployedId) {
-            consola.error("No deployedId in nuxflow.theme.json \u2014 pass a theme ID or run `nuxflow theme deploy` first");
-            process.exit(1);
-          }
-          themeId = manifest.deployedId;
-        }
+        const dir = process.cwd();
+        const themeId = await resolveThemeId(args.id);
         const s2 = Y2();
         s2.start("Authenticating\u2026");
         const { site, apiKey } = authenticateOrExit(s2, args);
         s2.message(`Removing theme "${themeId}"\u2026`);
+        const query = args["delete-demo"] ? "?deleteDemo=true" : "";
         try {
-          await apiDelete(site, `/api/v1/themes/${encodeURIComponent(themeId)}`, apiKey);
+          await apiDelete(site, `/api/v1/themes/${encodeURIComponent(themeId)}${query}`, apiKey);
+          const manifestPath = (0, import_node_path8.join)(dir, "nuxflow.theme.json");
+          if ((0, import_node_fs4.existsSync)(manifestPath)) {
+            const manifest = await readManifest3(dir).catch(() => null);
+            if (manifest && manifest.deployedId === themeId) {
+              const { deployedId: _removed, ...rest } = manifest;
+              await (0, import_promises5.writeFile)(manifestPath, JSON.stringify(rest, null, 2) + "\n");
+            }
+          }
           s2.stop("Removed!");
         } catch (e3) {
           s2.stop("Remove failed.");

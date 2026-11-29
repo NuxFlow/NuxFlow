@@ -501,3 +501,33 @@ describe('POST /api/v1/themes/reset', () => {
     await expect((resetHandler as Handler)(editorEvent())).rejects.toMatchObject({ statusCode: 403 })
   })
 })
+
+describe('Theme CLI API-key auth (manage:themes)', () => {
+  it('allows list, activate, and delete with an admin manage:themes API key and rejects wrong scope', async () => {
+    const id = await seedTheme({ name: 'CLI Theme' })
+
+    const apiKeyEvent = (params?: Record<string, string>) => createMockEvent({
+      siteId: SITE,
+      apiKeyUserId: adminId,
+      apiKeyRole: 'admin',
+      apiKeyScopes: ['manage:themes'],
+      params,
+    })
+
+    const listed = await (listHandler as Handler)(apiKeyEvent()) as { themes: Array<{ id: string }> }
+    expect(listed.themes.some(t => t.id === id)).toBe(true)
+
+    const activated = await (activateHandler as Handler)(apiKeyEvent({ id })) as { success: boolean }
+    expect(activated.success).toBe(true)
+
+    await expect((deleteHandler as Handler)(apiKeyEvent({ id }))).resolves.toBeNull()
+
+    const wrongScopeEvent = createMockEvent({
+      siteId: SITE,
+      apiKeyUserId: adminId,
+      apiKeyRole: 'admin',
+      apiKeyScopes: ['manage:plugins'],
+    })
+    await expect((listHandler as Handler)(wrongScopeEvent)).rejects.toMatchObject({ statusCode: 403 })
+  })
+})

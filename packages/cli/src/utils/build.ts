@@ -3,6 +3,7 @@ import { readFile, mkdir } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { computeSha256 } from './signing'
+import { validateBlockDefinitions } from './validate'
 
 export interface BuildResult {
   serverModule?: string    // base64-encoded ESM for Cloudflare Workers
@@ -44,19 +45,14 @@ async function tryBuild(entryPoint: string, outfile: string, platform: 'neutral'
 }
 
 // blocks.json is plain data, never executed — read and checksummed as-is, no esbuild
-// pass needed. Still validated as parseable JSON so a malformed file fails the build
-// immediately rather than surfacing as a confusing server-side install error later.
-async function readBlockDefinitions(pluginDir: string): Promise<{ b64: string; checksum: string } | undefined> {
+// pass needed. Still validated against the server schema so a malformed file or wrong
+// block id prefix fails the build immediately rather than at deploy time.
+async function readBlockDefinitions(pluginDir: string, pluginId?: string): Promise<{ b64: string; checksum: string } | undefined> {
   const entryPoint = join(pluginDir, 'src/blocks.json')
   if (!existsSync(entryPoint)) return undefined
 
   const text = await readFile(entryPoint, 'utf-8')
-  try {
-    const parsed = JSON.parse(text)
-    if (!Array.isArray(parsed)) throw new Error('src/blocks.json must contain a JSON array')
-  } catch (err) {
-    throw new Error(`src/blocks.json is not valid JSON: ${err instanceof Error ? err.message : String(err)}`, { cause: err })
-  }
+  validateBlockDefinitions(pluginId, text)
 
   const [b64, checksum] = await Promise.all([
     Promise.resolve(Buffer.from(text).toString('base64')),
@@ -65,7 +61,7 @@ async function readBlockDefinitions(pluginDir: string): Promise<{ b64: string; c
   return { b64, checksum }
 }
 
-export async function buildPlugin(pluginDir: string): Promise<BuildResult> {
+export async function buildPlugin(pluginDir: string, pluginId?: string): Promise<BuildResult> {
   const distDir = join(pluginDir, 'dist')
   await mkdir(distDir, { recursive: true })
 
@@ -82,7 +78,7 @@ export async function buildPlugin(pluginDir: string): Promise<BuildResult> {
       'browser',
       'es2020',
     ),
-    readBlockDefinitions(pluginDir),
+    readBlockDefinitions(pluginDir, pluginId),
   ])
 
   return {

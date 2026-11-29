@@ -6,13 +6,16 @@
     "nuxflow": "./bin/nuxflow.cjs"
   },
   "files": [
-    "bin/",
-    "build.mjs"
+    "bin/"
   ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "node build.mjs",
     "prepare": "node build.mjs",
     "dev": "tsx src/index.ts",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
   },

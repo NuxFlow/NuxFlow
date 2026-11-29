@@ -168,7 +168,7 @@ describe('admin-nav', () => {
   function serverMinimum(file: string): { role: Role } | { superAdmin: true } {
     const src = readFileSync(resolve(import.meta.dirname, '../..', file), 'utf8')
     if (/requireSuperAdmin\(event\)/.test(src)) return { superAdmin: true }
-    const m = src.match(/requireRole\(event, '([a-z_]+)'\)/)
+    const m = src.match(/requireRole(?:OrApiKey)?\(event, '([a-z_]+)'/)
     if (m) return { role: m[1] as Role }
     if (/requireAuth\(event\)/.test(src)) return { role: 'viewer' }
     throw new Error(`No recognised guard in ${file}`)

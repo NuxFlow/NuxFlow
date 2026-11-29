@@ -1,5 +1,5 @@
 import { defineCommand } from 'citty'
-import { intro, text, confirm, outro, spinner } from '@clack/prompts'
+import { intro, text, confirm, outro, spinner, isCancel } from '@clack/prompts'
 import { consola } from 'consola'
 import { readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -9,44 +9,15 @@ import { buildPlugin } from '../utils/build'
 import { scaffoldPlugin } from '../utils/scaffold-plugin'
 import { computeSha256, generateKeyPair, signPayload, type SigningPayload } from '../utils/signing'
 import { readManifest as readManifestFile, orExit } from '../utils/manifest'
+import {
+  assertDistMatchesManifest,
+  validateCapabilities,
+  validatePluginManifest,
+  type PluginManifest,
+} from '../utils/validate'
 
 function readManifest(dir: string): Promise<PluginManifest> {
   return readManifestFile<PluginManifest>(dir, 'nuxflow.plugin.json', 'plugin')
-}
-
-interface PluginManifest {
-  id: string
-  name: string
-  version: string
-  description?: string
-  publisherPublicKey?: string  // base64url SPKI — present after `nuxflow plugin keygen`
-  // What the plugin asks to be allowed to do — an admin approves these when enabling it.
-  // See docs/plugins.md ("Permissions") for the full list.
-  permissions?: string[]
-  // The settings form NuxFlow shows the admin (Admin → Plugins → Settings).
-  settings?: Record<string, unknown>[]
-}
-
-const SIMPLE_PERMISSIONS = new Set(['storage', 'content:read', 'content:write', 'ai', 'notify', 'user:read'])
-
-// The capabilities text that's signed and uploaded, or undefined when the plugin asks for
-// nothing. The site validates it fully; this catches the common mistakes before a deploy.
-function capabilitiesText(manifest: PluginManifest): string | undefined {
-  const { permissions, settings } = manifest
-  if (permissions === undefined && settings === undefined) return undefined
-  if (permissions !== undefined && (!Array.isArray(permissions) || permissions.some(p => typeof p !== 'string'))) {
-    throw new Error('"permissions" in nuxflow.plugin.json must be an array of strings')
-  }
-  if (settings !== undefined && !Array.isArray(settings)) {
-    throw new Error('"settings" in nuxflow.plugin.json must be an array')
-  }
-  for (const p of permissions ?? []) {
-    if (!SIMPLE_PERMISSIONS.has(p) && !p.startsWith('network:') && !p.startsWith('hook:')) {
-      throw new Error(`Unknown permission "${p}" in nuxflow.plugin.json`)
-    }
-  }
-  if ((permissions?.length ?? 0) === 0 && (settings?.length ?? 0) === 0) return undefined
-  return JSON.stringify({ permissions: permissions ?? [], settings: settings ?? [] })
 }
 
 function toKebab(s: string) {
@@ -65,10 +36,10 @@ async function readPrivateKey(dir: string): Promise<string> {
   return (await readFile(p, 'utf-8')).trim()
 }
 
-async function buildSigningPayload(
+function buildSigningPayload(
   manifest: PluginManifest,
   dist: Record<string, unknown>,
-): Promise<SigningPayload> {
+): SigningPayload {
   return {
     id: manifest.id,
     version: manifest.version,
@@ -79,6 +50,40 @@ async function buildSigningPayload(
   }
 }
 
+async function prepareSignedPackage(dir: string): Promise<{
+  manifest: PluginManifest
+  payload: Record<string, unknown>
+}> {
+  const [manifest, dist] = await Promise.all([
+    orExit(readManifest(dir)),
+    orExit(readDistJson(dir)),
+  ])
+
+  if (!manifest.publisherPublicKey) {
+    consola.error('No publisher public key in nuxflow.plugin.json — run `nuxflow plugin keygen` first.')
+    process.exit(1)
+  }
+
+  try {
+    validatePluginManifest(manifest)
+    assertDistMatchesManifest(manifest, dist)
+  } catch (e: unknown) {
+    consola.error((e as Error).message)
+    process.exit(1)
+  }
+
+  const privateKey = await orExit(readPrivateKey(dir))
+  const signature = await signPayload(privateKey, buildSigningPayload(manifest, dist))
+  return {
+    manifest,
+    payload: {
+      ...dist,
+      publisherPublicKey: manifest.publisherPublicKey,
+      signature,
+    },
+  }
+}
+
 export const pluginCommand = defineCommand({
   meta: { description: 'Manage NuxFlow dynamic plugins' },
   subCommands: {
@@ -86,20 +91,34 @@ export const pluginCommand = defineCommand({
     // ── nuxflow plugin create ───────────────────────────────────────────────
     create: defineCommand({
       meta: { description: 'Scaffold a new dynamic plugin project' },
-      async run() {
+      args: {
+        name: { type: 'string', description: 'Plugin name (skips prompt)' },
+        description: { type: 'string', description: 'Short description (optional)' },
+        yes: { type: 'boolean', alias: 'y', description: 'Skip confirmation prompt' },
+      },
+      async run({ args }) {
         intro('NuxFlow — Create Plugin')
 
-        const rawName = await text({ message: 'Plugin name:', placeholder: 'my-plugin' })
-        if (!rawName || typeof rawName !== 'string') { outro('Cancelled'); return }
+        const rawName = typeof args.name === 'string' && args.name.trim()
+          ? args.name
+          : await text({ message: 'Plugin name:', placeholder: 'my-plugin' })
+        if (isCancel(rawName) || !rawName || typeof rawName !== 'string') { outro('Cancelled'); return }
 
-        const id = toKebab(rawName)
+        const displayName = rawName.trim()
+        const id = toKebab(displayName)
         if (!id) { consola.error('Invalid plugin name'); process.exit(1) }
 
-        const rawDesc = await text({
-          message: 'Short description (optional):',
-          placeholder: 'What does this plugin do?',
-        })
-        const description = typeof rawDesc === 'string' ? rawDesc : ''
+        let description = ''
+        if (typeof args.description === 'string') {
+          description = args.description.trim()
+        } else if (typeof args.name !== 'string') {
+          const rawDesc = await text({
+            message: 'Short description (optional):',
+            placeholder: 'What does this plugin do?',
+          })
+          if (isCancel(rawDesc)) { outro('Cancelled'); return }
+          description = typeof rawDesc === 'string' ? rawDesc.trim() : ''
+        }
 
         const outDir = resolve(process.cwd(), id)
         if (existsSync(outDir)) {
@@ -107,12 +126,14 @@ export const pluginCommand = defineCommand({
           process.exit(1)
         }
 
-        const ok = await confirm({ message: `Create plugin "${id}" in ./${id}/` })
-        if (!ok) { outro('Cancelled'); return }
+        if (!args.yes) {
+          const ok = await confirm({ message: `Create plugin "${displayName}" (${id}) in ./${id}/` })
+          if (isCancel(ok) || !ok) { outro('Cancelled'); return }
+        }
 
         const s = spinner()
         s.start('Generating plugin files…')
-        await scaffoldPlugin(outDir, id, id, description)
+        await scaffoldPlugin(outDir, id, displayName, description)
         s.stop('Plugin files created.')
 
         outro(`
@@ -132,17 +153,21 @@ export const pluginCommand = defineCommand({
     // ── nuxflow plugin keygen ───────────────────────────────────────────────
     keygen: defineCommand({
       meta: { description: 'Generate an Ed25519 publisher keypair for this plugin' },
-      async run() {
+      args: {
+        yes: { type: 'boolean', alias: 'y', description: 'Overwrite existing keypair without prompting' },
+      },
+      async run({ args }) {
         intro('NuxFlow — Generate Publisher Keypair')
         const dir = process.cwd()
 
         const manifest = await orExit(readManifest(dir))
 
-        if (manifest.publisherPublicKey) {
+        if (manifest.publisherPublicKey && !args.yes) {
           const replace = await confirm({
             message: 'A keypair already exists for this plugin. Regenerating will invalidate all existing signatures. Continue?',
+            initialValue: false,
           })
-          if (!replace) { outro('Cancelled'); return }
+          if (isCancel(replace) || !replace) { outro('Cancelled'); return }
         }
 
         const s = spinner()
@@ -190,18 +215,25 @@ export const pluginCommand = defineCommand({
           process.exit(1)
         }
 
+        try {
+          validatePluginManifest(manifest)
+        } catch (e: unknown) {
+          consola.error((e as Error).message)
+          process.exit(1)
+        }
+
         const s = spinner()
         s.start(`Building ${manifest.name} v${manifest.version}…`)
 
         try {
-          const { serverModule, serverChecksum, clientBundle, clientChecksum, blockDefinitions, definitionsChecksum } = await buildPlugin(dir)
+          const { serverModule, serverChecksum, clientBundle, clientChecksum, blockDefinitions, definitionsChecksum } = await buildPlugin(dir, manifest.id)
 
           if (!serverModule && !clientBundle) {
             s.stop('Nothing built — add src/server.ts and/or src/client.ts')
             process.exit(1)
           }
 
-          const capabilities = capabilitiesText(manifest)
+          const capabilities = validateCapabilities(manifest)
           if (capabilities && JSON.parse(capabilities).permissions.length > 0 && !serverModule) {
             throw new Error('Permissions need a server module — add src/server.ts or remove "permissions" from nuxflow.plugin.json')
           }
@@ -228,7 +260,28 @@ export const pluginCommand = defineCommand({
           process.exit(1)
         }
 
-        outro('Ready to deploy — run `nuxflow plugin deploy`')
+        outro('Ready to deploy — run `nuxflow plugin deploy` (or `nuxflow plugin pack` for manual upload)')
+      },
+    }),
+
+    // ── nuxflow plugin pack ─────────────────────────────────────────────────
+    pack: defineCommand({
+      meta: { description: 'Create a signed plugin JSON bundle for manual Admin UI upload' },
+      args: {
+        out: { type: 'string', description: 'Output file path (default: dist/plugin.signed.json)' },
+      },
+      async run({ args }) {
+        intro('NuxFlow — Pack Signed Plugin')
+        const dir = process.cwd()
+        const outFile = resolve(dir, typeof args.out === 'string' && args.out.trim() ? args.out.trim() : 'dist/plugin.signed.json')
+
+        const s = spinner()
+        s.start('Signing plugin payload…')
+        const { manifest, payload } = await prepareSignedPackage(dir)
+        await writeFile(outFile, JSON.stringify(payload, null, 2) + '\n')
+        s.stop(`Signed ${manifest.name} v${manifest.version} → ${outFile}`)
+
+        outro('Upload or paste this file in Admin → Plugins → Upload plugin.')
       },
     }),
 
@@ -240,36 +293,17 @@ export const pluginCommand = defineCommand({
         intro('NuxFlow — Deploy Plugin')
         const dir = process.cwd()
 
-        const [manifest, dist] = await Promise.all([
-          orExit(readManifest(dir)),
-          orExit(readDistJson(dir)),
-        ])
-
-        if (!manifest.publisherPublicKey) {
-          consola.error('No publisher public key in nuxflow.plugin.json — run `nuxflow plugin keygen` first.')
-          process.exit(1)
-        }
-
-        const privateKey = await orExit(readPrivateKey(dir))
-
         const s = spinner()
         s.start('Signing plugin payload…')
-
-        const signingPayload = await buildSigningPayload(manifest, dist)
-        const signature = await signPayload(privateKey, signingPayload)
+        const { manifest, payload } = await prepareSignedPackage(dir)
 
         s.message('Authenticating…')
-
         const { site, apiKey } = authenticateOrExit(s, args)
 
-        s.message(`Deploying ${manifest.name as string} v${manifest.version as string}…`)
+        s.message(`Deploying ${manifest.name} v${manifest.version}…`)
 
         try {
-          await apiPost(site, '/api/v1/dynamic-plugins', apiKey, {
-            ...dist,
-            publisherPublicKey: manifest.publisherPublicKey,
-            signature,
-          })
+          await apiPost(site, '/api/v1/dynamic-plugins', apiKey, payload)
           s.stop('Deployed!')
         } catch (e: unknown) {
           s.stop('Deploy failed.')
@@ -277,7 +311,7 @@ export const pluginCommand = defineCommand({
           process.exit(1)
         }
 
-        outro(`Plugin installed. An admin reviews its permissions and enables it in Admin → Plugins.`)
+        outro('Plugin installed. An admin reviews its permissions and enables it in Admin → Plugins.')
       },
     }),
 
@@ -289,30 +323,14 @@ export const pluginCommand = defineCommand({
         intro('NuxFlow — Update Plugin')
         const dir = process.cwd()
 
-        const [manifest, dist] = await Promise.all([
-          orExit(readManifest(dir)),
-          orExit(readDistJson(dir)),
-        ])
-
-        if (!manifest.publisherPublicKey) {
-          consola.error('No publisher public key in nuxflow.plugin.json — run `nuxflow plugin keygen` first.')
-          process.exit(1)
-        }
-
-        const privateKey = await orExit(readPrivateKey(dir))
-
         const s = spinner()
         s.start('Signing plugin payload…')
-
-        const signingPayload = await buildSigningPayload(manifest, dist)
-        const signature = await signPayload(privateKey, signingPayload)
+        const { manifest, payload } = await prepareSignedPackage(dir)
 
         s.message('Authenticating…')
-
         const { site, apiKey } = authenticateOrExit(s, args)
 
         s.message(`Updating ${manifest.name} to v${manifest.version}…`)
-        const payload = { ...dist, publisherPublicKey: manifest.publisherPublicKey, signature }
         let result: { needsApproval?: boolean } = {}
         try {
           try {
@@ -338,28 +356,41 @@ export const pluginCommand = defineCommand({
     // ── nuxflow plugin list ─────────────────────────────────────────────────
     list: defineCommand({
       meta: { description: 'List dynamic plugins installed on a NuxFlow site' },
-      args: { ...AUTH_ARGS },
+      args: {
+        json: { type: 'boolean', description: 'Output raw JSON' },
+        ...AUTH_ARGS,
+      },
       async run({ args }) {
-        intro('NuxFlow — Installed Plugins')
+        if (!args.json) intro('NuxFlow — Installed Plugins')
         const s = spinner()
-        s.start('Authenticating…')
+        if (!args.json) s.start('Authenticating…')
         const { site, apiKey } = authenticateOrExit(s, args)
-        s.message('Fetching installed plugins…')
+        if (!args.json) s.message('Fetching installed plugins…')
         try {
           const res = await apiGet(site, '/api/v1/dynamic-plugins', apiKey) as {
-            plugins?: Array<{ id: string; name: string; version: string; isActive: boolean }>
+            plugins?: Array<{ id: string; name: string; version: string; isActive: boolean; needsApproval?: boolean }>
           }
           const plugins = res.plugins ?? []
+          if (args.json) {
+            // eslint-disable-next-line no-console -- JSON CLI output
+            console.log(JSON.stringify(plugins, null, 2))
+            return
+          }
           s.stop(`Found ${plugins.length} plugin${plugins.length === 1 ? '' : 's'}.`)
           if (plugins.length === 0) {
             consola.info('No dynamic plugins installed on this site.')
           } else {
             for (const p of plugins) {
-              consola.log(`  ${p.id}  v${p.version}  [${p.isActive ? 'active' : 'disabled'}]  ${p.name}`)
+              const status = p.isActive
+                ? 'active'
+                : p.needsApproval
+                  ? 'disabled — needs approval'
+                  : 'disabled'
+              consola.log(`  ${p.id}  v${p.version}  [${status}]  ${p.name}`)
             }
           }
         } catch (e: unknown) {
-          s.stop('Failed to list plugins.')
+          if (!args.json) s.stop('Failed to list plugins.')
           consola.error((e as Error).message)
           process.exit(1)
         }

@@ -403,7 +403,7 @@ To prevent unauthorized or arbitrary code execution on your Cloudflare Workers e
 
 While the CLI `nuxflow plugin deploy` and `nuxflow plugin update` handle signatures automatically, you can also install or update signed plugin packages directly from the browser:
 - Navigate to **Admin → Plugins** and click **Upload plugin** (or **Update** on an existing plugin to replace its bundle in place).
-- Choose a `.json` bundle with the file picker, or paste the complete signed JSON package outputted by the CLI into the **"Auto-fill from signed plugin JSON"** textarea.
+- Choose a `.json` bundle with the file picker, or run `nuxflow plugin pack` (which writes `dist/plugin.signed.json`) and paste that complete signed JSON package into the **"Auto-fill from signed plugin JSON"** textarea.
 - Click a plugin's **Details** button to inspect its version, publisher key fingerprint, registered blocks, permissions, and storage usage, or reset its trusted publisher key if needed.
 
 ---
@@ -483,8 +483,8 @@ Note that `wrangler dev` uses a local KV simulation — you will need to deploy 
 
 ### Plugin & Theme CLI commands
 
-- **Plugins**: `nuxflow plugin create`, `keygen`, `build`, `deploy`, `update`, `list`, `remove`
-- **Themes**: `nuxflow theme create`, `deploy`, `update`, `activate`, `remove`
+- **Plugins**: `nuxflow plugin create`, `keygen`, `build`, `pack`, `deploy`, `update`, `list`, `remove`
+- **Themes**: `nuxflow theme create`, `deploy`, `update`, `list`, `pull`, `activate`, `remove`
 
 ---
 

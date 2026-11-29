@@ -26,18 +26,22 @@ function apiError(res: Response, data: Record<string, unknown>): ApiError {
   return new ApiError(`API error (${res.status}): ${msg}`, res.status)
 }
 
+const DEFAULT_TIMEOUT_MS = 30_000
+
 async function request(method: string, site: string, path: string, apiKey: string, body?: unknown): Promise<unknown> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${apiKey}`,
+  }
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json'
+  }
+
   const res = await fetch(`${site}${path}`, {
     method,
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${apiKey}`,
-    },
+    headers,
+    signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   })
-
-  // Allow 404 on DELETE — treat as success (already gone)
-  if (method === 'DELETE' && res.status === 404) return {}
 
   const data = await readJson(res)
   if (!res.ok) throw apiError(res, data)
@@ -56,7 +60,8 @@ export async function apiPostZip(site: string, path: string, apiKey: string, fil
 
   const res = await fetch(`${site}${path}`, {
     method: 'POST',
-    headers: { 'Authorization': `Bearer ${apiKey}` },
+    headers: { Authorization: `Bearer ${apiKey}` },
+    signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
     body: form,
   })
 

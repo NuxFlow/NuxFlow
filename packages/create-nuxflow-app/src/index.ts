@@ -46,45 +46,93 @@ function hasPnpm(): boolean {
   }
 }
 
+function parseCliArgs(argv: string[]): {
+  dir?: string
+  url?: string
+  install?: boolean
+} {
+  const result: { dir?: string; url?: string; install?: boolean } = {}
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!
+    if (arg === '--install') {
+      result.install = true
+    } else if (arg === '--no-install') {
+      result.install = false
+    } else if (arg === '--url' && argv[i + 1]) {
+      result.url = argv[++i]
+    } else if (arg.startsWith('--url=')) {
+      result.url = arg.slice('--url='.length)
+    } else if (!arg.startsWith('-') && !result.dir) {
+      result.dir = arg
+    }
+  }
+  return result
+}
+
 async function main() {
+  const cliArgs = parseCliArgs(process.argv.slice(2))
   p.intro('create-nuxflow-app  —  Edge-native CMS on Nuxt 4 + Cloudflare Workers')
 
   // ── 1. Project directory ──────────────────────────────────────────────────
-  const dir = await p.text({
-    message: 'Where should we create your project?',
-    placeholder: './my-nuxflow-site',
-    validate(value) {
-      if (!value.trim()) return 'Please enter a directory name'
-      if (existsSync(resolve(value))) return `"${value}" already exists — choose a different name`
-    },
-  })
-  if (p.isCancel(dir)) { p.cancel('Cancelled.'); process.exit(0) }
+  let dir: string | symbol
+  if (cliArgs.dir) {
+    if (existsSync(resolve(cliArgs.dir))) {
+      p.cancel(`"${cliArgs.dir}" already exists — choose a different name`)
+      process.exit(1)
+    }
+    dir = cliArgs.dir
+  } else {
+    dir = await p.text({
+      message: 'Where should we create your project?',
+      placeholder: './my-nuxflow-site',
+      validate(value) {
+        if (!value.trim()) return 'Please enter a directory name'
+        if (existsSync(resolve(value))) return `"${value}" already exists — choose a different name`
+      },
+    })
+    if (p.isCancel(dir)) { p.cancel('Cancelled.'); process.exit(0) }
+  }
 
   const targetDir = resolve(dir as string)
   const projectName = basename(targetDir)
 
   // ── 2. Site URL ───────────────────────────────────────────────────────────
-  const siteUrl = await p.text({
-    message: 'What will your production site URL be?',
-    placeholder: 'https://yourdomain.com',
-    defaultValue: 'https://yourdomain.com',
-    validate(value) {
-      if (!value.trim()) return 'Please enter a URL'
-      try { new URL(value) }
-      catch { return 'Must be a valid URL (e.g. https://yourdomain.com)' }
-    },
-  })
-  if (p.isCancel(siteUrl)) { p.cancel('Cancelled.'); process.exit(0) }
+  let siteUrl: string | symbol
+  if (cliArgs.url) {
+    try { new URL(cliArgs.url) }
+    catch {
+      p.cancel(`--url must be a valid URL (got "${cliArgs.url}")`)
+      process.exit(1)
+    }
+    siteUrl = cliArgs.url
+  } else {
+    siteUrl = await p.text({
+      message: 'What will your production site URL be?',
+      placeholder: 'https://yourdomain.com',
+      defaultValue: 'https://yourdomain.com',
+      validate(value) {
+        if (!value.trim()) return 'Please enter a URL'
+        try { new URL(value) }
+        catch { return 'Must be a valid URL (e.g. https://yourdomain.com)' }
+      },
+    })
+    if (p.isCancel(siteUrl)) { p.cancel('Cancelled.'); process.exit(0) }
+  }
 
   // ── 3. pnpm install? ──────────────────────────────────────────────────────
   const pnpmAvailable = hasPnpm()
-  const installDeps = pnpmAvailable
-    ? await p.confirm({
-        message: 'Install dependencies now?',
-        initialValue: true,
-      })
-    : false
-  if (p.isCancel(installDeps)) { p.cancel('Cancelled.'); process.exit(0) }
+  let installDeps: boolean | symbol
+  if (!pnpmAvailable) {
+    installDeps = false
+  } else if (cliArgs.install !== undefined) {
+    installDeps = cliArgs.install
+  } else {
+    installDeps = await p.confirm({
+      message: 'Install dependencies now?',
+      initialValue: true,
+    })
+    if (p.isCancel(installDeps)) { p.cancel('Cancelled.'); process.exit(0) }
+  }
 
   // ── 4. Download template ──────────────────────────────────────────────────
   const s = p.spinner()

@@ -7,7 +7,7 @@ export default defineConfig({
   entry: ['src/index.ts'],
   outDir: 'bin',
   format: ['esm'],
-  target: 'node20',
+  target: 'node22',
   clean: true,
   shims: true,
   define: {

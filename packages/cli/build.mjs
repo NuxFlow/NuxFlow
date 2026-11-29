@@ -1,4 +1,4 @@
-// Bundles the NuxFlow CLI into a single runnable Node.js ESM file.
+// Bundles the NuxFlow CLI into a single runnable Node.js CJS file.
 // Run with: node build.mjs  (or via `pnpm build` in this package)
 //
 // esbuild is already a dependency (used by buildPlugin), so we reuse it here.
@@ -15,7 +15,7 @@ await build({
   // Bundling them into ESM breaks those require calls; CJS handles them correctly.
   format: 'cjs',
   platform: 'node',
-  target: 'node18',
+  target: 'node22',
   // .cjs extension tells Node.js to treat this as CommonJS regardless of package.json "type".
   outfile: 'bin/nuxflow.cjs',
   // Shebang so the file is directly executable on Unix/macOS.
