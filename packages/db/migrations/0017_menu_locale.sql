@@ -1,1 +1,0 @@
-ALTER TABLE `menus` ADD `locale` text;

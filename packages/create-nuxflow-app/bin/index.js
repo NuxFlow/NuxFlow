@@ -6,11 +6,31 @@ import { downloadTemplate } from "giget";
 import { existsSync, readFileSync, writeFileSync } from "fs";
 import { execSync } from "child_process";
 import { join, resolve, basename } from "path";
-var VERSION = true ? "1.0.0-beta.0" : void 0;
-var TEMPLATE_REF = process.env.NUXFLOW_TEMPLATE_REF || (VERSION ? `create-nuxflow-app@${VERSION}` : "main");
-var REPO = `github:NuxFlow/NuxFlow#${TEMPLATE_REF}`;
 var DOCS_URL = "https://nuxflow.dev/docs";
 var GITHUB_URL = "https://github.com/NuxFlow/NuxFlow";
+var LATEST_RELEASE_API = "https://api.github.com/repos/NuxFlow/NuxFlow/releases/latest";
+async function resolveTemplateRef() {
+  if (process.env.NUXFLOW_TEMPLATE_REF) {
+    return process.env.NUXFLOW_TEMPLATE_REF;
+  }
+  try {
+    const res = await fetch(LATEST_RELEASE_API, {
+      headers: {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "create-nuxflow-app"
+      },
+      signal: AbortSignal.timeout(5e3)
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (typeof data.tag_name === "string" && data.tag_name.trim()) {
+        return data.tag_name.trim();
+      }
+    }
+  } catch {
+  }
+  return "main";
+}
 function generateSecret() {
   const bytes = new Uint8Array(48);
   globalThis.crypto.getRandomValues(bytes);
@@ -122,12 +142,15 @@ async function main() {
     }
   }
   const s = p.spinner();
-  s.start(`Downloading NuxFlow (${TEMPLATE_REF})...`);
+  s.start("Resolving latest NuxFlow release...");
+  const templateRef = await resolveTemplateRef();
+  const repo = `github:NuxFlow/NuxFlow#${templateRef}`;
+  s.message(`Downloading NuxFlow (${templateRef})...`);
   try {
-    await downloadTemplate(REPO, { dir: targetDir, preferOffline: false });
+    await downloadTemplate(repo, { dir: targetDir, preferOffline: false });
   } catch (err) {
     s.stop("Download failed");
-    p.cancel(`Could not download NuxFlow (${TEMPLATE_REF}): ${err.message}
+    p.cancel(`Could not download NuxFlow (${templateRef}): ${err.message}
 
 Check your internet connection and try again.`);
     process.exit(1);

@@ -7,7 +7,8 @@ CREATE TABLE `site_settings` (
 	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
-CREATE INDEX `idx_site_settings_site_key` ON `site_settings` (`site_id`,`key`);--> statement-breakpoint
+CREATE UNIQUE INDEX `idx_site_settings_site_key` ON `site_settings` (`site_id`,`key`);--> statement-breakpoint
+CREATE INDEX `idx_site_settings_key` ON `site_settings` (`key`,`site_id`);--> statement-breakpoint
 CREATE UNIQUE INDEX `idx_site_settings_inbound_handle` ON `site_settings` (`value`) WHERE "site_settings"."key" = 'email.inbound_handle';--> statement-breakpoint
 CREATE TABLE `sites` (
 	`id` text PRIMARY KEY NOT NULL,
@@ -20,6 +21,7 @@ CREATE TABLE `sites` (
 	`setup_token_hash` text,
 	`is_primary` integer DEFAULT false NOT NULL,
 	`hosting_plan_id` text,
+	`operator_notes` text,
 	`settings` text,
 	`move_state` text,
 	`created_at` text DEFAULT (datetime('now')) NOT NULL,
@@ -28,6 +30,7 @@ CREATE TABLE `sites` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `sites_domain_unique` ON `sites` (`domain`);--> statement-breakpoint
 CREATE UNIQUE INDEX `idx_sites_primary` ON `sites` (`is_primary`) WHERE "sites"."is_primary" = 1;--> statement-breakpoint
+CREATE INDEX `idx_sites_closed` ON `sites` (`id`) WHERE "sites"."status" = 'suspended' OR "sites"."move_state" IS NOT NULL;--> statement-breakpoint
 CREATE TABLE `accounts` (
 	`id` text PRIMARY KEY NOT NULL,
 	`account_id` text NOT NULL,
@@ -81,6 +84,7 @@ CREATE TABLE `passkey` (
 );
 --> statement-breakpoint
 CREATE INDEX `idx_passkeys_user` ON `passkey` (`user_id`);--> statement-breakpoint
+CREATE INDEX `idx_passkeys_credential` ON `passkey` (`credential_id`);--> statement-breakpoint
 CREATE TABLE `sessions` (
 	`id` text PRIMARY KEY NOT NULL,
 	`token` text NOT NULL,
@@ -95,6 +99,7 @@ CREATE TABLE `sessions` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `sessions_token_unique` ON `sessions` (`token`);--> statement-breakpoint
 CREATE INDEX `idx_sessions_user` ON `sessions` (`user_id`);--> statement-breakpoint
+CREATE INDEX `idx_sessions_expires` ON `sessions` (`expires_at`);--> statement-breakpoint
 CREATE TABLE `site_auth_codes` (
 	`code_hash` text PRIMARY KEY NOT NULL,
 	`user_id` text NOT NULL,
@@ -107,6 +112,7 @@ CREATE TABLE `site_auth_codes` (
 	FOREIGN KEY (`parent_session_id`) REFERENCES `sessions`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
+CREATE INDEX `idx_site_auth_codes_expires` ON `site_auth_codes` (`expires_at`);--> statement-breakpoint
 CREATE TABLE `site_invitations` (
 	`id` text PRIMARY KEY NOT NULL,
 	`site_id` text NOT NULL,
@@ -122,6 +128,7 @@ CREATE TABLE `site_invitations` (
 --> statement-breakpoint
 CREATE UNIQUE INDEX `idx_site_invitations_site_user` ON `site_invitations` (`site_id`,`user_id`);--> statement-breakpoint
 CREATE INDEX `idx_site_invitations_user` ON `site_invitations` (`user_id`);--> statement-breakpoint
+CREATE INDEX `idx_site_invitations_expires` ON `site_invitations` (`expires_at`);--> statement-breakpoint
 CREATE TABLE `site_sessions` (
 	`id` text PRIMARY KEY NOT NULL,
 	`token_hash` text NOT NULL,
@@ -141,6 +148,19 @@ CREATE TABLE `site_sessions` (
 CREATE UNIQUE INDEX `site_sessions_token_hash_unique` ON `site_sessions` (`token_hash`);--> statement-breakpoint
 CREATE INDEX `idx_site_sessions_user` ON `site_sessions` (`user_id`);--> statement-breakpoint
 CREATE INDEX `idx_site_sessions_parent` ON `site_sessions` (`parent_session_id`);--> statement-breakpoint
+CREATE INDEX `idx_site_sessions_expires` ON `site_sessions` (`expires_at`);--> statement-breakpoint
+CREATE TABLE `two_factor` (
+	`id` text PRIMARY KEY NOT NULL,
+	`secret` text NOT NULL,
+	`backup_codes` text NOT NULL,
+	`user_id` text NOT NULL,
+	`verified` integer DEFAULT true,
+	`failed_verification_count` integer DEFAULT 0,
+	`locked_until` text,
+	FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `idx_two_factor_user` ON `two_factor` (`user_id`);--> statement-breakpoint
 CREATE TABLE `user_site_roles` (
 	`id` text PRIMARY KEY NOT NULL,
 	`user_id` text NOT NULL,
@@ -160,6 +180,9 @@ CREATE TABLE `users` (
 	`email_verified` integer DEFAULT false NOT NULL,
 	`image` text,
 	`phone` text,
+	`bio` text,
+	`two_factor_enabled` integer DEFAULT false,
+	`website` text,
 	`created_at` text DEFAULT (datetime('now')) NOT NULL,
 	`updated_at` text DEFAULT (datetime('now')) NOT NULL
 );
@@ -175,6 +198,91 @@ CREATE TABLE `verifications` (
 );
 --> statement-breakpoint
 CREATE INDEX `idx_verifications_identifier` ON `verifications` (`identifier`);--> statement-breakpoint
+CREATE INDEX `idx_verifications_expires` ON `verifications` (`expires_at`);--> statement-breakpoint
+CREATE TABLE `appointments` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`content_item_id` text NOT NULL,
+	`block_id` text NOT NULL,
+	`service_name` text NOT NULL,
+	`starts_at` text NOT NULL,
+	`ends_at` text NOT NULL,
+	`blocked_until` text NOT NULL,
+	`email` text NOT NULL,
+	`name` text NOT NULL,
+	`phone` text DEFAULT '' NOT NULL,
+	`note` text DEFAULT '' NOT NULL,
+	`status` text DEFAULT 'draft' NOT NULL,
+	`price` real,
+	`currency` text,
+	`cancel_hours` integer DEFAULT 0 NOT NULL,
+	`payment_status` text,
+	`amount_paid` real,
+	`stripe_session_id` text,
+	`stripe_payment_intent_id` text,
+	`hold_expires_at` text,
+	`confirm_sent_at` text,
+	`confirmed_at` text,
+	`reminder_sent_at` text,
+	`cancelled_at` text,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `idx_appointments_site_start` ON `appointments` (`site_id`,`starts_at`);--> statement-breakpoint
+CREATE INDEX `idx_appointments_site_email` ON `appointments` (`site_id`,`email`);--> statement-breakpoint
+CREATE INDEX `idx_appointments_payment` ON `appointments` (`stripe_payment_intent_id`);--> statement-breakpoint
+CREATE INDEX `idx_appointments_reminder` ON `appointments` (`starts_at`) WHERE status = 'confirmed' AND reminder_sent_at IS NULL;--> statement-breakpoint
+CREATE TABLE `availability_blocks` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`content_item_id` text NOT NULL,
+	`feed_id` text,
+	`start_date` text NOT NULL,
+	`end_date` text NOT NULL,
+	`note` text DEFAULT '' NOT NULL,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`content_item_id`) REFERENCES `content_items`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`feed_id`) REFERENCES `availability_feeds`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `idx_availability_blocks_item` ON `availability_blocks` (`content_item_id`,`start_date`);--> statement-breakpoint
+CREATE INDEX `idx_availability_blocks_site` ON `availability_blocks` (`site_id`);--> statement-breakpoint
+CREATE INDEX `idx_availability_blocks_site_feed` ON `availability_blocks` (`site_id`,`feed_id`);--> statement-breakpoint
+CREATE TABLE `availability_feeds` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`content_item_id` text NOT NULL,
+	`url` text NOT NULL,
+	`label` text DEFAULT '' NOT NULL,
+	`last_synced_at` text,
+	`last_error` text,
+	`event_count` integer DEFAULT 0 NOT NULL,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`content_item_id`) REFERENCES `content_items`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `idx_availability_feeds_item` ON `availability_feeds` (`content_item_id`);--> statement-breakpoint
+CREATE INDEX `idx_availability_feeds_site` ON `availability_feeds` (`site_id`);--> statement-breakpoint
+CREATE INDEX `idx_availability_feeds_synced` ON `availability_feeds` (`last_synced_at`);--> statement-breakpoint
+CREATE TABLE `canvas_templates` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`name` text NOT NULL,
+	`description` text,
+	`kind` text DEFAULT 'section' NOT NULL,
+	`blocks` text NOT NULL,
+	`created_by` text,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`created_by`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null
+);
+--> statement-breakpoint
+CREATE INDEX `idx_canvas_templates_site_kind` ON `canvas_templates` (`site_id`,`kind`);--> statement-breakpoint
 CREATE TABLE `comments` (
 	`id` text PRIMARY KEY NOT NULL,
 	`site_id` text NOT NULL,
@@ -192,7 +300,9 @@ CREATE TABLE `comments` (
 );
 --> statement-breakpoint
 CREATE INDEX `idx_comments_item` ON `comments` (`item_id`);--> statement-breakpoint
+CREATE INDEX `idx_comments_item_status_created` ON `comments` (`item_id`,`status`,`created_at`);--> statement-breakpoint
 CREATE INDEX `idx_comments_site_status` ON `comments` (`site_id`,`status`);--> statement-breakpoint
+CREATE INDEX `idx_comments_site_status_created` ON `comments` (`site_id`,`status`,`created_at`);--> statement-breakpoint
 CREATE INDEX `idx_comments_site_parent` ON `comments` (`site_id`,`parent_id`);--> statement-breakpoint
 CREATE TABLE `content_items` (
 	`id` text PRIMARY KEY NOT NULL,
@@ -213,6 +323,7 @@ CREATE TABLE `content_items` (
 	`preview_token` text,
 	`preview_token_expires_at` text,
 	`settings` text,
+	`fields` text,
 	`allow_comments` integer,
 	`locale` text DEFAULT 'en' NOT NULL,
 	`source_item_id` text,
@@ -256,6 +367,8 @@ CREATE INDEX `idx_content_items_site_type_status_updated` ON `content_items` (`s
 CREATE INDEX `idx_content_items_scheduled` ON `content_items` (`scheduled_at`) WHERE "content_items"."status" = 'scheduled';--> statement-breakpoint
 CREATE INDEX `idx_content_items_event_teacher` ON `content_items` (`site_id`,`event_teacher_id`) WHERE event_teacher_id is not null;--> statement-breakpoint
 CREATE INDEX `idx_content_items_event_room` ON `content_items` (`site_id`,`event_room_id`) WHERE event_room_id is not null;--> statement-breakpoint
+CREATE INDEX `idx_content_items_published_updated` ON `content_items` (`updated_at`) WHERE "content_items"."status" = 'published';--> statement-breakpoint
+CREATE INDEX `idx_content_items_preview_token` ON `content_items` (`site_id`,`preview_token`) WHERE "content_items"."preview_token" IS NOT NULL;--> statement-breakpoint
 CREATE TABLE `content_revisions` (
 	`id` text PRIMARY KEY NOT NULL,
 	`item_id` text NOT NULL,
@@ -263,12 +376,15 @@ CREATE TABLE `content_revisions` (
 	`content` text,
 	`title` text NOT NULL,
 	`summary` text,
+	`kind` text DEFAULT 'milestone' NOT NULL,
+	`snapshot` text,
 	`created_at` text DEFAULT (datetime('now')) NOT NULL,
 	FOREIGN KEY (`item_id`) REFERENCES `content_items`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`author_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null
 );
 --> statement-breakpoint
 CREATE INDEX `idx_content_revisions_item` ON `content_revisions` (`item_id`);--> statement-breakpoint
+CREATE INDEX `idx_content_revisions_item_kind_created` ON `content_revisions` (`item_id`,`kind`,`created_at`,`id`);--> statement-breakpoint
 CREATE TABLE `content_taxonomy_terms` (
 	`content_item_id` text NOT NULL,
 	`term_id` text NOT NULL,
@@ -354,11 +470,30 @@ CREATE INDEX `idx_event_rsvps_site_email` ON `event_rsvps` (`site_id`,`email`);-
 CREATE INDEX `idx_event_rsvps_payment_intent` ON `event_rsvps` (`site_id`,`stripe_payment_intent_id`);--> statement-breakpoint
 CREATE INDEX `idx_event_rsvps_holds` ON `event_rsvps` (`hold_expires_at`) WHERE status in ('held', 'offered');--> statement-breakpoint
 CREATE INDEX `idx_event_rsvps_reminders` ON `event_rsvps` (`starts_at`) WHERE status = 'confirmed' and reminder_sent_at is null;--> statement-breakpoint
+CREATE TABLE `gallery_picks` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`content_item_id` text NOT NULL,
+	`block_id` text NOT NULL,
+	`picker_token_hash` text NOT NULL,
+	`picker_name` text NOT NULL,
+	`photos` text DEFAULT '[]' NOT NULL,
+	`note` text,
+	`submitted_at` text,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`content_item_id`) REFERENCES `content_items`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `idx_gallery_picks_picker` ON `gallery_picks` (`content_item_id`,`block_id`,`picker_token_hash`);--> statement-breakpoint
+CREATE INDEX `idx_gallery_picks_site` ON `gallery_picks` (`site_id`);--> statement-breakpoint
 CREATE TABLE `menus` (
 	`id` text PRIMARY KEY NOT NULL,
 	`site_id` text NOT NULL,
 	`name` text NOT NULL,
 	`location` text,
+	`locale` text,
 	`items` text DEFAULT '[]' NOT NULL,
 	`created_at` text DEFAULT (datetime('now')) NOT NULL,
 	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
@@ -372,6 +507,8 @@ CREATE TABLE `redirects` (
 	`from` text NOT NULL,
 	`to` text NOT NULL,
 	`status_code` integer DEFAULT 301 NOT NULL,
+	`hit_count` integer DEFAULT 0 NOT NULL,
+	`last_used_at` text,
 	`created_at` text DEFAULT (datetime('now')) NOT NULL,
 	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade
 );
@@ -435,6 +572,7 @@ CREATE TABLE `media` (
 	`focal_x` integer,
 	`focal_y` integer,
 	`folder_id` text,
+	`variants` text,
 	`metadata` text,
 	`created_at` text DEFAULT (datetime('now')) NOT NULL,
 	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade,
@@ -443,6 +581,8 @@ CREATE TABLE `media` (
 --> statement-breakpoint
 CREATE INDEX `idx_media_site_folder` ON `media` (`site_id`,`folder_id`);--> statement-breakpoint
 CREATE INDEX `idx_media_folder` ON `media` (`folder_id`);--> statement-breakpoint
+CREATE INDEX `idx_media_site_url` ON `media` (`site_id`,`url`);--> statement-breakpoint
+CREATE INDEX `idx_media_site_created` ON `media` (`site_id`,`created_at`);--> statement-breakpoint
 CREATE TABLE `media_folders` (
 	`id` text PRIMARY KEY NOT NULL,
 	`site_id` text NOT NULL,
@@ -473,6 +613,9 @@ CREATE TABLE `video_assets` (
 );
 --> statement-breakpoint
 CREATE INDEX `idx_video_assets_site` ON `video_assets` (`site_id`);--> statement-breakpoint
+CREATE INDEX `idx_video_assets_site_stream` ON `video_assets` (`site_id`,`cloudflare_stream_id`);--> statement-breakpoint
+CREATE INDEX `idx_video_assets_stuck` ON `video_assets` (`status`,`created_at`) WHERE "video_assets"."status" IN ('processing', 'uploading');--> statement-breakpoint
+CREATE INDEX `idx_video_assets_platform` ON `video_assets` (`site_id`) WHERE "video_assets"."stream_account" = 'platform';--> statement-breakpoint
 CREATE TABLE `form_submissions` (
 	`id` text PRIMARY KEY NOT NULL,
 	`form_id` text NOT NULL,
@@ -482,6 +625,7 @@ CREATE TABLE `form_submissions` (
 	`ip_address` text,
 	`user_agent` text,
 	`status` text DEFAULT 'new' NOT NULL,
+	`stored_bytes` integer DEFAULT 0 NOT NULL,
 	`created_at` text DEFAULT (datetime('now')) NOT NULL,
 	FOREIGN KEY (`form_id`) REFERENCES `forms`(`id`) ON UPDATE no action ON DELETE cascade,
 	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade,
@@ -499,6 +643,7 @@ CREATE TABLE `forms` (
 	`fields` text DEFAULT '[]' NOT NULL,
 	`notifications` text,
 	`redirect_url` text,
+	`success_message` text,
 	`status` text DEFAULT 'active' NOT NULL,
 	`created_at` text DEFAULT (datetime('now')) NOT NULL,
 	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
@@ -547,6 +692,7 @@ CREATE TABLE `audit_logs` (
 CREATE INDEX `idx_audit_logs_site_created` ON `audit_logs` (`site_id`,`created_at`);--> statement-breakpoint
 CREATE INDEX `idx_audit_logs_resource` ON `audit_logs` (`resource`,`resource_id`);--> statement-breakpoint
 CREATE INDEX `idx_audit_logs_site_user` ON `audit_logs` (`site_id`,`user_id`);--> statement-breakpoint
+CREATE INDEX `idx_audit_logs_created` ON `audit_logs` (`created_at`);--> statement-breakpoint
 CREATE TABLE `consent_logs` (
 	`id` text PRIMARY KEY NOT NULL,
 	`site_id` text NOT NULL,
@@ -558,6 +704,7 @@ CREATE TABLE `consent_logs` (
 );
 --> statement-breakpoint
 CREATE INDEX `idx_consent_logs_site_created` ON `consent_logs` (`site_id`,`created_at`);--> statement-breakpoint
+CREATE INDEX `idx_consent_logs_created` ON `consent_logs` (`created_at`);--> statement-breakpoint
 CREATE TABLE `crawler_hits` (
 	`site_id` text NOT NULL,
 	`day` text NOT NULL,
@@ -606,6 +753,18 @@ CREATE TABLE `dynamic_plugins` (
 	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade
 );
 --> statement-breakpoint
+CREATE TABLE `not_found_logs` (
+	`site_id` text NOT NULL,
+	`path` text NOT NULL,
+	`hits` integer DEFAULT 1 NOT NULL,
+	`last_referer` text,
+	`first_seen_at` text DEFAULT (datetime('now')) NOT NULL,
+	`last_seen_at` text DEFAULT (datetime('now')) NOT NULL,
+	PRIMARY KEY(`site_id`, `path`),
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `idx_not_found_logs_site_hits` ON `not_found_logs` (`site_id`,`hits`,`last_seen_at`);--> statement-breakpoint
 CREATE TABLE `notification_preferences` (
 	`id` text PRIMARY KEY NOT NULL,
 	`site_id` text NOT NULL,
@@ -634,6 +793,9 @@ CREATE TABLE `notifications` (
 );
 --> statement-breakpoint
 CREATE INDEX `idx_notifications_user_site` ON `notifications` (`user_id`,`site_id`);--> statement-breakpoint
+CREATE INDEX `idx_notifications_site_type_created` ON `notifications` (`site_id`,`type`,`created_at`);--> statement-breakpoint
+CREATE INDEX `idx_notifications_type_created` ON `notifications` (`type`,`created_at`);--> statement-breakpoint
+CREATE INDEX `idx_notifications_created` ON `notifications` (`created_at`);--> statement-breakpoint
 CREATE TABLE `platform_settings` (
 	`key` text PRIMARY KEY NOT NULL,
 	`value` text,
@@ -673,6 +835,7 @@ CREATE TABLE `rate_limits` (
 	`reset_at` text NOT NULL
 );
 --> statement-breakpoint
+CREATE INDEX `idx_rate_limits_reset` ON `rate_limits` (`reset_at`);--> statement-breakpoint
 CREATE TABLE `site_directory` (
 	`hostname` text PRIMARY KEY NOT NULL,
 	`pool_id` text NOT NULL,
@@ -713,6 +876,26 @@ CREATE TABLE `site_usage_daily` (
 );
 --> statement-breakpoint
 CREATE INDEX `idx_site_usage_daily_day` ON `site_usage_daily` (`day`);--> statement-breakpoint
+CREATE INDEX `idx_site_usage_daily_metric_day` ON `site_usage_daily` (`metric`,`day`);--> statement-breakpoint
+CREATE TABLE `starter_installs` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`user_id` text,
+	`starter_id` text NOT NULL,
+	`mode` text DEFAULT 'switch' NOT NULL,
+	`status` text DEFAULT 'pending' NOT NULL,
+	`manifest` text,
+	`image_urls` text,
+	`images_done` integer DEFAULT 0 NOT NULL,
+	`images_total` integer DEFAULT 0 NOT NULL,
+	`locked_until` text,
+	`error` text,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `idx_starter_installs_open` ON `starter_installs` (`site_id`) WHERE "starter_installs"."status" in ('pending', 'running');--> statement-breakpoint
 CREATE TABLE `themes` (
 	`id` text PRIMARY KEY NOT NULL,
 	`site_id` text NOT NULL,
@@ -728,6 +911,18 @@ CREATE TABLE `themes` (
 );
 --> statement-breakpoint
 CREATE INDEX `idx_themes_site` ON `themes` (`site_id`);--> statement-breakpoint
+CREATE TABLE `visitor_push_subscriptions` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`endpoint` text NOT NULL,
+	`p256dh` text NOT NULL,
+	`auth` text NOT NULL,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `idx_visitor_push_site_endpoint` ON `visitor_push_subscriptions` (`site_id`,`endpoint`);--> statement-breakpoint
+CREATE INDEX `idx_visitor_push_site` ON `visitor_push_subscriptions` (`site_id`);--> statement-breakpoint
 CREATE TABLE `class_pass_holdings` (
 	`id` text PRIMARY KEY NOT NULL,
 	`site_id` text NOT NULL,
@@ -790,6 +985,8 @@ CREATE TABLE `membership_tiers` (
 	`ls_product_id` text,
 	`ls_variant_id` text,
 	`paddle_product_id` text,
+	`allow_promotion_codes` integer DEFAULT false NOT NULL,
+	`trial_period_days` integer,
 	`is_active` integer DEFAULT true NOT NULL,
 	`created_at` text DEFAULT (datetime('now')) NOT NULL,
 	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
@@ -837,6 +1034,7 @@ CREATE TABLE `email_log` (
 );
 --> statement-breakpoint
 CREATE INDEX `idx_email_log_site_created` ON `email_log` (`site_id`,`created_at`);--> statement-breakpoint
+CREATE INDEX `idx_email_log_created` ON `email_log` (`created_at`);--> statement-breakpoint
 CREATE TABLE `email_messages` (
 	`id` text PRIMARY KEY NOT NULL,
 	`site_id` text NOT NULL,
@@ -848,6 +1046,8 @@ CREATE TABLE `email_messages` (
 	`references` text,
 	`from_address` text NOT NULL,
 	`from_name` text,
+	`reply_to_address` text,
+	`cc_addresses` text,
 	`to_address` text NOT NULL,
 	`subject` text DEFAULT '' NOT NULL,
 	`snippet` text DEFAULT '' NOT NULL,
@@ -862,15 +1062,19 @@ CREATE TABLE `email_messages` (
 	`size` integer DEFAULT 0 NOT NULL,
 	`stored_bytes` integer DEFAULT 0 NOT NULL,
 	`sent_by_user_id` text,
+	`assigned_to_user_id` text,
+	`notes` text,
 	`content_item_id` text,
 	`created_at` text DEFAULT (datetime('now')) NOT NULL,
 	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade,
-	FOREIGN KEY (`sent_by_user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null
+	FOREIGN KEY (`sent_by_user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null,
+	FOREIGN KEY (`assigned_to_user_id`) REFERENCES `users`(`id`) ON UPDATE no action ON DELETE set null
 );
 --> statement-breakpoint
 CREATE INDEX `idx_email_messages_site_status` ON `email_messages` (`site_id`,`status`,`created_at`);--> statement-breakpoint
 CREATE INDEX `idx_email_messages_thread` ON `email_messages` (`site_id`,`thread_id`);--> statement-breakpoint
 CREATE INDEX `idx_email_messages_message_id` ON `email_messages` (`site_id`,`message_id`);--> statement-breakpoint
+CREATE INDEX `idx_email_messages_spam_created` ON `email_messages` (`created_at`) WHERE "email_messages"."status" = 'spam';--> statement-breakpoint
 CREATE TABLE `mailboxes` (
 	`id` text PRIMARY KEY NOT NULL,
 	`site_id` text NOT NULL,
@@ -925,14 +1129,17 @@ CREATE TABLE `hosting_plans` (
 	`max_emails_per_month` integer,
 	`max_inbound_emails_per_month` integer,
 	`max_visitor_ai_credits_per_month` integer,
+	`max_chat_credits_per_month` integer,
 	`max_views_per_month` integer,
 	`max_renders_per_month` integer,
 	`max_plugin_calls_per_month` integer,
 	`max_database_bytes` integer,
 	`max_custom_domains` integer,
+	`max_products` integer,
 	`max_video_minutes` integer DEFAULT 0,
 	`max_video_minutes_watched_per_month` integer DEFAULT 0,
 	`allow_image_transformations` integer DEFAULT false NOT NULL,
+	`allowed_features` text,
 	`is_public` integer DEFAULT false NOT NULL,
 	`price_monthly` real,
 	`price_yearly` real,
@@ -989,4 +1196,188 @@ CREATE TABLE `site_domains` (
 );
 --> statement-breakpoint
 CREATE UNIQUE INDEX `idx_site_domains_hostname` ON `site_domains` (`hostname`);--> statement-breakpoint
-CREATE INDEX `idx_site_domains_site` ON `site_domains` (`site_id`);
+CREATE INDEX `idx_site_domains_site` ON `site_domains` (`site_id`);--> statement-breakpoint
+CREATE INDEX `idx_site_domains_pending_custom` ON `site_domains` (`last_checked_at`) WHERE "site_domains"."kind" = 'custom' AND "site_domains"."cf_custom_hostname_id" IS NOT NULL AND "site_domains"."live_notified_at" IS NULL;--> statement-breakpoint
+CREATE TABLE `order_lines` (
+	`id` text PRIMARY KEY NOT NULL,
+	`order_id` text NOT NULL,
+	`site_id` text NOT NULL,
+	`kind` text NOT NULL,
+	`ref_id` text,
+	`record_id` text,
+	`name` text NOT NULL,
+	`description` text,
+	`quantity` integer DEFAULT 1 NOT NULL,
+	`unit_minor` integer NOT NULL,
+	`total_minor` integer NOT NULL,
+	`sort_order` integer DEFAULT 0 NOT NULL,
+	`product_id` text,
+	`is_digital` integer DEFAULT false NOT NULL,
+	`stock_taken` integer DEFAULT 0 NOT NULL,
+	`downloads` integer DEFAULT 0 NOT NULL,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`order_id`) REFERENCES `orders`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `idx_order_lines_order` ON `order_lines` (`order_id`);--> statement-breakpoint
+CREATE INDEX `idx_order_lines_site_kind` ON `order_lines` (`site_id`,`kind`);--> statement-breakpoint
+CREATE INDEX `idx_order_lines_record` ON `order_lines` (`site_id`,`record_id`);--> statement-breakpoint
+CREATE TABLE `order_refunds` (
+	`id` text PRIMARY KEY NOT NULL,
+	`order_id` text NOT NULL,
+	`site_id` text NOT NULL,
+	`amount_minor` integer NOT NULL,
+	`reason` text,
+	`stripe_refund_id` text NOT NULL,
+	`created_by` text,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`order_id`) REFERENCES `orders`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `idx_order_refunds_order` ON `order_refunds` (`order_id`);--> statement-breakpoint
+CREATE UNIQUE INDEX `uq_order_refunds_stripe` ON `order_refunds` (`site_id`,`stripe_refund_id`);--> statement-breakpoint
+CREATE TABLE `orders` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`number` integer NOT NULL,
+	`status` text DEFAULT 'pending' NOT NULL,
+	`email` text NOT NULL,
+	`name` text DEFAULT '' NOT NULL,
+	`user_id` text,
+	`currency` text NOT NULL,
+	`subtotal_minor` integer DEFAULT 0 NOT NULL,
+	`discount_minor` integer DEFAULT 0 NOT NULL,
+	`shipping_minor` integer DEFAULT 0 NOT NULL,
+	`tax_minor` integer DEFAULT 0 NOT NULL,
+	`total_minor` integer DEFAULT 0 NOT NULL,
+	`refunded_minor` integer DEFAULT 0 NOT NULL,
+	`stripe_refunded_minor` integer DEFAULT 0 NOT NULL,
+	`provider` text DEFAULT 'stripe' NOT NULL,
+	`stripe_session_id` text,
+	`stripe_payment_intent_id` text,
+	`paid_at` text,
+	`hold_expires_at` text,
+	`shipping_address` text,
+	`terms_accepted_at` text,
+	`fulfilment` text DEFAULT 'delivery' NOT NULL,
+	`collect_at` text,
+	`notes` text,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE UNIQUE INDEX `uq_orders_site_number` ON `orders` (`site_id`,`number`);--> statement-breakpoint
+CREATE INDEX `idx_orders_pending_hold` ON `orders` (`hold_expires_at`) WHERE status = 'pending' and hold_expires_at is not null;--> statement-breakpoint
+CREATE INDEX `idx_orders_site_created` ON `orders` (`site_id`,`created_at`);--> statement-breakpoint
+CREATE INDEX `idx_orders_site_status` ON `orders` (`site_id`,`status`);--> statement-breakpoint
+CREATE INDEX `idx_orders_site_email` ON `orders` (`site_id`,`email`);--> statement-breakpoint
+CREATE INDEX `idx_orders_session` ON `orders` (`site_id`,`stripe_session_id`);--> statement-breakpoint
+CREATE INDEX `idx_orders_payment_intent` ON `orders` (`site_id`,`stripe_payment_intent_id`);--> statement-breakpoint
+CREATE TABLE `product_variants` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`content_item_id` text NOT NULL,
+	`sku` text,
+	`options` text DEFAULT '[]' NOT NULL,
+	`price_minor` integer NOT NULL,
+	`compare_at_minor` integer,
+	`stock` integer,
+	`weight_grams` integer,
+	`kind` text DEFAULT 'physical' NOT NULL,
+	`image_url` text,
+	`file_key` text,
+	`file_name` text,
+	`file_size` integer,
+	`sort_order` integer DEFAULT 0 NOT NULL,
+	`is_active` integer DEFAULT true NOT NULL,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`content_item_id`) REFERENCES `content_items`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `idx_product_variants_item` ON `product_variants` (`content_item_id`);--> statement-breakpoint
+CREATE INDEX `idx_product_variants_site_sku` ON `product_variants` (`site_id`,`sku`);--> statement-breakpoint
+CREATE TABLE `products` (
+	`content_item_id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`option_names` text DEFAULT '[]' NOT NULL,
+	`images` text DEFAULT '[]' NOT NULL,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`content_item_id`) REFERENCES `content_items`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `idx_products_site` ON `products` (`site_id`);--> statement-breakpoint
+CREATE TABLE `chat_chunks` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`source_kind` text NOT NULL,
+	`source_id` text NOT NULL,
+	`n` integer NOT NULL,
+	`title` text NOT NULL,
+	`path` text,
+	`text` text NOT NULL,
+	`hash` text NOT NULL,
+	`source_updated_at` text NOT NULL,
+	`model` text NOT NULL,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `idx_chat_chunks_source` ON `chat_chunks` (`site_id`,`source_kind`,`source_id`);--> statement-breakpoint
+CREATE TABLE `chat_conversations` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`visitor_token_hash` text NOT NULL,
+	`page_path` text DEFAULT '/' NOT NULL,
+	`is_test` integer DEFAULT false NOT NULL,
+	`message_count` integer DEFAULT 0 NOT NULL,
+	`lead_name` text,
+	`lead_email` text,
+	`lead_at` text,
+	`inbox_thread_id` text,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	`last_message_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `idx_chat_conversations_site` ON `chat_conversations` (`site_id`,`last_message_at`);--> statement-breakpoint
+CREATE INDEX `idx_chat_conversations_last` ON `chat_conversations` (`last_message_at`);--> statement-breakpoint
+CREATE TABLE `chat_knowledge` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`kind` text DEFAULT 'faq' NOT NULL,
+	`title` text NOT NULL,
+	`body` text NOT NULL,
+	`file_name` text,
+	`file_size` integer,
+	`enabled` integer DEFAULT true NOT NULL,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	`updated_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `idx_chat_knowledge_site` ON `chat_knowledge` (`site_id`);--> statement-breakpoint
+CREATE TABLE `chat_messages` (
+	`id` text PRIMARY KEY NOT NULL,
+	`site_id` text NOT NULL,
+	`conversation_id` text NOT NULL,
+	`role` text NOT NULL,
+	`text` text NOT NULL,
+	`sources` text,
+	`unanswered` integer DEFAULT false NOT NULL,
+	`rating` integer,
+	`reviewed_at` text,
+	`created_at` text DEFAULT (datetime('now')) NOT NULL,
+	FOREIGN KEY (`site_id`) REFERENCES `sites`(`id`) ON UPDATE no action ON DELETE cascade,
+	FOREIGN KEY (`conversation_id`) REFERENCES `chat_conversations`(`id`) ON UPDATE no action ON DELETE cascade
+);
+--> statement-breakpoint
+CREATE INDEX `idx_chat_messages_site` ON `chat_messages` (`site_id`);--> statement-breakpoint
+CREATE INDEX `idx_chat_messages_conversation` ON `chat_messages` (`conversation_id`,`created_at`);--> statement-breakpoint
+CREATE INDEX `idx_chat_messages_review` ON `chat_messages` (`site_id`,`created_at`) WHERE role = 'assistant' AND reviewed_at IS NULL AND (unanswered = 1 OR rating = -1);

@@ -4,19 +4,37 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { execSync } from 'node:child_process'
 import { join, resolve, basename } from 'node:path'
 
-// Injected by tsup from package.json (see tsup.config.ts); undefined under `tsx` in dev.
-declare const __NUXFLOW_VERSION__: string | undefined
-
-// Download the exact release this scaffolder was published with, never whatever happens
-// to be on `main`: changesets tags every published version as `create-nuxflow-app@<v>`,
-// and the package is in a changesets `fixed` group with the app, so a new app release
-// always ships a new scaffolder pointing at it. NUXFLOW_TEMPLATE_REF overrides it (a
-// branch, tag, or commit) for testing unreleased changes.
-const VERSION = typeof __NUXFLOW_VERSION__ === 'string' ? __NUXFLOW_VERSION__ : undefined
-const TEMPLATE_REF = process.env.NUXFLOW_TEMPLATE_REF || (VERSION ? `create-nuxflow-app@${VERSION}` : 'main')
-const REPO = `github:NuxFlow/NuxFlow#${TEMPLATE_REF}`
+// Download the latest published GitHub Release tag (falling back to `main` if no
+// release exists yet or GitHub API is unreachable). NUXFLOW_TEMPLATE_REF overrides it
+// (a branch, tag, or commit) for testing unreleased changes.
 const DOCS_URL = 'https://nuxflow.dev/docs'
 const GITHUB_URL = 'https://github.com/NuxFlow/NuxFlow'
+const LATEST_RELEASE_API = 'https://api.github.com/repos/NuxFlow/NuxFlow/releases/latest'
+
+async function resolveTemplateRef(): Promise<string> {
+  if (process.env.NUXFLOW_TEMPLATE_REF) {
+    return process.env.NUXFLOW_TEMPLATE_REF
+  }
+  try {
+    const res = await fetch(LATEST_RELEASE_API, {
+      headers: {
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'create-nuxflow-app',
+      },
+      signal: AbortSignal.timeout(5_000),
+    })
+    if (res.ok) {
+      const data = await res.json() as { tag_name?: unknown }
+      if (typeof data.tag_name === 'string' && data.tag_name.trim()) {
+        return data.tag_name.trim()
+      }
+    }
+  }
+  catch {
+    // Fall back to main on network error or timeout.
+  }
+  return 'main'
+}
 
 function generateSecret(): string {
   const bytes = new Uint8Array(48)
@@ -136,14 +154,17 @@ async function main() {
 
   // ── 4. Download template ──────────────────────────────────────────────────
   const s = p.spinner()
-  s.start(`Downloading NuxFlow (${TEMPLATE_REF})...`)
+  s.start('Resolving latest NuxFlow release...')
+  const templateRef = await resolveTemplateRef()
+  const repo = `github:NuxFlow/NuxFlow#${templateRef}`
+  s.message(`Downloading NuxFlow (${templateRef})...`)
 
   try {
-    await downloadTemplate(REPO, { dir: targetDir, preferOffline: false })
+    await downloadTemplate(repo, { dir: targetDir, preferOffline: false })
   }
   catch (err) {
     s.stop('Download failed')
-    p.cancel(`Could not download NuxFlow (${TEMPLATE_REF}): ${(err as Error).message}\n\nCheck your internet connection and try again.`)
+    p.cancel(`Could not download NuxFlow (${templateRef}): ${(err as Error).message}\n\nCheck your internet connection and try again.`)
     process.exit(1)
   }
 
