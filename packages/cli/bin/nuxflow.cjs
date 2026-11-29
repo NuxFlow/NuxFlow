@@ -5244,9 +5244,11 @@ async function request(method, site, path, apiKey, body) {
   if (!res.ok) throw apiError(res, data);
   return data;
 }
+var apiGet = (site, path, apiKey) => request("GET", site, path, apiKey);
 var apiPost = (site, path, apiKey, body) => request("POST", site, path, apiKey, body);
 var apiPatch = (site, path, apiKey, body) => request("PATCH", site, path, apiKey, body);
 var apiPut = (site, path, apiKey, body) => request("PUT", site, path, apiKey, body);
+var apiDelete = (site, path, apiKey) => request("DELETE", site, path, apiKey);
 async function apiPostZip(site, path, apiKey, filename, data) {
   const form = new FormData();
   form.append("file", new Blob([data]), filename);
@@ -5433,6 +5435,12 @@ var import_fs_extra = __toESM(require_lib(), 1);
 var import_node_path3 = require("node:path");
 async function scaffoldPlugin(dir, id, name, description) {
   const files = {
+    ".gitignore": `# Keep your publisher private key out of git!
+.nuxflow-private-key
+dist/
+node_modules/
+.DS_Store
+`,
     "nuxflow.plugin.json": JSON.stringify({
       id,
       name,
@@ -5718,7 +5726,7 @@ on the site goes through \`env.NUXFLOW\`, and only for permissions listed in
 | \`notify\` | Send admins an in-app notification |
 | \`user:read\` | Know the signed-in user's id and role on its own routes |
 | \`network:api.example.com\` | Call that host over HTTPS (\`*.example.com\` for subdomains) |
-| \`hook:content.published\` | Be told about events (also \`content.updated\`, \`content.unpublished\`, \`form.submitted\`, \`comment.created\`) |
+| \`hook:content.published\` | Be told about events (also \`content.updated\`, \`content.unpublished\`, \`form.submitted\`, \`comment.created\`, \`chat.lead\`) |
 
 An update that asks for a new permission is switched off until an admin approves it again.
 
@@ -6007,6 +6015,64 @@ var pluginCommand = defineCommand({
           process.exit(1);
         }
         Se(result.needsApproval ? "Plugin updated. It asks for new permissions, so it was switched off until an admin reviews and re-enables it in Admin \u2192 Plugins." : "Plugin updated. Its settings, stored data and approval were kept.");
+      }
+    }),
+    // ── nuxflow plugin list ─────────────────────────────────────────────────
+    list: defineCommand({
+      meta: { description: "List dynamic plugins installed on a NuxFlow site" },
+      args: { ...AUTH_ARGS },
+      async run({ args }) {
+        Ie("NuxFlow \u2014 Installed Plugins");
+        const s2 = Y2();
+        s2.start("Authenticating\u2026");
+        const { site, apiKey } = authenticateOrExit(s2, args);
+        s2.message("Fetching installed plugins\u2026");
+        try {
+          const res = await apiGet(site, "/api/v1/dynamic-plugins", apiKey);
+          const plugins = res.plugins ?? [];
+          s2.stop(`Found ${plugins.length} plugin${plugins.length === 1 ? "" : "s"}.`);
+          if (plugins.length === 0) {
+            consola.info("No dynamic plugins installed on this site.");
+          } else {
+            for (const p2 of plugins) {
+              consola.log(`  ${p2.id}  v${p2.version}  [${p2.isActive ? "active" : "disabled"}]  ${p2.name}`);
+            }
+          }
+        } catch (e3) {
+          s2.stop("Failed to list plugins.");
+          consola.error(e3.message);
+          process.exit(1);
+        }
+        Se("Done.");
+      }
+    }),
+    // ── nuxflow plugin remove ───────────────────────────────────────────────
+    remove: defineCommand({
+      meta: { description: "Uninstall a dynamic plugin from a NuxFlow site" },
+      args: {
+        id: { type: "positional", description: "Plugin ID (defaults to id in nuxflow.plugin.json)", required: false },
+        ...AUTH_ARGS
+      },
+      async run({ args }) {
+        Ie("NuxFlow \u2014 Remove Plugin");
+        let pluginId = typeof args.id === "string" && args.id.trim() ? args.id.trim() : "";
+        if (!pluginId) {
+          const manifest = await orExit(readManifest2(process.cwd()));
+          pluginId = manifest.id;
+        }
+        const s2 = Y2();
+        s2.start("Authenticating\u2026");
+        const { site, apiKey } = authenticateOrExit(s2, args);
+        s2.message(`Removing plugin "${pluginId}"\u2026`);
+        try {
+          await apiDelete(site, `/api/v1/dynamic-plugins/${encodeURIComponent(pluginId)}`, apiKey);
+          s2.stop("Removed!");
+        } catch (e3) {
+          s2.stop("Remove failed.");
+          consola.error(e3.message);
+          process.exit(1);
+        }
+        Se(`Plugin "${pluginId}" has been removed from ${site}.`);
       }
     })
   }
@@ -6738,6 +6804,9 @@ var import_fs_extra2 = __toESM(require_lib(), 1);
 var import_node_path6 = require("node:path");
 async function scaffoldTheme(dir, name) {
   const files = {
+    ".gitignore": `node_modules/
+.DS_Store
+`,
     "nuxflow.theme.json": JSON.stringify({ name, version: "1.0.0" }, null, 2) + "\n",
     "theme.css": `/*
  * ${name} \u2014 NuxFlow CSS Theme
@@ -6757,7 +6826,7 @@ async function scaffoldTheme(dir, name) {
    Appearance settings bridge
    \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500
    Two custom properties are injected automatically into every public page from
-   Admin \u2192 Themes \u2192 Appearance \u2014 reference them so a single admin setting can
+   Admin \u2192 Themes \u2192 Global appearance \u2014 reference them so a single admin setting can
    drive your whole theme. Both ship with a safe fallback.
 
      --nuxflow-primary   The "Accent colour" value chosen in the picker.
@@ -6991,6 +7060,7 @@ var themeCommand = defineCommand({
         try {
           await apiPatch(site, `/api/v1/themes/${manifest.deployedId}/css`, apiKey, {
             css,
+            name: manifest.name,
             version: manifest.version
           });
           s2.stop("Updated!");
@@ -6999,7 +7069,73 @@ var themeCommand = defineCommand({
           consola.error(e3.message);
           process.exit(1);
         }
-        Se("Theme CSS updated \u2014 live on the next page request, no redeploy needed.");
+        Se("Theme CSS and metadata updated \u2014 live on the next page request, no redeploy needed.");
+      }
+    }),
+    // ── nuxflow theme activate ──────────────────────────────────────────────
+    activate: defineCommand({
+      meta: { description: "Activate a deployed theme on a NuxFlow site" },
+      args: {
+        id: { type: "positional", description: "Theme ID (defaults to deployedId in nuxflow.theme.json)", required: false },
+        ...AUTH_ARGS
+      },
+      async run({ args }) {
+        Ie("NuxFlow \u2014 Activate Theme");
+        let themeId = typeof args.id === "string" && args.id.trim() ? args.id.trim() : "";
+        if (!themeId) {
+          const manifest = await orExit(readManifest3(process.cwd()));
+          if (!manifest.deployedId) {
+            consola.error("No deployedId in nuxflow.theme.json \u2014 pass a theme ID or run `nuxflow theme deploy` first");
+            process.exit(1);
+          }
+          themeId = manifest.deployedId;
+        }
+        const s2 = Y2();
+        s2.start("Authenticating\u2026");
+        const { site, apiKey } = authenticateOrExit(s2, args);
+        s2.message(`Activating theme "${themeId}"\u2026`);
+        try {
+          await apiPost(site, `/api/v1/themes/${encodeURIComponent(themeId)}/activate`, apiKey, {});
+          s2.stop("Activated!");
+        } catch (e3) {
+          s2.stop("Activation failed.");
+          consola.error(e3.message);
+          process.exit(1);
+        }
+        Se(`Theme "${themeId}" is now active on ${site}.`);
+      }
+    }),
+    // ── nuxflow theme remove ────────────────────────────────────────────────
+    remove: defineCommand({
+      meta: { description: "Delete a deployed theme from a NuxFlow site" },
+      args: {
+        id: { type: "positional", description: "Theme ID (defaults to deployedId in nuxflow.theme.json)", required: false },
+        ...AUTH_ARGS
+      },
+      async run({ args }) {
+        Ie("NuxFlow \u2014 Remove Theme");
+        let themeId = typeof args.id === "string" && args.id.trim() ? args.id.trim() : "";
+        if (!themeId) {
+          const manifest = await orExit(readManifest3(process.cwd()));
+          if (!manifest.deployedId) {
+            consola.error("No deployedId in nuxflow.theme.json \u2014 pass a theme ID or run `nuxflow theme deploy` first");
+            process.exit(1);
+          }
+          themeId = manifest.deployedId;
+        }
+        const s2 = Y2();
+        s2.start("Authenticating\u2026");
+        const { site, apiKey } = authenticateOrExit(s2, args);
+        s2.message(`Removing theme "${themeId}"\u2026`);
+        try {
+          await apiDelete(site, `/api/v1/themes/${encodeURIComponent(themeId)}`, apiKey);
+          s2.stop("Removed!");
+        } catch (e3) {
+          s2.stop("Remove failed.");
+          consola.error(e3.message);
+          process.exit(1);
+        }
+        Se(`Theme "${themeId}" has been removed from ${site}.`);
       }
     })
   }
