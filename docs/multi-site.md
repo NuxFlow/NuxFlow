@@ -10,9 +10,8 @@ If no site matches the incoming domain, NuxFlow falls back to a single-site rule
 
 The stored domain only self-heals to match the live request on `/admin` traffic — not on public pages or crawler requests (`/robots.txt`, `/sitemap.xml`, etc.). This matters if you ever point a second, not-yet-onboarded domain at the same Worker: without this restriction, any stray request to that unclaimed domain (even a bot fetching `/robots.txt`) would silently reassign your real site's domain away from its actual production domain. Visiting `/admin` on the new domain while logged in is what actually confirms the migration.
 
-::note
-The single-site fallback only triggers when there is **one** site in the database. Once you add a second site, every domain must resolve to an explicit record.
-::
+> [!NOTE]
+> The single-site fallback only triggers when there is **one** site in the database. Once you add a second site, every domain must resolve to an explicit record.
 
 ### The "Magic Mirror" Architecture (Single Worker)
 
@@ -62,9 +61,8 @@ Click **Create site**. The new site record is created immediately with a status 
 
 Creating the site immediately shows a **setup link**: a URL of the form `https://example.com/setup?token=...`, next to a **Copy** button. This is your only chance to get it — only a hash of the token is stored, so if you navigate away without copying it, it cannot be shown again (delete the site record and create it again if that happens).
 
-::warning
-The token only works as part of that exact URL — there's no field anywhere to type or paste the token by itself. Visiting the bare domain (`https://example.com/setup` with no `?token=...` in the address) fails with **"Invalid or missing setup token."** Copy the full link and paste it directly into your browser's address bar.
-::
+> [!WARNING]
+> The token only works as part of that exact URL — there's no field anywhere to type or paste the token by itself. Visiting the bare domain (`https://example.com/setup` with no `?token=...` in the address) fails with **"Invalid or missing setup token."** Copy the full link and paste it directly into your browser's address bar.
 
 Send that link to whoever will configure the site, or paste it into your own browser if that's you. Opening it runs the same Setup Wizard as a first install — site details, admin account and a starter template (Landing, Blog, Portfolio, Blank); email uses Cloudflare Email by default, changeable later in Settings → Email — and fully seeds the new site's content types, homepage, and taxonomies automatically. If whoever completes it already has an account (on any site), they enter that account's existing email and password in the admin-account step rather than creating a new one — NuxFlow checks the password and makes that account the new site's `admin`. (Not `super_admin`: that stays with the platform operator. A super admin can still grant it deliberately.)
 
@@ -221,9 +219,8 @@ The Danger Zone tab in **Admin → Settings** always targets whichever site's do
 - **Main site, while addon sites still exist:** blocked with a 409 and the list of addon domains that must be deleted first — including sites in member pools, which depend on the main site's settings just as much. The UI shows this list up front so you don't have to attempt the delete to find out.
 - **Addon site:** fully deleted, same as the cross-site path — the row is dropped entirely rather than kept around in any reset state, so it doesn't linger as a phantom entry that would block a later main-site deletion. You're signed out here too: this delete only ever targets the domain you're currently on, and once that domain no longer has a site, a session cookie for it is meaningless — cookies don't carry over to your other domains anyway, since they're genuinely separate origins, not subdomains of one parent. You land on this domain's home page. To bring the deleted domain back, create it again from **Super Admin → Sites → New** on a site you can still reach — the same flow as adding any other new site — which issues a fresh one-time setup link.
 
-::warning
-Whichever path you use, download the site's backup (**Administration → Import & backup → Backup**) before deleting a site with live content — a full delete has no undo. D1 Time Travel can also restore the database to an earlier moment, but that rolls back every site in it, and it doesn't bring back deleted files.
-::
+> [!WARNING]
+> Whichever path you use, download the site's backup (**Administration → Import & backup → Backup**) before deleting a site with live content — a full delete has no undo. D1 Time Travel can also restore the database to an earlier moment, but that rolls back every site in it, and it doesn't bring back deleted files.
 
 ---
 
@@ -314,7 +311,15 @@ wrangler kv namespace create PLUGIN_KV --preview
 
 Paste both IDs into `[[kv_namespaces]]`.
 
-**4. Set secrets for the new worker**
+**4. Create a new R2 media bucket**
+
+```bash
+wrangler r2 bucket create my-blog-platform-media
+```
+
+Update `bucket_name = "my-blog-platform-media"` under `[[r2_buckets]]` in the new `wrangler.toml`.
+
+**5. Set secrets for the new worker**
 
 Pass `--name` to target the correct Worker:
 
@@ -324,6 +329,5 @@ wrangler secret put NUXT_BETTER_AUTH_SECRET --name my-blog-platform
 
 Then build and deploy as normal. The second instance appears as a separate Worker in your Cloudflare dashboard, has its own D1 and KV, and shares no data with the first.
 
-::note
-Each NuxFlow instance runs its own setup wizard (`/setup`) and maintains its own user database. Super admin accounts do not cross instance boundaries — a super admin on one instance has no access to another.
-::
+> [!NOTE]
+> Each NuxFlow instance runs its own setup wizard (`/setup`) and maintains its own user database. Super admin accounts do not cross instance boundaries — a super admin on one instance has no access to another.

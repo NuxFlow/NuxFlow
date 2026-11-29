@@ -24,7 +24,7 @@ pnpm nuxflow:install
 It logs you in to Cloudflare, creates the database, the KV namespace and the file storage bucket, fills in `wrangler.toml`, creates the sign-in secret, deploys, and prints the link to your setup wizard. See [The quick way](#the-quick-way-one-command) for details, or follow [2. Cloudflare Deployment](#2-cloudflare-deployment) step by step. The sections below cover every step in detail if you'd rather set things up by hand or want to contribute to NuxFlow itself.
 
 > [!IMPORTANT]
-> **A site that loads isn't necessarily set up properly.** NuxFlow is designed to start working even when some pieces are missing. For example, without file storage it keeps images inside the database, and without an email provider it quietly doesn't send emails. Once your site is up, work through the **[After-installation checklist](#5-after-installation-checklist)** at the end of this guide. It takes about 15 minutes.
+> **A site that loads isn't necessarily set up properly.** NuxFlow is designed to start working even when some pieces are missing. For example, without file storage it refuses image and file uploads until R2 or Cloudflare Images is connected, and without an email provider it quietly doesn't send emails. Once your site is up, work through the **[After-installation checklist](#5-after-installation-checklist)** at the end of this guide. It takes about 15 minutes.
 
 ---
 
@@ -91,11 +91,10 @@ Each start builds the Nuxt app first (a minute or two), because the `[build]` co
 
 Database migrations run automatically on the first request. Visit `http://localhost:8787/setup` to complete the onboarding wizard. Once setup is complete, you can access your admin dashboard at `http://localhost:8787/admin`.
 
-::note
-**How migrations work:** NuxFlow bundles all database migration files into the deployed Worker. On the very first request after a fresh install or an upgrade, any migrations that have not yet been applied are executed automatically. A `_nuxflow_migrations` table in your database tracks which files have already run, so no migration is ever applied twice. You never need to run a migration command manually.
-
-A database created by a NuxFlow beta from before November 2026 can't be upgraded, because the migration history was squashed before the first release. Download each site's backup (**Administration → Import & backup → Backup**, with **Include passwords and API keys** ticked), create a fresh D1 database, and restore the backups onto it (tick **Passwords & API keys** and **Tied to the original site** under the restore's settings).
-::
+> [!NOTE]
+> **How migrations work:** NuxFlow bundles all database migration files into the deployed Worker. On the very first request after a fresh install or an upgrade, any migrations that have not yet been applied are executed automatically. A `_nuxflow_migrations` table in your database tracks which files have already run, so no migration is ever applied twice. You never need to run a migration command manually.
+>
+> A database created by a NuxFlow beta from before November 2026 can't be upgraded, because the migration history was squashed before the first release. Download each site's backup (**Administration → Import & backup → Backup**, with **Include passwords and API keys** ticked), create a fresh D1 database, and restore the backups onto it (tick **Passwords & API keys** and **Tied to the original site** under the restore's settings).
 
 ---
 
@@ -225,13 +224,10 @@ Keep a copy in your password manager. This secret signs every login and encrypts
 
 Secrets take effect immediately and stay in place across future deploys, so you only set this once. You can also manage secrets in the Cloudflare dashboard under **Workers & Pages → nuxflow → Settings → Variables and Secrets**.
 
-::note
-**Where each kind of value lives:** secrets (like this one) are stored on Cloudflare with `wrangler secret put` or in the dashboard. Non-secret settings (bindings, `[vars]`) go in `wrangler.toml`. `.env` is only read by the local dev server and is never deployed.
-::
-
-::note
-D1 does not require any secrets. The database connection is handled automatically through the `DB` binding declared in `wrangler.toml`.
-::
+> [!NOTE]
+> **Where each kind of value lives:** secrets (like this one) are stored on Cloudflare with `wrangler secret put` or in the dashboard. Non-secret settings (bindings, `[vars]`) go in `wrangler.toml`. `.env` is only read by the local dev server and is never deployed.
+>
+> D1 does not require any secrets. The database connection is handled automatically through the `DB` binding declared in `wrangler.toml`.
 
 ### Step 7: Run the Setup Wizard
 
@@ -270,14 +266,15 @@ NuxFlow runs scheduled jobs for timed publishing, nightly cleanup and usage tota
 
 ```toml
 [triggers]
-crons = ["* * * * *", "0 3 * * *", "0 * * * *"]
+crons = ["* * * * *", "*/5 * * * *", "0 * * * *", "15 * * * *", "30 * * * *", "0 2 * * *", "0 3 * * *", "30 3 * * *", "0 4 * * *"]
 ```
 
-- Every minute: publish scheduled content, and add pages to the smart search index after that index changes.
-- Nightly at 3 AM UTC: prune old logs and revisions, flag stale content, and record each site's usage totals (see [Usage](hosting-platform.md#usage)).
-- Hourly: release booking places whose time has run out and send the day-before reminders, mark failed video uploads, and, on a hosting platform, check sites against their monthly limits (see [Hosting plans](hosting-platform.md#hosting-plans)), check customers' own domains, count video minutes watched and update the routing to member pools.
+- Every minute (`* * * * *`): publish scheduled content (and seed demo mode on first boot if enabled).
+- Every 5 minutes (`*/5 * * * *`): release lapsed shop basket holds, and update the semantic search and chatbot indexes after content changes.
+- Staggered hourly (`0 * * * *`, `15 * * * *`, `30 * * * *`): release expired event booking places and send event/1-on-1 appointment reminders; reconcile stuck video uploads; sync holiday-let availability calendars and check customer custom domains; count video minutes watched, check hosting plan limits, and sync member-pool routing.
+- Staggered nightly (`0 2 * * *`, `0 3 * * *`, `30 3 * * *`, `0 4 * * *` UTC): record daily site usage snapshots; prune old audit logs and revisions; run scheduled site backups; flag stale content and prune ended hosting sites past their retention window.
 
-After deploying, confirm all three are active in **Workers & Pages → nuxflow → Settings → Triggers → Cron Triggers**.
+After deploying, confirm all nine are active in **Workers & Pages → nuxflow → Settings → Triggers → Cron Triggers**.
 
 To test the scheduled handler locally (run from `apps/nuxflow`):
 
@@ -338,13 +335,10 @@ The `NODE_OPTIONS` prefix increases the Node.js heap limit to 4 GB. Cloudflare's
 
 **None are needed for the build.** NuxFlow reads all its settings and secrets when the site runs, not when it's built. The secrets you added with `wrangler secret put` stay on the Worker across every automated deploy, so leave **Settings → Build → Environment variables** empty.
 
-::note
-Don't copy secrets into the build environment variables "just in case". They aren't used there, and it's one more place a secret can leak from.
-::
-
-::note
-After saving the build configuration, push a commit to your connected branch to trigger the first automated build. Subsequent pushes to that branch will deploy automatically.
-::
+> [!NOTE]
+> Don't copy secrets into the build environment variables "just in case". They aren't used there, and it's one more place a secret can leak from.
+>
+> After saving the build configuration, push a commit to your connected branch to trigger the first automated build. Subsequent pushes to that branch will deploy automatically.
 
 ---
 
@@ -684,13 +678,10 @@ wrangler secret put NUXT_GITHUB_CLIENT_ID
 wrangler secret put NUXT_GITHUB_CLIENT_SECRET
 ```
 
-::note
-**Account linking:** if a user signs in with Google using the same email address they registered with during onboarding, NuxFlow automatically links the two accounts. No manual steps are required — see the [User Guide](./user-guide.md#social-login--account-linking) for the full flow.
-::
-
-::note
-**Several sites:** accounts are shared, so Google/GitHub sign-in is one OAuth app for the whole installation. Instead of the secrets above you can also enter the credentials in **Admin → Settings → Integrations → Social Login** on the main site (stored encrypted, no redeploy needed). Other sites don't have this setting.
-::
+> [!NOTE]
+> **Account linking:** if a user signs in with Google using the same email address they registered with during onboarding, NuxFlow automatically links the two accounts. No manual steps are required — see the [User Guide](./user-guide.md#social-login--account-linking) for the full flow.
+>
+> **Several sites:** accounts are shared, so Google/GitHub sign-in is one OAuth app for the whole installation. Instead of the secrets above you can also enter the credentials in **Admin → Settings → Integrations → Social Login** on the main site (stored encrypted, no redeploy needed). Other sites don't have this setting.
 
 ---
 

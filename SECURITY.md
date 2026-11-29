@@ -56,14 +56,14 @@ NuxFlow is designed secure by default:
 
 - **Rate limiting** on auth and form submission endpoints (DB-backed, cross-isolate safe)
 - **Cloudflare Turnstile** integration for public form spam protection
-- **CSRF protection** via Better Auth
+- **CSRF protection** via same-origin checks (`Sec-Fetch-Site` / `Origin` vs `Host`) in `03.csrf.ts`
 - **Webhook signatures** verified server-side (Stripe HMAC, Lemon Squeezy HMAC, Paddle HMAC)
-- **API keys** stored as SHA-256 hashes; the raw key is shown exactly once
+- **API keys** stored as SHA-256 hashes; the raw key is shown once, and sensitive provider credentials are encrypted at rest with AES-256-GCM
 - **Audit log** records all admin mutations
 - **Multi-site isolation** enforced at the query level (every query scoped to `site_id`)
-- **Role-based access control** enforced on every API route via `requireRole()`
+- **Role-based access control** enforced on every API route via `requireAuth()`, `requireRole()`, `requireRoleOrApiKey()`, and `requireSuperAdmin()`
 - **Input validation** via Zod on all request bodies
-- **Password hashing** via Better Auth (Argon2id)
+- **Password hashing** via Argon2id (`@noble/hashes`) wired into Better Auth, plus Ed25519 signature verification for dynamic plugins
 
 ## Dependency Updates
 
