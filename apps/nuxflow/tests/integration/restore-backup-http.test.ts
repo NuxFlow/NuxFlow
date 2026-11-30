@@ -413,4 +413,17 @@ describe('POST /api/v1/restore (real HTTP handler)', () => {
 
     await expect((restorePostHandler as HandlerFn)(event)).rejects.toMatchObject({ statusCode: 403 })
   })
+
+  it('directs users to Admin → Themes when a theme bundle zip is uploaded instead of a backup', async () => {
+    const themeZip = zipSync({
+      'theme.css': new TextEncoder().encode('body { color: #111; }'),
+      'demo.json': new TextEncoder().encode('{"content":[]}'),
+    })
+    const event = mkRestoreEvent(VALIDATION_SITE, themeZip)
+
+    await expect((restorePostHandler as HandlerFn)(event)).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringMatching(/Admin → Themes/),
+    })
+  })
 })

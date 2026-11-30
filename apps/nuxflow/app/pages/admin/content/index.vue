@@ -150,13 +150,13 @@ async function loadMore() {
   }
 }
 
-type Color = 'success' | 'neutral' | 'info' | 'warning' | 'orange' | 'error' | 'primary'
+type Color = 'success' | 'neutral' | 'info' | 'warning' | 'error' | 'primary'
 const statusColor: Record<string, Color> = {
   published: 'success',
   draft: 'neutral',
   scheduled: 'info',
   archived: 'warning',
-  review: 'orange',
+  review: 'warning',
 }
 
 const columns = computed(() => [

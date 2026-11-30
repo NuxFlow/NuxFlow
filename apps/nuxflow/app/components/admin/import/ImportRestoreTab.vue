@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { unzipSync } from 'fflate'
 import { SETTING_GROUPS } from '#shared/lib/setting-groups'
+import { inspectBackupSummary, type BackupSummary } from '#shared/lib/backup-inspect'
 
 const restoreFile = ref<File | null>(null)
 const restoreWhat = ref(['content', 'taxonomies', 'menus', 'forms', 'redirects'])
@@ -7,6 +9,8 @@ const restoreConflict = ref<'skip' | 'overwrite' | 'archive'>('skip')
 const settingsMode = ref<'replace' | 'keep'>('replace')
 const settingsGroups = ref<string[]>(SETTING_GROUPS.filter(g => g.defaultOn).map(g => g.id))
 const restoring = ref(false)
+const isThemeBundle = ref(false)
+const backupSummary = ref<BackupSummary | null>(null)
 const { confirm } = useConfirm()
 const restoreResult = ref<{
   result: {
@@ -49,11 +53,55 @@ const restoreWhatOptions = [
   { value: 'membershipTiers', label: 'Membership tiers & class passes' },
 ]
 
-function onRestoreFile(e: Event) {
+async function onRestoreFile(e: Event) {
   const input = e.target as HTMLInputElement
-  restoreFile.value = input.files?.[0] ?? null
+  const file = input.files?.[0] ?? null
+  restoreFile.value = file
   restoreResult.value = null
   restoreError.value = ''
+  isThemeBundle.value = false
+  backupSummary.value = null
+  if (!file) return
+
+  try {
+    const buf = new Uint8Array(await file.arrayBuffer())
+    const isZip = buf.length >= 2 && buf[0] === 0x50 && buf[1] === 0x4B
+    let jsonText: string
+
+    if (isZip) {
+      const rawEntries = unzipSync(buf, {
+        filter: entry => ['backup.json', 'theme.css', 'demo.json'].includes(entry.name.replace(/\\/g, '/')),
+      })
+      const entries = Object.fromEntries(
+        Object.entries(rawEntries).map(([name, data]) => [name.replace(/\\/g, '/'), data]),
+      )
+      if (!entries['backup.json']) {
+        if (entries['theme.css'] || entries['demo.json']) {
+          isThemeBundle.value = true
+          return
+        }
+        restoreError.value = 'backup.json not found in zip — upload a NuxFlow backup .zip or .json file.'
+        return
+      }
+      jsonText = new TextDecoder().decode(entries['backup.json'])
+    } else {
+      jsonText = new TextDecoder().decode(buf)
+    }
+
+    const parsed = JSON.parse(jsonText) as unknown
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      restoreError.value = 'This file is not a valid NuxFlow backup.'
+      return
+    }
+    const summary = inspectBackupSummary(parsed as Record<string, unknown>)
+    backupSummary.value = summary
+    if (summary.presentSections.length > 0) {
+      // Keep `users` opt-in because restoring team members sends real invite emails.
+      restoreWhat.value = summary.presentSections.filter(s => s !== 'users')
+    }
+  } catch {
+    restoreError.value = 'Could not read this file — check that it is a valid NuxFlow .zip or .json backup.'
+  }
 }
 
 async function runRestore() {
@@ -126,7 +174,35 @@ async function runRestore() {
           <p v-if="!restoreFile" class="text-xs text-gray-400">.zip (with images) or .json (content only)</p>
           <input ref="restoreFileInput" type="file" accept=".zip,.json" class="sr-only" @change="onRestoreFile">
         </div>
+        <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">
+          Looking to install a theme or starter bundle (<code>theme.css</code> / <code>demo.json</code>)? Upload it in
+          <NuxtLink to="/admin/themes" class="text-primary-600 dark:text-primary-400 underline">Admin → Themes</NuxtLink>.
+        </p>
       </UFormField>
+
+      <UAlert
+        v-if="isThemeBundle"
+        icon="i-lucide-palette"
+        color="warning"
+        variant="soft"
+        title="This looks like a theme bundle, not a site backup"
+        description="Theme and starter zips contain theme.css / demo.json rather than backup.json. Upload it under Admin → Themes instead."
+      >
+        <template #actions>
+          <UButton to="/admin/themes" size="xs" color="warning" variant="solid">
+            Go to Themes
+          </UButton>
+        </template>
+      </UAlert>
+
+      <UAlert
+        v-else-if="backupSummary"
+        icon="i-lucide-file-check"
+        color="info"
+        variant="soft"
+        :title="backupSummary.counts.length ? `Found in backup: ${backupSummary.counts.join(', ')}` : 'Backup file looks empty'"
+        :description="backupSummary.userCount ? 'Sections present in the file were selected automatically (Team members & roles stays unticked unless you want to invite them).' : 'Sections present in the file were selected automatically.'"
+      />
 
       <UFormField label="What to restore">
         <div class="space-y-2">
@@ -270,9 +346,9 @@ async function runRestore() {
       <div class="flex items-center justify-between">
         <p class="text-xs text-gray-400">NuxFlow .zip (full) or .json (content only) backup files</p>
         <UButton
-          color="orange"
+          color="warning"
           :loading="restoring"
-          :disabled="!restoreFile || restoreWhat.length === 0"
+          :disabled="!restoreFile || isThemeBundle || restoreWhat.length === 0"
           icon="i-lucide-history"
           @click="runRestore"
         >
