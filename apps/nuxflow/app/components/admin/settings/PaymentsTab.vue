@@ -14,7 +14,7 @@ defineProps<{
     <template #header>
       <div class="flex items-center justify-between">
         <p class="text-sm font-semibold text-gray-900 dark:text-white">Membership signups</p>
-        <UBadge v-if="payments.signupsDisabled" color="orange" variant="subtle" size="xs">Signups paused</UBadge>
+        <UBadge v-if="payments.signupsDisabled" color="warning" variant="subtle" size="xs">Signups paused</UBadge>
       </div>
     </template>
     <div class="space-y-4">

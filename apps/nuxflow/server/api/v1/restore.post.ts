@@ -101,7 +101,12 @@ export default defineEventHandler(async (event) => {
       if (isHttpError(e)) throw e
       throw badRequest('Invalid zip file — upload a NuxFlow .zip or .json backup')
     }
-    if (!backupFile) throw badRequest('backup.json not found in zip')
+    if (!backupFile) {
+      if (readZipEntry('theme.css') || readZipEntry('demo.json')) {
+        throw badRequest('This looks like a NuxFlow theme bundle, not a site backup — upload it under Admin → Themes instead.')
+      }
+      throw badRequest('backup.json not found in zip')
+    }
 
     backup = parseBackupJson(new TextDecoder().decode(backupFile))
   } else {

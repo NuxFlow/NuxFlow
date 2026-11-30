@@ -109,7 +109,7 @@ async function uploadTheme() {
       toast.add({
         title: `${result.failedImages.length} theme image(s) failed to upload`,
         description: `${result.failedImages.join(', ')} — your storage allowance may be full, or the upload failed. Free up space in Media (or try again), then reinstall the theme.`,
-        color: 'orange',
+        color: 'warning',
       })
     }
 

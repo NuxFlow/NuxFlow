@@ -106,7 +106,7 @@ function authorEmail(c: AdminComment) {
   return c.authorEmail ?? c.guestEmail ?? ''
 }
 
-type UColor = 'warning' | 'success' | 'error' | 'neutral' | 'info' | 'orange'
+type UColor = 'warning' | 'success' | 'error' | 'neutral' | 'info'
 const statusColors: Record<string, UColor> = {
   pending: 'warning',
   approved: 'success',
@@ -222,7 +222,7 @@ const statusColors: Record<string, UColor> = {
               </UButton>
             </template>
             <template v-if="comment.status !== 'spam'">
-              <UButton size="xs" color="orange" variant="soft" icon="i-lucide-shield-x" :loading="isRunning(comment.id)" :disabled="anyBusy && !isRunning(comment.id)" @click="setStatus(comment.id, 'spam')">
+              <UButton size="xs" color="warning" variant="soft" icon="i-lucide-shield-x" :loading="isRunning(comment.id)" :disabled="anyBusy && !isRunning(comment.id)" @click="setStatus(comment.id, 'spam')">
                 Spam
               </UButton>
             </template>

@@ -43,7 +43,7 @@ const statusColor = computed(() => {
   switch (subscription.value?.status) {
     case 'active': return 'success'
     case 'trialing': return 'info'
-    case 'past_due': return 'orange'
+    case 'past_due': return 'warning'
     case 'cancelled': return 'error'
     default: return 'neutral'
   }

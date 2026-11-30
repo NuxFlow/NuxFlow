@@ -146,7 +146,7 @@ onMounted(() => {
                 <div class="flex items-center gap-2 mt-0.5 text-xs text-gray-500 dark:text-gray-400">
                   <span>Created {{ formatLocalDate(pk.createdAt) }}</span>
                   <span>•</span>
-                  <UBadge size="sm" variant="soft" :color="pk.deviceType === 'platform' ? 'info' : 'orange'">
+                  <UBadge size="sm" variant="soft" :color="pk.deviceType === 'platform' ? 'info' : 'warning'">
                     {{ pk.deviceType === 'platform' ? 'Device Biometrics' : 'Security Key' }}
                   </UBadge>
                 </div>
