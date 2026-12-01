@@ -23,20 +23,29 @@ describe('demoBlockReason', () => {
     ]) expect(blocked('POST', path), path).toBe(true)
   })
 
-  it('blocks AI, MCP, the accounts APIs and the platform screens for every method', () => {
-    for (const path of ['/api/v1/ai/improve', '/api/v1/ai/generate', '/api/v1/mcp', '/api/public/listen/hello', '/api/accounts/hosting/checkout', '/api/v1/admin/db-export', '/api/v1/admin/platform']) {
+  it('blocks AI, MCP, backups, the accounts APIs and the platform screens for every method', () => {
+    for (const path of ['/api/v1/ai/improve', '/api/v1/ai/generate', '/api/v1/mcp', '/api/v1/backup', '/api/public/listen/hello', '/api/accounts/hosting/checkout', '/api/v1/admin/db-export', '/api/v1/admin/platform']) {
       expect(blocked('GET', path), path).toBe(true)
       expect(blocked('POST', path), path).toBe(true)
     }
   })
 
   it('blocks writes that cost money or hand out access, but keeps those screens readable', () => {
-    for (const path of ['/api/v1/api-keys', '/api/v1/dynamic-plugins', '/api/v1/dynamic-plugins/x/enable', '/api/v1/account', '/api/v1/account/post-address', '/api/v1/restore', '/api/v1/import/wordpress/items', '/api/v1/media/video/token', '/api/public/auth/register', '/api/v1/setup/complete']) {
+    for (const path of ['/api/v1/api-keys', '/api/v1/dynamic-plugins', '/api/v1/dynamic-plugins/x/enable', '/api/v1/account', '/api/v1/account/post-address', '/api/v1/restore', '/api/v1/import/wordpress/items', '/api/v1/media/video/token', '/api/public/auth/register', '/api/v1/setup/complete', '/api/v1/webhooks', '/api/v1/users', '/api/v1/redirects']) {
       expect(blocked('POST', path), path).toBe(true)
     }
+    expect(blocked('PATCH', '/api/v1/webhooks/123')).toBe(true)
+    expect(blocked('DELETE', '/api/v1/webhooks/123')).toBe(true)
+    expect(blocked('PATCH', '/api/v1/users/123')).toBe(true)
+    expect(blocked('DELETE', '/api/v1/users/123')).toBe(true)
+    expect(blocked('PATCH', '/api/v1/redirects/123')).toBe(true)
+    expect(blocked('DELETE', '/api/v1/redirects/123')).toBe(true)
     expect(blocked('DELETE', '/api/v1/account')).toBe(true)
     expect(blocked('GET', '/api/v1/api-keys')).toBe(false)
     expect(blocked('GET', '/api/v1/dynamic-plugins')).toBe(false)
+    expect(blocked('GET', '/api/v1/webhooks')).toBe(false)
+    expect(blocked('GET', '/api/v1/users')).toBe(false)
+    expect(blocked('GET', '/api/v1/redirects')).toBe(false)
     expect(blocked('PUT', '/api/v1/account/notification-preferences')).toBe(false)
   })
 

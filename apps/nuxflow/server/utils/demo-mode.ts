@@ -46,6 +46,8 @@ const BLOCKED_PREFIXES = [
   '/api/public/listen/',
   '/api/accounts/',
   '/api/v1/admin/',
+  // Full ZIP backups walk every table and burn D1 reads / Worker CPU.
+  '/api/v1/backup',
 ]
 
 // Blocked for POST/PUT/PATCH/DELETE; reading stays allowed so the screens still open.
@@ -76,6 +78,12 @@ const BLOCKED_WRITE_PREFIXES = [
   // The demo is seeded by demo-reset.ts; the first visitor to a fresh database must not
   // be able to run the setup wizard and make themselves super admin.
   '/api/v1/setup/complete',
+  // Outgoing webhooks let an admin make the Worker fire outbound HTTP requests on content/form writes.
+  '/api/v1/webhooks',
+  // Inviting/editing users spams D1 rows; reading the team list stays open.
+  '/api/v1/users',
+  // Creating redirects on demo.nuxflow.dev would let visitors bounce links off nuxflow.dev's domain.
+  '/api/v1/redirects',
 ]
 
 // Allowed exceptions inside BLOCKED_WRITE_PREFIXES.
