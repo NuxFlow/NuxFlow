@@ -4,6 +4,7 @@ import type { H3Event } from 'h3'
 import { useDb } from './db'
 import type { Db } from './db'
 import { getCachedRole, setCachedRole } from './role-cache'
+import { hasStrongAuth, isStaff2faRequired } from './two-factor-policy'
 import { isTeamRole, roleAtLeast, type Role } from '@nuxflow/db/roles'
 
 export { isTeamRole, roleAtLeast, type Role }
@@ -84,6 +85,9 @@ export function assertCanEditContentItem(role: Role, userId: string, item: { aut
 export async function requireAuth(event: H3Event): Promise<{ userId: string; role: Role }> {
   const result = await requireSiteUser(event)
   if (!isTeamRole(result.role)) throw forbidden('You do not have access to this site\'s admin')
+  if (await isStaff2faRequired(event, result.role) && !(await hasStrongAuth(useDb(event), result.userId))) {
+    throw forbidden('This site requires two-step sign-in or a passkey for staff. Set one up in your account settings.', { code: 'STAFF_2FA_REQUIRED' })
+  }
   return result
 }
 

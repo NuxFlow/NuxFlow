@@ -111,11 +111,25 @@ async function updateRole(userId: string, role: AssignableRole) {
   }, { successTitle: 'Role updated', errorTitle: "Couldn't change role", key: `role:${userId}` })
 }
 
+async function resetTwoFactor(userId: string) {
+  const ok = await confirm({
+    title: 'Reset two-step sign-in?',
+    description: 'This turns off two-step sign-in and clears their backup codes so they can sign in with their password again.',
+    confirmLabel: 'Reset two-step sign-in',
+  })
+  if (!ok) return
+  await run(async () => {
+    await $fetch<Record<string, unknown>>(`/api/v1/users/${userId}/reset-two-factor`, { method: 'POST' })
+    await refresh()
+  }, { successTitle: 'Two-step sign-in reset', errorTitle: "Couldn't reset two-step sign-in", key: `reset-2fa:${userId}` })
+}
+
 const columns = [
   { accessorKey: 'name', header: 'Name' },
   { accessorKey: 'email', header: 'Email' },
   { accessorKey: 'role', header: 'Role' },
   { id: 'status', header: 'Status' },
+  { id: 'security', header: 'Security' },
   { accessorKey: 'addedAt', header: 'Added' },
   { id: 'actions', header: actionsHeader },
 ]
@@ -171,6 +185,15 @@ const columns = [
           <UBadge v-else color="success" variant="subtle" size="sm" icon="i-lucide-check" class="w-fit">Active</UBadge>
         </template>
 
+        <template #security-cell="{ row }">
+          <div v-if="!row.original.pending" class="flex flex-wrap items-center gap-1">
+            <UBadge v-if="row.original.twoFactorEnabled" color="success" variant="subtle" size="xs" icon="i-lucide-shield-check">2FA</UBadge>
+            <UBadge v-if="row.original.hasPasskey" color="info" variant="subtle" size="xs" icon="i-lucide-key-round">Passkey</UBadge>
+            <span v-if="!row.original.twoFactorEnabled && !row.original.hasPasskey" class="text-xs text-gray-400">Password only</span>
+          </div>
+          <span v-else class="text-xs text-gray-400">—</span>
+        </template>
+
         <template #addedAt-cell="{ row }">
           <span class="text-sm text-gray-400">{{ formatLocalDate(row.original.addedAt) }}</span>
         </template>
@@ -190,6 +213,16 @@ const columns = [
             </UButton>
 
             <template v-if="isSuperAdmin && row.original.id !== currentUser?.id">
+              <UButton
+                v-if="row.original.twoFactorEnabled"
+                icon="i-lucide-shield-off"
+                variant="ghost"
+                color="warning"
+                size="xs"
+                title="Reset two-step sign-in"
+                :loading="isRunning(`reset-2fa:${row.original.id}`)"
+                @click="resetTwoFactor(row.original.id)"
+              />
               <UButton
                 v-if="row.original.role !== 'super_admin'"
                 icon="i-lucide-shield-plus"

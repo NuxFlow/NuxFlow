@@ -8,9 +8,11 @@ import { renderSVG } from 'uqr'
 // Google/GitHub sign-in already prove a second factor and skip it.
 
 const client = useAuthClient()
+const { user: sessionUser } = useUserSession()
 const { run, isRunning } = useAdminAction()
 
 const enabled = ref<boolean | null>(null)
+const hasPassword = ref<boolean | null>(null)
 const step = ref<'idle' | 'password' | 'scan' | 'codes'>('idle')
 const intent = ref<'enable' | 'disable' | 'codes'>('enable')
 const password = ref('')
@@ -19,8 +21,13 @@ const code = ref('')
 const backupCodes = ref<string[]>([])
 
 async function loadState() {
-  const res = await client.getSession()
-  enabled.value = Boolean((res.data?.user as { twoFactorEnabled?: boolean } | undefined)?.twoFactorEnabled)
+  const [sessionRes, accountsRes] = await Promise.all([
+    client.getSession(),
+    client.listAccounts().catch(() => null),
+  ])
+  enabled.value = Boolean((sessionRes.data?.user as { twoFactorEnabled?: boolean } | undefined)?.twoFactorEnabled)
+  // Default to true if listAccounts fails so transient errors don't hide 2FA controls.
+  hasPassword.value = accountsRes?.data ? accountsRes.data.some(a => a.providerId === 'credential') : true
 }
 onMounted(loadState)
 
@@ -106,8 +113,8 @@ function downloadCodes() {
           <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">After your password, also ask for a code from an authenticator app (Google Authenticator, 1Password, Authy…).</p>
         </div>
         <template v-if="step === 'idle' && enabled !== null">
-          <UButton v-if="!enabled" size="xs" @click="start('enable')">Turn on</UButton>
-          <div v-else class="flex gap-2">
+          <UButton v-if="!enabled && hasPassword !== false" size="xs" @click="start('enable')">Turn on</UButton>
+          <div v-else-if="enabled" class="flex gap-2">
             <UButton size="xs" variant="soft" @click="start('codes')">New backup codes</UButton>
             <UButton size="xs" variant="soft" color="error" @click="start('disable')">Turn off</UButton>
           </div>
@@ -161,6 +168,12 @@ function downloadCodes() {
     </div>
 
     <p v-else-if="enabled" class="text-sm text-gray-500 dark:text-gray-400">Signing in with your password asks for a code. Keep your backup codes somewhere safe.</p>
+    <div v-else-if="enabled === false && hasPassword === false" class="flex flex-wrap items-center justify-between gap-3">
+      <p class="text-sm text-gray-500 dark:text-gray-400">
+        You sign in without a password (using Google, GitHub, or a passkey), which already protects your account. Set a password first if you also want to use an authenticator app.
+      </p>
+      <UButton size="xs" variant="soft" :to="`/forgot-password?email=${encodeURIComponent(sessionUser?.email ?? '')}`">Set a password</UButton>
+    </div>
     <p v-else-if="enabled === false" class="text-sm text-gray-500 dark:text-gray-400">Off. Turning it on protects your account even if someone learns your password.</p>
   </UCard>
 </template>

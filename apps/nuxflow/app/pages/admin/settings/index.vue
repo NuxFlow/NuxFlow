@@ -78,6 +78,7 @@ const general = reactive<GeneralState>({
   status: 'active',
   notificationEmail: '',
   allowPublicRegistration: false,
+  requireStaff2fa: false,
   staleContentDays: 180,
 })
 
@@ -199,6 +200,7 @@ watch(data, (d) => {
   general.weekStartsOn = s['site.week_starts_on'] === 0 || s['site.week_starts_on'] === '0' ? 0 : 1
   general.notificationEmail = (s['notificationEmail'] as string) ?? ''
   general.allowPublicRegistration = s['auth.allow_public_registration'] === 'true'
+  general.requireStaff2fa = s['auth.require_staff_2fa'] === 'true'
   const rawStale = s['content.stale_days']
   general.staleContentDays = rawStale === 0 || rawStale === '0'
     ? 0
@@ -315,6 +317,7 @@ function buildSaveBody() {
     'site.week_starts_on': general.weekStartsOn,
     'notificationEmail': general.notificationEmail || null,
     'auth.allow_public_registration': general.allowPublicRegistration ? 'true' : 'false',
+    'auth.require_staff_2fa': general.requireStaff2fa ? 'true' : 'false',
     'content.stale_days': general.staleContentDays,
     'push.events.content_published': push.eventsContentPublished ? 'true' : 'false',
     'push.events.payment_confirmation': push.eventsPaymentConfirmation ? 'true' : 'false',

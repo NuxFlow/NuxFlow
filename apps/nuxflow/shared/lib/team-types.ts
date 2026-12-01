@@ -21,6 +21,10 @@ export interface SiteUser {
   invitationExpiresAt?: string
   /** The invitation's link has run out: Resend gives a fresh one. */
   invitationExpired?: boolean
+  /** True when the user has TOTP two-step sign-in enabled. */
+  twoFactorEnabled?: boolean
+  /** True when the user has at least one passkey registered. */
+  hasPasskey?: boolean
 }
 
 export interface SiteUsersResponse {

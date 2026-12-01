@@ -170,6 +170,11 @@ export const AUTH_PATH_ALERTS: Record<string, { type: string; title: string; bod
     title: 'Your email address is being changed',
     body: 'Someone signed in to your account asked to change its email address. It changes only when the new address is confirmed. If this wasn\'t you, change your password now and sign out your other devices.',
   },
+  '/api/auth/two-factor/verify-totp': {
+    type: 'security.two_factor',
+    title: 'Two-step sign-in was turned on',
+    body: 'Signing in to your account with a password now asks for a code from your authenticator app.',
+  },
   '/api/auth/two-factor/disable': {
     type: 'security.two_factor',
     title: 'Two-step sign-in was turned off',

@@ -83,6 +83,14 @@ const weekStartOptions = [
         <USwitch v-model="general.allowPublicRegistration" />
       </div>
 
+      <div class="flex items-start justify-between gap-4 pt-2">
+        <div>
+          <p class="text-sm font-medium text-gray-900 dark:text-white">Require two-step sign-in for staff</p>
+          <p class="mt-0.5 text-xs text-gray-400">Require admins and editors to have an authenticator app or passkey set up before using the admin panel.</p>
+        </div>
+        <USwitch v-model="general.requireStaff2fa" />
+      </div>
+
       <UFormField
         label="Stale content reminder (days)"
         hint="Notify authors when a published page hasn't been updated for this many days (30–3650, or 0 to turn off)."

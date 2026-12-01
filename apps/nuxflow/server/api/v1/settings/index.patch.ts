@@ -33,6 +33,7 @@ import { APPOINTMENT_SETTINGS_KEY, normalizeAppointmentSetting } from '../../../
 import { getChatbotSettings, normalizeChatbotSetting } from '../../../utils/chatbot'
 import { CHATBOT_SETTING_KEY } from '../../../../shared/lib/chatbot'
 import { COMMENTS_AUTO_CLOSE_DAYS_KEY, COMMENTS_ENABLED_KEY, MAX_AUTO_CLOSE_DAYS } from '../../../utils/comment-settings'
+import { hasStrongAuth, REQUIRE_STAFF_2FA_KEY } from '../../../utils/two-factor-policy'
 
 const bodySchema = z.object({
   // Site columns
@@ -101,6 +102,11 @@ export default defineEventHandler(async (event) => {
 
   const reserved = Object.keys(body.settings ?? {}).filter(k => SERVER_MANAGED_SETTING_KEYS.has(k))
   if (reserved.length) throw badRequest(`These settings are managed by NuxFlow and can't be set directly: ${reserved.join(', ')}`)
+
+  const rawRequireStaff2fa = body.settings?.[REQUIRE_STAFF_2FA_KEY]
+  if ((rawRequireStaff2fa === 'true' || rawRequireStaff2fa === true) && !(await hasStrongAuth(db, userId))) {
+    throw validationError('Turn on two-step sign-in or add a passkey on your own account before requiring it for staff.')
+  }
 
   // Which domain a site answers on is platform routing, not site configuration: the
   // domain has to be routed to this Worker by the operator, and a site admin choosing

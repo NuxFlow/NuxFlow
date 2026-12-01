@@ -15,6 +15,7 @@ export interface GeneralState {
   status: 'active' | 'maintenance'
   notificationEmail: string
   allowPublicRegistration: boolean
+  requireStaff2fa: boolean
   staleContentDays: number
 }
 

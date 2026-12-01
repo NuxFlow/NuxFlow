@@ -8,6 +8,7 @@ import { getAiStatus } from '../../../utils/ai-sdk'
 import { getSiteFeatures } from '../../../utils/site-features'
 import { getPlanAllowedFeatures, getSitePlan } from '../../../utils/hosting-plans'
 import { DEFAULT_SITE_FEATURES, intersectSiteFeatures } from '../../../../shared/lib/site-features'
+import { hasStrongAuth, isStaff2faRequired } from '../../../utils/two-factor-policy'
 
 export default defineEventHandler(async (event) => {
   const session = await requireSession(event)
@@ -28,6 +29,13 @@ export default defineEventHandler(async (event) => {
   // Matches requireSuperAdmin(): platform actions are only accepted on a site where the
   // caller holds super_admin, so the super-admin UI is only shown there too.
   const isSuperAdmin = siteRole?.role === 'super_admin'
+  const effectiveRole = siteRole?.role ?? (hasAnySuperAdminGrant ? 'viewer' : null)
+  const requiresTwoFactorSetup = Boolean(
+    siteId
+    && effectiveRole
+    && (await isStaff2faRequired(event, effectiveRole))
+    && !(await hasStrongAuth(db, session.user.id)),
+  )
 
   // Mirrors requireAuth()'s access model (see permissions.ts): a real per-site role
   // wins, a super admin still reports a baseline 'viewer' with no local row (matches
@@ -35,8 +43,9 @@ export default defineEventHandler(async (event) => {
   // this site — reported as null rather than a fabricated 'viewer' that would
   // overstate what they can actually do.
   return {
-    role: siteRole?.role ?? (hasAnySuperAdminGrant ? 'viewer' : null),
+    role: effectiveRole,
     isSuperAdmin,
+    requiresTwoFactorSetup,
     /** The Super Admin hosting-platform switch (hosting-platform.ts) — shows Plans/Usage. */
     hostingPlatform,
     /** The site's shop is on (shop.ts) — shows Products in the admin menu. */

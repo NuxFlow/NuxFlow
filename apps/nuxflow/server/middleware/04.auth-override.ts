@@ -25,6 +25,12 @@ const AUTH_RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
   // times in quick succession (cancelled browser prompt, switching authenticators, etc.).
   '/api/auth/passkey/generate-register-options': { limit: 30, windowMs: 60_000 },
   '/api/auth/passkey/generate-authenticate-options': { limit: 30, windowMs: 60_000 },
+  // 2FA verification (6-digit TOTP / backup codes) and password-gated 2FA mutations.
+  '/api/auth/two-factor/verify-totp': { limit: 10, windowMs: 10 * 60_000 },
+  '/api/auth/two-factor/verify-backup-code': { limit: 10, windowMs: 10 * 60_000 },
+  '/api/auth/two-factor/enable': { limit: 10, windowMs: 10 * 60_000 },
+  '/api/auth/two-factor/disable': { limit: 10, windowMs: 10 * 60_000 },
+  '/api/auth/two-factor/generate-backup-codes': { limit: 10, windowMs: 10 * 60_000 },
 }
 
 // Intercepts all /api/auth/** requests BEFORE route handlers run.
@@ -74,7 +80,16 @@ export default defineEventHandler(async (event) => {
         if (value !== undefined) headers.set(name, value)
       }
       const session = await auth.api.getSession({ headers })
-      alertUserId = session?.user.id ?? null
+      // verify-totp is shared between 2FA login (no session yet) and turning 2FA on from
+      // /account (session exists and twoFactorEnabled is still false). Only alert on enable.
+      if (pathname === '/api/auth/two-factor/verify-totp') {
+        alertUserId = session && !(session.user as { twoFactorEnabled?: boolean }).twoFactorEnabled
+          ? session.user.id
+          : null
+      }
+      else {
+        alertUserId = session?.user.id ?? null
+      }
     }
     catch {
       alertUserId = null
