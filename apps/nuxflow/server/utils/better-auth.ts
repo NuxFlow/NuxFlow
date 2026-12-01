@@ -288,8 +288,9 @@ async function buildBetterAuthInstance(event: H3Event) {
       // emailed there), so it doubles as email verification — and it's how invitees and
       // reclaimed accounts (user-provisioning.ts) finish claiming their account. When the
       // address was NOT yet verified, anything registered on the account before this
-      // point may belong to someone who pre-registered the address, so passkeys are
-      // dropped too (sessions are already revoked by revokeSessionsOnPasswordReset).
+      // point may belong to someone who pre-registered the address, so passkeys and
+      // two-step sign-in secrets are dropped too (sessions are already revoked by
+      // revokeSessionsOnPasswordReset).
       onPasswordReset: async ({ user }) => {
         const requestEvent = currentAuthEvent()
         if (requestEvent) {
@@ -303,7 +304,8 @@ async function buildBetterAuthInstance(event: H3Event) {
         for (const siteId of activated) clearCachedRole(user.id, siteId)
         if (user.emailVerified) return
         await db.delete(schema.passkeys).where(eq(schema.passkeys.userId, user.id))
-        await db.update(schema.users).set({ emailVerified: true }).where(eq(schema.users.id, user.id))
+        await db.delete(schema.twoFactors).where(eq(schema.twoFactors.userId, user.id))
+        await db.update(schema.users).set({ emailVerified: true, twoFactorEnabled: false }).where(eq(schema.users.id, user.id))
       },
     },
     // Sending is wired up (used explicitly by server/api/public/auth/register.post.ts

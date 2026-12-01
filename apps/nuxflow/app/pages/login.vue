@@ -132,9 +132,10 @@ async function verifyTwoFactor() {
   try {
     const code = twoFactorCode.value.replace(/\s+/g, '')
     const client = useAuthClient()
+    const fetchOptions = signInFetchOptions()
     const res = useBackupCode.value
-      ? await client.twoFactor.verifyBackupCode({ code, trustDevice: trustDevice.value })
-      : await client.twoFactor.verifyTotp({ code, trustDevice: trustDevice.value })
+      ? await client.twoFactor.verifyBackupCode({ code, trustDevice: trustDevice.value, fetchOptions })
+      : await client.twoFactor.verifyTotp({ code, trustDevice: trustDevice.value, fetchOptions })
     if (res.error) {
       error.value = res.error.message ?? 'That code didn\'t work'
       return

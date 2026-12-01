@@ -33,6 +33,8 @@ const siteName = computed(() => publicSite.value?.name || '')
 const assistant = useAssistantState()
 const showAssistant = computed(() => roleAtLeast(adminAccess.value?.role, 'author') && !adminAccess.value?.demo && adminAccess.value?.features?.ai !== false)
 const commandPaletteOpen = ref(false)
+const { central, accountsLink } = useAccounts()
+const twoFactorAccountUrl = computed(() => (central ? accountsLink('/account') : '/account'))
 </script>
 
 <template>
@@ -160,7 +162,25 @@ const commandPaletteOpen = ref(false)
           title="You're in the live demo"
           description="Everything resets at 3 AM UTC. AI, plugins, API keys, account changes, custom HTML and email are switched off here."
         />
-        <slot />
+        <UCard v-if="adminAccess?.requiresTwoFactorSetup" class="max-w-lg mx-auto mt-8" data-testid="staff-2fa-gate">
+          <template #header>
+            <div class="flex items-center gap-2 text-warning-600 dark:text-warning-400">
+              <UIcon name="i-lucide-shield-alert" class="size-5 shrink-0" />
+              <p class="text-sm font-semibold">Two-step sign-in required</p>
+            </div>
+          </template>
+          <p class="text-sm text-gray-600 dark:text-gray-300">
+            This site requires editors and administrators to have two-step sign-in (an authenticator app) or a passkey set up before using the admin panel.
+          </p>
+          <template #footer>
+            <div class="flex justify-end">
+              <UButton :to="twoFactorAccountUrl" :external="central" icon="i-lucide-shield-check">
+                Set up in account settings
+              </UButton>
+            </div>
+          </template>
+        </UCard>
+        <slot v-else />
       </main>
       <ClientOnly>
         <AdminCommandPalette v-model:open="commandPaletteOpen" />

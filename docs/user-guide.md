@@ -567,6 +567,8 @@ Once a passkey is registered:
 
 On your account page, **Two-step sign-in → Turn on** asks for your password, shows a QR code to scan with an authenticator app (Google Authenticator, 1Password, Authy and the like), and asks for one code to check it works. Then **save your backup codes**: if you lose your phone, each one lets you sign in once. From then on, signing in with your password also asks for the 6-digit code; tick **Don't ask again on this device for 30 days** on a computer you trust. Signing in with a passkey or with Google/GitHub doesn't ask, because those already prove it's you. You can make new backup codes or turn it off from the same card; both need your password and send you an email.
 
+Site admins can also turn on **Require two-step sign-in for staff** under **Settings → General**, which requires editors and admins on that site to have an authenticator app or passkey set up before using the admin panel. If someone loses both their phone and backup codes, a **Super Admin** can reset their two-step sign-in from **Admin → Users**.
+
 ### Signed-in devices and your email address
 
 **Signed-in devices** lists every browser signed in to your account, with when it was last used. **Sign out** ends one; **Sign out everywhere else** ends all but this one, on every site. If you see something you don't recognise, sign it out and change your password.
