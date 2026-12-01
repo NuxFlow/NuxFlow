@@ -34,6 +34,7 @@ const allTabs = [
   { key: 'AI Settings', label: 'AI Settings', icon: 'i-lucide-bot', group: 'Services', feature: 'ai' as const },
   { key: 'Push', label: 'Push', icon: 'i-lucide-bell', group: 'Services' },
   { key: 'Cookies', label: 'Cookies', icon: 'i-lucide-cookie', group: 'Services' },
+  { key: 'Privacy & GDPR', label: 'Privacy & GDPR', icon: 'i-lucide-shield', group: 'Services' },
   { key: 'Integrations', label: 'Integrations', icon: 'i-lucide-plug', group: 'Advanced' },
   { key: 'Security', label: 'Security', icon: 'i-lucide-shield-check', group: 'Advanced' },
   { key: 'Danger zone', label: 'Danger zone', icon: 'i-lucide-triangle-alert', group: 'Advanced' },
@@ -99,6 +100,8 @@ const appearance = reactive<AppearanceState>({
   showFooterSocial: true,
   customHeadHtml: '',
   customBodyHtml: '',
+  analyticsHeadHtml: '',
+  marketingHeadHtml: '',
 })
 
 const email = reactive<EmailState>({
@@ -233,6 +236,8 @@ watch(data, (d) => {
   appearance.showFooterSocial = (s['appearance.show_footer_social'] as boolean | undefined) !== false
   appearance.customHeadHtml = (s['appearance.custom_head_html'] as string) ?? ''
   appearance.customBodyHtml = (s['appearance.custom_body_html'] as string) ?? ''
+  appearance.analyticsHeadHtml = (s['appearance.analytics_head_html'] as string) ?? ''
+  appearance.marketingHeadHtml = (s['appearance.marketing_head_html'] as string) ?? ''
 
   payments.signupsDisabled = s['payments.signups_disabled'] === 'true'
   payments.signupsDisabledMessage = (s['payments.signups_disabled_message'] as string) ?? ''
@@ -310,6 +315,8 @@ function buildSaveBody() {
     'appearance.show_footer_social': appearance.showFooterSocial,
     'appearance.custom_head_html': appearance.customHeadHtml || null,
     'appearance.custom_body_html': appearance.customBodyHtml || null,
+    'appearance.analytics_head_html': appearance.analyticsHeadHtml || null,
+    'appearance.marketing_head_html': appearance.marketingHeadHtml || null,
     'site.tagline': general.tagline.trim() || null,
     'blog.title': general.blogTitle.trim() || null,
     'blog.posts_per_page': general.postsPerPage,
@@ -411,6 +418,7 @@ async function save() {
       <AdminSettingsAppointmentsTab v-if="active === 'Appointments'" />
       <AdminSettingsPodcastTab v-if="active === 'Podcast'" />
       <AdminSettingsCookiesTab v-if="active === 'Cookies'" />
+      <AdminSettingsPrivacyTab v-if="active === 'Privacy & GDPR'" />
       <AdminSettingsEmailTab v-if="active === 'Email'" v-model:email="email" :default-from="data?.emailDefaults?.fromAddress" :saving="saving" :on-save="save" />
       <AdminSettingsPaymentsTab v-if="active === 'Payments'" v-model:payments="payments" :domain="general.domain" :saving="saving" :on-save="save" />
       <AdminSettingsMediaTab v-if="active === 'Media'" v-model:cloudflare="cloudflare" v-model:r2="r2" :saving="saving" :on-save="save" :image-transformations-available="data?.imageTransformationsAvailable !== false" />

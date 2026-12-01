@@ -5,7 +5,8 @@ import { getOrCreateBetterAuth } from '../../../utils/better-auth'
 import { buildAuditLogInsert } from '../../../utils/audit'
 import { errorMessage } from '../../../utils/errors'
 import {
-  cancelActiveSubscriptions, deleteAccountInPools, eraseUser, soleAdminDomains, soleAdminDomainsInPools,
+  activeHostingSubscriptionSites, cancelActiveSubscriptions, cleanupUserExternalAndEmailData,
+  deleteAccountInPools, eraseUser, soleAdminDomains, soleAdminDomainsInPools,
 } from '../../../utils/account-data'
 
 // Article 17 (right to erasure) self-service account deletion. `users` is a single
@@ -81,6 +82,14 @@ export default defineEventHandler(async (event) => {
     )
   }
 
+  const activeHosting = await activeHostingSubscriptionSites(db, userId)
+  if (activeHosting.length > 0) {
+    throw conflict(
+      `You have an active hosting subscription for ${activeHosting.join(', ')}. Cancel it in Account → My hosting before deleting your account.`,
+      { hostingSites: activeHosting },
+    )
+  }
+
   // Users are global, but each site's billing relationship is site-scoped: every
   // subscription is cancelled with the credentials of the site it belongs to (resolved
   // through eventForSite, since resolveSetting() reads the site from the event), so the
@@ -90,6 +99,7 @@ export default defineEventHandler(async (event) => {
   // a failure there leaves the account in place to try again (account-data.ts).
   await deleteAccountInPools(event, userId)
   await cancelActiveSubscriptions(event, userId)
+  await cleanupUserExternalAndEmailData(event, db, userId, session.user.email)
 
   // Best-effort — clears the session cookie via Better Auth's own sign-out so the
   // browser doesn't keep presenting a cookie for a session row that's about to be
@@ -122,10 +132,10 @@ export default defineEventHandler(async (event) => {
     action: 'delete',
     resource: 'user',
     resourceId: userId,
-    before: { email: session.user.email, self: true },
+    before: { self: true },
   })
 
-  await eraseUser(db, userId, auditInsert)
+  await eraseUser(db, userId, auditInsert, session.user.email)
 
   return noContent(event)
 })

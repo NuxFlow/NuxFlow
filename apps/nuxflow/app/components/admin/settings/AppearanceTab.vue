@@ -297,21 +297,37 @@ async function removeFavicon() {
   <UCard>
     <template #header>
       <p class="text-sm font-semibold text-gray-900 dark:text-white">Custom code</p>
-      <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Inject analytics scripts, chat widgets, or any other HTML into your public pages. Only paste code from trusted sources. Visitors in the UK and EU get it only after accepting optional cookies — see <NuxtLink to="/admin/settings?tab=Cookies" class="text-primary-500 hover:underline">Cookies</NuxtLink>.</p>
+      <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">Inject analytics scripts, chat widgets, or any other HTML into your public pages. Only paste code from trusted sources. Visitors in the UK and EU get it only after accepting matching cookie categories — see <NuxtLink to="/admin/settings?tab=Cookies" class="text-primary-500 hover:underline">Cookies</NuxtLink>.</p>
     </template>
     <div class="space-y-5">
-      <UFormField label="Head code" hint="Injected before </head> — use for scripts that must load early (analytics, fonts).">
+      <UFormField label="Analytics code (head)" hint="Injected before </head> only when Analytics consent is granted (e.g. Google Analytics, Plausible, Matomo).">
         <textarea
-          v-model="appearance.customHeadHtml"
-          rows="5"
-          placeholder="<!-- e.g. Google Analytics, Meta Pixel -->"
+          v-model="appearance.analyticsHeadHtml"
+          rows="4"
+          placeholder="<!-- e.g. Google Analytics -->"
           class="w-full px-3 py-2 text-xs font-mono rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 resize-y"
         />
       </UFormField>
-      <UFormField label="Body code" hint="Injected before </body> — use for chat widgets or deferred scripts.">
+      <UFormField label="Marketing code (head)" hint="Injected before </head> only when Marketing consent is granted (e.g. Meta Pixel, Google Ads).">
+        <textarea
+          v-model="appearance.marketingHeadHtml"
+          rows="4"
+          placeholder="<!-- e.g. Meta Pixel, Google Ads -->"
+          class="w-full px-3 py-2 text-xs font-mono rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 resize-y"
+        />
+      </UFormField>
+      <UFormField label="General head code" hint="Injected before </head>. Waits for any optional consent (or add data-consent=&quot;analytics&quot; / &quot;marketing&quot; on individual tags).">
+        <textarea
+          v-model="appearance.customHeadHtml"
+          rows="4"
+          placeholder="<!-- e.g. verification tags or general scripts -->"
+          class="w-full px-3 py-2 text-xs font-mono rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 resize-y"
+        />
+      </UFormField>
+      <UFormField label="Body code" hint="Injected before </body> — use for chat widgets or deferred scripts (supports data-consent=&quot;analytics&quot; / &quot;marketing&quot;).">
         <textarea
           v-model="appearance.customBodyHtml"
-          rows="5"
+          rows="4"
           placeholder="<!-- e.g. Intercom, Crisp, HubSpot -->"
           class="w-full px-3 py-2 text-xs font-mono rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-primary-500 resize-y"
         />

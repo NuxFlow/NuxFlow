@@ -16,6 +16,8 @@ import { rateLimit } from '../../utils/rate-limit'
 const bodySchema = z.object({
   analytics: z.boolean(),
   marketing: z.boolean(),
+  consentId: z.string().trim().max(64).optional(),
+  policyVersion: z.string().trim().max(64).optional(),
 })
 
 export default defineEventHandler(async (event) => {
@@ -32,6 +34,8 @@ export default defineEventHandler(async (event) => {
     siteId,
     analytics: body.analytics,
     marketing: body.marketing,
+    consentId: body.consentId || null,
+    policyVersion: body.policyVersion || null,
     // No browser string either: the record proves a choice was made, not who made it.
   })
 

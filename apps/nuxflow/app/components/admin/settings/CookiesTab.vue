@@ -52,6 +52,7 @@ function resetWording() {
         <p class="mt-1 text-xs text-gray-500">
           NuxFlow's own visitor stats set no cookies, so a banner is only needed for code you add yourself (analytics, ad pixels, chat widgets).
           Visitors can change their mind later with “Cookie settings” in the footer, or any link to <code>{{ COOKIE_SETTINGS_HASH }}</code>.
+          View consent proof logs under <NuxtLink to="/admin/settings?tab=Privacy+%26+GDPR" class="text-primary-500 hover:underline">Privacy &amp; GDPR</NuxtLink>.
         </p>
       </template>
       <div class="space-y-5">
@@ -62,8 +63,18 @@ function resetWording() {
           <span>
             <span class="font-medium text-gray-900 dark:text-white">Wait for consent before loading custom code</span>
             <span class="block text-xs text-gray-500 dark:text-gray-400">
-              For visitors in the UK, EU, EEA and Switzerland, the head and body code in Settings → Appearance runs only after they accept optional cookies.
+              For visitors in the UK, EU, EEA and Switzerland (or everyone when set to Always), custom code runs only after they accept optional cookies.
               Turn this off only if that code sets no optional cookies (fonts, verification tags) or brings its own consent tool.
+            </span>
+          </span>
+        </label>
+
+        <label class="flex items-start gap-2 text-sm cursor-pointer text-gray-700 dark:text-gray-300">
+          <input v-model="form.respectGpc" type="checkbox" class="mt-0.5 rounded text-primary-500">
+          <span>
+            <span class="font-medium text-gray-900 dark:text-white">Respect Global Privacy Control (GPC) browser signals</span>
+            <span class="block text-xs text-gray-500 dark:text-gray-400">
+              Automatically opts visitors out of optional cookies when their browser sends <code>navigator.globalPrivacyControl</code>, without showing the banner.
             </span>
           </span>
         </label>

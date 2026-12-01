@@ -389,11 +389,14 @@ export const consentLogs = sqliteTable('consent_logs', {
   siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
   analytics: integer('analytics', { mode: 'boolean' }).notNull(),
   marketing: integer('marketing', { mode: 'boolean' }).notNull(),
+  consentId: text('consent_id'),
+  policyVersion: text('policy_version'),
   userAgent: text('user_agent'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_consent_logs_site_created').on(t.siteId, t.createdAt),
   index('idx_consent_logs_created').on(t.createdAt),
+  index('idx_consent_logs_site_consent_id').on(t.siteId, t.consentId),
 ])
 
 // Virtual FTS5 table, backfill, and sync triggers — created via raw SQL in migration,

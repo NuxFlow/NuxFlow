@@ -1,6 +1,7 @@
 // Per-isolate cache: stores resolved appearance settings per site so we don't
 // hit the DB on every SSR render.
 import { createIsolateCache } from './isolate-cache'
+import type { CookieBannerMode } from '../../shared/lib/cookie-banner'
 
 export interface AppearanceCache {
   darkMode: string
@@ -10,8 +11,13 @@ export interface AppearanceCache {
   fontHeading: string
   customHeadHtml: string
   customBodyHtml: string
-  /** Settings → Cookies: hold the custom code back until a visitor in the EU/UK accepts. */
+  analyticsHeadHtml: string
+  marketingHeadHtml: string
+  /** Settings → Cookies: hold the custom code back until a visitor accepts. */
   codeWaitsForConsent: boolean
+  bannerMode: CookieBannerMode
+  /** Settings → Privacy & GDPR: proxy Google Fonts through this Worker. */
+  proxyGoogleFonts: boolean
 }
 
 const cache = createIsolateCache<AppearanceCache>(60_000)

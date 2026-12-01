@@ -8,6 +8,9 @@ const props = withDefaults(defineProps<{
   title?: string
   description?: string
   submitLabel?: string
+  requireConsent?: boolean
+  consentLabel?: string
+  privacyUrl?: string
   bgColor?: string
   textColor?: string
   padding?: SpacingValue
@@ -15,6 +18,9 @@ const props = withDefaults(defineProps<{
   title: 'Get in touch',
   description: 'Send us a message and we\'ll get back to you.',
   submitLabel: 'Send message',
+  requireConsent: false,
+  consentLabel: 'I agree to the processing of my details to answer this enquiry.',
+  privacyUrl: '',
   bgColor: undefined,
   textColor: undefined,
   padding: undefined,
@@ -25,6 +31,7 @@ const form = reactive({
   email: '',
   subject: '',
   message: '',
+  consent: false,
   turnstileToken: '',
 })
 
@@ -34,6 +41,7 @@ const submitted = ref(false)
 const { data: _siteData } = usePublicSite()
 const turnstileSiteKey = computed(() => _siteData.value?.turnstileSiteKey ?? '')
 const hasTurnstile = computed(() => Boolean(turnstileSiteKey.value))
+const effectivePrivacyUrl = computed(() => props.privacyUrl || _siteData.value?.cookieBanner?.policyUrl || '')
 
 const containerStyle = computed(() => {
   return {
@@ -44,6 +52,10 @@ const containerStyle = computed(() => {
 })
 
 async function submit() {
+  if (props.requireConsent && !form.consent) {
+    toast.add({ title: 'Please confirm the privacy consent checkbox first.', color: 'error' })
+    return
+  }
   loading.value = true
   try {
     await $fetch('/api/v1/contact/submit', {
@@ -104,9 +116,25 @@ async function submit() {
 
         <NuxtTurnstile v-if="hasTurnstile" v-model="form.turnstileToken" :site-key="turnstileSiteKey" />
 
+        <label v-if="requireConsent" class="flex items-start gap-2 text-xs cursor-pointer opacity-90">
+          <input v-model="form.consent" type="checkbox" class="mt-0.5 rounded" required>
+          <span>
+            {{ consentLabel }}
+            <NuxtLink v-if="effectivePrivacyUrl && !effectivePrivacyUrl.startsWith('https://')" :to="effectivePrivacyUrl" target="_blank" class="underline ml-1">Privacy policy</NuxtLink>
+            <a v-else-if="effectivePrivacyUrl" :href="effectivePrivacyUrl" target="_blank" rel="noopener" class="underline ml-1">Privacy policy</a>
+          </span>
+        </label>
+
         <UButton type="submit" :loading="loading" block>
           {{ submitLabel }}
         </UButton>
+
+        <p v-if="!requireConsent && effectivePrivacyUrl" class="text-xs opacity-70 text-center">
+          See our
+          <NuxtLink v-if="!effectivePrivacyUrl.startsWith('https://')" :to="effectivePrivacyUrl" class="underline">privacy policy</NuxtLink>
+          <a v-else :href="effectivePrivacyUrl" target="_blank" rel="noopener" class="underline">privacy policy</a>
+          for how we handle your message.
+        </p>
       </form>
     </div>
   </section>

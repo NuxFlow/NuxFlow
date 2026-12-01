@@ -48,7 +48,7 @@ export const formSubmissions = sqliteTable('form_submissions', {
 export interface FormField {
   id: string
   // 'step' isn't a question: it starts a new page of a multi-step form, its label the page's heading.
-  type: 'text' | 'email' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'number' | 'date' | 'file' | 'computed' | 'hidden' | 'signature' | 'step'
+  type: 'text' | 'email' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'number' | 'date' | 'file' | 'computed' | 'hidden' | 'signature' | 'step' | 'consent'
   label: string
   name: string
   placeholder?: string

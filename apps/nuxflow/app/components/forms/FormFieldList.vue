@@ -13,6 +13,7 @@ import FileField from './fields/FileField.vue'
 import ComputedField from './fields/ComputedField.vue'
 import SignatureField from './fields/SignatureField.vue'
 import HiddenField from './fields/HiddenField.vue'
+import ConsentField from './fields/ConsentField.vue'
 
 // Draws a Form Builder form's questions — for the Form block (DynamicFormBlock.vue) and the
 // intake form in an event's booking box (EventRsvp.vue). The caller decides which fields to
@@ -37,6 +38,7 @@ const FIELD_RENDERERS: Record<string, Component> = {
   computed: ComputedField,
   signature: SignatureField,
   hidden: HiddenField,
+  consent: ConsentField,
 }
 
 // Only the props each field component declares — passing the raw field would leak `formula`

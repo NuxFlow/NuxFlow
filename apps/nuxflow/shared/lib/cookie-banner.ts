@@ -19,6 +19,8 @@ export interface CookieBannerSettings {
   mode: CookieBannerMode
   /** Hold the custom head/body code back until a visitor in those countries accepts. */
   codeWaitsForConsent: boolean
+  /** Automatically honour Global Privacy Control (GPC) browser signals as opting out of optional cookies. */
+  respectGpc: boolean
   message: string
   acceptLabel: string
   rejectLabel: string
@@ -31,6 +33,7 @@ export interface CookieBannerSettings {
 export const DEFAULT_COOKIE_BANNER: CookieBannerSettings = {
   mode: 'auto',
   codeWaitsForConsent: true,
+  respectGpc: true,
   message: 'We’d like to use optional cookies for analytics and marketing. They stay off unless you allow them, and you can change your mind at any time.',
   acceptLabel: 'Accept all',
   rejectLabel: 'Reject optional',
@@ -68,6 +71,7 @@ export function parseCookieBannerSettings(value: unknown): CookieBannerSettings 
   return {
     mode,
     codeWaitsForConsent: typeof v.codeWaitsForConsent === 'boolean' ? v.codeWaitsForConsent : DEFAULT_COOKIE_BANNER.codeWaitsForConsent,
+    respectGpc: typeof v.respectGpc === 'boolean' ? v.respectGpc : DEFAULT_COOKIE_BANNER.respectGpc,
     message: text(v.message, DEFAULT_COOKIE_BANNER.message, COOKIE_BANNER_LIMITS.message),
     acceptLabel: text(v.acceptLabel, DEFAULT_COOKIE_BANNER.acceptLabel, COOKIE_BANNER_LIMITS.label),
     rejectLabel: text(v.rejectLabel, DEFAULT_COOKIE_BANNER.rejectLabel, COOKIE_BANNER_LIMITS.label),
@@ -75,6 +79,17 @@ export function parseCookieBannerSettings(value: unknown): CookieBannerSettings 
     policyUrl: v.policyUrl === undefined ? DEFAULT_COOKIE_BANNER.policyUrl : policyUrl(v.policyUrl),
     policyLabel: text(v.policyLabel, DEFAULT_COOKIE_BANNER.policyLabel, COOKIE_BANNER_LIMITS.label),
   }
+}
+
+/** Deterministic FNV-1a tag of the banner wording + policy link for Article 7(1) consent proof. */
+export function cookieBannerPolicyVersion(settings: Pick<CookieBannerSettings, 'message' | 'policyUrl'>): string {
+  const input = `${settings.message}\n${settings.policyUrl}`
+  let hash = 0x811C9DC5
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193)
+  }
+  return `v1:${(hash >>> 0).toString(16).padStart(8, '0')}`
 }
 
 /** What the public site payload carries: everything but the code switch, which only the server uses. */

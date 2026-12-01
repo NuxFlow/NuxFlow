@@ -1,5 +1,6 @@
 import { defineEventHandler } from 'h3'
 import { COOKIE_BANNER_KEY, parseCookieBannerSettings } from '../../../../shared/lib/cookie-banner'
+import { PRIVACY_SETTINGS_KEY, parsePrivacySettings } from '../../../../shared/lib/privacy-settings'
 import { z } from 'zod'
 import { useDb } from '../../../utils/db'
 import { requireRole, isSuperAdminOnSite } from '../../../utils/permissions'
@@ -162,10 +163,16 @@ export default defineEventHandler(async (event) => {
     // passes through unchanged.
     const normalized = normalizeSeoSettings(Object.entries(body.settings))
       // Settings → Business is checked here too (it has no route of its own).
-      .map(([k, v]): [string, unknown] => (k === BUSINESS_SETTING_KEY ? [k, normalizeBusinessSetting(v)] : k === PODCAST_SETTING_KEY ? [k, normalizePodcastSetting(v)] : k === APPOINTMENT_SETTINGS_KEY ? [k, normalizeAppointmentSetting(v)] : k === CHATBOT_SETTING_KEY ? [k, normalizeChatbotSetting(v)] : k === COOKIE_BANNER_KEY ? [k, parseCookieBannerSettings(v)] : [k, v]))
+      .map(([k, v]): [string, unknown] => (k === BUSINESS_SETTING_KEY ? [k, normalizeBusinessSetting(v)] : k === PODCAST_SETTING_KEY ? [k, normalizePodcastSetting(v)] : k === APPOINTMENT_SETTINGS_KEY ? [k, normalizeAppointmentSetting(v)] : k === CHATBOT_SETTING_KEY ? [k, normalizeChatbotSetting(v)] : k === COOKIE_BANNER_KEY ? [k, parseCookieBannerSettings(v)] : k === PRIVACY_SETTINGS_KEY ? [k, parsePrivacySettings(v)] : [k, v]))
     // Email sending: a typo here only shows up later, when every email fails.
     for (let i = 0; i < normalized.length; i++) {
       const [k, v] = normalized[i]!
+      if (k === PRIVACY_SETTINGS_KEY) {
+        const priv = v as ReturnType<typeof parsePrivacySettings>
+        if (priv.dpoEmail && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(priv.dpoEmail)) {
+          throw validationError('The privacy / DPO email isn’t a valid address')
+        }
+      }
       if (k === 'email.provider' && v !== null && v !== '' && !EMAIL_PROVIDERS.has(String(v))) throw validationError(`Unknown email provider "${String(v)}"`)
       if ((k === 'email.from_address' || k === 'notificationEmail') && typeof v === 'string' && v.trim() && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(v.trim())) {
         throw validationError(k === 'email.from_address' ? 'The "From" email address isn’t a valid address' : 'The notification email isn’t a valid address')
@@ -341,7 +348,18 @@ export default defineEventHandler(async (event) => {
 
   // If any appearance settings changed, bust the per-isolate cache so the next
   // page render picks up the new values immediately.
-  const appearanceKeys = new Set(['theme.dark_mode', 'theme.primary_color', 'theme.font_sans', 'theme.font_heading', 'appearance.custom_head_html', 'appearance.custom_body_html', COOKIE_BANNER_KEY])
+  const appearanceKeys = new Set([
+    'theme.dark_mode',
+    'theme.primary_color',
+    'theme.font_sans',
+    'theme.font_heading',
+    'appearance.custom_head_html',
+    'appearance.custom_body_html',
+    'appearance.analytics_head_html',
+    'appearance.marketing_head_html',
+    COOKIE_BANNER_KEY,
+    PRIVACY_SETTINGS_KEY,
+  ])
   const touchedAppearance = body.settings && Object.keys(body.settings).some(k => appearanceKeys.has(k))
   if (touchedAppearance) clearAppearanceCache(siteId)
 

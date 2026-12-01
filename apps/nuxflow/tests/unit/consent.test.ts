@@ -1,17 +1,9 @@
 /**
  * Unit tests for @nuxflow/canvas's shared consent utility
- * (packages/canvas/src/utils/consent.ts) — the single format both consent UIs
- * (CookieConsent.vue and CanvasBlockGdpr.vue) read/write, and that
- * server/plugins/site-settings-resolver.ts parses to decide whether to inject
- * admin-configured head/body code directly or hold it back until consent is granted.
- *
- * Covers parseConsentFromHeader/hasOptionalConsent/isGdprCountry only — these run in
- * plain Node (this suite's environment) with no DOM. readConsentCookie/writeConsentCookie
- * are thin document.cookie/window wrappers around the same parsing logic and are
- * exercised indirectly through the two consent components' own behaviour.
+ * (packages/canvas/src/utils/consent.ts).
  */
 import { describe, it, expect } from 'vitest'
-import { GDPR_COUNTRIES, hasOptionalConsent, isGdprCountry, parseConsentFromHeader } from '../../../../packages/canvas/src/utils/consent'
+import { GDPR_COUNTRIES, hasConsentFor, hasOptionalConsent, isGdprCountry, parseConsentFromHeader } from '../../../../packages/canvas/src/utils/consent'
 
 describe('parseConsentFromHeader', () => {
   it('returns null when the header is missing entirely', () => {
@@ -49,6 +41,12 @@ describe('parseConsentFromHeader', () => {
     const header = `nuxflow_consent=${encodeURIComponent(JSON.stringify({ analytics: true, marketing: false }))}`
     expect(parseConsentFromHeader(header)?.ts).toBe('')
   })
+
+  it('preserves consentId and policyVersion when present', () => {
+    const state = { necessary: true, analytics: true, marketing: false, ts: '2026-01-01T00:00:00.000Z', consentId: 'abc-123', policyVersion: 'v1:deadbeef' }
+    const header = `nuxflow_consent=${encodeURIComponent(JSON.stringify(state))}`
+    expect(parseConsentFromHeader(header)).toEqual(state)
+  })
 })
 
 describe('hasOptionalConsent', () => {
@@ -63,6 +61,21 @@ describe('hasOptionalConsent', () => {
   it('is true when either analytics or marketing is granted', () => {
     expect(hasOptionalConsent({ necessary: true, analytics: true, marketing: false, ts: '' })).toBe(true)
     expect(hasOptionalConsent({ necessary: true, analytics: false, marketing: true, ts: '' })).toBe(true)
+  })
+})
+
+describe('hasConsentFor', () => {
+  it('enforces strict category separation', () => {
+    const analyticsOnly = { necessary: true as const, analytics: true, marketing: false, ts: '' }
+    const marketingOnly = { necessary: true as const, analytics: false, marketing: true, ts: '' }
+    const both = { necessary: true as const, analytics: true, marketing: true, ts: '' }
+    expect(hasConsentFor(null, 'analytics')).toBe(false)
+    expect(hasConsentFor(analyticsOnly, 'analytics')).toBe(true)
+    expect(hasConsentFor(analyticsOnly, 'marketing')).toBe(false)
+    expect(hasConsentFor(analyticsOnly, 'both')).toBe(false)
+    expect(hasConsentFor(marketingOnly, 'marketing')).toBe(true)
+    expect(hasConsentFor(marketingOnly, 'analytics')).toBe(false)
+    expect(hasConsentFor(both, 'both')).toBe(true)
   })
 })
 

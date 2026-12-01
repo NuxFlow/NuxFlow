@@ -58,7 +58,7 @@ async function deleteAccount() {
     <template #body>
       <div class="space-y-3">
         <p class="text-sm text-gray-600 dark:text-gray-300">
-          This can't be undone. You'll lose access to every site you belong to, and your comments and form answers are erased.
+          This can't be undone. You'll lose access to every site you belong to, and your comments, form answers, uploaded form files and mailing list subscriptions are erased. Order accounting records (where required for tax/legal compliance) are kept detached from your account.
         </p>
         <AccountReauthNotice v-if="needsReauth" action="delete your account" />
         <UFormField label="Type DELETE to confirm">

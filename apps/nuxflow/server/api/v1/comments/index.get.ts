@@ -35,7 +35,9 @@ export default defineEventHandler(async (event) => {
     conditions.push(or(
       sql`${comments.body} LIKE ${pattern} ESCAPE '\\'`,
       sql`${comments.guestName} LIKE ${pattern} ESCAPE '\\'`,
+      sql`${comments.guestEmail} LIKE ${pattern} ESCAPE '\\'`,
       sql`${users.name} LIKE ${pattern} ESCAPE '\\'`,
+      sql`${users.email} LIKE ${pattern} ESCAPE '\\'`,
     )!)
   }
 

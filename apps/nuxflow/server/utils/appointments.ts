@@ -703,6 +703,21 @@ export async function cancelAppointmentByTeam(event: H3Event, id: string): Promi
   return { refunded }
 }
 
+/** Erases a single appointment record (GDPR erasure). Refuses active paid bookings until cancelled/refunded. */
+export async function eraseAppointmentByTeam(event: H3Event, id: string): Promise<void> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const row = await db.query.appointments.findFirst({
+    where: and(eq(appointments.id, id), eq(appointments.siteId, siteId)),
+    columns: { id: true, status: true, paymentStatus: true },
+  })
+  if (!row) throw notFound('This appointment was not found.')
+  if (row.status !== 'cancelled' && row.paymentStatus === 'paid') {
+    throw httpError({ status: 409, message: 'This person has paid for their appointment. Cancel it first so they get refunded.' })
+  }
+  await db.delete(appointments).where(and(eq(appointments.id, id), eq(appointments.siteId, siteId)))
+}
+
 /** Staff confirms a pending booking on the customer's behalf (e.g. they called instead of clicking the link). */
 export async function confirmAppointmentByTeam(event: H3Event, id: string): Promise<{ status: AppointmentRow['status'] }> {
   const db = useDb(event)

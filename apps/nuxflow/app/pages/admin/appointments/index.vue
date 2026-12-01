@@ -12,6 +12,8 @@ const url = computed<string>(() => `/_nuxflow/appointments?team=${scope.value}`)
 const { data, error, refresh, pending } = useFetch<AdminAppointmentList>(url, { server: false })
 const { run, isRunning, toast } = useAdminAction()
 const { confirm } = useConfirm()
+const { can } = useSiteRole()
+const isAdmin = computed(() => can('admin'))
 
 // ── Calendar sync (subscribe feed + import busy times) ───────────────────────
 const showCalendarSync = ref(false)
@@ -136,6 +138,22 @@ async function cancel(a: AdminAppointment) {
   })
   if (res) await refresh()
 }
+
+async function erase(a: AdminAppointment) {
+  const ok = await confirm({
+    title: `Erase ${a.name}'s appointment?`,
+    description: `${a.service}, ${a.when} will be permanently removed from your records.`,
+    confirmLabel: 'Erase details',
+    color: 'error',
+  })
+  if (!ok) return
+  const res = await run(() => $fetch<{ erased: boolean }>('/_nuxflow/appointments', { method: 'POST', body: { action: 'team-erase', id: a.id } }), {
+    successTitle: 'Appointment erased',
+    errorTitle: 'Couldn\'t erase the appointment',
+    key: `erase:${a.id}`,
+  })
+  if (res) await refresh()
+}
 </script>
 
 <template>
@@ -211,6 +229,17 @@ async function cancel(a: AdminAppointment) {
           <UBadge :color="STATUS[a.status].color" variant="soft" size="sm">{{ STATUS[a.status].label }}</UBadge>
           <UButton v-if="a.status === 'pending' && scope === 'upcoming'" size="xs" variant="soft" color="success" icon="i-lucide-check" :loading="isRunning(`confirm:${a.id}`)" @click="confirmBooking(a)">Confirm</UButton>
           <UButton v-if="a.status !== 'cancelled' && scope === 'upcoming'" size="xs" variant="outline" color="error" :loading="isRunning(`cancel:${a.id}`)" @click="cancel(a)">Cancel</UButton>
+          <UButton
+            v-if="isAdmin && (a.status === 'cancelled' || a.paymentStatus !== 'paid')"
+            size="xs"
+            variant="ghost"
+            color="error"
+            icon="i-lucide-trash-2"
+            :loading="isRunning(`erase:${a.id}`)"
+            @click="erase(a)"
+          >
+            Erase
+          </UButton>
         </div>
       </li>
     </ul>

@@ -249,9 +249,19 @@ export function getPrivacyPageContent(): Record<string, unknown> {
         type: 'paragraph',
         content: [{
           type: 'text',
-          text: 'This is placeholder text — replace it with your own privacy policy before launch. Describe what personal data you collect, why, how long you keep it, which third parties (analytics, payment processors, email providers) you share it with, and how a visitor can exercise their rights (access, correction, deletion) over their data.',
+          text: 'This is a starting Privacy Policy template — review and customize it before launch, or generate a policy from your live settings in Admin → Settings → Privacy & GDPR.',
         }],
       },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '1. Who We Are' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Add your organization name, address, and privacy contact email here.' }] },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '2. Personal Data We Collect' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Describe what personal data you collect (e.g. account details, contact forms, comments, bookings, newsletter signups, orders) and the legal basis for each.' }] },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '3. Cookies & Analytics' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'NuxFlow’s built-in visitor statistics are cookie-free. Any optional analytics or marketing scripts you add only run after a visitor consents via the cookie banner (#cookie-settings).' }] },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '4. Third Parties & Retention' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'List the third-party processors you use (hosting, email, payments, AI) and how long you keep each category of data.' }] },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '5. Your Rights' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Visitors have the right to access, correct, export, or erase their personal data, and to withdraw consent at any time. Explain how they can contact you to exercise these rights.' }] },
     ],
   }
 }

@@ -230,6 +230,13 @@ function startOver() {
       >
         Leave a message for the team
       </button>
+      <p class="text-[11px] text-gray-400">
+        AI assistant · Chats are deleted after 30 days.
+        <template v-if="site?.cookieBanner?.policyUrl">
+          <NuxtLink v-if="!site.cookieBanner.policyUrl.startsWith('https://')" :to="site.cookieBanner.policyUrl" class="underline ml-1">Privacy policy</NuxtLink>
+          <a v-else :href="site.cookieBanner.policyUrl" target="_blank" rel="noopener" class="underline ml-1">Privacy policy</a>
+        </template>
+      </p>
     </div>
   </div>
 </template>

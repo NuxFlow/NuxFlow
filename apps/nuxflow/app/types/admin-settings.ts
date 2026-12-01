@@ -36,6 +36,8 @@ export interface AppearanceState {
   showFooterSocial: boolean
   customHeadHtml: string
   customBodyHtml: string
+  analyticsHeadHtml: string
+  marketingHeadHtml: string
 }
 
 export interface EmailState {
