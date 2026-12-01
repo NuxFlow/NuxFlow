@@ -18,6 +18,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{ subscribed: [] }>()
 
 const route = useRoute()
+const { data: site } = usePublicSite()
 const email = ref('')
 const name = ref('')
 // Honeypot — hidden from people and screen readers; see subscribe.post.ts.
@@ -115,7 +116,13 @@ function rememberSubscribed() {
       </div>
       <NuxtTurnstile v-if="turnstileSiteKey" v-model="turnstileToken" :site-key="turnstileSiteKey" />
       <p v-if="errorMessage" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ errorMessage }}</p>
-      <p v-if="settings.consentText" class="text-xs opacity-70">{{ settings.consentText }}</p>
+      <p v-if="settings.consentText || site?.cookieBanner?.policyUrl" class="text-xs opacity-70">
+        {{ settings.consentText }}
+        <template v-if="site?.cookieBanner?.policyUrl">
+          <NuxtLink v-if="!site.cookieBanner.policyUrl.startsWith('https://')" :to="site.cookieBanner.policyUrl" class="underline ml-1">Privacy policy</NuxtLink>
+          <a v-else :href="site.cookieBanner.policyUrl" target="_blank" rel="noopener" class="underline ml-1">Privacy policy</a>
+        </template>
+      </p>
     </form>
   </div>
 </template>

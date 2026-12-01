@@ -12,6 +12,7 @@ const props = withDefaults(defineProps<{
   caption?: string
   autoplay?: boolean
   muted?: boolean
+  clickToLoad?: boolean
   padding?: SpacingValue
   /** Search-engine details (VideoObject structured data and the video sitemap) — not shown. */
   title?: string
@@ -28,11 +29,16 @@ const props = withDefaults(defineProps<{
   caption: '',
   autoplay: false,
   muted: false,
+  clickToLoad: false,
   padding: undefined,
   title: '',
   description: '',
   privateVideo: undefined,
 })
+
+const userLoaded = ref(false)
+const needsClickGate = computed(() => Boolean(props.clickToLoad && video.value && (video.value.provider === 'youtube' || video.value.provider === 'vimeo') && !userLoaded.value))
+const providerLabel = computed(() => video.value?.provider === 'vimeo' ? 'Vimeo' : 'YouTube')
 
 const paddingStyle = computed(() => ({ padding: spacingToCss(props.padding, '16px 24px') }))
 
@@ -95,8 +101,25 @@ const embedUrl = computed(() => {
 
 <template>
   <div :style="paddingStyle">
+    <!-- Click-to-load privacy gate for third-party embeds (YouTube / Vimeo) -->
+    <div
+      v-if="needsClickGate"
+      class="canvas-video-placeholder relative flex flex-col items-center justify-center gap-3 rounded-lg bg-gray-900 text-white p-6 text-center"
+      :style="{ aspectRatio: aspectRatio?.replace(':', '/') ?? '16/9' }"
+    >
+      <p class="text-sm font-medium">{{ title || caption || `${providerLabel} video` }}</p>
+      <button
+        type="button"
+        class="rounded-lg bg-white/95 px-4 py-2 text-sm font-semibold text-gray-900 shadow hover:bg-white transition-colors"
+        @click="userLoaded = true"
+      >
+        Play video
+      </button>
+      <p class="text-xs text-gray-300">Loads {{ providerLabel }}.</p>
+    </div>
+
     <!-- Embed -->
-    <div v-if="embedUrl" class="relative overflow-hidden rounded-lg" :style="{ paddingBottom, height: 0 }">
+    <div v-else-if="embedUrl" class="relative overflow-hidden rounded-lg" :style="{ paddingBottom, height: 0 }">
       <iframe
         :src="embedUrl"
         :title="title || caption || 'Video'"

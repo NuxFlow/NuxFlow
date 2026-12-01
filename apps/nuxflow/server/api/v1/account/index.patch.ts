@@ -23,6 +23,7 @@ const bodySchema = z.object({
   name: z.string().trim().min(1, 'Enter your name').max(100).optional(),
   // An uploaded media file on this site, or an https address.
   image: z.union([z.literal(''), z.string().trim().max(2048).regex(/^\/_nuxflow\/media\/[\w./-]+$/), httpsUrl]).nullish(),
+  phone: z.string().trim().max(40).nullish(),
   bio: z.string().trim().max(500).nullish(),
   website: z.union([z.literal(''), httpsUrl]).nullish(),
 })
@@ -35,6 +36,7 @@ export default defineEventHandler(async (event) => {
   const changes = {
     ...(body.name !== undefined ? { name: body.name } : {}),
     ...(body.image !== undefined ? { image: body.image || null } : {}),
+    ...(body.phone !== undefined ? { phone: body.phone || null } : {}),
     ...(body.bio !== undefined ? { bio: body.bio || null } : {}),
     ...(body.website !== undefined ? { website: body.website || null } : {}),
   }

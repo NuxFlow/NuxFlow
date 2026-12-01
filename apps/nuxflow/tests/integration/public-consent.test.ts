@@ -39,12 +39,14 @@ function mkEvent(body: unknown, siteId: string | null = SITE) {
 }
 
 describe('POST /api/public/consent', () => {
-  it('records an anonymous, site-scoped consent log entry', async () => {
+  it('records an anonymous, site-scoped consent log entry with optional receipt and policy version', async () => {
     const db = getCurrentTestDb()
-    await (handler as HandlerFn)(mkEvent({ analytics: true, marketing: false }))
+    await (handler as HandlerFn)(mkEvent({ analytics: true, marketing: false, consentId: 'receipt-1', policyVersion: 'v1:12345678' }))
 
     const rows = await db.query.consentLogs.findMany({ where: eq(consentLogs.siteId, SITE) })
     expect(rows).toHaveLength(1)
+    expect(rows[0]!.consentId).toBe('receipt-1')
+    expect(rows[0]!.policyVersion).toBe('v1:12345678')
     // Not even the browser string: the record shows a choice was made, not who made it.
     expect(rows[0]!.userAgent).toBeNull()
     // No visitor-identifying fields exist on the row at all — enforced by the schema

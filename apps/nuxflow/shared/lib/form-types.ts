@@ -5,7 +5,7 @@
 // editor's intake-form pickers). Import-free apart from other shared/lib types.
 import type { ShowIf } from './form-logic'
 
-export type FormFieldType = 'text' | 'email' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'number' | 'date' | 'file' | 'computed' | 'hidden' | 'signature' | 'step'
+export type FormFieldType = 'text' | 'email' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'number' | 'date' | 'file' | 'computed' | 'hidden' | 'signature' | 'step' | 'consent'
 
 /** One question. Never the admin-only parts of a field (validation rules). */
 export interface PublicFormField {

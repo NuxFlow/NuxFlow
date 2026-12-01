@@ -3,7 +3,7 @@
 // and a website, shown with the posts you write. The email address is your sign-in, so it
 // isn't edited here.
 
-interface Profile { name: string; email: string; emailVerified?: boolean; image: string | null; bio: string | null; website: string | null }
+interface Profile { name: string; email: string; emailVerified?: boolean; image: string | null; phone: string | null; bio: string | null; website: string | null }
 
 const { data, refresh } = await useFetch<{ profile: Profile }>('/api/v1/account', { server: false, key: 'account-profile' })
 const { fetchSession } = useUserSession()
@@ -28,10 +28,10 @@ async function resendVerification() {
 }
 
 const editing = ref(false)
-const form = reactive({ name: '', image: '', bio: '', website: '' })
+const form = reactive({ name: '', image: '', phone: '', bio: '', website: '' })
 function startEditing() {
   const p = data.value?.profile
-  Object.assign(form, { name: p?.name ?? '', image: p?.image ?? '', bio: p?.bio ?? '', website: p?.website ?? '' })
+  Object.assign(form, { name: p?.name ?? '', image: p?.image ?? '', phone: p?.phone ?? '', bio: p?.bio ?? '', website: p?.website ?? '' })
   editing.value = true
 }
 
@@ -117,6 +117,9 @@ const profile = computed(() => data.value?.profile ?? null)
         </div>
         <UInput v-if="!canPickMedia" v-model="form.image" class="w-full mt-2" placeholder="https://…/photo.jpg" aria-label="Photo address" />
       </UFormField>
+      <UFormField label="Phone">
+        <UInput v-model="form.phone" class="w-full" maxlength="40" autocomplete="tel" type="tel" />
+      </UFormField>
       <UFormField label="Bio" description="A sentence or two, shown with your posts.">
         <UTextarea v-model="form.bio" :rows="3" class="w-full" maxlength="500" />
       </UFormField>
@@ -124,7 +127,7 @@ const profile = computed(() => data.value?.profile ?? null)
         <UInput v-model="form.website" class="w-full" placeholder="https://example.com" type="url" />
       </UFormField>
       <p class="text-xs text-gray-400">
-        Your email address is how you sign in, so it can't be changed here.
+        To change your email address, use the Email address section below.
         <template v-if="onSiteDomain"> These details are the same on every site you use.</template>
       </p>
       <div class="flex justify-end gap-2">

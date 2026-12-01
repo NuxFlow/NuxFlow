@@ -23,7 +23,11 @@ export interface ConsentState {
   analytics: boolean
   marketing: boolean
   ts: string
+  consentId?: string
+  policyVersion?: string
 }
+
+export type ConsentCategory = 'analytics' | 'marketing' | 'any' | 'both'
 
 // EEA member states plus the UK, Switzerland, Norway, Iceland, and Liechtenstein — the
 // same zone GDPR/the ePrivacy directive's prior-consent requirement actually applies
@@ -56,6 +60,8 @@ export function parseConsentFromHeader(cookieHeader: string | null | undefined):
         analytics: parsed.analytics,
         marketing: parsed.marketing,
         ts: typeof parsed.ts === 'string' ? parsed.ts : '',
+        ...(typeof parsed.consentId === 'string' && parsed.consentId ? { consentId: parsed.consentId.slice(0, 64) } : {}),
+        ...(typeof parsed.policyVersion === 'string' && parsed.policyVersion ? { policyVersion: parsed.policyVersion.slice(0, 64) } : {}),
       }
     }
   }
@@ -70,6 +76,19 @@ export function readConsentCookie(): ConsentState | null {
   return parseConsentFromHeader(document.cookie)
 }
 
+/** True when the visitor's browser sends a Global Privacy Control (GPC) opt-out signal. */
+export function isGpcEnabled(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return Boolean((navigator as { globalPrivacyControl?: boolean }).globalPrivacyControl)
+}
+
+function generateConsentId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
 // Writes the shared cookie, notifies same-page listeners (the other consent UI, and the
 // script-activation runtime injected by site-settings-resolver.ts) via CONSENT_EVENT, and
 // best-effort logs the choice server-side via POST /api/public/consent (see
@@ -78,10 +97,24 @@ export function readConsentCookie(): ConsentState | null {
 // compliance (GDPR Article 7(1)) if ever asked. Never awaited and never throws into the
 // caller: a visitor's consent choice must take effect in the browser immediately regardless
 // of whether this logging call succeeds, reaches a rate limit, or the network is offline.
-export function writeConsentCookie(analytics: boolean, marketing: boolean): ConsentState {
-  const state: ConsentState = { necessary: true, analytics, marketing, ts: new Date().toISOString() }
+export function writeConsentCookie(
+  analytics: boolean,
+  marketing: boolean,
+  opts: { consentId?: string; policyVersion?: string } = {},
+): ConsentState {
+  const consentId = opts.consentId?.trim().slice(0, 64) || generateConsentId()
+  const policyVersion = opts.policyVersion?.trim().slice(0, 64) || undefined
+  const state: ConsentState = {
+    necessary: true,
+    analytics,
+    marketing,
+    ts: new Date().toISOString(),
+    consentId,
+    ...(policyVersion ? { policyVersion } : {}),
+  }
   if (typeof document !== 'undefined') {
-    document.cookie = `${CONSENT_COOKIE_NAME}=${encodeURIComponent(JSON.stringify(state))}; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax`
+    const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : ''
+    document.cookie = `${CONSENT_COOKIE_NAME}=${encodeURIComponent(JSON.stringify(state))}; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax${secure}`
   }
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(CONSENT_EVENT, { detail: state }))
@@ -90,7 +123,12 @@ export function writeConsentCookie(analytics: boolean, marketing: boolean): Cons
     fetch('/api/public/consent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ analytics, marketing }),
+      body: JSON.stringify({
+        analytics,
+        marketing,
+        consentId,
+        ...(policyVersion ? { policyVersion } : {}),
+      }),
       keepalive: true,
     }).catch(() => {})
   }
@@ -99,6 +137,17 @@ export function writeConsentCookie(analytics: boolean, marketing: boolean): Cons
 
 export function hasOptionalConsent(consent: ConsentState | null): boolean {
   return !!consent && (consent.analytics || consent.marketing)
+}
+
+/** Checks whether a stored consent state satisfies a specific category requirement. */
+export function hasConsentFor(consent: ConsentState | null, category: ConsentCategory): boolean {
+  if (!consent) return false
+  switch (category) {
+    case 'analytics': return consent.analytics
+    case 'marketing': return consent.marketing
+    case 'both': return consent.analytics && consent.marketing
+    case 'any': return hasOptionalConsent(consent)
+  }
 }
 
 /**

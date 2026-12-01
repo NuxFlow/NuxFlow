@@ -8,7 +8,7 @@ import { conflict } from './response'
 // builder). Field definitions are checked here once, so the public form route and the
 // submit check never run on malformed JSON.
 
-const FIELD_TYPES = ['text', 'email', 'textarea', 'select', 'radio', 'checkbox', 'number', 'date', 'file', 'computed', 'hidden', 'signature', 'step'] as const
+const FIELD_TYPES = ['text', 'email', 'textarea', 'select', 'radio', 'checkbox', 'number', 'date', 'file', 'computed', 'hidden', 'signature', 'step', 'consent'] as const
 
 export const FORM_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 

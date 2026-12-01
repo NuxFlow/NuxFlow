@@ -2,8 +2,8 @@
 // '@nuxflow/canvas/consent', not the package root — see the comment in
 // server/plugins/site-settings-resolver.ts on why importing this utility elsewhere in
 // the app always goes through this dedicated subpath rather than the root barrel.
-import { GDPR_BLOCK_STATE_KEY, hasOptionalConsent, readConsentCookie, writeConsentCookie } from '@nuxflow/canvas/consent'
-import { COOKIE_SETTINGS_HASH, DEFAULT_COOKIE_BANNER, cookieBannerApplies } from '#shared/lib/cookie-banner'
+import { GDPR_BLOCK_STATE_KEY, isGpcEnabled, readConsentCookie, writeConsentCookie } from '@nuxflow/canvas/consent'
+import { COOKIE_SETTINGS_HASH, DEFAULT_COOKIE_BANNER, cookieBannerApplies, cookieBannerPolicyVersion } from '#shared/lib/cookie-banner'
 import type { PublicSite } from '#shared/lib/public-site-types'
 
 // The site's cookie banner (Settings → Cookies). Mounted inside <ClientOnly> in the default
@@ -32,7 +32,12 @@ const applies = computed(() => !gdprBlockPresent.value && cookieBannerApplies(ba
 const policyExternal = computed(() => banner.value.policyUrl.startsWith('https://'))
 
 watch(applies, (yes) => {
-  if (yes && !consent.value) open.value = true
+  if (!yes || consent.value) return
+  if (banner.value.respectGpc !== false && isGpcEnabled()) {
+    consent.value = writeConsentCookie(false, false, { policyVersion: cookieBannerPolicyVersion(banner.value) })
+    return
+  }
+  open.value = true
 }, { immediate: true })
 
 function reopen() {
@@ -43,12 +48,16 @@ function reopen() {
 }
 
 function save(allowAnalytics: boolean, allowMarketing: boolean) {
-  const hadOptional = hasOptionalConsent(consent.value)
-  consent.value = writeConsentCookie(allowAnalytics, allowMarketing)
+  const prev = consent.value
+  const next = writeConsentCookie(allowAnalytics, allowMarketing, {
+    policyVersion: cookieBannerPolicyVersion(banner.value),
+  })
+  consent.value = next
   open.value = false
   choosing.value = false
-  // Code that already ran can't be switched off in place; a reload leaves it out.
-  if (hadOptional && !hasOptionalConsent(consent.value)) window.location.reload()
+  // Code that already ran for a category can't be switched off in place; a reload leaves it out.
+  const revoked = Boolean((prev?.analytics && !next.analytics) || (prev?.marketing && !next.marketing))
+  if (revoked) window.location.reload()
 }
 
 // After a choice, a small "Cookie settings" button stays in the corner — unless the page

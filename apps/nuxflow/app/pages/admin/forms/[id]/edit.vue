@@ -22,6 +22,7 @@ const fieldTypes: { label: string; type: FormFieldType; icon: string }[] = [
   { label: 'Date', type: 'date', icon: 'i-lucide-calendar' },
   { label: 'File upload', type: 'file', icon: 'i-lucide-upload' },
   { label: 'Signature', type: 'signature', icon: 'i-lucide-signature' },
+  { label: 'Privacy consent', type: 'consent', icon: 'i-lucide-shield-check' },
   { label: 'Hidden', type: 'hidden', icon: 'i-lucide-eye-off' },
   // Computed fields evaluate their `formula` expression client-side, substituting
   // {{fieldName}} with sibling field values — see FormsFieldsComputedField.vue
@@ -348,6 +349,9 @@ async function save() {
 
       <UFormField v-if="PLACEHOLDER_TYPES.includes(selectedField.type)" label="Placeholder">
         <UInput v-model="selectedField.placeholder" size="sm" />
+      </UFormField>
+      <UFormField v-if="selectedField.type === 'consent'" label="Privacy policy URL" hint="Defaults to /privacy">
+        <UInput v-model="selectedField.placeholder" placeholder="/privacy" size="sm" />
       </UFormField>
 
       <div v-if="OPTION_TYPES.includes(selectedField.type)" class="space-y-2">

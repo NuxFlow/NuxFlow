@@ -1,12 +1,14 @@
 import { useRuntimeConfig } from 'nitropack/runtime'
 import { getFallbackEnv } from '../utils/cf-env'
 import { useDb } from '../utils/db'
-import { aiGenerationJobs, appointments, auditLogs, contentRevisions, rateLimits, notifications, emailLog, emailMessages, crawlerHits, siteUsageDaily, siteInvitations, siteAuthCodes, siteSessions, pluginStorage, orders, chatConversations, consentLogs, eventRsvps, mailingListSubscribers, sessions, siteMoves, starterInstalls, verifications } from '@nuxflow/db/schema'
+import { aiGenerationJobs, appointments, auditLogs, comments, contentRevisions, formSubmissions, galleryPicks, rateLimits, notifications, emailLog, emailMessages, crawlerHits, siteUsageDaily, siteInvitations, siteAuthCodes, siteSessions, siteSettings, pluginStorage, orders, chatConversations, consentLogs, eventRsvps, mailingListSubscribers, sessions, siteMoves, starterInstalls, verifications } from '@nuxflow/db/schema'
 import { and, count, eq, inArray, lt, ne, sql, isNotNull, isNull, or } from 'drizzle-orm'
 import { chunk } from '../../shared/lib/array'
 import { utcDayAgo } from '../utils/utc-day'
 import { CHAT_RETENTION_DAYS } from '../utils/chatbot'
 import { pruneNotFoundLogs } from '../utils/not-found-log'
+import { PRIVACY_SETTINGS_KEY, parsePrivacySettings } from '../../shared/lib/privacy-settings'
+import { storedFormFiles } from '../../shared/lib/form-files'
 
 function changesCount(res: unknown): number {
   const r = res as { meta?: { changes?: number }; rowsAffected?: number }
@@ -274,6 +276,98 @@ export const pruneOldData = async () => {
 
   const prunedNotFoundLogs = await pruneNotFoundLogs(db)
 
+  // --- Spam form submissions & spam/trash comments (30 days) ---
+  const bucket = getFallbackEnv()?.MEDIA_BUCKET
+  const spamForms = await db.select({
+    id: formSubmissions.id,
+    data: formSubmissions.data,
+  }).from(formSubmissions)
+    .where(and(eq(formSubmissions.status, 'spam'), lt(formSubmissions.createdAt, spamCutoff)))
+    .limit(MAX_OVERFLOW_ITEMS_PER_RUN)
+
+  if (spamForms.length) {
+    if (bucket) {
+      const keys = spamForms.flatMap(s => Object.values(s.data ?? {}).flatMap(v => storedFormFiles(v).map(f => f.key))).filter(Boolean)
+      for (const part of chunk(keys, 1000)) {
+        await bucket.delete(part).catch(err => console.error('[prune] Spam form R2 delete failed:', err))
+      }
+    }
+    for (const ids of chunk(spamForms.map(s => s.id), DELETE_BATCH_CHUNK_SIZE)) {
+      await db.delete(formSubmissions).where(inArray(formSubmissions.id, ids))
+    }
+  }
+  const prunedSpamFormSubmissions = spamForms.length
+
+  const prunedSpamComments = changesCount(
+    await db.delete(comments)
+      .where(and(inArray(comments.status, ['spam', 'trash']), lt(comments.createdAt, spamCutoff))),
+  )
+
+  // --- Per-site configurable retention windows (Settings → Privacy & GDPR) ---
+  const privacyRows = await db.select({ siteId: siteSettings.siteId, value: siteSettings.value })
+    .from(siteSettings)
+    .where(eq(siteSettings.key, PRIVACY_SETTINGS_KEY))
+
+  let prunedRetainedFormSubmissions = 0
+  let prunedRetainedBookings = 0
+  let prunedRetainedGalleryPicks = 0
+
+  for (const row of privacyRows) {
+    const priv = parsePrivacySettings(row.value)
+
+    if (priv.formSubmissionRetentionDays >= 30) {
+      const formCutoff = sqliteNow(priv.formSubmissionRetentionDays)
+      const oldForms = await db.select({ id: formSubmissions.id, data: formSubmissions.data })
+        .from(formSubmissions)
+        .where(and(eq(formSubmissions.siteId, row.siteId), lt(formSubmissions.createdAt, formCutoff)))
+        .limit(MAX_OVERFLOW_ITEMS_PER_RUN)
+      if (oldForms.length) {
+        if (bucket) {
+          const keys = oldForms.flatMap(s => Object.values(s.data ?? {}).flatMap(v => storedFormFiles(v).map(f => f.key))).filter(Boolean)
+          for (const part of chunk(keys, 1000)) {
+            await bucket.delete(part).catch(err => console.error('[prune] Retained form R2 delete failed:', err))
+          }
+        }
+        for (const ids of chunk(oldForms.map(s => s.id), DELETE_BATCH_CHUNK_SIZE)) {
+          await db.delete(formSubmissions).where(and(eq(formSubmissions.siteId, row.siteId), inArray(formSubmissions.id, ids)))
+        }
+        prunedRetainedFormSubmissions += oldForms.length
+      }
+    }
+
+    if (priv.pastBookingRetentionDays >= 30) {
+      const bookingCutoff = sqliteNow(priv.pastBookingRetentionDays)
+      const bookingCutoffIso = new Date(Date.now() - priv.pastBookingRetentionDays * 86_400_000).toISOString()
+      prunedRetainedBookings += changesCount(
+        await db.delete(appointments).where(and(
+          eq(appointments.siteId, row.siteId),
+          inArray(appointments.status, ['confirmed', 'cancelled']),
+          lt(appointments.endsAt, bookingCutoffIso),
+        )),
+      )
+      prunedRetainedBookings += changesCount(
+        await db.delete(eventRsvps).where(and(
+          eq(eventRsvps.siteId, row.siteId),
+          inArray(eventRsvps.status, ['confirmed', 'cancelled']),
+          or(
+            and(isNotNull(eventRsvps.startsAt), lt(eventRsvps.startsAt, bookingCutoffIso)),
+            and(isNull(eventRsvps.startsAt), sql`datetime(${eventRsvps.createdAt}) < datetime(${bookingCutoff})`),
+          ),
+        )),
+      )
+    }
+
+    if (priv.galleryPickRetentionDays >= 30) {
+      const pickCutoffIso = new Date(Date.now() - priv.galleryPickRetentionDays * 86_400_000).toISOString()
+      prunedRetainedGalleryPicks += changesCount(
+        await db.delete(galleryPicks).where(and(
+          eq(galleryPicks.siteId, row.siteId),
+          lt(galleryPicks.updatedAt, pickCutoffIso),
+        )),
+      )
+    }
+  }
+
   return {
     prunedSessions,
     prunedVerifications,
@@ -301,5 +395,10 @@ export const pruneOldData = async () => {
     prunedSiteSessions,
     prunedPluginStorage,
     prunedNotFoundLogs,
+    prunedSpamFormSubmissions,
+    prunedSpamComments,
+    prunedRetainedFormSubmissions,
+    prunedRetainedBookings,
+    prunedRetainedGalleryPicks,
   }
 }

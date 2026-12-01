@@ -161,12 +161,13 @@ describe('site-settings-resolver', () => {
     const ok = blank()
     await renderSettings(ok, { event: ev() })
     const head = ok.head.join('\n')
-    expect(head).toContain('https://fonts.googleapis.com/css2?family=Inter')
+    expect(head).toContain('/_nuxflow/fonts.css?f=Inter')
     expect(head).toContain(`--nuxflow-font:'Inter'`)
 
     await setSetting('theme.font_sans', `Evil'</style><script>x</script>`)
     const bad = blank()
     await renderSettings(bad, { event: ev() })
+    expect(bad.head.join('')).not.toContain('fonts.css')
     expect(bad.head.join('')).not.toContain('fonts.googleapis.com')
     expect(bad.head.join('')).not.toContain('<script>x')
   })
@@ -177,7 +178,7 @@ describe('site-settings-resolver', () => {
     const html = blank()
     await renderSettings(html, { event: ev() })
     const head = html.head.join('\n')
-    expect(head).toContain('css2?family=Lora:ital,wght@0,400;0,600;0,700;1,400;1,600&amp;family=Playfair+Display:')
+    expect(head).toContain('/_nuxflow/fonts.css?f=Lora%2CPlayfair%20Display')
     expect(head).toContain(`--nuxflow-heading-font:'Playfair Display',Georgia,serif`)
     expect(head).toContain('h1,h2,h3,h4,h5,h6{font-family:var(--nuxflow-heading-font)}')
   })
@@ -200,7 +201,7 @@ describe('site-settings-resolver', () => {
       const html = blank()
       await renderSettings(html, { event: ev({ headers: { 'cf-ipcountry': 'DE' } }) })
       expect(html.head).not.toContain(TAG)
-      expect(html.head).toContain(`<template data-nuxflow-consent-html="head">${TAG}</template>`)
+      expect(html.head).toContain(`<template data-nuxflow-consent-html="head" data-nuxflow-consent-cat="any">${TAG}</template>`)
       expect(html.bodyAppend.join('')).toContain('nuxflow:consent-updated')
     })
 
@@ -215,8 +216,8 @@ describe('site-settings-resolver', () => {
       await renderSettings(anonymous, { event: ev({ headers: { 'cf-ipcountry': 'FR' } }) })
 
       expect(consented.head).not.toContain(TAG)
-      expect(consented.head).toContain(`<template data-nuxflow-consent-html="head">${TAG}</template>`)
-      expect(consented.bodyAppend.join('')).toContain('if(hasConsent()){activate();}')
+      expect(consented.head).toContain(`<template data-nuxflow-consent-html="head" data-nuxflow-consent-cat="any">${TAG}</template>`)
+      expect(consented.bodyAppend.join('')).toContain('activate();')
       expect(consented).toEqual(anonymous)
     })
 

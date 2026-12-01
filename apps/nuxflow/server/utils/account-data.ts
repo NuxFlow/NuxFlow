@@ -1,8 +1,11 @@
 import type { H3Event } from 'h3'
-import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, inArray, ne, notInArray, or, sql } from 'drizzle-orm'
 import {
-  apiKeys, auditLogs, comments, contentItems, contentRevisions, formSubmissions, media,
-  sites, subscriptions, userSiteRoles, users,
+  accounts, apiKeys, appointments, auditLogs, chatConversations, classPassHoldings,
+  comments, contentItems, contentRevisions, emailMessages, eventResources, eventRsvps,
+  formSubmissions, hostingSubscriptions, mailboxes, mailingListSubscribers, media,
+  notificationPreferences, orderLines, orders, passkeys, sessions, siteSessions, sites,
+  subscriptions, userSiteRoles, users, verifications,
 } from '@nuxflow/db/schema'
 import { buildGdprRedactionStatements } from '@nuxflow/db/queries'
 import { useDb, type Db } from './db'
@@ -13,6 +16,8 @@ import { batchWithAudit, type buildAuditLogInsert } from './audit'
 import { callPool, poolBindings } from './pools'
 import { POOL_PROTOCOL, assertCompatibleProtocol } from './pool-admin'
 import { httpError } from './response'
+import { deleteSubmissionFiles } from './form-files'
+import { getSignupSettings, normalizeEmail, removeEmailFromBrevoList } from './mailing-list'
 
 /**
  * Account-wide actions — deleting an account and downloading its data — over one
@@ -42,6 +47,18 @@ export async function soleAdminDomains(db: Db, userId: string): Promise<string[]
   return domains
 }
 
+/** Subdomains/names of active hosting subscriptions owned by this user — must be cancelled first. */
+export async function activeHostingSubscriptionSites(db: Db, userId: string): Promise<string[]> {
+  const rows = await db.select({
+    requestedSubdomain: hostingSubscriptions.requestedSubdomain,
+    requestedSiteName: hostingSubscriptions.requestedSiteName,
+  }).from(hostingSubscriptions).where(and(
+    eq(hostingSubscriptions.ownerUserId, userId),
+    notInArray(hostingSubscriptions.status, ['canceled', 'incomplete_expired', 'checkout']),
+  ))
+  return rows.map(r => r.requestedSiteName || r.requestedSubdomain)
+}
+
 /**
  * Cancels the user's paid memberships, each with its own site's payment credentials.
  * Throws if a provider refuses, so the account isn't deleted while still being billed.
@@ -67,9 +84,85 @@ export async function cancelActiveSubscriptions(event: H3Event, userId: string):
   }
 }
 
+/**
+ * Removes external R2 form attachments and mailing-list subscriptions (including Brevo)
+ * belonging to the deleted user before `eraseUser()` runs the D1 batch.
+ */
+export async function cleanupUserExternalAndEmailData(
+  event: H3Event,
+  db: Db,
+  userId: string,
+  userEmail?: string | null,
+): Promise<void> {
+  // 1. Delete uploaded form submission files & drawn signatures in R2
+  const fileSubs = await db.select({
+    id: formSubmissions.id,
+    siteId: formSubmissions.siteId,
+    formId: formSubmissions.formId,
+  }).from(formSubmissions)
+    .where(and(eq(formSubmissions.userId, userId), gt(formSubmissions.storedBytes, 0)))
+
+  const bySiteForm = new Map<string, { siteId: string; formId: string; ids: string[] }>()
+  for (const s of fileSubs) {
+    const key = `${s.siteId}:${s.formId}`
+    let group = bySiteForm.get(key)
+    if (!group) {
+      group = { siteId: s.siteId, formId: s.formId, ids: [] }
+      bySiteForm.set(key, group)
+    }
+    group.ids.push(s.id)
+  }
+  for (const group of bySiteForm.values()) {
+    await deleteSubmissionFiles(event, group.siteId, group.formId, group.ids)
+  }
+
+  // 2. Remove mailing list subscriptions matching this account's verified email
+  const email = userEmail ? normalizeEmail(userEmail) : ''
+  if (!email) return
+  const subRows = await db.select({ id: mailingListSubscribers.id, siteId: mailingListSubscribers.siteId })
+    .from(mailingListSubscribers)
+    .where(eq(mailingListSubscribers.email, email))
+
+  for (const row of subRows) {
+    try {
+      const siteEvent = eventForSite(event, row.siteId)
+      const settings = await getSignupSettings(siteEvent)
+      if (settings.brevoListId) {
+        await removeEmailFromBrevoList(siteEvent, settings.brevoListId, email)
+      }
+    } catch (err) {
+      console.error('[account] Brevo removal during account deletion failed:', err)
+    }
+  }
+  if (subRows.length > 0) {
+    await db.delete(mailingListSubscribers).where(eq(mailingListSubscribers.email, email))
+  }
+}
+
 /** Redacts what the user wrote (GDPR) and deletes the user, cascading the rest. */
-export async function eraseUser(db: Db, userId: string, auditInsert: ReturnType<typeof buildAuditLogInsert> = null): Promise<void> {
-  await batchWithAudit(db, [...buildGdprRedactionStatements(db, userId), db.delete(users).where(eq(users.id, userId))], auditInsert)
+export async function eraseUser(
+  db: Db,
+  userId: string,
+  auditInsert: ReturnType<typeof buildAuditLogInsert> = null,
+  userEmail?: string | null,
+): Promise<void> {
+  const email = userEmail ? normalizeEmail(userEmail) : ''
+  const extraStatements = [
+    db.update(orders).set({ userId: null }).where(eq(orders.userId, userId)),
+    db.update(eventResources).set({ userId: null }).where(eq(eventResources.userId, userId)),
+    db.delete(hostingSubscriptions).where(and(eq(hostingSubscriptions.ownerUserId, userId), eq(hostingSubscriptions.status, 'checkout'))),
+    ...(email
+      ? [
+          db.update(comments).set({ body: '[deleted]', guestName: null, guestEmail: null }).where(eq(comments.guestEmail, email)),
+          db.delete(verifications).where(eq(verifications.identifier, email)),
+        ]
+      : []),
+  ]
+  await batchWithAudit(
+    db,
+    [...buildGdprRedactionStatements(db, userId), ...extraStatements, db.delete(users).where(eq(users.id, userId))],
+    auditInsert,
+  )
 }
 
 /** Asks every pool where the user is a site's only admin. A pool that can't be reached stops the deletion. */
@@ -104,7 +197,13 @@ export async function deleteAccountInPools(event: H3Event, userId: string): Prom
 
 const EXPORT_ROW_LIMIT = 2000
 
-export async function collectUserData(db: Db, userId: string) {
+export async function collectUserData(db: Db, userId: string, userEmail?: string | null) {
+  let email = userEmail ? normalizeEmail(userEmail) : ''
+  if (!email) {
+    const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1)
+    email = u?.email ? normalizeEmail(u.email) : ''
+  }
+
   const [
     siteRoles,
     authoredContent,
@@ -115,6 +214,21 @@ export async function collectUserData(db: Db, userId: string) {
     subs,
     keys,
     logs,
+    userOrders,
+    hostingSubs,
+    notifPrefs,
+    postMailboxes,
+    userPasskeys,
+    linkedAccounts,
+    userSessions,
+    userSiteSessions,
+    userAppointments,
+    userRsvps,
+    userPasses,
+    mailingSubs,
+    chatLeads,
+    guestComments,
+    inboxMsgs,
   ] = await Promise.all([
     db.select({
       siteId: userSiteRoles.siteId,
@@ -167,7 +281,122 @@ export async function collectUserData(db: Db, userId: string) {
       id: auditLogs.id, siteId: auditLogs.siteId, action: auditLogs.action,
       resource: auditLogs.resource, resourceId: auditLogs.resourceId, createdAt: auditLogs.createdAt,
     }).from(auditLogs).where(eq(auditLogs.userId, userId)).orderBy(desc(auditLogs.createdAt)).limit(EXPORT_ROW_LIMIT),
+
+    db.select({
+      id: orders.id, siteId: orders.siteId, number: orders.number, status: orders.status,
+      email: orders.email, name: orders.name, currency: orders.currency, totalMinor: orders.totalMinor,
+      shippingAddress: orders.shippingAddress, fulfilment: orders.fulfilment, collectAt: orders.collectAt,
+      paidAt: orders.paidAt, createdAt: orders.createdAt,
+    }).from(orders).where(email ? or(eq(orders.userId, userId), eq(orders.email, email)) : eq(orders.userId, userId)).limit(EXPORT_ROW_LIMIT),
+
+    db.select({
+      id: hostingSubscriptions.id, planId: hostingSubscriptions.planId, interval: hostingSubscriptions.interval,
+      status: hostingSubscriptions.status, requestedSubdomain: hostingSubscriptions.requestedSubdomain,
+      requestedSiteName: hostingSubscriptions.requestedSiteName, hostedSiteId: hostingSubscriptions.hostedSiteId,
+      currentPeriodEnd: hostingSubscriptions.currentPeriodEnd, createdAt: hostingSubscriptions.createdAt,
+    }).from(hostingSubscriptions).where(eq(hostingSubscriptions.ownerUserId, userId)).limit(EXPORT_ROW_LIMIT),
+
+    db.select({
+      siteId: notificationPreferences.siteId, type: notificationPreferences.type,
+      email: notificationPreferences.email, push: notificationPreferences.push, updatedAt: notificationPreferences.updatedAt,
+    }).from(notificationPreferences).where(eq(notificationPreferences.userId, userId)),
+
+    db.select({
+      id: mailboxes.id, siteId: mailboxes.siteId, name: mailboxes.name, enabled: mailboxes.enabled,
+      createdAt: mailboxes.createdAt,
+    }).from(mailboxes).where(and(eq(mailboxes.userId, userId), eq(mailboxes.kind, 'post'))),
+
+    db.select({
+      id: passkeys.id, name: passkeys.name, deviceType: passkeys.deviceType,
+      backedUp: passkeys.backedUp, createdAt: passkeys.createdAt,
+    }).from(passkeys).where(eq(passkeys.userId, userId)),
+
+    db.select({
+      id: accounts.id, providerId: accounts.providerId, createdAt: accounts.createdAt,
+    }).from(accounts).where(eq(accounts.userId, userId)),
+
+    db.select({
+      id: sessions.id, ipAddress: sessions.ipAddress, userAgent: sessions.userAgent,
+      expiresAt: sessions.expiresAt, createdAt: sessions.createdAt,
+    }).from(sessions).where(eq(sessions.userId, userId)),
+
+    db.select({
+      id: siteSessions.id, siteId: siteSessions.siteId, ipAddress: siteSessions.ipAddress,
+      userAgent: siteSessions.userAgent, expiresAt: siteSessions.expiresAt, createdAt: siteSessions.createdAt,
+    }).from(siteSessions).where(eq(siteSessions.userId, userId)),
+
+    email
+      ? db.select({
+          id: appointments.id, siteId: appointments.siteId, serviceName: appointments.serviceName,
+          startsAt: appointments.startsAt, endsAt: appointments.endsAt, status: appointments.status,
+          name: appointments.name, email: appointments.email, phone: appointments.phone, note: appointments.note,
+          createdAt: appointments.createdAt,
+        }).from(appointments).where(eq(appointments.email, email)).limit(EXPORT_ROW_LIMIT)
+      : Promise.resolve([]),
+
+    email
+      ? db.select({
+          id: eventRsvps.id, siteId: eventRsvps.siteId, contentItemId: eventRsvps.contentItemId,
+          occurrenceDate: eventRsvps.occurrenceDate, seats: eventRsvps.seats, status: eventRsvps.status,
+          name: eventRsvps.name, email: eventRsvps.email, createdAt: eventRsvps.createdAt,
+        }).from(eventRsvps).where(eq(eventRsvps.email, email)).limit(EXPORT_ROW_LIMIT)
+      : Promise.resolve([]),
+
+    email
+      ? db.select({
+          id: classPassHoldings.id, siteId: classPassHoldings.siteId, passName: classPassHoldings.passName,
+          creditsTotal: classPassHoldings.creditsTotal, creditsUsed: classPassHoldings.creditsUsed,
+          status: classPassHoldings.status, expiresAt: classPassHoldings.expiresAt, createdAt: classPassHoldings.createdAt,
+        }).from(classPassHoldings).where(eq(classPassHoldings.email, email)).limit(EXPORT_ROW_LIMIT)
+      : Promise.resolve([]),
+
+    email
+      ? db.select({
+          id: mailingListSubscribers.id, siteId: mailingListSubscribers.siteId, status: mailingListSubscribers.status,
+          source: mailingListSubscribers.source, consentText: mailingListSubscribers.consentText,
+          confirmedAt: mailingListSubscribers.confirmedAt, unsubscribedAt: mailingListSubscribers.unsubscribedAt,
+          createdAt: mailingListSubscribers.createdAt,
+        }).from(mailingListSubscribers).where(eq(mailingListSubscribers.email, email)).limit(EXPORT_ROW_LIMIT)
+      : Promise.resolve([]),
+
+    email
+      ? db.select({
+          id: chatConversations.id, siteId: chatConversations.siteId, pagePath: chatConversations.pagePath,
+          leadName: chatConversations.leadName, leadEmail: chatConversations.leadEmail, leadAt: chatConversations.leadAt,
+          createdAt: chatConversations.createdAt,
+        }).from(chatConversations).where(eq(chatConversations.leadEmail, email)).limit(EXPORT_ROW_LIMIT)
+      : Promise.resolve([]),
+
+    email
+      ? db.select({
+          id: comments.id, siteId: comments.siteId, itemId: comments.itemId, body: comments.body,
+          guestName: comments.guestName, status: comments.status, createdAt: comments.createdAt,
+        }).from(comments).where(eq(comments.guestEmail, email)).limit(EXPORT_ROW_LIMIT)
+      : Promise.resolve([]),
+
+    email
+      ? db.select({
+          id: emailMessages.id, siteId: emailMessages.siteId, direction: emailMessages.direction,
+          fromAddress: emailMessages.fromAddress, toAddress: emailMessages.toAddress,
+          subject: emailMessages.subject, snippet: emailMessages.snippet, createdAt: emailMessages.createdAt,
+        }).from(emailMessages).where(or(eq(emailMessages.fromAddress, email), eq(emailMessages.toAddress, email))).limit(EXPORT_ROW_LIMIT)
+      : Promise.resolve([]),
   ])
+
+  const orderIds = userOrders.map(o => o.id)
+  const linesByOrder = new Map<string, Array<{ name: string; quantity: number; unitMinor: number; totalMinor: number }>>()
+  if (orderIds.length) {
+    const lines = await db.select({
+      orderId: orderLines.orderId, name: orderLines.name, quantity: orderLines.quantity,
+      unitMinor: orderLines.unitMinor, totalMinor: orderLines.totalMinor,
+    }).from(orderLines).where(inArray(orderLines.orderId, orderIds.slice(0, 90)))
+    for (const l of lines) {
+      const list = linesByOrder.get(l.orderId) ?? []
+      list.push({ name: l.name, quantity: l.quantity, unitMinor: l.unitMinor, totalMinor: l.totalMinor })
+      linesByOrder.set(l.orderId, list)
+    }
+  }
+  const ordersWithLines = userOrders.map(o => ({ ...o, lines: linesByOrder.get(o.id) ?? [] }))
 
   const isTruncated = (rows: unknown[]) => rows.length >= EXPORT_ROW_LIMIT
   return {
@@ -180,9 +409,24 @@ export async function collectUserData(db: Db, userId: string) {
     uploadedMediaTruncated: isTruncated(uploadedMedia),
     comments: authoredComments,
     commentsTruncated: isTruncated(authoredComments),
+    guestComments,
     formSubmissions: submissions,
     formSubmissionsTruncated: isTruncated(submissions),
     subscriptions: subs,
+    orders: ordersWithLines,
+    hostingSubscriptions: hostingSubs,
+    appointments: userAppointments,
+    eventRsvps: userRsvps,
+    classPassHoldings: userPasses,
+    mailingListSubscriptions: mailingSubs,
+    chatLeads,
+    inboxMessages: inboxMsgs,
+    notificationPreferences: notifPrefs,
+    postByEmailAddresses: postMailboxes,
+    passkeys: userPasskeys,
+    linkedAccounts,
+    sessions: userSessions,
+    siteSessions: userSiteSessions,
     apiKeys: keys,
     auditLog: logs,
     auditLogTruncated: isTruncated(logs),
@@ -197,9 +441,13 @@ export function mergeUserData(parts: UserData[]): UserData {
   const merged = structuredClone(first!) as Record<string, unknown>
   for (const part of rest) {
     for (const [key, value] of Object.entries(part)) {
-      merged[key] = Array.isArray(value)
-        ? [...(merged[key] as unknown[]), ...value]
-        : Boolean(merged[key]) || Boolean(value)
+      if (Array.isArray(value)) {
+        const cur = Array.isArray(merged[key]) ? (merged[key] as unknown[]) : []
+        merged[key] = [...cur, ...value]
+      }
+      else {
+        merged[key] = Boolean(merged[key]) || Boolean(value)
+      }
     }
   }
   return merged as UserData
@@ -234,10 +482,11 @@ export async function poolAccountDeletionCheck(event: H3Event, input: { protocol
 export async function poolDeleteAccount(event: H3Event, input: { protocol: number; userId: string }): Promise<{ deleted: boolean }> {
   assertCompatibleProtocol(input.protocol)
   const db = useDb(event)
-  const [user] = await db.select({ id: users.id }).from(users).where(eq(users.id, input.userId)).limit(1)
+  const [user] = await db.select({ id: users.id, email: users.email }).from(users).where(eq(users.id, input.userId)).limit(1)
   if (!user) return { deleted: false }
   await cancelActiveSubscriptions(event, input.userId)
-  await eraseUser(db, input.userId)
+  await cleanupUserExternalAndEmailData(event, db, input.userId, user.email)
+  await eraseUser(db, input.userId, null, user.email)
   return { deleted: true }
 }
 

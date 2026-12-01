@@ -39,6 +39,7 @@ const fields = computed(() => formData.value?.fields ?? [])
 
 function defaultValueFor(field: PublicFormField): unknown {
   if (field.type === 'checkbox' || field.type === 'file') return []
+  if (field.type === 'consent') return false
   if (field.type === 'hidden') return field.placeholder ?? ''
   return ''
 }

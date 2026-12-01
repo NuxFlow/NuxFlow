@@ -191,7 +191,14 @@ async function pay() {
             <UButton to="/" variant="ghost" color="neutral">Keep shopping</UButton>
             <UButton type="submit" size="lg" icon="i-lucide-lock" :loading="paying" :disabled="!canPay">Pay securely</UButton>
           </div>
-          <p class="text-xs text-gray-500">You'll pay on Stripe's secure page{{ quote?.shipping && !collecting ? ' and give your delivery address there' : '' }}.</p>
+          <p class="text-xs text-gray-500">
+            You'll pay on Stripe's secure page{{ quote?.shipping && !collecting ? ' and give your delivery address there' : '' }}.
+            <template v-if="site?.cookieBanner?.policyUrl">
+              See our
+              <NuxtLink v-if="!site.cookieBanner.policyUrl.startsWith('https://')" :to="site.cookieBanner.policyUrl" class="underline">privacy policy</NuxtLink>
+              <a v-else :href="site.cookieBanner.policyUrl" target="_blank" rel="noopener" class="underline">privacy policy</a>.
+            </template>
+          </p>
         </form>
       </template>
     </ClientOnly>

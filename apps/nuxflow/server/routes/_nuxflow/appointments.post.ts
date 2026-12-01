@@ -8,7 +8,7 @@ import { requirePlanFeature } from '../../utils/hosting-plans'
 import { rateLimit } from '../../utils/rate-limit'
 import { verifyTurnstile } from '../../utils/turnstile'
 import { getClientIp } from '../../utils/client-ip'
-import { bookAppointment, bookAppointmentByTeam, cancelAppointmentByLink, cancelAppointmentByTeam, confirmAppointment, confirmAppointmentByTeam, resolveService, syncStaffBusyCalendar } from '../../utils/appointments'
+import { bookAppointment, bookAppointmentByTeam, cancelAppointmentByLink, cancelAppointmentByTeam, confirmAppointment, confirmAppointmentByTeam, eraseAppointmentByTeam, resolveService, syncStaffBusyCalendar } from '../../utils/appointments'
 import { getIntakeForm, intakeFields } from '../../utils/booking-intake'
 import { checkFormAnswers, saveFormSubmission } from '../../utils/form-submission'
 import { isDemoMode } from '../../utils/demo-mode'
@@ -37,6 +37,7 @@ const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('confirm'), ...link }),
   z.object({ action: z.literal('cancel'), ...link }),
   z.object({ action: z.literal('team-cancel'), id: z.string().max(40) }),
+  z.object({ action: z.literal('team-erase'), id: z.string().max(40) }),
   z.object({ action: z.literal('team-confirm'), id: z.string().max(40) }),
   z.object({
     action: z.literal('team-book'),
@@ -78,6 +79,13 @@ export default defineEventHandler(async (event) => {
     const result = await cancelAppointmentByTeam(event, body.id)
     await writeAuditLog(event, userId, { action: 'update', resource: 'appointments', resourceId: body.id, after: { status: 'cancelled', refunded: result.refunded } })
     return result
+  }
+
+  if (body.action === 'team-erase') {
+    const { userId } = await requireRole(event, 'admin')
+    await eraseAppointmentByTeam(event, body.id)
+    await writeAuditLog(event, userId, { action: 'delete', resource: 'appointments', resourceId: body.id })
+    return { erased: true }
   }
 
   if (body.action === 'team-confirm') {

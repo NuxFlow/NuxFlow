@@ -2,7 +2,7 @@ import { getRequestURL } from 'h3'
 import { defineNitroPlugin } from 'nitropack/runtime'
 import { CONSENT_NEEDED_ATTR } from '../../shared/lib/cookie-banner'
 import { appearanceValues, loadSiteAppearance } from '../utils/site-styles'
-import { accentReadabilityCss, appearanceCss, parseColorMode, siteFontsHref } from '../../shared/lib/theme-customizer'
+import { accentReadabilityCss, appearanceCss, parseColorMode, siteFont, siteFontsHref } from '../../shared/lib/theme-customizer'
 import { escapeHtml } from '../../shared/lib/html-text'
 import { errorMessage } from '../utils/errors'
 // Deliberately '@nuxflow/canvas/consent', NOT the package root ('@nuxflow/canvas') —
@@ -18,19 +18,26 @@ import { errorMessage } from '../utils/errors'
 import { pageCacheVariant } from '../utils/page-cache'
 
 // A visitor's browser runs this once the document is available: if the shared
-// nuxflow_consent cookie (see @nuxflow/canvas's consent utility) already grants
-// analytics/marketing, or is granted later via the CONSENT_EVENT the two consent UIs
+// nuxflow_consent cookie (see @nuxflow/canvas's consent utility) already grants the
+// required category, or is granted later via the CONSENT_EVENT the two consent UIs
 // dispatch on save, it promotes the inert <template data-nuxflow-consent-html> the
 // server wrote instead of the real tags (see the injection logic below) into live
 // <head>/<body> content. Cloning a <script> node does not execute it, so scripts are
-// specifically re-created via createElement rather than cloneNode. This is the only way
-// the code ever runs for a visitor in the GDPR/UK/CH zone, consented or not — see the
-// injection logic below for why the server never decides that from the cookie itself.
+// specifically re-created via createElement rather than cloneNode.
 const CONSENT_ACTIVATION_SCRIPT = `<script>(function(){
-function activateScope(scope,target){
-document.querySelectorAll('template[data-nuxflow-consent-html="'+scope+'"]').forEach(function(tpl){
-var nodes=Array.prototype.slice.call(tpl.content.childNodes);
-nodes.forEach(function(node){
+function allowed(cat,c){
+if(!c)return false;
+if(cat==='analytics')return !!c.analytics;
+if(cat==='marketing')return !!c.marketing;
+if(cat==='both')return !!(c.analytics&&c.marketing);
+return !!(c.analytics||c.marketing);
+}
+function readConsent(){
+var m=document.cookie.match(/(?:^|; )nuxflow_consent=([^;]*)/);
+if(!m)return null;
+try{return JSON.parse(decodeURIComponent(m[1]));}catch(e){return null;}
+}
+function promoteNode(node,target){
 if(node.nodeType===1&&node.tagName==='SCRIPT'){
 var s=document.createElement('script');
 for(var i=0;i<node.attributes.length;i++){s.setAttribute(node.attributes[i].name,node.attributes[i].value)}
@@ -39,18 +46,33 @@ target.appendChild(s);
 }else{
 target.appendChild(node.cloneNode(true));
 }
+}
+function activateScope(scope,target,c){
+document.querySelectorAll('template[data-nuxflow-consent-html="'+scope+'"]').forEach(function(tpl){
+var tplCat=tpl.getAttribute('data-nuxflow-consent-cat')||'any';
+if(!allowed(tplCat,c))return;
+var nodes=Array.prototype.slice.call(tpl.content.childNodes);
+var kept=[];
+nodes.forEach(function(node){
+var nodeCat=(node.nodeType===1&&node.getAttribute)?(node.getAttribute('data-consent')||tplCat):tplCat;
+if(allowed(nodeCat,c)){
+promoteNode(node,target);
+node.remove&&node.remove();
+}else{
+kept.push(node);
+}
 });
-tpl.remove();
+if(kept.length===0){tpl.remove();}
 });
 }
-function activate(){activateScope('head',document.head);activateScope('body',document.body);}
-function hasConsent(){
-var m=document.cookie.match(/(?:^|; )nuxflow_consent=([^;]*)/);
-if(!m)return false;
-try{var c=JSON.parse(decodeURIComponent(m[1]));return !!(c&&(c.analytics||c.marketing));}catch(e){return false;}
+function activate(){
+var c=readConsent();
+if(!c)return;
+activateScope('head',document.head,c);
+activateScope('body',document.body,c);
 }
-if(hasConsent()){activate();}
-window.addEventListener('nuxflow:consent-updated',function(){if(hasConsent()){activate();}});
+activate();
+window.addEventListener('nuxflow:consent-updated',activate);
 })()</script>`
 
 const AUTH_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/account', '/setup', '/authorize']
@@ -80,7 +102,7 @@ export default defineNitroPlugin((nitro) => {
 
     try {
       const appearance = await loadSiteAppearance(event, siteId)
-      const { customHeadHtml, customBodyHtml } = appearance
+      const { customHeadHtml, customBodyHtml, analyticsHeadHtml, marketingHeadHtml } = appearance
 
       const path = getRequestURL(event).pathname
       const isAdmin = path.startsWith('/admin')
@@ -95,17 +117,25 @@ export default defineNitroPlugin((nitro) => {
         const values = appearanceValues(appearance)
         const fontHref = siteFontsHref([values.bodyFont, values.headingFont])
         if (fontHref) {
-          html.head.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`)
-          html.head.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">`)
-          // media="print" + onload swap: the browser fetches the stylesheet at normal
-          // priority but doesn't block first paint on it (a print-media stylesheet isn't
-          // render-blocking for the screen); onload flips it to the real media and applies
-          // it as soon as it arrives. font-display=swap (already in the query string)
-          // still covers the interval between first paint and this stylesheet loading.
-          // <noscript> covers the no-JS case, where onload never fires.
-          const href = escapeHtml(fontHref)
-          html.head.push(`<link rel="stylesheet" href="${href}" media="print" onload="this.media='all'">`)
-          html.head.push(`<noscript><link rel="stylesheet" href="${href}"></noscript>`)
+          if (appearance.proxyGoogleFonts) {
+            const fontNames = [...new Set([values.bodyFont, values.headingFont].map(n => siteFont(n)?.value).filter((n): n is string => Boolean(n)))]
+            const href = escapeHtml(`/_nuxflow/fonts.css?f=${encodeURIComponent(fontNames.join(','))}`)
+            html.head.push(`<link rel="stylesheet" href="${href}" media="print" onload="this.media='all'">`)
+            html.head.push(`<noscript><link rel="stylesheet" href="${href}"></noscript>`)
+          }
+          else {
+            html.head.push(`<link rel="preconnect" href="https://fonts.googleapis.com">`)
+            html.head.push(`<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">`)
+            // media="print" + onload swap: the browser fetches the stylesheet at normal
+            // priority but doesn't block first paint on it (a print-media stylesheet isn't
+            // render-blocking for the screen); onload flips it to the real media and applies
+            // it as soon as it arrives. font-display=swap (already in the query string)
+            // still covers the interval between first paint and this stylesheet loading.
+            // <noscript> covers the no-JS case, where onload never fires.
+            const href = escapeHtml(fontHref)
+            html.head.push(`<link rel="stylesheet" href="${href}" media="print" onload="this.media='all'">`)
+            html.head.push(`<noscript><link rel="stylesheet" href="${href}"></noscript>`)
+          }
         }
         html.head.push(`<style data-nuxflow-on-primary>${accentReadabilityCss(values.primaryColor)}</style>`)
         const css = appearanceCss(values)
@@ -132,12 +162,16 @@ export default defineNitroPlugin((nitro) => {
       // on its own domain: script there could read a password as it's typed or a reset
       // token from the URL. (Under central sign-in those pages don't exist on a site's
       // domain at all — see utils/accounts-origin.ts.)
-      if (!isAdmin && !isAuthPath(path) && (customHeadHtml || customBodyHtml)) {
+      const hasAnyCustomCode = Boolean(customHeadHtml || customBodyHtml || analyticsHeadHtml || marketingHeadHtml)
+      if (!isAdmin && !isAuthPath(path) && hasAnyCustomCode) {
         // Settings → Cookies can let the code load straight away (fonts, verification tags,
         // the site's own consent tool) — the owner's call, said next to the switch.
-        const holdBack = pageCacheVariant(event) === 'r' && appearance.codeWaitsForConsent
+        // In 'always' mode, hold code back for every visitor until they accept.
+        const holdBack = appearance.codeWaitsForConsent && (appearance.bannerMode === 'always' || pageCacheVariant(event) === 'r')
 
         if (!holdBack) {
+          if (analyticsHeadHtml) html.head.push(analyticsHeadHtml)
+          if (marketingHeadHtml) html.head.push(marketingHeadHtml)
           if (customHeadHtml) html.head.push(customHeadHtml)
           if (customBodyHtml) html.bodyAppend.push(customBodyHtml)
         }
@@ -145,8 +179,10 @@ export default defineNitroPlugin((nitro) => {
           // Wrapped inert (never auto-executed, including any <script> tags inside —
           // a <template>'s content is inert DOM, not part of the live document) until
           // CONSENT_ACTIVATION_SCRIPT promotes it client-side after consent is granted.
-          if (customHeadHtml) html.head.push(`<template data-nuxflow-consent-html="head">${customHeadHtml}</template>`)
-          if (customBodyHtml) html.bodyAppend.push(`<template data-nuxflow-consent-html="body">${customBodyHtml}</template>`)
+          if (analyticsHeadHtml) html.head.push(`<template data-nuxflow-consent-html="head" data-nuxflow-consent-cat="analytics">${analyticsHeadHtml}</template>`)
+          if (marketingHeadHtml) html.head.push(`<template data-nuxflow-consent-html="head" data-nuxflow-consent-cat="marketing">${marketingHeadHtml}</template>`)
+          if (customHeadHtml) html.head.push(`<template data-nuxflow-consent-html="head" data-nuxflow-consent-cat="any">${customHeadHtml}</template>`)
+          if (customBodyHtml) html.bodyAppend.push(`<template data-nuxflow-consent-html="body" data-nuxflow-consent-cat="any">${customBodyHtml}</template>`)
           html.bodyAppend.push(CONSENT_ACTIVATION_SCRIPT)
           // Tells the cookie banner (mode 'auto') this visitor has code waiting on them.
           html.htmlAttrs.push(CONSENT_NEEDED_ATTR)

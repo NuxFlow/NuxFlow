@@ -356,6 +356,23 @@ export async function syncSubscriberToBrevo(event: H3Event, listId: number, site
     .where(and(eq(mailingListSubscribers.id, id), eq(mailingListSubscribers.siteId, siteId)))
 }
 
+/**
+ * Removes an address from a Brevo contact list (used on GDPR erasure, so a deleted
+ * subscriber doesn't remain on the external list). Ignores 400/404 ("not on list").
+ */
+export async function removeEmailFromBrevoList(event: H3Event, listId: number, email: string): Promise<void> {
+  const apiKey = await resolveStringSetting(event, 'email.brevo_api_key', 'brevoApiKey')
+  if (!apiKey) return
+  const res = await fetch(`https://api.brevo.com/v3/contacts/lists/${listId}/contacts/remove`, {
+    method: 'POST',
+    headers: { 'api-key': apiKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ emails: [normalizeEmail(email)] }),
+  })
+  if (!res.ok && res.status !== 400 && res.status !== 404) {
+    throw new Error(`Brevo ${res.status}: ${(await res.text()).slice(0, 300)}`)
+  }
+}
+
 // ── Admin helpers ───────────────────────────────────────────────────────────
 
 export async function subscriberCounts(event: H3Event, siteId: string): Promise<Record<'pending' | 'subscribed' | 'unsubscribed', number>> {

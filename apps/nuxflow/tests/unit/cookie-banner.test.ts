@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  CONSENT_NEEDED_ATTR, DEFAULT_COOKIE_BANNER, cookieBannerApplies, parseCookieBannerSettings, publicCookieBanner,
+  CONSENT_NEEDED_ATTR, DEFAULT_COOKIE_BANNER, cookieBannerApplies, cookieBannerPolicyVersion, parseCookieBannerSettings, publicCookieBanner,
 } from '../../shared/lib/cookie-banner'
 
 const root = (attrs: string[]) => ({ hasAttribute: (name: string) => attrs.includes(name) })
@@ -43,5 +43,16 @@ describe('cookieBannerApplies', () => {
     expect(cookieBannerApplies({ mode: 'auto' }, root([CONSENT_NEEDED_ATTR]))).toBe(true)
     expect(cookieBannerApplies({ mode: 'auto' }, root([]))).toBe(false)
     expect(cookieBannerApplies(null, root([CONSENT_NEEDED_ATTR]))).toBe(true)
+  })
+})
+
+describe('cookieBannerPolicyVersion', () => {
+  it('produces a deterministic version tag that changes when wording or policyUrl changes', () => {
+    const v1 = cookieBannerPolicyVersion(DEFAULT_COOKIE_BANNER)
+    const v2 = cookieBannerPolicyVersion({ ...DEFAULT_COOKIE_BANNER })
+    const v3 = cookieBannerPolicyVersion({ ...DEFAULT_COOKIE_BANNER, message: 'Updated wording' })
+    expect(v1).toMatch(/^v1:[0-9a-f]{8}$/)
+    expect(v1).toBe(v2)
+    expect(v3).not.toBe(v1)
   })
 })

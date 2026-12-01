@@ -29,7 +29,12 @@ export const GDPR_REDACTION_TARGETS: GdprRedactionTarget[] = [
   },
   {
     key: 'form_submissions.user_id',
-    build: (db, userId) => db.update(formSubmissions).set({ data: { redacted: true, redactedAt: new Date().toISOString() } }).where(eq(formSubmissions.userId, userId)),
+    build: (db, userId) => db.update(formSubmissions).set({
+      data: { redacted: true, redactedAt: new Date().toISOString() },
+      ipAddress: null,
+      userAgent: null,
+      storedBytes: 0,
+    }).where(eq(formSubmissions.userId, userId)),
   },
 ]
 

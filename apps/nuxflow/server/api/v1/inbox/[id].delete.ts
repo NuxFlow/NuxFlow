@@ -44,7 +44,7 @@ export default defineEventHandler(async (event) => {
       action: 'delete',
       resource: 'email_message',
       resourceId: id,
-      before: { threadId: message.threadId, subject: message.subject, deletedCount: threadMessages.length },
+      before: { threadId: message.threadId, deletedCount: threadMessages.length },
     })
     return noContent(event)
   }
@@ -55,7 +55,7 @@ export default defineEventHandler(async (event) => {
     action: 'delete',
     resource: 'email_message',
     resourceId: id,
-    before: { from: message.fromAddress, subject: message.subject },
+    before: { direction: message.direction },
   })
   return noContent(event)
 })

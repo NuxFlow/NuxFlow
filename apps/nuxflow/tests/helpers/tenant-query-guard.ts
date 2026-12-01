@@ -88,12 +88,17 @@ export const ALLOWLIST: AllowlistEntry[] = [
   },
   {
     file: 'server/api/v1/account/data-export.get.ts',
-    tables: ['api_keys', 'audit_logs', 'comments', 'content_items', 'form_submissions', 'media', 'subscriptions'],
+    tables: ['api_keys', 'appointments', 'audit_logs', 'chat_conversations', 'class_pass_holdings', 'comments', 'content_items', 'email_messages', 'event_rsvps', 'form_submissions', 'mailboxes', 'mailing_list_subscribers', 'media', 'notification_preferences', 'order_lines', 'orders', 'site_sessions', 'subscriptions'],
     reason: "Data export (GDPR): the signed-in person's own data, from every site they use.",
   },
   {
+    file: 'server/api/v1/account/index.delete.ts',
+    tables: ['form_submissions', 'mailing_list_subscribers'],
+    reason: "Account deletion (GDPR Art. 17): erases the user's form uploads and mailing-list subscriptions across every site they belong to.",
+  },
+  {
     file: 'server/utils/account-data.ts',
-    tables: ['api_keys', 'audit_logs', 'comments', 'content_items', 'form_submissions', 'media', 'subscriptions', 'user_site_roles'],
+    tables: ['api_keys', 'appointments', 'audit_logs', 'chat_conversations', 'class_pass_holdings', 'comments', 'content_items', 'email_messages', 'event_resources', 'event_rsvps', 'form_submissions', 'mailboxes', 'mailing_list_subscribers', 'media', 'notification_preferences', 'order_lines', 'orders', 'site_sessions', 'subscriptions', 'user_site_roles'],
     reason: "Account deletion/export in a member pool (account-data.ts, reached from the control plane): the person's own data on every site in the pool.",
   },
   {
@@ -189,7 +194,7 @@ export const ALLOWLIST: AllowlistEntry[] = [
   },
   {
     file: 'server/scheduled/prune-old-data.ts',
-    tables: ['ai_generation_jobs', 'appointments', 'audit_logs', 'chat_conversations', 'consent_logs', 'crawler_hits', 'email_log', 'email_messages', 'event_rsvps', 'mailing_list_subscribers', 'not_found_logs', 'notifications', 'orders', 'plugin_storage', 'site_auth_codes', 'site_invitations', 'site_sessions', 'site_usage_daily', 'starter_installs'],
+    tables: ['ai_generation_jobs', 'appointments', 'audit_logs', 'chat_conversations', 'comments', 'consent_logs', 'crawler_hits', 'email_log', 'email_messages', 'event_rsvps', 'form_submissions', 'gallery_picks', 'mailing_list_subscribers', 'not_found_logs', 'notifications', 'orders', 'plugin_storage', 'site_auth_codes', 'site_invitations', 'site_sessions', 'site_settings', 'site_usage_daily', 'starter_installs'],
     reason: 'Nightly retention clean-up for every site.',
   },
   {

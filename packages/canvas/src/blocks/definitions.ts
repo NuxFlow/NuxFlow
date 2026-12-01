@@ -248,6 +248,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
       { key: 'caption', label: 'Caption', type: 'text', placeholder: 'Optional caption…' },
       { key: 'autoplay', label: 'Autoplay', type: 'toggle' },
       { key: 'muted', label: 'Muted', type: 'toggle', condition: p => Boolean(p.autoplay) },
+      { key: 'clickToLoad', label: 'Load only when clicked (privacy)', type: 'toggle' },
       // Not shown on the page: used for Google's video results (VideoObject and the video sitemap).
       { key: 'title', label: 'Video title (for search engines)', type: 'text', placeholder: 'Defaults to the caption or page title' },
       { key: 'description', label: 'Video description (for search engines)', type: 'textarea', placeholder: 'Defaults to the page description' },
@@ -259,6 +260,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
       caption: '',
       autoplay: false,
       muted: false,
+      clickToLoad: true,
       title: '',
       description: '',
       padding: { top: 16, right: 24, bottom: 16, left: 24, unit: 'px' },

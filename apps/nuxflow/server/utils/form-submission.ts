@@ -31,7 +31,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 /** True when nothing was answered: no value, blank text, or no ticked boxes. */
 function isEmptyAnswer(value: unknown): boolean {
-  return value === undefined || value === null || (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0)
+  return value === undefined || value === null || value === false || (typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0)
 }
 
 /** The answer's shape for its field type, or a problem to show the visitor. */
@@ -54,6 +54,8 @@ function typeProblem(field: FormField, value: unknown): string | null {
     case 'signature':
       // A drawn signature (PNG data URL) or a typed name.
       return typeof value === 'string' && (value.startsWith('data:image/png;base64,') || (!value.startsWith('data:') && value.length <= 200)) ? null : `Please sign "${label}" again.`
+    case 'consent':
+      return typeof value === 'boolean' ? null : `Please confirm "${label}".`
     default:
       return null
   }

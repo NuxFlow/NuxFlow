@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { accentOr, THEME_ON_ACCENT } from '../utils/theme-colors'
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted, computed } from 'vue'
 import type { SpacingValue } from '../types'
 import { safeHref } from '../utils/sanitize-html'
 import { spacingToCss } from '../utils/spacing'
-import { readConsentCookie, writeConsentCookie, isGdprCountry, GDPR_BLOCK_STATE_KEY } from '../utils/consent'
+import { readConsentCookie, writeConsentCookie, isGdprCountry, isGpcEnabled, GDPR_BLOCK_STATE_KEY } from '../utils/consent'
 
 declare const useState: <T>(key: string, init?: () => T) => { value: T }
 declare const useRequestEvent: () => unknown
@@ -70,17 +70,36 @@ const consentCategories = ref({
 // Geolocation state serialized from server SSR to client hydration
 const isGdprZone = useState('is-gdpr-zone', () => {
   if (import.meta.server) {
-    const event = useRequestEvent() as { node: { req: { headers: Record<string, string | string[] | undefined> } } } | null
+    const event = useRequestEvent() as {
+      headers?: { get?: (name: string) => string | null }
+      node?: { req?: { headers?: Record<string, string | string[] | undefined> } }
+    } | null
     if (event) {
-      const headers = event.node.req.headers
-      const country = (headers['cf-ipcountry'] || headers['CF-IPCountry'] || '') as string
+      const h3Country = event.headers?.get?.('cf-ipcountry')
+      const nodeHeaders = event.node?.req?.headers
+      const country = (h3Country || nodeHeaders?.['cf-ipcountry'] || nodeHeaders?.['CF-IPCountry'] || '') as string
       return isGdprCountry(country)
     }
   }
   return true
 })
 
+function reopenFromHash(e: MouseEvent) {
+  const link = (e.target as Element | null)?.closest?.('a[href]')
+  if (!link || !link.getAttribute('href')?.endsWith('#cookie-settings')) return
+  e.preventDefault()
+  const existing = readConsentCookie()
+  consentCategories.value = {
+    necessary: true,
+    analytics: existing?.analytics ?? false,
+    marketing: existing?.marketing ?? false,
+  }
+  showDetails.value = Boolean(existing)
+  isVisible.value = true
+}
+
 onMounted(() => {
+  document.addEventListener('click', reopenFromHash)
   const consent = readConsentCookie()
   if (consent) {
     consentCategories.value = {
@@ -88,20 +107,37 @@ onMounted(() => {
       analytics: consent.analytics,
       marketing: consent.marketing,
     }
+    if (window.location.hash === '#cookie-settings') {
+      showDetails.value = true
+      isVisible.value = true
+    }
     return // Already consented, keep hidden
   }
 
+  if (isGpcEnabled()) {
+    writeConsentCookie(false, false)
+    return
+  }
+
   // Check geolocation targeting before showing the banner
-  if (props.targeting === 'everyone' || isGdprZone.value) {
+  if (props.targeting === 'everyone' || isGdprZone.value || window.location.hash === '#cookie-settings') {
     isVisible.value = true
   }
 })
 
+onUnmounted(() => {
+  if (typeof document !== 'undefined') document.removeEventListener('click', reopenFromHash)
+  useState(GDPR_BLOCK_STATE_KEY, () => false).value = false
+})
+
 function saveConsent(analytics: boolean, marketing: boolean) {
+  const prev = readConsentCookie()
   writeConsentCookie(analytics, marketing)
   consentCategories.value = { necessary: true, analytics, marketing }
   isVisible.value = false
   showDetails.value = false
+  const revoked = Boolean((prev?.analytics && !analytics) || (prev?.marketing && !marketing))
+  if (revoked) window.location.reload()
 }
 
 function accept() {
@@ -139,7 +175,7 @@ const wrapperStyle = computed(() => {
         <div class="flex items-center gap-3 w-full sm:w-auto shrink-0 justify-center flex-wrap sm:flex-nowrap">
           <button
             v-if="declineLabel"
-            class="px-4 py-2 text-xs font-semibold rounded-lg border border-white/20 hover:bg-white/10 transition-colors whitespace-nowrap"
+            class="px-4 py-2 text-xs font-semibold rounded-lg border border-white/25 hover:bg-white/10 transition-colors whitespace-nowrap"
             :style="{ color: textColor }"
             @click="decline"
           >
@@ -147,15 +183,15 @@ const wrapperStyle = computed(() => {
           </button>
           <button
             v-if="showPreferences"
-            class="px-4 py-2 text-xs font-semibold rounded-lg border border-white/20 hover:bg-white/10 transition-colors whitespace-nowrap"
+            class="px-4 py-2 text-xs font-semibold rounded-lg border border-white/25 hover:bg-white/10 transition-colors whitespace-nowrap"
             :style="{ color: textColor }"
             @click="showDetails = !showDetails"
           >
             {{ preferencesLabel || 'Manage Preferences' }}
           </button>
           <button
-            class="px-5 py-2 text-xs font-bold rounded-lg shadow-lg hover:scale-105 transition-transform whitespace-nowrap"
-            :style="{ backgroundColor: accentOr(btnColor), color: btnColor ? '#030712' : THEME_ON_ACCENT }"
+            class="px-4 py-2 text-xs font-semibold rounded-lg border border-white/25 hover:bg-white/10 transition-colors whitespace-nowrap"
+            :style="{ color: textColor }"
             @click="accept"
           >
             {{ acceptLabel }}
