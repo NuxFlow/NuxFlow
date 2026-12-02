@@ -1,5 +1,8 @@
 <p align="center">
-  <img src=".github/assets/nuxflow-banner.png" alt="NuxFlow" width="720" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/nuxflow-logo-horizontal-color-dark.svg" />
+    <img src="docs/brand/nuxflow-logo-horizontal-color.svg" alt="NuxFlow" width="420" />
+  </picture>
 </p>
 
 <h3 align="center">The open-source CMS for the modern, edge-deployed web</h3>
