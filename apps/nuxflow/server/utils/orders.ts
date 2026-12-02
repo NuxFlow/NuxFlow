@@ -53,6 +53,7 @@ export interface NewOrder {
   holdExpiresAt?: string | null
   shippingMinor?: number
   termsAcceptedAt?: string | null
+  downloadConsentAt?: string | null
   stripeSessionId?: string | null
   stripePaymentIntentId?: string | null
   totalMinor?: number
@@ -88,6 +89,7 @@ export async function createOrder(db: Db, siteId: string, input: NewOrder): Prom
         holdExpiresAt: input.holdExpiresAt ?? null,
         shippingMinor: input.shippingMinor ?? 0,
         termsAcceptedAt: input.termsAcceptedAt ?? null,
+        downloadConsentAt: input.downloadConsentAt ?? null,
       }).returning()
     }
     catch (err) {

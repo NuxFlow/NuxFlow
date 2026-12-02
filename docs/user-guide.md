@@ -431,6 +431,7 @@ Two blocks show products on other pages: **Products** (a grid, all products or o
 - **Ask for a phone number:** Stripe's payment page asks for one, and won't continue without it. You'll find it on the order in Admin → Orders, for posted and collected orders alike.
 - **Returns policy page:** the slug of a page you've written. Buyers have to tick a box to say they've read it before paying. In the UK and EU, people buying online can usually cancel within 14 days; NuxFlow gives you the page and the box, not legal advice.
 - **Downloads:** how many times each download link works and for how many days after paying (5 times and 30 days to start with).
+- **Ask download buyers to give up their 14-day right to cancel** (on to start with): in the UK and EU, someone who buys a download can usually cancel within 14 days, even after downloading, unless they agreed to get it straight away and to lose that right. With this on, anyone buying a download ticks a box saying "I want my download now. I understand that once the download starts, I lose my right to cancel." They can't pay without it, their receipt repeats it, and Admin → Orders shows when they ticked it. Turn it off only if you don't sell to the UK or EU. This isn't legal advice.
 
 A **Download** variant needs its file: once the product has been saved, use **Upload file** on that variant in the editor (up to 100 MB). The file is kept privately and only reached through the signed link in the buyer's receipt. Download files count towards your storage.
 

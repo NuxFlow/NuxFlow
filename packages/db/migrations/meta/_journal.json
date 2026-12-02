@@ -36,6 +36,13 @@
       "when": 1796241815283,
       "tag": "0004_furry_black_cat",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796242885163,
+      "tag": "0005_steady_switch",
+      "breakpoints": true
     }
   ]
 }

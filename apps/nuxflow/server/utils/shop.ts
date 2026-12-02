@@ -39,6 +39,7 @@ export const shopConfigSchema = z.object({
   returnsPage: z.string().trim().max(500).regex(/^[a-z0-9-]*$/, "Use the page's slug, such as returns"),
   downloadLimit: z.number().int().min(1).max(100),
   downloadDays: z.number().int().min(1).max(3650),
+  downloadConsent: z.boolean(),
 })
 
 export type ShopConfig = z.infer<typeof shopConfigSchema>

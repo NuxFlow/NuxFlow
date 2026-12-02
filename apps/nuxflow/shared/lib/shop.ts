@@ -63,6 +63,11 @@ export interface ShopSettings {
   /** Times each download link works, and for how many days after paying. */
   downloadLimit: number
   downloadDays: number
+  /**
+   * Download buyers tick a box: they want it now and lose their right to cancel once it starts.
+   * UK/EU rules for digital content; without it they may cancel for 14 days even after downloading.
+   */
+  downloadConsent: boolean
 }
 
 export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
@@ -84,9 +89,13 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   returnsPage: '',
   downloadLimit: 5,
   downloadDays: 30,
+  downloadConsent: true,
 }
 
 /** Most of one variant in a basket, and most lines in one. */
+/** The box a download buyer ticks (also confirmed in their receipt). */
+export const DOWNLOAD_CONSENT_TEXT = 'I want my download now. I understand that once the download starts, I lose my right to cancel.'
+
 export const MAX_LINE_QUANTITY = 20
 export const MAX_BASKET_LINES = 50
 

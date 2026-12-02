@@ -337,6 +337,7 @@ async function confirmRefund() {
             <p class="font-medium">{{ detail.order.name || 'No name given' }}</p>
             <p class="text-sm text-gray-500">{{ detail.order.email || 'No email' }}</p>
             <p v-if="detail.order.phone" class="text-sm text-gray-500">{{ detail.order.phone }}</p>
+            <p v-if="detail.order.downloadConsentAt" class="text-xs text-gray-500">Agreed to get downloads straight away and lose the right to cancel, {{ formatLocalDateTime(detail.order.downloadConsentAt) }}</p>
           </div>
 
           <div v-if="detail.order.fulfilment === 'collect' && detail.order.collectAt" class="text-sm">
