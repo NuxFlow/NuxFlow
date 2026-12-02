@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { addToBasket, basketTotals, MAX_LINE_QUANTITY, optionCombinations, priceLabel, productProblem, sameOptions, stockMessage, stockState, variantLabel } from '../../shared/lib/shop'
+import { addToBasket, basketTotals, deliveryOptionsFor, deliveryOptionsProblem, deliveryPrice, legacyDeliveryOption, MAX_LINE_QUANTITY, optionCombinations, priceLabel, productProblem, sameOptions, stockMessage, stockState, variantLabel } from '../../shared/lib/shop'
 
 const v = (options: string[], over: Partial<{ sku: string | null; priceMinor: number; compareAtMinor: number | null }> = {}) => ({ options, sku: null, priceMinor: 1000, compareAtMinor: null, ...over })
 
@@ -50,13 +50,51 @@ describe('prices and stock shown', () => {
 })
 
 describe('the basket', () => {
-  const shipping = { shippingRateMinor: 395, freeShippingOverMinor: 5000 }
+  const shipping = { rateMinor: 395, perKgMinor: 0, freeOverMinor: 5000 }
 
   it('charges delivery only when something is posted, and not over the free threshold', () => {
-    expect(basketTotals([{ quantity: 2, unitMinor: 1000, isDigital: false }], shipping)).toEqual({ subtotalMinor: 2000, needsShipping: true, shippingMinor: 395 })
+    expect(basketTotals([{ quantity: 2, unitMinor: 1000, isDigital: false }], shipping)).toEqual({ subtotalMinor: 2000, needsShipping: true, shippingMinor: 395, weightGrams: 0 })
     expect(basketTotals([{ quantity: 5, unitMinor: 1000, isDigital: false }], shipping)).toMatchObject({ shippingMinor: 0 })
-    expect(basketTotals([{ quantity: 1, unitMinor: 800, isDigital: true }], shipping)).toEqual({ subtotalMinor: 800, needsShipping: false, shippingMinor: 0 })
-    expect(basketTotals([{ quantity: 1, unitMinor: 9000, isDigital: false }], { shippingRateMinor: 395, freeShippingOverMinor: null })).toMatchObject({ shippingMinor: 395 })
+    expect(basketTotals([{ quantity: 1, unitMinor: 800, isDigital: true }], shipping)).toEqual({ subtotalMinor: 800, needsShipping: false, shippingMinor: 0, weightGrams: 0 })
+    expect(basketTotals([{ quantity: 1, unitMinor: 9000, isDigital: false }], { rateMinor: 395, perKgMinor: 0, freeOverMinor: null })).toMatchObject({ shippingMinor: 395 })
+    expect(basketTotals([{ quantity: 1, unitMinor: 9000, isDigital: false }], null)).toMatchObject({ needsShipping: true, shippingMinor: 0 })
+  })
+
+  it('adds each started kilogram of what is posted, downloads weighing nothing', () => {
+    const byWeight = { rateMinor: 300, perKgMinor: 150, freeOverMinor: null }
+    const totals = basketTotals([
+      { quantity: 3, unitMinor: 1000, isDigital: false, weightGrams: 400 },
+      { quantity: 1, unitMinor: 500, isDigital: true, weightGrams: 5000 },
+      { quantity: 1, unitMinor: 500, isDigital: false, weightGrams: null },
+    ], byWeight)
+    expect(totals).toMatchObject({ weightGrams: 1200, shippingMinor: 300 + 2 * 150 })
+    expect(deliveryPrice(byWeight, 0, 0)).toBe(300)
+    expect(deliveryPrice(byWeight, 0, 1000)).toBe(450)
+    expect(deliveryPrice(byWeight, 0, 1001)).toBe(600)
+  })
+
+  it('offers each country only its own delivery options, and checks every country has one', () => {
+    const shop = {
+      shippingCountries: ['GB', 'US', 'IE'],
+      deliveryOptions: [
+        { id: 'uk', label: 'Standard', countries: ['GB'], rateMinor: 395, perKgMinor: 0, freeOverMinor: null },
+        { id: 'express', label: 'Express', countries: ['GB'], rateMinor: 995, perKgMinor: 0, freeOverMinor: null },
+        { id: 'world', label: 'International', countries: ['US', 'IE'], rateMinor: 1500, perKgMinor: 0, freeOverMinor: null },
+      ],
+    }
+    expect(deliveryOptionsFor(shop, 'GB').map(o => o.id)).toEqual(['uk', 'express'])
+    expect(deliveryOptionsFor(shop, 'US').map(o => o.id)).toEqual(['world'])
+    expect(deliveryOptionsFor(shop, 'FR')).toEqual([])
+    expect(deliveryOptionsProblem(shop)).toBeNull()
+    expect(deliveryOptionsProblem({ ...shop, shippingCountries: ['GB', 'US', 'IE', 'FR'] })).toMatch(/No delivery option covers FR/)
+    expect(deliveryOptionsProblem({ ...shop, shippingCountries: ['GB'] })).toMatch(/isn't one of the countries you post to/)
+    expect(deliveryOptionsProblem({ shippingCountries: ['GB'], deliveryOptions: [shop.deliveryOptions[0]!, shop.deliveryOptions[0]!] })).toMatch(/same id/)
+  })
+
+  it('reads an older shop\'s one flat delivery price as its one option', () => {
+    expect(legacyDeliveryOption({ shippingLabel: 'Royal Mail', shippingRateMinor: 395, freeShippingOverMinor: 5000 }))
+      .toEqual({ id: 'standard', label: 'Royal Mail', countries: [], rateMinor: 395, perKgMinor: 0, freeOverMinor: 5000 })
+    expect(legacyDeliveryOption({})).toBeNull()
   })
 
   it('merges the same variant into one line, within the most allowed', () => {

@@ -28,6 +28,24 @@ export interface ProductVariantData {
   isActive: boolean
 }
 
+/** One way of posting an order, with its own price and countries. */
+export interface DeliveryOption {
+  /** Made by Admin → Shop; kept so a basket's choice survives a settings change. */
+  id: string
+  /** "Standard delivery", "Express", "International". */
+  label: string
+  /** Where it's offered, from the shop's countries. Empty: all of them. */
+  countries: string[]
+  /** The price per order, minor units. */
+  rateMinor: number
+  /** Added for each started kilogram of the order's weight (variants' weights). 0: weight doesn't matter. */
+  perKgMinor: number
+  /** Free from this subtotal up. Null: never free. */
+  freeOverMinor: number | null
+}
+
+export const MAX_DELIVERY_OPTIONS = 10
+
 export interface ShopSettings {
   enabled: boolean
   /** ISO code, upper case: every price in the shop is in it. */
@@ -38,12 +56,11 @@ export interface ShopSettings {
   stripeTax: boolean
   /** Two-letter country codes posted to. Empty: posted goods can't be bought. */
   shippingCountries: string[]
-  /** What the one delivery option is called at checkout. */
-  shippingLabel: string
-  /** Its price per order, minor units. */
-  shippingRateMinor: number
-  /** Free delivery from this subtotal up. Null: never free. */
-  freeShippingOverMinor: number | null
+  /**
+   * The ways an order can be posted, offered at checkout to the customer's country. Every
+   * country in `shippingCountries` has at least one (deliveryOptionsProblem()).
+   */
+  deliveryOptions: DeliveryOption[]
   /** Click and collect: customers can collect posted goods instead (shop-collection.ts). */
   collectionEnabled: boolean
   /** What collecting is called at checkout. */
@@ -92,9 +109,7 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   pricesIncludeTax: true,
   stripeTax: false,
   shippingCountries: ['GB'],
-  shippingLabel: 'Standard delivery',
-  shippingRateMinor: 0,
-  freeShippingOverMinor: null,
+  deliveryOptions: [{ id: 'standard', label: 'Standard delivery', countries: [], rateMinor: 0, perKgMinor: 0, freeOverMinor: null }],
   collectionEnabled: false,
   collectionLabel: 'Collect in person',
   collectionInstructions: '',
@@ -127,6 +142,8 @@ export interface BasketLine {
   quantity: number
   unitMinor: number
   isDigital: boolean
+  /** Each one's weight, for delivery priced by weight. Null or missing: 0. */
+  weightGrams?: number | null
 }
 
 export interface BasketTotals {
@@ -135,14 +152,58 @@ export interface BasketTotals {
   needsShipping: boolean
   /** Delivery for the whole order; tax is added by Stripe where the shop collects it. */
   shippingMinor: number
+  /** What's posted weighs this much (downloads and unweighed items count 0). */
+  weightGrams: number
 }
 
-/** A basket's money before tax: what Stripe is asked to charge for goods and delivery. */
-export function basketTotals(lines: readonly BasketLine[], shipping: Pick<ShopSettings, 'shippingRateMinor' | 'freeShippingOverMinor'>): BasketTotals {
+/**
+ * A basket's money before tax: what Stripe is asked to charge for goods and delivery.
+ * `delivery` is the option the customer chose (null: collected, or nowhere to post to).
+ */
+export function basketTotals(lines: readonly BasketLine[], delivery: Pick<DeliveryOption, 'rateMinor' | 'perKgMinor' | 'freeOverMinor'> | null): BasketTotals {
   const subtotalMinor = lines.reduce((sum, l) => sum + l.unitMinor * l.quantity, 0)
-  const needsShipping = lines.some(l => !l.isDigital)
-  const free = shipping.freeShippingOverMinor !== null && subtotalMinor >= shipping.freeShippingOverMinor
-  return { subtotalMinor, needsShipping, shippingMinor: needsShipping && !free ? shipping.shippingRateMinor : 0 }
+  const posted = lines.filter(l => !l.isDigital)
+  const needsShipping = posted.length > 0
+  const weightGrams = posted.reduce((sum, l) => sum + Math.max(0, l.weightGrams ?? 0) * l.quantity, 0)
+  return { subtotalMinor, needsShipping, weightGrams, shippingMinor: needsShipping && delivery ? deliveryPrice(delivery, subtotalMinor, weightGrams) : 0 }
+}
+
+/** One option's price for an order: free over its threshold, else its rate plus each started kilogram. */
+export function deliveryPrice(option: Pick<DeliveryOption, 'rateMinor' | 'perKgMinor' | 'freeOverMinor'>, subtotalMinor: number, weightGrams: number): number {
+  if (option.freeOverMinor !== null && subtotalMinor >= option.freeOverMinor) return 0
+  return option.rateMinor + option.perKgMinor * Math.ceil(Math.max(0, weightGrams) / 1000)
+}
+
+/** The options offered to a country the shop posts to (none for anywhere else). */
+export function deliveryOptionsFor(shop: Pick<ShopSettings, 'shippingCountries' | 'deliveryOptions'>, country: string): DeliveryOption[] {
+  if (!shop.shippingCountries.includes(country)) return []
+  return shop.deliveryOptions.filter(o => o.countries.length === 0 || o.countries.includes(country))
+}
+
+/** Why these delivery settings can't be saved, in words for Admin → Shop; null when they can. */
+export function deliveryOptionsProblem(shop: Pick<ShopSettings, 'shippingCountries' | 'deliveryOptions'>): string | null {
+  const ids = new Set<string>()
+  for (const option of shop.deliveryOptions) {
+    if (ids.has(option.id)) return 'Two delivery options have the same id.'
+    ids.add(option.id)
+    const elsewhere = option.countries.find(c => !shop.shippingCountries.includes(c))
+    if (elsewhere) return `"${option.label}" is for ${elsewhere}, which isn't one of the countries you post to.`
+  }
+  const uncovered = shop.shippingCountries.find(c => deliveryOptionsFor(shop, c).length === 0)
+  if (uncovered) return `No delivery option covers ${uncovered}. Add one, or leave an option's countries empty to cover them all.`
+  return null
+}
+
+/**
+ * The single flat delivery price older shops saved (`shippingLabel`, `shippingRateMinor`,
+ * `freeShippingOverMinor`) as a delivery option, so they keep charging what they did.
+ */
+export function legacyDeliveryOption(stored: Record<string, unknown>): DeliveryOption | null {
+  const rate = stored.shippingRateMinor
+  if (typeof rate !== 'number' || !Number.isInteger(rate) || rate < 0) return null
+  const label = typeof stored.shippingLabel === 'string' && stored.shippingLabel.trim() ? stored.shippingLabel.trim().slice(0, 100) : 'Standard delivery'
+  const free = stored.freeShippingOverMinor
+  return { id: 'standard', label, countries: [], rateMinor: rate, perKgMinor: 0, freeOverMinor: typeof free === 'number' && Number.isInteger(free) && free >= 0 ? free : null }
 }
 
 /** Adds a variant to a stored basket, merging with a line already there, within the limits. */

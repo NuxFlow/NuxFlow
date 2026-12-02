@@ -2,7 +2,7 @@ import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { and, eq, gt, inArray, isNotNull, lt, sql } from 'drizzle-orm'
 import { contentItems, contentTypes, orderLines, orders, productVariants } from '@nuxflow/db/schema'
-import { basketTotals, DOWNLOAD_CONSENT_TEXT, MAX_BASKET_LINES, MAX_LINE_QUANTITY, variantLabel, type ShopSettings } from '../../shared/lib/shop'
+import { basketTotals, deliveryOptionsFor, deliveryPrice, DOWNLOAD_CONSENT_TEXT, type DeliveryOption, MAX_BASKET_LINES, MAX_LINE_QUANTITY, variantLabel, type ShopSettings } from '../../shared/lib/shop'
 import { chargeTooSmallProblem, formatMoney } from '../../shared/lib/money'
 import { useDb, type Db } from './db'
 import { requireSiteId } from './site-context'
@@ -66,6 +66,7 @@ export async function priceBasket(db: Db, siteId: string, lines: readonly Basket
         options: productVariants.options,
         priceMinor: productVariants.priceMinor,
         stock: productVariants.stock,
+        weightGrams: productVariants.weightGrams,
         kind: productVariants.kind,
         isActive: productVariants.isActive,
         imageUrl: productVariants.imageUrl,
@@ -86,7 +87,7 @@ export async function priceBasket(db: Db, siteId: string, lines: readonly Basket
     const row = rows.find(r => r.variantId === line.variantId)
     const quantity = Math.min(MAX_LINE_QUANTITY, Math.max(1, Math.floor(line.quantity)))
     if (!row || row.status !== 'published' || row.visibility !== 'public' || !row.isActive) {
-      return { variantId: line.variantId, productId: '', title: 'This item', label: '', path: '/', image: null, unitMinor: 0, quantity, isDigital: false, stock: 0, problem: 'This isn\'t on sale any more.' }
+      return { variantId: line.variantId, productId: '', title: 'This item', label: '', path: '/', image: null, unitMinor: 0, quantity, isDigital: false, stock: 0, weightGrams: null, problem: 'This isn\'t on sale any more.' }
     }
     const isDigital = row.kind === 'digital'
     let problem: string | null = null
@@ -104,24 +105,36 @@ export async function priceBasket(db: Db, siteId: string, lines: readonly Basket
       isDigital,
       // Downloads never run out.
       stock: isDigital ? null : row.stock,
+      weightGrams: isDigital ? null : row.weightGrams,
       problem,
     }
   })
 }
 
-function shippingSettings(shop: ShopSettings) {
-  return { shippingRateMinor: shop.shippingRateMinor, freeShippingOverMinor: shop.freeShippingOverMinor }
+/** Where a basket is posted and how: the country asked for (else the shop's first) and the option asked for (else that country's first). */
+export interface DeliveryChoice {
+  country?: string
+  deliveryId?: string
+}
+
+function chooseDelivery(shop: ShopSettings, choice: DeliveryChoice = {}): { country: string | null; options: DeliveryOption[]; option: DeliveryOption | null } {
+  const asked = choice.country?.toUpperCase()
+  const country = asked && shop.shippingCountries.includes(asked) ? asked : (shop.shippingCountries[0] ?? null)
+  const options = country ? deliveryOptionsFor(shop, country) : []
+  const option = options.find(o => o.id === choice.deliveryId) ?? options[0] ?? null
+  return { country, options, option }
 }
 
 /** What the basket page shows: today's prices, problems per line, and the totals before tax. */
-export async function quoteBasket(event: H3Event, lines: readonly BasketRequestLine[]): Promise<BasketQuote> {
+export async function quoteBasket(event: H3Event, lines: readonly BasketRequestLine[], choice: DeliveryChoice = {}): Promise<BasketQuote> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const [shop, site, paymentsReady] = await Promise.all([getShopSettings(event), getSiteInfo(event, siteId), bookingPaymentsReady(event)])
   const locale = site?.locale || 'en'
   const priced = await priceBasket(db, siteId, lines.slice(0, MAX_BASKET_LINES), locale)
   const sellable = priced.filter(l => !l.problem)
-  const totals = basketTotals(sellable, shippingSettings(shop))
+  const delivery = chooseDelivery(shop, choice)
+  const totals = basketTotals(sellable, delivery.option)
   const money = (minor: number) => formatMoney(minor, shop.currency, locale)
   const free = isFreeDownloads(sellable, priced.length, totals.subtotalMinor)
   return {
@@ -136,6 +149,17 @@ export async function quoteBasket(event: H3Event, lines: readonly BasketRequestL
     taxAtCheckout: shop.stripeTax && !shop.pricesIncludeTax,
     cannotShip: totals.needsShipping && shop.shippingCountries.length === 0 && !shop.collectionEnabled,
     canDeliver: shop.shippingCountries.length > 0,
+    delivery: totals.needsShipping && delivery.country
+      ? {
+          countries: shop.shippingCountries,
+          country: delivery.country,
+          options: delivery.options.map((o) => {
+            const priceMinor = deliveryPrice(o, totals.subtotalMinor, totals.weightGrams)
+            return { id: o.id, label: o.label, priceMinor, price: priceMinor ? money(priceMinor) : 'Free' }
+          }),
+          optionId: delivery.option?.id ?? null,
+        }
+      : null,
     collection: totals.needsShipping && shop.collectionEnabled
       ? { label: shop.collectionLabel, instructions: shop.collectionInstructions, days: await collectionChoices(event, shop, locale) }
       : null,
@@ -212,6 +236,9 @@ export interface ShopCheckoutRequest {
   /** Posted goods: sent, or collected at `collectAt` (one of collectionChoices()). */
   fulfilment?: 'delivery' | 'collect'
   collectAt?: string
+  /** Posted goods: the country they go to and the delivery option (quoteBasket()'s choices). */
+  country?: string
+  deliveryId?: string
 }
 
 /** The days and times this shop's orders can be collected, from now. */
@@ -287,7 +314,8 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
   const problem = priced.find(l => l.problem)
   if (problem) conflict(`${problem.title}${problem.label ? ` (${problem.label})` : ''}: ${problem.problem}`, { variantId: problem.variantId })
 
-  const delivered = basketTotals(priced, shippingSettings(shop))
+  const delivery = chooseDelivery(shop, { country: input.country, deliveryId: input.deliveryId })
+  const delivered = basketTotals(priced, delivery.option)
   const free = isFreeDownloads(priced, priced.length, delivered.subtotalMinor)
   if (free && !input.email) validationError('Please give your email address, so we can send your download.')
   if (!free && !(await bookingPaymentsReady(event))) httpError({ status: 503, message: 'Online payments aren\'t available right now.' })
@@ -300,6 +328,12 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
   }
   else if (delivered.needsShipping && !shop.shippingCountries.length) {
     conflict(shop.collectionEnabled ? 'Please choose a time to collect your order.' : 'This shop isn\'t posting anything at the moment.')
+  }
+  else if (delivered.needsShipping) {
+    // The basket page may be older than a settings change: say so rather than charge another price.
+    if (input.country && input.country.toUpperCase() !== delivery.country) conflict('This shop doesn\'t post to that country. Please choose another.', { code: 'delivery_changed' })
+    if (input.deliveryId && input.deliveryId !== delivery.option?.id) conflict('That delivery option isn\'t available any more. Please choose another.', { code: 'delivery_changed' })
+    if (!delivery.option) conflict('This shop isn\'t posting to that country at the moment.')
   }
   const totals = collecting ? { ...delivered, shippingMinor: 0 } : delivered
   if (shop.returnsPage && !input.acceptedTerms) validationError('Please confirm you\'ve read the returns policy.')
@@ -334,6 +368,11 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
     await db.update(orders).set({ fulfilment: 'collect', collectAt: input.collectAt!, updatedAt: new Date().toISOString() })
       .where(and(eq(orders.id, order.id), eq(orders.siteId, siteId)))
   }
+  else if (delivered.needsShipping && delivery.option) {
+    // Who packs it needs to know whether it was paid to go express.
+    await db.update(orders).set({ deliveryMethod: delivery.option.label, updatedAt: new Date().toISOString() })
+      .where(and(eq(orders.id, order.id), eq(orders.siteId, siteId)))
+  }
 
   const lines = await getOrderLines(db, siteId, order.id)
   for (const line of lines) {
@@ -362,7 +401,8 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
         return { name: l.title, description: l.label || undefined, image: image && /^https:\/\//.test(image) ? image : undefined, unitMinor: l.unitMinor, quantity: l.quantity }
       }),
       // Collected orders aren't posted, so Stripe asks for no address.
-      shipping: totals.needsShipping && !collecting ? { countries: shop.shippingCountries, label: shop.shippingLabel, amountMinor: totals.shippingMinor } : null,
+      // Only the country priced here: Stripe can't change the price if another address is typed.
+      shipping: totals.needsShipping && !collecting && delivery.country && delivery.option ? { countries: [delivery.country], label: delivery.option.label, amountMinor: totals.shippingMinor } : null,
       automaticTax: shop.stripeTax,
       pricesIncludeTax: shop.pricesIncludeTax,
       successUrl,
@@ -741,7 +781,7 @@ export async function sendOrderConfirmation(event: H3Event, order: OrderRow): Pr
     ...(fresh.paidAt ? [`Order date: ${formatOrderDate(fresh.paidAt, locale, site?.timezone)}`] : []),
     ...lines.map(l => `${l.quantity} × ${l.name}${l.description ? ` (${l.description})` : ''}: ${money(l.totalMinor)}`),
     ...(fresh.discountMinor ? [`${discountLabel(fresh.discountCode)}: −${money(fresh.discountMinor)}`] : []),
-    ...(fresh.shippingMinor ? [`Delivery: ${money(fresh.shippingMinor)}`] : []),
+    ...(fresh.shippingMinor ? [`Delivery${fresh.deliveryMethod ? ` (${fresh.deliveryMethod})` : ''}: ${money(fresh.shippingMinor)}`] : []),
     ...(fresh.taxMinor ? [`Tax: ${money(fresh.taxMinor)}`] : []),
     fresh.provider === 'free' ? 'Total: free' : `Total paid: ${money(fresh.totalMinor)}`,
     ...(address ? [`Posting to: ${[address.name, address.line1, address.line2, address.city, address.state, address.postalCode, address.country].filter(Boolean).join(', ')}`] : []),
@@ -824,6 +864,7 @@ export async function customerOrderView(event: H3Event, orderId: string, token: 
     subtotal: money(order.subtotalMinor),
     discount: order.discountMinor ? { label: discountLabel(order.discountCode), amount: `−${money(order.discountMinor)}` } : null,
     shipping: order.shippingMinor ? money(order.shippingMinor) : null,
+    deliveryMethod: order.fulfilment === 'collect' ? null : order.deliveryMethod,
     tax: order.taxMinor ? money(order.taxMinor) : null,
     total: money(order.totalMinor),
     refunded: order.refundedMinor ? money(order.refundedMinor) : null,

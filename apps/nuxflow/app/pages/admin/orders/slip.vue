@@ -53,7 +53,7 @@ function printSlip() {
             <p v-if="data.order.collectAt">{{ formatCollectAt(data.order.collectAt) }}</p>
           </template>
           <template v-else>
-            <p class="font-semibold">Deliver to</p>
+            <p class="font-semibold">Deliver to<template v-if="data.order.deliveryMethod"> · {{ data.order.deliveryMethod }}</template></p>
             <p v-for="(part, i) in address" :key="i">{{ part }}</p>
           </template>
         </div>

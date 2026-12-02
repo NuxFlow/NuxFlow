@@ -285,7 +285,7 @@ export async function collectUserData(db: Db, userId: string, userEmail?: string
     db.select({
       id: orders.id, siteId: orders.siteId, number: orders.number, status: orders.status,
       email: orders.email, name: orders.name, currency: orders.currency, totalMinor: orders.totalMinor,
-      shippingAddress: orders.shippingAddress, fulfilment: orders.fulfilment, collectAt: orders.collectAt,
+      shippingAddress: orders.shippingAddress, fulfilment: orders.fulfilment, deliveryMethod: orders.deliveryMethod, collectAt: orders.collectAt,
       paidAt: orders.paidAt, createdAt: orders.createdAt,
     }).from(orders).where(email ? or(eq(orders.userId, userId), eq(orders.email, email)) : eq(orders.userId, userId)).limit(EXPORT_ROW_LIMIT),
 

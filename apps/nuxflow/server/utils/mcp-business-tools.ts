@@ -283,6 +283,7 @@ async function getOrder(args: unknown, ctx: McpToolContext): Promise<McpToolResu
     customerNote: order.customerNote ?? undefined,
     downloadConsentAt: order.downloadConsentAt ?? undefined,
     shipping: money(order.shippingMinor, c),
+    deliveryMethod: order.deliveryMethod ?? undefined,
     tax: money(order.taxMinor, c),
     total: money(order.totalMinor, c),
     refunded: money(order.refundedMinor, c),
