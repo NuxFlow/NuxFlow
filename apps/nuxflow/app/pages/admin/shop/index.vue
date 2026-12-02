@@ -26,6 +26,9 @@ const form = reactive({
   collectionDays: 3,
   discountCodes: false,
   askPhone: false,
+  askNote: false,
+  lowStockAt: 3,
+  noteLabel: 'Gift message or delivery note',
   receiptName: '',
   receiptAddress: '',
   vatNumber: '',
@@ -57,6 +60,9 @@ watch(() => data.value?.settings, (s) => {
     collectionDays: s.collectionDays,
     discountCodes: s.discountCodes,
     askPhone: s.askPhone,
+    askNote: s.askNote,
+    lowStockAt: s.lowStockAt,
+    noteLabel: s.noteLabel,
     receiptName: s.receiptName,
     receiptAddress: s.receiptAddress,
     vatNumber: s.vatNumber,
@@ -102,6 +108,9 @@ async function saveSettings() {
       collectionDays: Number(form.collectionDays) || 0,
       discountCodes: form.discountCodes,
       askPhone: form.askPhone,
+      askNote: form.askNote,
+      lowStockAt: Math.max(0, Math.round(Number(form.lowStockAt) || 0)),
+      noteLabel: form.noteLabel.trim() || 'Gift message or delivery note',
       receiptName: form.receiptName.trim(),
       receiptAddress: form.receiptAddress.trim(),
       vatNumber: form.vatNumber.trim(),
@@ -213,6 +222,15 @@ async function saveSettings() {
           </UFormField>
           <UFormField hint="Stripe's payment page asks for one and won't continue without it. You'll see it on the order, which helps couriers and collections.">
             <USwitch v-model="form.askPhone" label="Ask for a phone number" />
+          </UFormField>
+          <UFormField hint="An optional box on Stripe's payment page, up to 255 characters. You'll see it on the order and the packing slip, and it's repeated in their receipt.">
+            <USwitch v-model="form.askNote" label="Let customers add a note" />
+          </UFormField>
+          <UFormField v-if="form.askNote" label="Label for the note box" hint="Up to 50 characters"><UInput v-model="form.noteLabel" maxlength="50" class="w-full sm:w-80" /></UFormField>
+
+          <h2 class="font-semibold pt-2">Stock</h2>
+          <UFormField label="Tell me when stock falls to" hint="Admins get a notification (and an email, unless they've turned it off in their account) when an order takes a product to this many or fewer, and when it sells out. 0 turns it off.">
+            <UInput v-model.number="form.lowStockAt" type="number" min="0" max="100000" class="w-32" />
           </UFormField>
 
           <h2 class="font-semibold pt-2">On receipts</h2>

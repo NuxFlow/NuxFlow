@@ -2,10 +2,14 @@ import type { H3Event } from 'h3'
 import { and, desc, eq, inArray, isNull, like, or, sql, type SQL } from 'drizzle-orm'
 import { orderLines, orderRefunds, orders } from '@nuxflow/db/schema'
 import { useDb } from './db'
+import { IN_LIST_CHUNK } from './db-helpers'
+import { chunk } from '../../shared/lib/array'
+import { csvField } from './mailing-list'
+import { currencyDecimals, fromMinorUnits } from '../../shared/lib/money'
 import { requireSiteId } from './site-context'
 import { applyRefundToRecords } from './booking-webhooks'
 import { getOrderLines, PAID_STATUSES, refundPayment, type OrderLineKind, type OrderRow, type OrderStatus } from './orders'
-import { sendOrderConfirmation, sendOrderSentEmail } from './shop-checkout'
+import { restockOrder, sendOrderConfirmation, sendOrderSentEmail } from './shop-checkout'
 
 /** Admin → Orders: the list, one order, and refunds from there. */
 
@@ -46,12 +50,13 @@ export async function listOrders(event: H3Event, q: OrderListQuery) {
     db.select().from(orders).where(where).orderBy(desc(orders.createdAt), desc(orders.id)).limit(q.limit).offset(q.offset),
     db.select({ total: sql<number>`count(*)` }).from(orders).where(where),
   ])
-  const lines = rows.length
-    ? await db.select({ orderId: orderLines.orderId, kind: orderLines.kind, name: orderLines.name, quantity: orderLines.quantity, isDigital: orderLines.isDigital })
-        .from(orderLines)
-        .where(and(eq(orderLines.siteId, siteId), inArray(orderLines.orderId, rows.map(r => r.id))))
-        .orderBy(orderLines.sortOrder)
-    : []
+  // In parts: D1 takes at most 100 bound values a statement, and a page can hold 200 orders.
+  const lines = (await Promise.all(chunk(rows.map(r => r.id), IN_LIST_CHUNK).map(ids =>
+    db.select({ orderId: orderLines.orderId, kind: orderLines.kind, name: orderLines.name, quantity: orderLines.quantity, isDigital: orderLines.isDigital })
+      .from(orderLines)
+      .where(and(eq(orderLines.siteId, siteId), inArray(orderLines.orderId, ids)))
+      .orderBy(orderLines.sortOrder),
+  ))).flat()
   return {
     total: Number(total),
     orders: rows.map(order => ({
@@ -92,9 +97,10 @@ export function refundConsequences(lines: { kind: OrderLineKind }[]): string[] {
 
 /**
  * A refund from the Orders page, of the whole of what's left or part of it. What the order
- * bought follows, exactly as for a refund made in Stripe's dashboard.
+ * bought follows, exactly as for a refund made in Stripe's dashboard. With `restock`, a full
+ * refund also puts its posted goods back in stock (left off when they weren't sent back).
  */
-export async function refundOrder(event: H3Event, id: string, opts: { amountMinor?: number; reason?: string; userId: string }): Promise<OrderRow> {
+export async function refundOrder(event: H3Event, id: string, opts: { amountMinor?: number; reason?: string; userId: string; restock?: boolean }): Promise<OrderRow & { restocked: number }> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const order = await db.query.orders.findFirst({ where: and(eq(orders.id, id), eq(orders.siteId, siteId)) })
@@ -125,7 +131,9 @@ export async function refundOrder(event: H3Event, id: string, opts: { amountMino
   const after = await db.query.orders.findFirst({ where: and(eq(orders.id, id), eq(orders.siteId, siteId)) })
   const refundedMinor = Math.max(after?.refundedMinor ?? 0, order.refundedMinor + amount)
   await applyRefundToRecords(event, order.stripePaymentIntentId, { refundedMinor, paymentMinor: order.totalMinor, currency: order.currency })
-  return after ?? order
+  // Only a full refund: a part refund doesn't say which items came back.
+  const restocked = opts.restock && amount === left ? await restockOrder(event, id) : 0
+  return { ...(after ?? order), restocked }
 }
 
 /** Saves an internal staff note on an order (blank clears it). */
@@ -221,6 +229,41 @@ export async function unmarkOrderFulfilled(event: H3Event, id: string): Promise<
     .returning()
   if (!updated) notFound('That order was not found.')
   return updated
+}
+
+/** The most orders one CSV export holds. */
+export const ORDER_EXPORT_LIMIT = 5000
+
+/**
+ * Admin → Orders → Download CSV: the orders the list is showing (same filter, kind and
+ * search), newest first, one row per order, amounts as decimals in the order's currency.
+ */
+export async function ordersCsv(event: H3Event, q: Omit<OrderListQuery, 'limit' | 'offset'>): Promise<{ csv: string; rows: number }> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const { orders: rows } = await listOrders(event, { ...q, limit: ORDER_EXPORT_LIMIT, offset: 0 })
+  const ids = rows.map(r => r.id)
+  const lines: { orderId: string; name: string; description: string | null; quantity: number }[] = []
+  for (const part of chunk(ids, IN_LIST_CHUNK)) {
+    lines.push(...await db.select({ orderId: orderLines.orderId, name: orderLines.name, description: orderLines.description, quantity: orderLines.quantity })
+      .from(orderLines)
+      .where(and(eq(orderLines.siteId, siteId), inArray(orderLines.orderId, part)))
+      .orderBy(orderLines.sortOrder))
+  }
+  const amount = (minor: number, currency: string) => fromMinorUnits(minor, currency).toFixed(currencyDecimals(currency))
+  const header = ['order', 'status', 'paid_at', 'created_at', 'name', 'email', 'phone', 'items', 'currency', 'subtotal', 'discount', 'discount_code', 'delivery', 'tax', 'total', 'refunded', 'fulfilment', 'collect_at', 'ship_name', 'ship_line1', 'ship_line2', 'ship_city', 'ship_region', 'ship_postcode', 'ship_country', 'sent_at', 'tracking_number', 'tracking_url', 'customer_note']
+  const body = rows.map((o) => {
+    const items = lines.filter(l => l.orderId === o.id).map(l => `${l.quantity} x ${l.name}${l.description ? ` (${l.description})` : ''}`).join('; ')
+    const a = o.shippingAddress
+    return [
+      String(o.number), o.status, o.paidAt, o.createdAt, o.name, o.email, o.phone, items, o.currency,
+      amount(o.subtotalMinor, o.currency), amount(o.discountMinor, o.currency), o.discountCode, amount(o.shippingMinor, o.currency),
+      amount(o.taxMinor, o.currency), amount(o.totalMinor, o.currency), amount(o.refundedMinor, o.currency),
+      o.fulfilment, o.collectAt, a?.name, a?.line1, a?.line2, a?.city, a?.state, a?.postalCode, a?.country,
+      o.fulfilledAt, o.trackingNumber, o.trackingUrl, o.customerNote,
+    ].map(v => csvField(v ?? null)).join(',')
+  })
+  return { csv: `${header.join(',')}\r\n${body.map(l => `${l}\r\n`).join('')}`, rows: rows.length }
 }
 
 /** Customer list aggregated from paid orders on this site. */

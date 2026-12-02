@@ -357,6 +357,7 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
       expiresInMinutes: CHECKOUT_MINUTES,
       allowPromotionCodes: shop.discountCodes,
       collectPhone: shop.askPhone,
+      noteLabel: shop.askNote ? shop.noteLabel : undefined,
     })
     if (!session.url) throw new Error('Stripe returned no checkout address')
     await db.update(orders).set({ stripeSessionId: session.id, updatedAt: new Date().toISOString() }).where(and(eq(orders.id, order.id), eq(orders.siteId, siteId)))
@@ -378,6 +379,7 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
 // ── After Stripe ────────────────────────────────────────────────────────────
 
 interface StripeShopSession extends StripeCheckoutSession {
+  custom_fields?: { key: string; text?: { value?: string | null } | null }[] | null
   shipping_details?: { name?: string | null; phone?: string | null; address?: StripeAddress | null } | null
   collected_information?: { shipping_details?: { name?: string | null; address?: StripeAddress | null } | null } | null
 }
@@ -422,8 +424,9 @@ export async function settleShopOrder(event: H3Event, session: StripeShopSession
   const shippingAddress = shippingFrom(session)
   const phone = (session.customer_details?.phone || shippingAddress?.phone || '').slice(0, 40) || null
   const discountCode = order.discountMinor > 0 ? await promotionCodesFor(event, session.id) : null
+  const customerNote = session.custom_fields?.find(f => f.key === 'note')?.text?.value?.trim().slice(0, 255) || null
   await db.update(orders)
-    .set({ email, shippingAddress, phone, discountCode, holdExpiresAt: null, updatedAt: new Date().toISOString() })
+    .set({ email, shippingAddress, phone, discountCode, customerNote, holdExpiresAt: null, updatedAt: new Date().toISOString() })
     .where(and(eq(orders.id, order.id), eq(orders.siteId, siteId)))
 
   const lines = await getOrderLines(db, siteId, order.id)
@@ -434,7 +437,7 @@ export async function settleShopOrder(event: H3Event, session: StripeShopSession
       break
     }
   }
-  const paid = { ...order, email, phone, discountCode }
+  const paid = { ...order, email, phone, discountCode, customerNote }
   if (short) {
     await refundUnfulfillable(event, paid)
     return
@@ -442,6 +445,7 @@ export async function settleShopOrder(event: H3Event, session: StripeShopSession
 
   await sendOrderConfirmation(event, paid).catch(err => console.error('[shop] Order email failed:', err))
   notifyShopTeam(event, `New order #${order.number}`, `${order.name || email || 'Someone'} paid ${formatMoney(order.totalMinor, order.currency)}.`)
+  await warnLowStock(event, db, siteId, lines).catch(err => console.error('[shop] Low-stock check failed:', err))
   queuePluginHook(event, siteId, 'order.paid', {
     orderId: order.id,
     number: order.number,
@@ -506,6 +510,36 @@ async function refundUnfulfillable(event: H3Event, order: OrderRow): Promise<voi
   notifyShopTeam(event, `Order #${order.number} refunded`, 'It was paid after its stock had gone, so the customer was refunded automatically.')
 }
 
+/**
+ * After a paid order: tells the team about each variant this order took to the shop's
+ * low-stock level (as it crosses it) or sold out, naming the product and what's left.
+ */
+async function warnLowStock(event: H3Event, db: Db, siteId: string, lines: OrderLineRow[]): Promise<void> {
+  const shop = await getShopSettings(event)
+  if (shop.lowStockAt <= 0) return
+  const taken = lines.filter(l => !l.isDigital && l.refId && l.stockTaken > 0)
+  if (!taken.length) return
+  const variants = await db.select({ id: productVariants.id, stock: productVariants.stock, productId: productVariants.contentItemId })
+    .from(productVariants)
+    .where(and(eq(productVariants.siteId, siteId), inArray(productVariants.id, taken.map(l => l.refId!))))
+  for (const line of taken) {
+    const v = variants.find(x => x.id === line.refId)
+    if (!v || v.stock === null || v.stock > shop.lowStockAt) continue
+    // Once as it falls to the level, and again when it sells out.
+    const crossed = v.stock + line.stockTaken > shop.lowStockAt
+    if (!crossed && v.stock !== 0) continue
+    const what = `${line.name}${line.description ? ` (${line.description})` : ''}`
+    waitUntil(event, notifySiteRole(event, {
+      siteId,
+      minRole: 'admin',
+      type: 'shop.low_stock',
+      title: v.stock === 0 ? `${what} has sold out` : `${what} is running low`,
+      body: v.stock === 0 ? 'None left. Add more stock in the product\'s editor to sell it again.' : `${v.stock} left.`,
+      pushUrl: `/admin/content/${v.productId}`,
+    }).catch(err => console.error('[shop] Low-stock notification failed:', err)))
+  }
+}
+
 /** A product that just sold out: its cached page still says it's available. */
 async function purgeSoldOut(event: H3Event, db: Db, siteId: string, lines: OrderLineRow[]): Promise<void> {
   const ids = lines.filter(l => l.stockTaken > 0 && l.refId).map(l => l.refId!)
@@ -516,6 +550,26 @@ async function purgeSoldOut(event: H3Event, db: Db, siteId: string, lines: Order
   const items = await db.select({ slug: contentItems.slug }).from(contentItems)
     .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, [...new Set(out.map(o => o.productId))])))
   await purgeContentCache(event, { published: true, slugs: items.map(i => i.slug) }).catch(err => console.error('[shop] Cache purge failed:', err))
+}
+
+/**
+ * A refunded order's posted goods go back on sale (the owner ticked "Put back in stock"):
+ * every line's stock returns, and the products' cached pages forget "sold out". Returns how
+ * many items went back. Safe twice: a line's stock is only given back once.
+ */
+export async function restockOrder(event: H3Event, orderId: string): Promise<number> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const lines = await db.query.orderLines.findMany({ where: and(eq(orderLines.orderId, orderId), eq(orderLines.siteId, siteId), gt(orderLines.stockTaken, 0)) })
+  if (!lines.length) return 0
+  await releaseOrderStock(db, siteId, orderId, { paidToo: true })
+  const productIds = [...new Set(lines.map(l => l.productId).filter((id): id is string => Boolean(id)))]
+  if (productIds.length) {
+    const items = await db.select({ slug: contentItems.slug }).from(contentItems)
+      .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, productIds)))
+    await purgeContentCache(event, { published: true, slugs: items.map(i => i.slug) }).catch(err => console.error('[shop] Cache purge failed:', err))
+  }
+  return lines.reduce((sum, l) => sum + l.stockTaken, 0)
 }
 
 /** A shop checkout closed unpaid: its stock goes back. */
@@ -650,6 +704,7 @@ export async function sendOrderConfirmation(event: H3Event, order: OrderRow): Pr
     `Total paid: ${money(fresh.totalMinor)}`,
     ...(address ? [`Posting to: ${[address.name, address.line1, address.line2, address.city, address.state, address.postalCode, address.country].filter(Boolean).join(', ')}`] : []),
     ...(fresh.fulfilment === 'collect' && fresh.collectAt ? await collectionLines(event, fresh.collectAt, locale) : []),
+    ...(fresh.customerNote ? [`Your note: ${fresh.customerNote}`] : []),
   ]
   const hasDownloads = lines.some(l => l.isDigital)
   // The rules ask for the buyer's agreement to be confirmed in writing, so it's in the receipt.
@@ -736,6 +791,7 @@ export async function customerOrderView(event: H3Event, orderId: string, token: 
       ? { when: formatCollectAt(order.collectAt, locale), label: shop.collectionLabel, instructions: shop.collectionInstructions }
       : null,
     seller: await sellerDetails(event, shop, site?.name, locale),
+    note: order.customerNote,
     fulfilled: order.fulfilledAt
       ? {
           kind: order.fulfilment === 'collect' ? 'collected' : 'sent',

@@ -58,6 +58,11 @@ function printSlip() {
           </template>
         </div>
 
+        <div v-if="data.order.customerNote" class="text-sm border border-gray-300 p-3">
+          <p class="font-semibold">Note from the customer</p>
+          <p class="whitespace-pre-line">{{ data.order.customerNote }}</p>
+        </div>
+
         <table class="w-full text-sm border-collapse">
           <thead>
             <tr class="border-b border-gray-300 text-left">
