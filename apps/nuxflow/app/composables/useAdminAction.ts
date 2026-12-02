@@ -54,7 +54,16 @@ export function useAdminAction() {
       if (title) toast.add({ title, color: 'success' })
       return result
     } catch (e: unknown) {
-      toast.add({ title: opts.errorTitle, description: getErrorMessage(e, ''), color: 'error' })
+      const errData = (e as { data?: { data?: { code?: string }; code?: string } } | null)?.data
+      const code = errData?.data?.code ?? errData?.code
+      const isPlanError = code === 'plan_limit' || code === 'plan_feature'
+      const accounts = isPlanError && typeof useAccounts === 'function' ? useAccounts() : null
+      toast.add({
+        title: opts.errorTitle,
+        description: getErrorMessage(e, ''),
+        color: 'error',
+        ...(accounts?.central ? { actions: [{ label: 'Upgrade plan', to: accounts.accountsLink('/account/hosting'), external: true }] } : {}),
+      })
       return undefined
     } finally {
       const left = (running.get(key) ?? 1) - 1

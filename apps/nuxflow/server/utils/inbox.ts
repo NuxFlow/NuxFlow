@@ -3,11 +3,13 @@ import type { H3Event } from 'h3'
 import { and, asc, eq, isNull, ne, or, sql } from 'drizzle-orm'
 import { emailMessages, mailboxes, siteSettings, sites, userSiteRoles, users, type EmailAttachmentMeta } from '@nuxflow/db/schema'
 import type { Db } from './db'
+import { useDb } from './db'
 import { getCfBindings } from './cf-env'
+import { checkPlanLimit, planLimitMessage } from './hosting-plans'
 import { resolveStringSetting, saveSetting } from './settings'
 import { CATCH_ALL_LOCAL_PART, INBOUND_HANDLE_SETTING } from './inbound-email'
 import { getPoolId } from './control-plane'
-import { httpError } from './response'
+import { forbidden, httpError } from './response'
 import { escapeHtml, type EmailOutboundAttachment } from './email'
 import { MAX_OUTBOUND_ATTACHMENTS, MAX_OUTBOUND_ATTACHMENT_BYTES, type InboxTeamMember } from '../../shared/lib/inbox-types'
 
@@ -61,7 +63,7 @@ export async function ensureInboundHandle(event: H3Event, db: Db, siteId: string
   const poolId = getPoolId()
   const suffix = poolId ? `.${poolId}` : ''
   const existing = await resolveStringSetting(event, INBOUND_HANDLE_SETTING)
-  if (typeof existing === 'string' && existing && existing.endsWith(suffix)) return existing
+  if (typeof existing === 'string' && existing && (poolId ? existing.endsWith(suffix) : !existing.includes('.'))) return existing
 
   const site = await db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { domain: true } })
   // Shorter in a pool, so `<handle>.<pool id>+<mailbox>` stays a sensible length.
@@ -198,6 +200,13 @@ export async function storeOutboundAttachments(
 ): Promise<{ meta: EmailAttachmentMeta[]; storedBytes: number }> {
   if (!attachments.length) return { meta: [], storedBytes: 0 }
   const { r2 } = getCfBindings(event)
+  const totalBytes = attachments.reduce((sum, a) => sum + a.content.byteLength, 0)
+  if (r2 && totalBytes > 0) {
+    const room = await checkPlanLimit(useDb(event), siteId, 'storage', totalBytes)
+    if (!room.allowed) {
+      throw forbidden(planLimitMessage('storage', room.max ?? 0), { code: 'plan_limit', limit: 'storage', used: room.used, max: room.max })
+    }
+  }
   const meta: EmailAttachmentMeta[] = []
   let storedBytes = 0
   for (let i = 0; i < attachments.length; i++) {

@@ -210,6 +210,9 @@ export function describeTargets(targets: readonly ReleaseTarget[]): string {
  * Admin → Platform) and on the Cloudflare version (tag + message, seen when rolling back).
  */
 export function deployTarget(target: ReleaseTarget, release: { tag: string; commit: string }, extraArgs: string[] = []): boolean {
+  if (!existsSync(join(APP_DIR, target.config))) {
+    fail(`Missing wrangler config for ${target.name}: apps/nuxflow/${target.config}`)
+  }
   heading(`Deploying ${target.name}`)
   return wranglerLive([
     'deploy',
@@ -219,6 +222,19 @@ export function deployTarget(target: ReleaseTarget, release: { tag: string; comm
     '--tag', release.tag,
     '--message', `${release.tag}@${shortSha(release.commit)}`,
     ...extraArgs,
+  ])
+}
+
+export function rollbackTarget(target: ReleaseTarget, versionId?: string): boolean {
+  if (!existsSync(join(APP_DIR, target.config))) {
+    fail(`Missing wrangler config for ${target.name}: apps/nuxflow/${target.config}`)
+  }
+  heading(`Rolling back ${target.name}`)
+  return wranglerLive([
+    'rollback',
+    '--config', target.config,
+    ...(versionId ? [versionId] : []),
+    '--yes',
   ])
 }
 

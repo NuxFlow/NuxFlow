@@ -1,13 +1,32 @@
 import type { H3Event } from 'h3'
-import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm'
-import { siteUsageDaily, sites } from '@nuxflow/db/schema'
+import { and, asc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm'
+import { hostingPlans, hostingSubscriptions, siteUsageDaily, sites } from '@nuxflow/db/schema'
 import { useDb } from './db'
-import { USAGE_EVENT_METRICS, USAGE_SNAPSHOT_METRICS } from './usage'
+import { USAGE_EVENT_METRICS, USAGE_SNAPSHOT_METRICS, type UsageMetric } from '../../shared/lib/usage-metrics'
+import { PLAN_LIMITS, type PlanLimitKey } from '../../shared/lib/hosting-plan-limits'
 import { POOL_PROTOCOL, assertCompatibleProtocol } from './pool-admin'
 import { callPool, poolBindings } from './pools'
 import { sitePool } from './pool-sites'
 import { utcDay, utcDayAgo } from './utc-day'
 import type { SiteMonthlyUsage, SiteUsageSeries, UsageReport } from '../../shared/lib/super-admin-types'
+
+const LIMIT_TO_USAGE_METRIC: Partial<Record<PlanLimitKey, UsageMetric>> = {
+  storage: 'storage_bytes',
+  content: 'content_items',
+  team: 'team_members',
+  members: 'site_members',
+  plugins: 'plugins',
+  ai: 'ai_credits',
+  visitor_ai: 'ai_visitor_credits',
+  chat_ai: 'ai_chat_credits',
+  emails: 'emails',
+  inbound: 'inbound_emails',
+  views: 'views',
+  renders: 'renders',
+  plugin_calls: 'plugin_calls',
+  video_watch: 'video_minutes_viewed',
+  database: 'database_bytes',
+}
 
 /**
  * Super Admin → Usage's figures (GET /api/v1/admin/usage, /api/v1/admin/usage/:siteId),
@@ -72,7 +91,24 @@ export async function localMonthlyUsage(event: H3Event, month: string): Promise<
 
 /** The month for every site: this Worker's, then each reachable pool's (unreachable pools named). */
 export async function monthlyUsageEverywhere(event: H3Event, month: string): Promise<Omit<UsageReport, 'month'>> {
-  const own = await localMonthlyUsage(event, month)
+  const db = useDb(event)
+  const [own, plans, subs, localPlans] = await Promise.all([
+    localMonthlyUsage(event, month),
+    db.select().from(hostingPlans),
+    db.select({ siteId: hostingSubscriptions.hostedSiteId, planId: hostingSubscriptions.planId })
+      .from(hostingSubscriptions)
+      .where(ne(hostingSubscriptions.status, 'deleted')),
+    db.select({ id: sites.id, hostingPlanId: sites.hostingPlanId }).from(sites),
+  ])
+  const planById = new Map(plans.map(p => [p.id, p]))
+  const planIdBySite = new Map<string, string>()
+  for (const s of localPlans) {
+    if (s.hostingPlanId) planIdBySite.set(s.id, s.hostingPlanId)
+  }
+  for (const sub of subs) {
+    if (sub.siteId && sub.planId) planIdBySite.set(sub.siteId, sub.planId)
+  }
+
   const unreachablePools: string[] = []
   const pooled = await Promise.all(poolBindings(event).map(async ({ binding, stub }) => {
     try {
@@ -88,10 +124,31 @@ export async function monthlyUsageEverywhere(event: H3Event, month: string): Pro
       return []
     }
   }))
+
+  const allSites = [...own.sites.map(s => ({ ...s, poolId: null })), ...pooled.flat()] as MonthlySiteUsage[]
+  for (const s of allSites) {
+    const planId = planIdBySite.get(s.id)
+    const plan = planId ? planById.get(planId) : undefined
+    s.planName = plan?.name ?? null
+    if (!plan) {
+      s.maxPct = null
+      continue
+    }
+    let maxPct: number | null = null
+    for (const l of PLAN_LIMITS) {
+      const max = plan[l.column]
+      const metric = LIMIT_TO_USAGE_METRIC[l.key]
+      if (!metric || max === null || max === undefined || max <= 0) continue
+      const pct = Math.round(((s.usage[metric] ?? 0) / max) * 100)
+      if (maxPct === null || pct > maxPct) maxPct = pct
+    }
+    s.maxPct = maxPct
+  }
+
   return {
     from: own.from,
     to: own.to,
-    sites: [...own.sites.map(s => ({ ...s, poolId: null })), ...pooled.flat()] as MonthlySiteUsage[],
+    sites: allSites,
     unreachablePools,
   }
 }

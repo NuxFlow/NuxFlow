@@ -41,10 +41,12 @@ describe('front-door router', () => {
     expect(get).toHaveBeenCalledWith('pool-route:client.example', { cacheTtl: DIRECTORY_CACHE_TTL_SECONDS })
   })
 
-  it('falls back to the control plane when the pool has no binding here', async () => {
+  it('returns null target with missingBinding when the pool has no binding here', async () => {
     const { env: e } = env({ [directoryKey('new.example')]: 'brand-new' })
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
-    expect((await pickTarget(req('https://new.example/'), e)).target).toBe(e.CONTROL_PLANE)
+    const res = await pickTarget(req('https://new.example/'), e)
+    expect(res.target).toBeNull()
+    expect(res.missingBinding).toBe('POOL_BRAND_NEW')
     expect(errors).toHaveBeenCalledWith(expect.stringContaining('no POOL_BRAND_NEW binding'))
     errors.mockRestore()
   })
@@ -61,14 +63,14 @@ describe('front-door router', () => {
     expect(directoryKey('WWW.Example.com')).toBe('pool-route:www.example.com')
   })
 
-  it('caches directory lookups in isolate memory and skips KV for shared immutable assets', async () => {
+  it('caches directory lookups in isolate memory and routes /_nuxt assets to the site\'s pool', async () => {
     const { env: e, get } = env({ [directoryKey('cached.example')]: 'clientx' })
     await pickTarget(req('https://cached.example/page-1'), e)
     await pickTarget(req('https://cached.example/page-2'), e)
     expect(get).toHaveBeenCalledTimes(1)
 
     const asset = await pickTarget(req('https://cached.example/_nuxt/app.js'), e)
-    expect(asset.target).toBe(e.CONTROL_PLANE)
+    expect(asset.target).toBe(e.POOL_CLIENTX)
     expect(get).toHaveBeenCalledTimes(1)
   })
 })

@@ -5,6 +5,7 @@ import { waitUntil } from '../utils/cf-env'
 import { apiKeys, userSiteRoles } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { roleAtLeast, type Role } from '../utils/permissions'
+import { planIncludes } from '../utils/hosting-plans'
 
 const LAST_USED_RESOLUTION_MS = 60 * 60_000
 
@@ -15,6 +16,7 @@ export default defineEventHandler(async (event) => {
   // API key auth only applies once a site has been resolved
   const siteId = event.context.siteId
   if (!siteId) return
+  if (!(await planIncludes(useDb(event), siteId, 'developer'))) return
 
   const rawKey = authHeader.slice(7)
   const db = useDb(event)

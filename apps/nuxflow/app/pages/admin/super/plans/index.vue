@@ -64,7 +64,7 @@ const isEditOpen = ref(false)
 const editingId = ref<string | null>(null)
 // Form checks show in the dialog (saveError); the request itself goes through useAdminAction().
 const saveError = ref('')
-const { run, isRunning } = useAdminAction()
+const { run, isRunning, toast } = useAdminAction()
 const form = reactive({
   name: '',
   description: '',
@@ -176,6 +176,9 @@ async function savePlan() {
   }
   saveError.value = ''
   const creating = !editingId.value
+  const existingPlan = editingId.value ? plans.value.find(p => p.id === editingId.value) : null
+  const priceChanged = existingPlan
+    && (existingPlan.priceMonthly !== priceMonthly || existingPlan.priceYearly !== priceYearly || existingPlan.currency !== form.currency)
   await run(async () => {
     const body = {
       name: form.name,
@@ -196,6 +199,13 @@ async function savePlan() {
     await $fetch<Record<string, unknown>>(url, { method: editingId.value ? 'PATCH' : 'POST', body })
     isEditOpen.value = false
     await refresh()
+    if (priceChanged && existingPlan.siteCount > 0) {
+      toast.add({
+        title: 'Price updated — existing subscribers grandfathered',
+        description: 'Existing subscribers keep their old price until migrated in Super Admin → Customers. Remember to update your Stripe Customer Portal product prices too.',
+        color: 'info',
+      })
+    }
   }, { key: 'save', successTitle: creating ? 'Plan created' : 'Plan saved', errorTitle: "Couldn't save the plan" })
 }
 

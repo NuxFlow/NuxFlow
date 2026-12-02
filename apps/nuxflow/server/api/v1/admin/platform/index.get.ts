@@ -2,7 +2,7 @@ import { defineEventHandler } from 'h3'
 import { useRuntimeConfig } from 'nitropack/runtime'
 import { useDb } from '../../../../utils/db'
 import { requireSuperAdmin } from '../../../../utils/permissions'
-import { hostingEndedRetentionDays, hostingSignupOptions, hostingSignupsOpen, isHostingPlatform } from '../../../../utils/hosting-platform'
+import { hostingBillingOptions, hostingEndedRetentionDays, hostingSignupOptions, hostingSignupsOpen, isHostingPlatform, platformSupportOptions } from '../../../../utils/hosting-platform'
 import { eventForSite, getPrimarySite } from '../../../../utils/site-info'
 import { accountsUrl, isCentralAuth } from '../../../../utils/accounts-origin'
 import { HOSTING_WEBHOOK_SECRET_KEY, hostingSitesDomain } from '../../../../utils/hosting-billing'
@@ -48,6 +48,8 @@ export default defineEventHandler(async (event) => {
     signupsOpen,
     // The sign-up's terms link and daily cap of new sign-ups (hosting-platform.ts).
     signup: await hostingSignupOptions(db),
+    billing: await hostingBillingOptions(db),
+    support: await platformSupportOptions(db),
     // Days an ended/paused hosted site is kept before automatic nightly deletion (null = keep forever).
     endedSiteRetentionDays: await hostingEndedRetentionDays(db),
     primarySite: primary ? { id: primary.id, name: primary.name, domain: primary.domain } : null,

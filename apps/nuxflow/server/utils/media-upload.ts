@@ -138,14 +138,14 @@ export async function storeMediaFile(
     filename: storageKey,
     originalName: file.name,
     mimeType,
-    size: file.size,
+    size: uploadFile.size,
     width: dimensions?.width,
     height: dimensions?.height,
     url,
     storageProvider: provider.name as 'cloudflare' | 'local' | 'r2',
     storageKey,
     ...(opts.altText ? { altText: opts.altText } : {}),
-    ...(variantsValue ? { variants: variantsValue } : {}),
+    ...(variantsValue ? { variants: variantsValue, variantBytes } : {}),
     ...(metadata ? { metadata } : {}),
   })
 

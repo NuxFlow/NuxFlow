@@ -1,8 +1,8 @@
 import { useRuntimeConfig } from 'nitropack/runtime'
 import { getFallbackEnv } from '../utils/cf-env'
 import { useDb } from '../utils/db'
-import { aiGenerationJobs, appointments, auditLogs, comments, contentRevisions, formSubmissions, galleryPicks, rateLimits, notifications, emailLog, emailMessages, crawlerHits, siteUsageDaily, siteInvitations, siteAuthCodes, siteSessions, siteSettings, pluginStorage, orders, chatConversations, consentLogs, eventRsvps, mailingListSubscribers, sessions, siteMoves, starterInstalls, verifications } from '@nuxflow/db/schema'
-import { and, count, eq, inArray, lt, ne, sql, isNotNull, isNull, or } from 'drizzle-orm'
+import { aiGenerationJobs, appointments, auditLogs, comments, contentRevisions, formSubmissions, galleryPicks, hostingSubscriptions, rateLimits, notifications, emailLog, emailMessages, crawlerHits, siteUsageDaily, siteInvitations, siteAuthCodes, siteSessions, siteSettings, pluginStorage, orders, chatConversations, consentLogs, eventRsvps, mailingListSubscribers, sessions, siteMoves, starterInstalls, verifications } from '@nuxflow/db/schema'
+import { and, count, eq, inArray, lt, ne, notInArray, sql, isNotNull, isNull, or } from 'drizzle-orm'
 import { chunk } from '../../shared/lib/array'
 import { utcDayAgo } from '../utils/utc-day'
 import { CHAT_RETENTION_DAYS } from '../utils/chatbot'
@@ -121,11 +121,14 @@ export const pruneOldData = async () => {
     .toISOString().replace('T', ' ').slice(0, 19)
   const notificationHardCutoff = cutoffDate
 
-  // security.new_sign_in rows are exempt from the read-cutoff: they double as the list of
-  // devices a user has already signed in from (security-alerts.ts), and forgetting a
-  // device after 30 days would re-alert on it every month.
+  // security.new_sign_in and system.plan_usage/limit rows double as dedup ledgers, so
+  // keep them past 30 days (until the hard audit cutoff) to avoid re-alerting on day 31.
   const notificationsWhere = or(
-    and(isNotNull(notifications.readAt), lt(notifications.createdAt, notificationReadCutoff), ne(notifications.type, 'security.new_sign_in')),
+    and(
+      isNotNull(notifications.readAt),
+      lt(notifications.createdAt, notificationReadCutoff),
+      notInArray(notifications.type, ['security.new_sign_in', 'system.plan_usage', 'system.plan_limit']),
+    ),
     lt(notifications.createdAt, notificationHardCutoff),
   )
   const prunedNotifications = changesCount(
@@ -368,8 +371,19 @@ export const pruneOldData = async () => {
     }
   }
 
+  // --- Abandoned hosting checkouts (older than 30 days with no site) ---
+  const abandonedCutoff = new Date(Date.now() - 30 * 86_400_000).toISOString().replace('T', ' ').slice(0, 19)
+  const prunedAbandonedCheckouts = changesCount(
+    await db.delete(hostingSubscriptions).where(and(
+      isNull(hostingSubscriptions.hostedSiteId),
+      inArray(hostingSubscriptions.status, ['checkout', 'incomplete_expired']),
+      lt(hostingSubscriptions.createdAt, abandonedCutoff),
+    )),
+  )
+
   return {
     prunedSessions,
+    prunedAbandonedCheckouts,
     prunedVerifications,
     prunedPendingRsvps,
     prunedPendingAppointments,

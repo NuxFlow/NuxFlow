@@ -6,6 +6,66 @@ definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Customers' })
 
 const { data, error, refresh, status } = await useFetch<AdminCustomersResponse>('/api/v1/admin/customers')
+const { run, isRunning } = useAdminAction()
+
+const transferTarget = ref<CustomerSubscriptionRow | null>(null)
+const transferEmail = ref('')
+const transferRemoveOld = ref(false)
+
+const banTarget = ref<CustomerSubscriptionRow | null>(null)
+const banReason = ref('')
+const banSuspendSites = ref(true)
+
+async function resendWelcome(row: CustomerSubscriptionRow) {
+  await run(
+    () => $fetch<{ ok: boolean }>('/api/v1/admin/customers/resend-welcome', {
+      method: 'POST',
+      body: { subscriptionId: row.id },
+    }),
+    { key: `welcome-${row.id}`, successTitle: 'Welcome email sent', errorTitle: "Couldn't send welcome email" },
+  )
+}
+
+async function migratePrice(row: CustomerSubscriptionRow) {
+  const res = await run(
+    () => $fetch<{ ok: boolean; effectiveAt: string }>('/api/v1/admin/customers/migrate-price', {
+      method: 'POST',
+      body: { subscriptionId: row.id, atPeriodEnd: true },
+    }),
+    { key: `migrate-${row.id}`, successTitle: 'Price migration scheduled for next renewal', errorTitle: "Couldn't schedule price migration" },
+  )
+  if (res) await refresh()
+}
+
+async function confirmTransfer() {
+  if (!transferTarget.value?.site || !transferEmail.value.trim()) return
+  const res = await run(
+    () => $fetch<{ ok: boolean }>(`/api/v1/admin/sites/${transferTarget.value!.site!.id}/transfer`, {
+      method: 'POST',
+      body: { newOwnerEmail: transferEmail.value.trim(), removePreviousOwner: transferRemoveOld.value },
+    }),
+    { key: `transfer-${transferTarget.value.id}`, successTitle: 'Ownership transferred', errorTitle: "Couldn't transfer ownership" },
+  )
+  if (res) {
+    transferTarget.value = null
+    await refresh()
+  }
+}
+
+async function confirmBan(banned: boolean) {
+  if (!banTarget.value?.owner) return
+  const res = await run(
+    () => $fetch<{ ok: boolean }>(`/api/v1/admin/customers/${banTarget.value!.owner!.id}/ban`, {
+      method: 'POST',
+      body: { banned, reason: banReason.value.trim() || undefined, suspendSites: banSuspendSites.value },
+    }),
+    { key: `ban-${banTarget.value.id}`, successTitle: banned ? 'Customer account suspended' : 'Customer account unsuspended', errorTitle: "Couldn't update customer status" },
+  )
+  if (res) {
+    banTarget.value = null
+    await refresh()
+  }
+}
 
 const search = ref('')
 const filter = ref<'all' | 'active' | 'trialing' | 'past_due' | 'paused_ended' | 'abandoned'>('all')
@@ -215,8 +275,14 @@ const columns = [
           </template>
 
           <template #plan-cell="{ row }">
-            <div v-if="row.original.plan" class="text-sm leading-tight">
-              <div class="font-medium text-gray-900 dark:text-white">{{ row.original.plan.name }}</div>
+            <div v-if="row.original.plan" class="text-sm leading-tight space-y-1">
+              <div class="flex flex-wrap items-center gap-1">
+                <span class="font-medium text-gray-900 dark:text-white">{{ row.original.plan.name }}</span>
+                <UBadge v-if="row.original.isLegacyPrice" color="warning" variant="subtle" size="xs">Legacy price</UBadge>
+                <UBadge v-if="row.original.discountCode || row.original.discountPercent || row.original.discountAmountMinor" color="success" variant="subtle" size="xs">
+                  {{ row.original.discountCode || 'Discount' }}<template v-if="row.original.discountPercent"> ({{ row.original.discountPercent }}% off)</template>
+                </UBadge>
+              </div>
               <div class="text-xs text-gray-500">
                 <template v-if="row.original.monthlyRevenue > 0">
                   {{ formatMoney(row.original.monthlyRevenue, row.original.plan.currency) }}/mo
@@ -262,6 +328,46 @@ const columns = [
           <template #actions-cell="{ row }">
             <div class="flex items-center justify-end gap-1">
               <UButton
+                v-if="row.original.site && row.original.owner"
+                variant="ghost"
+                size="xs"
+                icon="i-lucide-mail"
+                :loading="isRunning(`welcome-${row.original.id}`)"
+                title="Resend welcome email"
+                aria-label="Resend welcome email"
+                @click="resendWelcome(row.original)"
+              />
+              <UButton
+                v-if="row.original.isLegacyPrice && row.original.stripeSubscriptionId"
+                variant="ghost"
+                size="xs"
+                color="warning"
+                icon="i-lucide-arrow-up-circle"
+                :loading="isRunning(`migrate-${row.original.id}`)"
+                title="Migrate to current plan price at renewal"
+                aria-label="Migrate to current plan price"
+                @click="migratePrice(row.original)"
+              />
+              <UButton
+                v-if="row.original.site"
+                variant="ghost"
+                size="xs"
+                icon="i-lucide-user-round-cog"
+                title="Transfer ownership"
+                aria-label="Transfer ownership"
+                @click="transferTarget = row.original; transferEmail = ''; transferRemoveOld = false"
+              />
+              <UButton
+                v-if="row.original.owner"
+                variant="ghost"
+                size="xs"
+                color="error"
+                icon="i-lucide-ban"
+                title="Ban / suspend customer"
+                aria-label="Ban customer"
+                @click="banTarget = row.original; banReason = ''; banSuspendSites = true"
+              />
+              <UButton
                 v-if="stripeDashboardLink(row.original)"
                 :to="stripeDashboardLink(row.original)!.url"
                 target="_blank"
@@ -279,6 +385,43 @@ const columns = [
           No customer subscriptions match the current filter.
         </div>
       </UCard>
+
+      <UModal :open="!!transferTarget" title="Transfer site ownership" @update:open="(v: boolean) => { if (!v) transferTarget = null }">
+        <template #body>
+          <div class="space-y-3 text-sm">
+            <p class="text-gray-600 dark:text-gray-300">
+              Transfer <strong>{{ transferTarget?.site?.name }}</strong> ({{ transferTarget?.site?.domain }}) to another existing user account.
+            </p>
+            <UFormField label="New owner email">
+              <UInput v-model="transferEmail" type="email" placeholder="user@example.com" class="w-full" />
+            </UFormField>
+            <UCheckbox v-model="transferRemoveOld" label="Remove previous owner's admin role on this site" />
+          </div>
+        </template>
+        <template #footer>
+          <UButton variant="ghost" @click="transferTarget = null">Cancel</UButton>
+          <UButton color="primary" :loading="!!transferTarget && isRunning(`transfer-${transferTarget.id}`)" :disabled="!transferEmail.trim()" @click="confirmTransfer">Transfer</UButton>
+        </template>
+      </UModal>
+
+      <UModal :open="!!banTarget" title="Customer account access" @update:open="(v: boolean) => { if (!v) banTarget = null }">
+        <template #body>
+          <div class="space-y-3 text-sm">
+            <p class="text-gray-600 dark:text-gray-300">
+              Manage account access for <strong>{{ banTarget?.owner?.email }}</strong>.
+            </p>
+            <UFormField label="Reason (optional)">
+              <UInput v-model="banReason" placeholder="e.g. Abuse / chargeback" class="w-full" />
+            </UFormField>
+            <UCheckbox v-model="banSuspendSites" label="Also suspend all hosted sites owned by this account" />
+          </div>
+        </template>
+        <template #footer>
+          <UButton variant="ghost" @click="banTarget = null">Cancel</UButton>
+          <UButton variant="outline" :loading="!!banTarget && isRunning(`ban-${banTarget.id}`)" @click="confirmBan(false)">Unban</UButton>
+          <UButton color="error" :loading="!!banTarget && isRunning(`ban-${banTarget.id}`)" @click="confirmBan(true)">Ban account</UButton>
+        </template>
+      </UModal>
     </template>
   </AdminPage>
 </template>

@@ -1,13 +1,16 @@
-import { defineEventHandler, getRouterParam } from 'h3'
+import { defineEventHandler, getHeader, getRouterParam } from 'h3'
 import { and, asc, desc, eq, gt } from 'drizzle-orm'
-import { hostingSubscriptions, sessions, users, userSiteRoles } from '@nuxflow/db/schema'
+import { auditLogs, hostingSubscriptions, sessions, users, userSiteRoles } from '@nuxflow/db/schema'
 import { useDb } from '../../../../../utils/db'
 import { requireSuperAdmin } from '../../../../../utils/permissions'
+import { requireControlPlane } from '../../../../../utils/control-plane'
 import { getAuthSession } from '../../../../../utils/auth'
 import { findSite } from '../../../../../utils/pool-sites'
 import { issueSiteAuthCode, siteOriginForDomain } from '../../../../../utils/site-auth'
 import { writeAuditLog } from '../../../../../utils/audit'
 import { forbidden, notFound, unauthorized } from '../../../../../utils/response'
+import { getClientIp } from '../../../../../utils/client-ip'
+import { ulid } from 'ulid'
 
 /**
  * Mints a single-use, 60-second sign-in link for a super admin to open a customer site's
@@ -15,6 +18,7 @@ import { forbidden, notFound, unauthorized } from '../../../../../utils/response
  * to impersonate another super_admin, and works for both control-plane and member-pool sites.
  */
 export default defineEventHandler(async (event) => {
+  requireControlPlane(event)
   const { userId: actorUserId } = await requireSuperAdmin(event)
   const db = useDb(event)
   const siteId = getRouterParam(event, 'id')!
@@ -22,16 +26,17 @@ export default defineEventHandler(async (event) => {
   const site = await findSite(event, siteId)
   if (!site) throw notFound('Site not found')
 
-  // 1. Prefer the hosting subscription's owner (works for both control-plane and pool sites).
-  let targetUserId: string | null
+  // 1. Prefer the latest hosting subscription's owner (works for both control-plane and pool sites).
+  let targetUserId: string | null = null
   const sub = await db.query.hostingSubscriptions.findFirst({
     where: eq(hostingSubscriptions.hostedSiteId, siteId),
+    orderBy: [desc(hostingSubscriptions.createdAt)],
     columns: { ownerUserId: true },
   })
   if (sub?.ownerUserId) {
     targetUserId = sub.ownerUserId
   }
-  else {
+  else if (!site.poolId) {
     // 2. Fallback for hand-made sites on the control plane: pick the earliest non-super-admin site admin.
     const adminGrant = await db.query.userSiteRoles.findFirst({
       where: and(eq(userSiteRoles.siteId, siteId), eq(userSiteRoles.role, 'admin')),
@@ -88,19 +93,35 @@ export default defineEventHandler(async (event) => {
     siteId,
     parentSessionId,
     redirectUri,
+    impersonatedBy: actorUserId,
   })
 
+  const auditAfter = {
+    domain: site.domain,
+    targetUserId: targetUser.id,
+    targetEmail: targetUser.email,
+    poolId: site.poolId ?? null,
+    impersonatedBy: actorUserId,
+  }
   await writeAuditLog(event, actorUserId, {
     action: 'impersonate',
     resource: 'site',
     resourceId: siteId,
-    after: {
-      domain: site.domain,
-      targetUserId: targetUser.id,
-      targetEmail: targetUser.email,
-      poolId: site.poolId ?? null,
-    },
+    after: auditAfter,
   })
+  if (!site.poolId && siteId !== event.context.siteId) {
+    await db.insert(auditLogs).values({
+      id: ulid(),
+      siteId,
+      userId: actorUserId,
+      action: 'impersonate',
+      resource: 'site',
+      resourceId: siteId,
+      after: auditAfter,
+      ipAddress: getClientIp(event) ?? null,
+      userAgent: getHeader(event, 'user-agent') ?? null,
+    })
+  }
 
   return {
     url: `${siteOriginForDomain(site.domain)}/_nuxflow/auth/impersonate?${new URLSearchParams({ code })}`,

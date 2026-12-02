@@ -71,7 +71,7 @@ export async function cancelActiveSubscriptions(event: H3Event, userId: string):
     domain: sites.domain,
   }).from(subscriptions)
     .innerJoin(sites, eq(sites.id, subscriptions.siteId))
-    .where(and(eq(subscriptions.userId, userId), inArray(subscriptions.status, ['active', 'trialing'])))
+    .where(and(eq(subscriptions.userId, userId), inArray(subscriptions.status, ['active', 'trialing', 'past_due', 'unpaid'])))
 
   for (const sub of activeSubs) {
     if (sub.providerSubscriptionId.startsWith('free_')) continue // no real provider behind a free-tier row
@@ -179,10 +179,10 @@ export async function soleAdminDomainsInPools(event: H3Event, userId: string): P
 }
 
 /** Cancels and erases the user's data in every pool. Throws on the first pool that can't. */
-export async function deleteAccountInPools(event: H3Event, userId: string): Promise<void> {
+export async function deleteAccountInPools(event: H3Event, userId: string, userEmail?: string | null): Promise<void> {
   for (const { binding, stub } of poolBindings(event)) {
     try {
-      await callPool(stub.deleteAccount({ protocol: POOL_PROTOCOL, userId }), binding)
+      await callPool(stub.deleteAccount({ protocol: POOL_PROTOCOL, userId, userEmail }), binding)
     } catch (err) {
       console.error(`[account] Deleting an account in ${binding} failed:`, err)
       throw httpError({
@@ -454,11 +454,11 @@ export function mergeUserData(parts: UserData[]): UserData {
 }
 
 /** The user's data from every pool, plus the pools that couldn't be reached (so the export says it's incomplete). */
-export async function collectUserDataFromPools(event: H3Event, userId: string): Promise<{ parts: UserData[]; unreachable: string[] }> {
+export async function collectUserDataFromPools(event: H3Event, userId: string, userEmail?: string | null): Promise<{ parts: UserData[]; unreachable: string[] }> {
   const unreachable: string[] = []
   const parts = await Promise.all(poolBindings(event).map(async ({ binding, stub }) => {
     try {
-      return await callPool(stub.exportUserData({ protocol: POOL_PROTOCOL, userId }), binding)
+      return await callPool(stub.exportUserData({ protocol: POOL_PROTOCOL, userId, userEmail }), binding)
     } catch (err) {
       console.error(`[account] Couldn't export ${binding}'s data for a user:`, err)
       unreachable.push(binding)
@@ -479,18 +479,22 @@ export async function poolAccountDeletionCheck(event: H3Event, input: { protocol
  * The user's account is being deleted on the control plane: cancel their memberships here
  * and erase their copy and data. Safe to repeat (a user already gone is a no-op).
  */
-export async function poolDeleteAccount(event: H3Event, input: { protocol: number; userId: string }): Promise<{ deleted: boolean }> {
+export async function poolDeleteAccount(event: H3Event, input: { protocol: number; userId: string; userEmail?: string | null }): Promise<{ deleted: boolean }> {
   assertCompatibleProtocol(input.protocol)
   const db = useDb(event)
   const [user] = await db.select({ id: users.id, email: users.email }).from(users).where(eq(users.id, input.userId)).limit(1)
-  if (!user) return { deleted: false }
+  const email = user?.email ?? input.userEmail ?? null
+  if (!user) {
+    if (email) await cleanupUserExternalAndEmailData(event, db, input.userId, email)
+    return { deleted: false }
+  }
   await cancelActiveSubscriptions(event, input.userId)
-  await cleanupUserExternalAndEmailData(event, db, input.userId, user.email)
-  await eraseUser(db, input.userId, null, user.email)
+  await cleanupUserExternalAndEmailData(event, db, input.userId, email)
+  await eraseUser(db, input.userId, null, email)
   return { deleted: true }
 }
 
-export async function poolExportUserData(event: H3Event, input: { protocol: number; userId: string }): Promise<UserData> {
+export async function poolExportUserData(event: H3Event, input: { protocol: number; userId: string; userEmail?: string | null }): Promise<UserData> {
   assertCompatibleProtocol(input.protocol)
-  return collectUserData(useDb(event), input.userId)
+  return collectUserData(useDb(event), input.userId, input.userEmail)
 }

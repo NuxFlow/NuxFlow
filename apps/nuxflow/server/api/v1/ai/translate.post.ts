@@ -5,7 +5,7 @@ import { requireRole } from '../../../utils/permissions'
 import { requireAiSdkModel, callAiOrThrow } from '../../../utils/ai-sdk'
 import { rateLimit } from '../../../utils/rate-limit'
 import { useDb } from '../../../utils/db'
-import { assertWithinPlan } from '../../../utils/hosting-plans'
+import { assertWithinPlan, requirePlanFeature } from '../../../utils/hosting-plans'
 import { contentItems, contentRevisions } from '@nuxflow/db/schema'
 import { and, eq, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -102,6 +102,7 @@ export default defineEventHandler(async (event) => {
   await rateLimit(event, { limit: 5, windowMs: 60_000, keyPrefix: 'ai-translate' })
 
   const { contentItemId, targetLocale, targetSlugSuffix, manual } = await parseBody(event, bodySchema)
+  await requirePlanFeature(event, 'multilingual')
   // A translation is a new content item — checked before spending an AI call on it.
   await assertWithinPlan(event, 'content')
   const model = manual ? null : await requireAiSdkModel(event, 'smart', { userId })

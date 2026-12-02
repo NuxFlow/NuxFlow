@@ -12,6 +12,7 @@ import { scopedById } from '../../../../utils/db-helpers'
 import { purgeEdgeCache } from '../../../../utils/edge-cache'
 import { requireSiteId } from '../../../../utils/site-context'
 import { notifySiteRole } from '../../../../utils/notify'
+import { getSitePlan, planLimitMessage, planMax, requirePlanFeature } from '../../../../utils/hosting-plans'
 import { waitUntil } from '../../../../utils/cf-env'
 
 const bodySchema = z.object({
@@ -28,6 +29,10 @@ export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'admin')
   const db = useDb(event)
   const siteId = requireSiteId(event)
+  await requirePlanFeature(event, 'plugins')
+  if (planMax(await getSitePlan(db, siteId), 'plugins') === 0) {
+    throw forbidden(planLimitMessage('plugins', 0), { code: 'plan_limit', limit: 'plugins', used: 0, max: 0 })
+  }
   const id = getRouterParam(event, 'id')!
   const body = await parseBody(event, bodySchema)
 

@@ -10,6 +10,7 @@ import { randomToken } from '../../shared/lib/base64'
 import { isMemberPool } from './control-plane'
 import { endParentSession, parentSessionAlive } from './pool-session'
 import { getClientIp } from './client-ip'
+import { forbidden } from './response'
 
 // ── Site sessions: a login that is valid on one site's own domain only ─────────────────
 //
@@ -33,6 +34,7 @@ import { getClientIp } from './client-ip'
 // session (requireAccountSession in auth.ts).
 
 export const SITE_SESSION_TTL_MS = 7 * 86_400_000
+export const IMPERSONATION_SESSION_TTL_MS = 60 * 60 * 1000
 // Sliding expiry is refreshed at most this often (mirrors Better Auth's updateAge default).
 const SITE_SESSION_REFRESH_MS = 86_400_000
 const AUTH_CODE_TTL_MS = 60_000
@@ -123,11 +125,19 @@ export async function issueSiteAuthCode(event: H3Event, input: {
   siteId: string
   parentSessionId: string
   redirectUri: string
+  impersonatedBy?: string | null
 }): Promise<string> {
+  const db = useDb(event)
+  const userRow = await db.query.users.findFirst({ where: eq(users.id, input.userId), columns: { banned: true } })
+  if (userRow?.banned) throw forbidden('Your account has been suspended.')
   const code = randomToken()
-  await useDb(event).insert(siteAuthCodes).values({
+  await db.insert(siteAuthCodes).values({
     codeHash: await sha256Hex(code),
-    ...input,
+    userId: input.userId,
+    siteId: input.siteId,
+    parentSessionId: input.parentSessionId,
+    redirectUri: input.redirectUri,
+    impersonatedBy: input.impersonatedBy ?? null,
     expiresAt: new Date(Date.now() + AUTH_CODE_TTL_MS).toISOString(),
   })
   return code
@@ -150,13 +160,17 @@ export async function consumeSiteAuthCode(db: Db, code: string, siteId: string, 
   return row
 }
 
-export async function createSiteSession(event: H3Event, input: { userId: string; siteId: string; parentSessionId: string }): Promise<void> {
+export async function createSiteSession(event: H3Event, input: { userId: string; siteId: string; parentSessionId: string; impersonatedBy?: string | null }): Promise<void> {
   const token = randomToken()
+  const ttlMs = input.impersonatedBy ? IMPERSONATION_SESSION_TTL_MS : SITE_SESSION_TTL_MS
   await useDb(event).insert(siteSessions).values({
     id: ulid(),
     tokenHash: await sha256Hex(token),
-    ...input,
-    expiresAt: new Date(Date.now() + SITE_SESSION_TTL_MS).toISOString(),
+    userId: input.userId,
+    siteId: input.siteId,
+    parentSessionId: input.parentSessionId,
+    impersonatedBy: input.impersonatedBy ?? null,
+    expiresAt: new Date(Date.now() + ttlMs).toISOString(),
     ipAddress: getClientIp(event) ?? null,
     userAgent: getHeader(event, 'user-agent') ?? null,
   })
@@ -165,12 +179,12 @@ export async function createSiteSession(event: H3Event, input: { userId: string;
     secure: isSecureDeployment(),
     sameSite: 'lax',
     path: '/',
-    maxAge: Math.floor(SITE_SESSION_TTL_MS / 1000),
+    maxAge: Math.floor(ttlMs / 1000),
   })
 }
 
 export interface SiteSessionResult {
-  session: { id: string; userId: string; siteId: string; expiresAt: string; parentSessionId: string }
+  session: { id: string; userId: string; siteId: string; expiresAt: string; parentSessionId: string; impersonatedBy: string | null }
   user: { id: string; name: string; email: string; emailVerified: boolean; image: string | null; createdAt: string; updatedAt: string }
 }
 
@@ -193,6 +207,7 @@ export async function getSiteSession(event: H3Event): Promise<SiteSessionResult 
       siteId: siteSessions.siteId,
       expiresAt: siteSessions.expiresAt,
       parentSessionId: siteSessions.parentSessionId,
+      impersonatedBy: siteSessions.impersonatedBy,
       updatedAt: siteSessions.updatedAt,
     },
     user: {
@@ -201,6 +216,7 @@ export async function getSiteSession(event: H3Event): Promise<SiteSessionResult 
       email: users.email,
       emailVerified: users.emailVerified,
       image: users.image,
+      banned: users.banned,
       createdAt: users.createdAt,
       updatedAt: users.updatedAt,
     },
@@ -213,13 +229,14 @@ export async function getSiteSession(event: H3Event): Promise<SiteSessionResult 
       gt(siteSessions.expiresAt, now),
     ))
     .limit(1)
-  if (!row) return null
+  if (!row || row.user.banned) return null
 
-  // Sliding expiry, at most once a day. The parent accounts-origin session is extended
-  // with it, so someone who only ever works in a site's admin isn't signed out of the
-  // accounts origin (and so of every site) a week after they last visited it.
+  const isImpersonated = Boolean(row.session.impersonatedBy)
+  event.context.impersonatedBy = row.session.impersonatedBy ?? null
+
+  // Sliding expiry, at most once a day — never for impersonation sessions (fixed 60 min).
   const lastRefresh = new Date(row.session.updatedAt.replace(' ', 'T') + (row.session.updatedAt.includes('T') ? '' : 'Z')).getTime()
-  const slide = Number.isFinite(lastRefresh) && Date.now() - lastRefresh > SITE_SESSION_REFRESH_MS
+  const slide = !isImpersonated && Number.isFinite(lastRefresh) && Date.now() - lastRefresh > SITE_SESSION_REFRESH_MS
 
   // In a member pool the sign-in itself lives on the control plane: check it's still valid
   // (at most once a minute) and slide it there (utils/pool-session.ts).
@@ -260,9 +277,15 @@ export async function destroySiteAndParentSession(event: H3Event): Promise<void>
   const token = getCookie(event, siteSessionCookieName())
   if (token) {
     const db = useDb(event)
-    const row = await db.query.siteSessions.findFirst({ where: eq(siteSessions.tokenHash, await sha256Hex(token)), columns: { parentSessionId: true } })
-    if (row && isMemberPool()) await endParentSession(event, row.parentSessionId)
-    else if (row) await db.delete(sessions).where(eq(sessions.id, row.parentSessionId))
+    const row = await db.query.siteSessions.findFirst({
+      where: eq(siteSessions.tokenHash, await sha256Hex(token)),
+      columns: { parentSessionId: true, impersonatedBy: true },
+    })
+    // Never kill the operator's global session when signing out of an impersonated tab!
+    if (row && !row.impersonatedBy) {
+      if (isMemberPool()) await endParentSession(event, row.parentSessionId)
+      else await db.delete(sessions).where(eq(sessions.id, row.parentSessionId))
+    }
   }
   await destroySiteSession(event)
 }

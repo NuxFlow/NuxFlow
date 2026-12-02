@@ -8,7 +8,7 @@ import { queryLocalEmailUsage, type LocalEmailUsageQuery, type LocalEmailUsageRe
 import type { D1SizeStats } from '../../shared/lib/super-admin-types'
 import { getPoolId, isMemberPool, POOL_PLATFORM_SETTINGS, storePlatformSettings } from './control-plane'
 import { isServedCopy } from './move-state'
-import { clearAiDailyCapCache } from './ai-allowance'
+import { clearAiDailyCapCache, platformAiCreditsToday } from './ai-allowance'
 import { clearAnalyticsCache } from './analytics'
 import type { PoolSite, PoolStatus } from '../../shared/lib/pool-types'
 
@@ -37,10 +37,11 @@ export type { PoolSite, PoolStatus } from '../../shared/lib/pool-types'
 
 export async function poolStatus(db: Db): Promise<PoolStatus> {
   const config = useRuntimeConfig()
-  const [[siteRow], [settingsRow], lastMigration] = await Promise.all([
+  const [[siteRow], [settingsRow], lastMigration, aiCreditsToday] = await Promise.all([
     db.select({ n: count() }).from(sites),
     db.select({ at: platformSettings.updatedAt }).from(platformSettings).where(eq(platformSettings.key, RECEIVED_AT_KEY)),
     newestMigration(db),
+    isMemberPool() ? platformAiCreditsToday(db, null).catch(() => 0) : Promise.resolve(0),
   ])
   return {
     protocol: POOL_PROTOCOL,
@@ -50,6 +51,7 @@ export async function poolStatus(db: Db): Promise<PoolStatus> {
     siteCount: siteRow?.n ?? 0,
     lastMigration,
     settingsReceivedAt: settingsRow?.at ?? null,
+    aiCreditsToday,
   }
 }
 

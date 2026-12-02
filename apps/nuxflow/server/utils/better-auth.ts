@@ -382,6 +382,10 @@ async function buildBetterAuthInstance(event: H3Event) {
       },
       session: {
         create: {
+          before: async (session) => {
+            const row = await db.query.users.findFirst({ where: eq(schema.users.id, session.userId), columns: { banned: true } })
+            if (row?.banned) throw new APIError('FORBIDDEN', { message: 'Your account has been suspended.' })
+          },
           after: async (session) => {
             const requestEvent = currentAuthEvent()
             if (!requestEvent) return

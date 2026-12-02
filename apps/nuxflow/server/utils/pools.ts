@@ -1,8 +1,9 @@
 import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
-import { count, isNull, sql } from 'drizzle-orm'
-import { hostingPlans, sites } from '@nuxflow/db/schema'
+import { and, count, eq, isNull, sql } from 'drizzle-orm'
+import { hostingPlans, siteSettings, sites } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
+import { saveSetting } from './settings'
 import { getPlatformSetting, POOL_PLATFORM_SETTINGS, type PlatformSettingKey } from './control-plane'
 import { POOL_PROTOCOL, assertCompatibleProtocol, type PoolSite, type PoolStatus, type PushedSettings } from './pool-admin'
 import { errorMessage } from './errors'
@@ -22,7 +23,7 @@ import type { DomainOp, DomainOpResult, PendingDomain } from './hosting-domains'
 import type { MoveOp } from './site-move'
 import { withTimeout } from './timeout'
 import { getCfEnv } from './cf-env'
-import type { ControlPlaneSummary, PoolPushResult, PoolReport } from '../../shared/lib/pool-types'
+import type { ControlPlaneSummary, PoolCapacityRule, PoolPushResult, PoolReport } from '../../shared/lib/pool-types'
 
 /**
  * The control plane's view of its member pools (control-plane.ts). A pool is connected by
@@ -46,16 +47,17 @@ export interface PoolAdminStub {
   listSites(): Promise<PoolSite[]>
   pushPlatformSettings(payload: PushedSettings): Promise<{ stored: number }>
   // Sign-in across pools (accounts-sites.ts): what the accounts origin shows and does for a pool's site.
-  siteForAccounts(input: { protocol: number; siteId: string; userId: string | null }): Promise<PoolAccountsSite | null>
+  siteForAccounts(input: { protocol: number; siteId: string; userId: string | null; isSuper?: boolean }): Promise<PoolAccountsSite | null>
   joinSite(input: { protocol: number; siteId: string; user: PoolSignInUser; platformOperator: boolean }): Promise<{ joined: boolean }>
   userSites(input: { protocol: number; userId: string }): Promise<AccountSiteListing[]>
   // Account-wide actions (account-data.ts): deleting an account, downloading its data.
   accountDeletionCheck(input: { protocol: number; userId: string }): Promise<{ soleAdminDomains: string[] }>
-  deleteAccount(input: { protocol: number; userId: string }): Promise<{ deleted: boolean }>
-  exportUserData(input: { protocol: number; userId: string }): Promise<UserData>
+  deleteAccount(input: { protocol: number; userId: string; userEmail?: string | null }): Promise<{ deleted: boolean }>
+  exportUserData(input: { protocol: number; userId: string; userEmail?: string | null }): Promise<UserData>
   // Super Admin → Sites for a pool's sites, and the plans their limits come from (pool-sites.ts).
   createSite(input: { protocol: number; site: NewPoolSite; owner: PoolSignInUser; ownerStatus: AccountProvisioningStatus; actorUserId: string | null }): Promise<{ created: boolean; pending: boolean }>
   updateSite(input: { protocol: number; siteId: string; changes: SiteChanges; actorUserId: string | null; quiet?: boolean }): Promise<{ updated: boolean }>
+  transferSiteOwner?(input: { protocol: number; siteId: string; newOwner: PoolSignInUser; previousOwnerId?: string | null; removePreviousOwner?: boolean }): Promise<{ transferred: boolean }>
   getSite(input: { protocol: number; siteId: string }): Promise<SiteSummary | null>
   // Super Admin → Usage (usage-report.ts).
   monthlyUsage(input: { protocol: number; month: string }): Promise<{ from: string; to: string; sites: Omit<MonthlySiteUsage, 'poolId'>[] }>
@@ -176,4 +178,60 @@ export async function pushSettingsToPools(event: H3Event): Promise<PoolPushResul
 export function releaseSortKey(release: string | null): string {
   const m = /-(\d{4}-\d{2}-\d{2})(?:-(\d+))?$/.exec(release ?? '')
   return m ? `${m[1]}-${String(m[2] ?? 1).padStart(4, '0')}` : ''
+}
+
+export const POOL_CAPACITY_SETTING_KEY = 'platform.pool_capacity'
+
+export async function getPoolCapacityConfig(db: Db): Promise<Record<string, PoolCapacityRule>> {
+  const [row] = await db.select({ value: siteSettings.value })
+    .from(siteSettings)
+    .innerJoin(sites, eq(sites.id, siteSettings.siteId))
+    .where(and(eq(sites.isPrimary, true), eq(siteSettings.key, POOL_CAPACITY_SETTING_KEY)))
+    .limit(1)
+  if (!row?.value || typeof row.value !== 'object' || Array.isArray(row.value)) return {}
+  return row.value as Record<string, PoolCapacityRule>
+}
+
+export async function setPoolCapacityConfig(event: H3Event, config: Record<string, PoolCapacityRule>): Promise<void> {
+  await saveSetting(event, POOL_CAPACITY_SETTING_KEY, config)
+}
+
+/**
+ * Picks a reachable, non-draining pool with spare capacity for a new site, preferring `preferredPoolId`.
+ * Returns `null` if no pool is preferred/available (caller handles fallback to control plane).
+ */
+export async function pickAvailablePool(event: H3Event, preferredPoolId: string | null): Promise<{ poolId: string | null; reason?: string }> {
+  if (!preferredPoolId) return { poolId: null }
+  const db = useDb(event)
+  const capacity = await getPoolCapacityConfig(db)
+
+  const checkPool = async (poolId: string): Promise<'ok' | 'missing' | 'draining' | 'full'> => {
+    const stub = poolAdminStub(event, poolId)
+    if (!stub) return 'missing'
+    const rule = capacity[poolId]
+    if (rule?.draining) return 'draining'
+    try {
+      const status = await callPool(stub.status(), poolId)
+      if (rule?.maxSites != null && status.siteCount >= rule.maxSites) return 'full'
+      return 'ok'
+    } catch {
+      return 'missing'
+    }
+  }
+
+  const preferredState = await checkPool(preferredPoolId)
+  if (preferredState === 'ok') return { poolId: preferredPoolId }
+
+  // Fall back to any other healthy, non-draining pool with capacity
+  const reports = await describePools(event)
+  for (const r of reports) {
+    const pid = r.status?.poolId
+    if (!pid || pid === preferredPoolId || r.error) continue
+    const rule = capacity[pid]
+    if (rule?.draining) continue
+    if (rule?.maxSites != null && r.status!.siteCount >= rule.maxSites) continue
+    return { poolId: pid, reason: `Preferred pool "${preferredPoolId}" was ${preferredState}; placed in "${pid}" instead.` }
+  }
+
+  return { poolId: null, reason: `Preferred pool "${preferredPoolId}" was ${preferredState} and no other pool has capacity.` }
 }

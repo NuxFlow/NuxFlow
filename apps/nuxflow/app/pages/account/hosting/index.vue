@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { CustomerHostedSite, CustomerHostingResponse } from '#shared/lib/hosting-types'
+import type { CustomerHostedSite, CustomerHostingResponse, HostingSignupInfo } from '#shared/lib/hosting-types'
+import { formatMoney as formatMinorMoney } from '#shared/lib/money'
 // "My hosting", on the accounts origin of a hosting platform: the customer's sites, their
 // plan and billing state, and the way into Stripe's Customer Portal for card, invoices,
 // plan changes and cancelling. Arriving from Stripe Checkout (?welcome=<id>) shows the
@@ -17,6 +18,9 @@ const headers = useRequestHeaders(['cookie'])
 const { data, refresh } = await useFetch<CustomerHostingResponse>('/api/accounts/hosting/subscriptions', {
   headers,
   default: () => ({ subscriptions: [] }),
+})
+const { data: signupInfo } = await useFetch<HostingSignupInfo>('/api/accounts/hosting', {
+  default: () => ({ enabled: false, signupsOpen: false, sitesDomain: null, plans: [], termsUrl: null }),
 })
 
 const welcomeId = computed(() => typeof route.query.welcome === 'string' ? route.query.welcome : null)
@@ -68,7 +72,13 @@ const restarting = ref<string | null>(null)
 const restartedId = computed(() => typeof route.query.restarted === 'string' ? route.query.restarted : null)
 
 function canRestart(s: CustomerHostedSite): boolean {
-  return Boolean(s.site) && (s.status === 'canceled' || s.status === 'unpaid')
+  return Boolean(s.site) && s.site?.status !== 'suspended' && (s.status === 'canceled' || s.status === 'unpaid')
+}
+
+function billedPriceLabel(s: CustomerHostedSite): string | null {
+  if (s.billedAmountMinor == null || !s.billedCurrency) return null
+  const formatted = formatMinorMoney(s.billedAmountMinor, s.billedCurrency)
+  return `${formatted}/${s.interval === 'year' ? 'yr' : 'mo'}`
 }
 
 async function openBilling(id: string) {
@@ -78,11 +88,87 @@ async function openBilling(id: string) {
   else opening.value = null
 }
 
-async function restartPlan(id: string) {
-  restarting.value = id
-  const res = await run(() => $fetch<{ url: string }>('/api/accounts/hosting/restart', { method: 'POST', body: { id } }), { errorTitle: "Couldn't restart plan" })
+// ── Restart modal ─────────────────────────────────────────────────────────────
+const restartTarget = ref<CustomerHostedSite | null>(null)
+const restartPlanId = ref('')
+const restartInterval = ref<'month' | 'year'>('month')
+const restartPromo = ref('')
+
+function openRestartModal(s: CustomerHostedSite) {
+  restartTarget.value = s
+  restartPlanId.value = s.plan?.id ?? signupInfo.value.plans[0]?.id ?? ''
+  restartInterval.value = s.interval
+  restartPromo.value = ''
+}
+
+async function confirmRestart() {
+  if (!restartTarget.value) return
+  restarting.value = restartTarget.value.id
+  const res = await run(() => $fetch<{ url: string }>('/api/accounts/hosting/restart', {
+    method: 'POST',
+    body: {
+      id: restartTarget.value!.id,
+      ...(restartPlanId.value ? { planId: restartPlanId.value } : {}),
+      interval: restartInterval.value,
+      ...(restartPromo.value.trim() ? { promoCode: restartPromo.value.trim() } : {}),
+    },
+  }), { errorTitle: "Couldn't restart plan" })
   if (res) window.location.href = res.url
   else restarting.value = null
+}
+
+// ── Transfer ownership modal ──────────────────────────────────────────────────
+const transferTarget = ref<CustomerHostedSite | null>(null)
+const transferEmail = ref('')
+const transferRemoveSelf = ref(false)
+const transferring = ref(false)
+
+function openTransferModal(s: CustomerHostedSite) {
+  transferTarget.value = s
+  transferEmail.value = ''
+  transferRemoveSelf.value = false
+}
+
+async function confirmTransfer() {
+  if (!transferTarget.value?.site || !transferEmail.value.trim()) return
+  transferring.value = true
+  const res = await run(
+    () => $fetch<{ ok: boolean }>(`/api/accounts/hosting/sites/${transferTarget.value!.site!.id}/transfer`, {
+      method: 'POST',
+      body: { newOwnerEmail: transferEmail.value.trim(), removePreviousOwner: transferRemoveSelf.value },
+    }),
+    { successTitle: 'Ownership transferred', errorTitle: "Couldn't transfer ownership" },
+  )
+  transferring.value = false
+  if (res) {
+    transferTarget.value = null
+    await refresh()
+  }
+}
+
+// ── Delete site modal ─────────────────────────────────────────────────────────
+const deleteTarget = ref<CustomerHostedSite | null>(null)
+const deleteConfirmDomain = ref('')
+const deleting = ref(false)
+
+function openDeleteModal(s: CustomerHostedSite) {
+  deleteTarget.value = s
+  deleteConfirmDomain.value = ''
+}
+
+async function confirmDeleteSite() {
+  if (!deleteTarget.value?.site) return
+  deleting.value = true
+  const url = `/api/accounts/hosting/sites/${deleteTarget.value.id}`
+  const ok = await run(() => $fetch<unknown>(url, {
+    method: 'DELETE',
+    body: { confirmDomain: deleteConfirmDomain.value.trim() },
+  }), { successTitle: 'Site deleted', errorTitle: "Couldn't delete site" })
+  deleting.value = false
+  if (ok !== undefined) {
+    deleteTarget.value = null
+    await refresh()
+  }
 }
 </script>
 
@@ -142,14 +228,24 @@ async function restartPlan(id: string) {
             </div>
             <a v-if="s.site" :href="`https://${s.site.domain}`" target="_blank" class="text-sm text-primary-500 hover:underline">{{ s.site.domain }}</a>
             <p class="text-sm text-gray-500">
-              {{ s.plan?.name ?? 'Plan' }} · billed {{ s.interval === 'year' ? 'yearly' : 'monthly' }}
+              {{ s.plan?.name ?? 'Plan' }}
+              <template v-if="billedPriceLabel(s)"> · {{ billedPriceLabel(s) }}</template>
+              <template v-else> · billed {{ s.interval === 'year' ? 'yearly' : 'monthly' }}</template>
+              <UBadge v-if="s.discountCode" size="xs" variant="subtle" color="success" class="ml-1.5">
+                {{ s.discountCode }}<template v-if="s.discountPercent"> ({{ s.discountPercent }}% off)</template>
+              </UBadge>
             </p>
             <p v-if="statusOf(s).note" class="text-xs text-gray-500">{{ statusOf(s).note }}</p>
+            <p v-if="s.scheduledDeletionAt" class="text-xs text-red-600 dark:text-red-400">
+              Scheduled for automatic deletion on {{ formatDate(s.scheduledDeletionAt) }}. Download a backup or restart your plan before then.
+            </p>
           </div>
           <div class="flex flex-wrap gap-2">
-            <UButton v-if="canRestart(s)" color="primary" icon="i-lucide-rotate-ccw" :loading="restarting === s.id" @click="restartPlan(s.id)">Restart plan</UButton>
-            <UButton v-if="s.site && !canRestart(s)" :to="adminLink(s.site.domain)" external variant="soft" trailing-icon="i-lucide-arrow-up-right">Open admin</UButton>
+            <UButton v-if="canRestart(s)" color="primary" icon="i-lucide-rotate-ccw" :loading="restarting === s.id" @click="openRestartModal(s)">Restart plan</UButton>
+            <UButton v-if="s.site && s.site.status !== 'suspended'" :to="adminLink(s.site.domain)" external variant="soft" trailing-icon="i-lucide-arrow-up-right">Open admin</UButton>
             <UButton variant="outline" color="neutral" icon="i-lucide-credit-card" :loading="opening === s.id" @click="openBilling(s.id)">Billing</UButton>
+            <UButton v-if="s.site && s.site.status !== 'suspended' && !s.paused" variant="ghost" color="neutral" icon="i-lucide-user-round-cog" aria-label="Transfer ownership" @click="openTransferModal(s)" />
+            <UButton v-if="s.site" variant="ghost" color="error" icon="i-lucide-trash-2" aria-label="Delete site" @click="openDeleteModal(s)" />
           </div>
         </div>
         <div v-if="s.site && !s.paused" class="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
@@ -161,6 +257,79 @@ async function restartPlan(id: string) {
         Billing opens Stripe, where you can update your card, download invoices, change plan or cancel.
         You can always take your site with you: Admin → Administration → Import & backup.
       </p>
+
+      <UModal :open="!!restartTarget" title="Restart hosting plan" @update:open="(v: boolean) => { if (!v) restartTarget = null }">
+        <template #body>
+          <div class="space-y-4 text-sm">
+            <p class="text-gray-500">
+              Restart <strong>{{ restartTarget?.site?.name ?? restartTarget?.requestedSiteName }}</strong>. All your existing content and settings are intact.
+            </p>
+            <UFormField v-if="signupInfo.plans.length" label="Plan">
+              <USelect
+                v-model="restartPlanId"
+                :items="signupInfo.plans.map(p => ({ label: p.name, value: p.id }))"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="Billing interval">
+              <USelect
+                v-model="restartInterval"
+                :items="[{ label: 'Monthly', value: 'month' }, { label: 'Yearly', value: 'year' }]"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="Promotion code (optional)">
+              <UInput v-model="restartPromo" placeholder="e.g. WELCOME20" class="w-full" autocomplete="off" />
+            </UFormField>
+          </div>
+        </template>
+        <template #footer>
+          <UButton variant="ghost" @click="restartTarget = null">Cancel</UButton>
+          <UButton color="primary" :loading="!!restarting" @click="confirmRestart">Continue to payment</UButton>
+        </template>
+      </UModal>
+
+      <UModal :open="!!transferTarget" title="Transfer site ownership" @update:open="(v: boolean) => { if (!v) transferTarget = null }">
+        <template #body>
+          <div class="space-y-3 text-sm">
+            <p class="text-gray-600 dark:text-gray-300">
+              Transfer <strong>{{ transferTarget?.site?.name }}</strong> ({{ transferTarget?.site?.domain }}) and its billing ownership to another existing account.
+            </p>
+            <UFormField label="New owner email">
+              <UInput v-model="transferEmail" type="email" placeholder="colleague@example.com" class="w-full" />
+            </UFormField>
+            <UCheckbox v-model="transferRemoveSelf" label="Remove my admin access from this site after transfer" />
+          </div>
+        </template>
+        <template #footer>
+          <UButton variant="ghost" @click="transferTarget = null">Cancel</UButton>
+          <UButton color="primary" :loading="transferring" :disabled="!transferEmail.trim()" @click="confirmTransfer">Transfer ownership</UButton>
+        </template>
+      </UModal>
+
+      <UModal :open="!!deleteTarget" title="Delete site permanently?" @update:open="(v: boolean) => { if (!v) deleteTarget = null }">
+        <template #body>
+          <div class="space-y-3 text-sm">
+            <p class="text-gray-600 dark:text-gray-300">
+              This cancels any active subscription and permanently deletes <strong>{{ deleteTarget?.site?.domain }}</strong> and all of its pages, media, and settings. This cannot be undone.
+            </p>
+            <UFormField :label="`Type ${deleteTarget?.site?.domain} to confirm`">
+              <UInput v-model="deleteConfirmDomain" :placeholder="deleteTarget?.site?.domain" class="w-full" autocomplete="off" />
+            </UFormField>
+          </div>
+        </template>
+        <template #footer>
+          <UButton variant="ghost" @click="deleteTarget = null">Cancel</UButton>
+          <UButton
+            color="error"
+            :loading="deleting"
+            :disabled="deleteConfirmDomain.trim().toLowerCase() !== deleteTarget?.site?.domain?.toLowerCase()"
+            @click="confirmDeleteSite"
+          >
+            Delete site permanently
+          </UButton>
+        </template>
+      </UModal>
     </div>
   </NuxtLayout>
 </template>

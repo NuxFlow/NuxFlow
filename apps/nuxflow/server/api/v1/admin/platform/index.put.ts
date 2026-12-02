@@ -5,13 +5,18 @@ import { requireControlPlane } from '../../../../utils/control-plane'
 import {
   clearHostingPlatformCache,
   clearHostingSignupOptionsCache,
+  HOSTING_ALLOW_PROMO_CODES_KEY,
+  HOSTING_AUTOMATIC_TAX_KEY,
   HOSTING_DAILY_SIGNUP_CAP_KEY,
   HOSTING_ENDED_RETENTION_DAYS_KEY,
   HOSTING_PLATFORM_SETTING_KEY,
   HOSTING_SIGNUPS_CLOSED_KEY,
+  HOSTING_TAX_ID_COLLECTION_KEY,
   HOSTING_TERMS_URL_KEY,
   MAX_ENDED_RETENTION_DAYS,
   MIN_ENDED_RETENTION_DAYS,
+  PLATFORM_SUPPORT_EMAIL_KEY,
+  PLATFORM_SUPPORT_URL_KEY,
 } from '../../../../utils/hosting-platform'
 import { clearHostingPlanCache } from '../../../../utils/hosting-plans'
 import { HOSTING_WEBHOOK_SECRET_KEY } from '../../../../utils/hosting-billing'
@@ -35,6 +40,15 @@ const bodySchema = z.object({
   dailySignupCap: z.number().int().min(1).max(100_000).nullable().optional(),
   /** Days an ended/paused hosted site is kept before automatic nightly deletion; null keeps forever. */
   endedSiteRetentionDays: z.number().int().min(MIN_ENDED_RETENTION_DAYS).max(MAX_ENDED_RETENTION_DAYS).nullable().optional(),
+  /** Allow customers to enter Stripe Promotion Codes at checkout. */
+  allowPromoCodes: z.boolean().optional(),
+  /** Enable Stripe Tax & billing address collection at checkout. */
+  automaticTax: z.boolean().optional(),
+  /** Collect B2B VAT / Tax IDs at checkout. */
+  taxIdCollection: z.boolean().optional(),
+  /** Platform support email / URL shown on maintenance & suspended pages. */
+  supportEmail: z.union([z.literal(''), z.email().max(200)]).optional(),
+  supportUrl: z.union([z.literal(''), z.url({ protocol: /^https?$/ }).max(500)]).optional(),
   /** Stripe's signing secret for the hosting webhook (whsec_…); '' removes it. */
   stripeWebhookSecret: z.string().trim().max(200).optional(),
   /** Cloudflare for SaaS on the sites domain's zone: its zone id, an API token, the CNAME target. '' removes. */
@@ -72,10 +86,24 @@ export default defineEventHandler(async (event) => {
     await saveSetting(primaryEvent, HOSTING_SIGNUPS_CLOSED_KEY, body.signupsOpen ? null : true)
     clearHostingPlatformCache()
   }
-  if (body.termsUrl !== undefined || body.dailySignupCap !== undefined || body.endedSiteRetentionDays !== undefined) {
+  if (
+    body.termsUrl !== undefined
+    || body.dailySignupCap !== undefined
+    || body.endedSiteRetentionDays !== undefined
+    || body.allowPromoCodes !== undefined
+    || body.automaticTax !== undefined
+    || body.taxIdCollection !== undefined
+    || body.supportEmail !== undefined
+    || body.supportUrl !== undefined
+  ) {
     if (body.termsUrl !== undefined) await saveSetting(primaryEvent, HOSTING_TERMS_URL_KEY, body.termsUrl || null)
     if (body.dailySignupCap !== undefined) await saveSetting(primaryEvent, HOSTING_DAILY_SIGNUP_CAP_KEY, body.dailySignupCap)
     if (body.endedSiteRetentionDays !== undefined) await saveSetting(primaryEvent, HOSTING_ENDED_RETENTION_DAYS_KEY, body.endedSiteRetentionDays)
+    if (body.allowPromoCodes !== undefined) await saveSetting(primaryEvent, HOSTING_ALLOW_PROMO_CODES_KEY, body.allowPromoCodes)
+    if (body.automaticTax !== undefined) await saveSetting(primaryEvent, HOSTING_AUTOMATIC_TAX_KEY, body.automaticTax ? true : null)
+    if (body.taxIdCollection !== undefined) await saveSetting(primaryEvent, HOSTING_TAX_ID_COLLECTION_KEY, body.taxIdCollection ? true : null)
+    if (body.supportEmail !== undefined) await saveSetting(primaryEvent, PLATFORM_SUPPORT_EMAIL_KEY, body.supportEmail.trim() || null)
+    if (body.supportUrl !== undefined) await saveSetting(primaryEvent, PLATFORM_SUPPORT_URL_KEY, body.supportUrl.trim() || null)
     clearHostingSignupOptionsCache()
   }
   if (body.stripeWebhookSecret !== undefined) {

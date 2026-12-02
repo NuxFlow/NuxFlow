@@ -24,6 +24,15 @@ function makeFakeD1(opts: {
           if (sql.includes('FROM content_revisions')) return { results: opts.revisions, success: true, meta: {} }
           if (sql.includes('FROM content_items')) return { results: opts.content, success: true, meta: {} }
           if (sql.includes('FROM media')) return { results: opts.media, success: true, meta: {} }
+          if (
+            sql.includes('FROM email_messages')
+            || sql.includes('FROM form_submissions')
+            || sql.includes('FROM comments')
+            || sql.includes('FROM plugin_storage')
+            || sql.includes('FROM chat_knowledge')
+            || sql.includes('FROM chat_chunks')
+            || sql.includes('FROM chat_messages')
+          ) return { results: [], success: true, meta: {} }
           throw new Error(`Unexpected SQL against fake D1: ${sql}`)
         },
       }

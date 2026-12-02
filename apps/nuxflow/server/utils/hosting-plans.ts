@@ -3,6 +3,7 @@ import { and, count, desc, eq, gt, gte, ne, notInArray, sql } from 'drizzle-orm'
 import { contentItems, dynamicPlugins, emailMessages, formSubmissions, hostingPlans, media, products, productVariants, siteDomains, siteInvitations, sites, siteUsageDaily, userSiteRoles, videoAssets } from '@nuxflow/db/schema'
 import { PLAN_FEATURES, PLAN_LIMITS, planFeature, planLimit, type PlanFeatureKey, type PlanLimitKey } from '../../shared/lib/hosting-plan-limits'
 import { parsePlanAllowedFeatures, SITE_FEATURE_DEFINITIONS, type SiteFeatureKey, type SiteFeatures } from '../../shared/lib/site-features'
+import { canonicalDomainPairKey } from '../../shared/lib/domain'
 import { useDb, type Db } from './db'
 import { createIsolateCache } from './isolate-cache'
 import { pendingUsage, type UsageEventMetric } from './usage'
@@ -126,7 +127,7 @@ export async function planUsage(db: Db, siteId: string, key: PlanLimitKey, now =
       // The media library, inbound email (raw messages and attachments), the shop's
       // download files and files sent with forms, all kept in R2.
       const [[m], [e], [f], [s]] = await Promise.all([
-        db.select({ n: sql<number>`coalesce(sum(${media.size}), 0)` }).from(media).where(eq(media.siteId, siteId)),
+        db.select({ n: sql<number>`coalesce(sum(${media.size} + ${media.variantBytes}), 0)` }).from(media).where(eq(media.siteId, siteId)),
         db.select({ n: sql<number>`coalesce(sum(${emailMessages.storedBytes}), 0)` }).from(emailMessages).where(eq(emailMessages.siteId, siteId)),
         db.select({ n: sql<number>`coalesce(sum(${productVariants.fileSize}), 0)` }).from(productVariants).where(eq(productVariants.siteId, siteId)),
         db.select({ n: sql<number>`coalesce(sum(${formSubmissions.storedBytes}), 0)` }).from(formSubmissions).where(eq(formSubmissions.siteId, siteId)),
@@ -161,8 +162,10 @@ export async function planUsage(db: Db, siteId: string, key: PlanLimitKey, now =
       return r?.n ?? 0
     }
     case 'domains': {
-      const [r] = await db.select({ n: count() }).from(siteDomains).where(and(eq(siteDomains.siteId, siteId), eq(siteDomains.kind, 'custom')))
-      return r?.n ?? 0
+      const rows = await db.select({ hostname: siteDomains.hostname })
+        .from(siteDomains)
+        .where(and(eq(siteDomains.siteId, siteId), eq(siteDomains.kind, 'custom')))
+      return new Set(rows.map(r => canonicalDomainPairKey(r.hostname))).size
     }
     case 'plugins': {
       const [r] = await db.select({ n: count() }).from(dynamicPlugins).where(eq(dynamicPlugins.siteId, siteId))
@@ -170,8 +173,10 @@ export async function planUsage(db: Db, siteId: string, key: PlanLimitKey, now =
     }
     case 'video': {
       // Whole minutes per video, only videos in the platform's Stream account (stream.ts).
-      // A video still processing has no duration yet and counts as nothing until it does.
-      const [r] = await db.select({ n: sql<number>`coalesce(sum((coalesce(${videoAssets.duration}, 0) + 59) / 60), 0)` })
+      // In-flight uploads/processing reserve minutes until their final duration is known.
+      const [r] = await db.select({
+        n: sql<number>`coalesce(sum(case when ${videoAssets.duration} > 0 then (${videoAssets.duration} + 59) / 60 else ${videoAssets.reservedMinutes} end), 0)`,
+      })
         .from(videoAssets)
         .where(and(eq(videoAssets.siteId, siteId), eq(videoAssets.streamAccount, 'platform')))
       return Number(r?.n ?? 0)
@@ -256,19 +261,19 @@ export async function assertWithinPlan(event: H3Event, key: PlanLimitKey, amount
 export async function sitePlanSummary(db: Db, siteId: string): Promise<SitePlanSummary> {
   const plan = await getSitePlan(db, siteId)
   if (!plan) return { plan: null, limits: [], features: [] }
-  // A limit of 0 means "not included" (no video, no plugins…) — nothing to show as usage.
-  const limited = PLAN_LIMITS.filter((l) => {
-    const max = planMax(plan, l.key)
-    return max !== null && max !== 0
-  })
-  const used = await Promise.all(limited.map(l => planUsage(db, siteId, l.key)))
+  const withLimits = PLAN_LIMITS.filter(l => planMax(plan, l.key) !== null)
+  const used = await Promise.all(withLimits.map(l => planUsage(db, siteId, l.key)))
+  // A limit of 0 means "not included"; still show it when a downgraded site has existing usage > 0.
+  const visible = withLimits
+    .map((l, i) => ({ l, used: used[i]!, max: planMax(plan, l.key)! }))
+    .filter(item => item.max > 0 || item.used > 0)
   const allowed = getPlanAllowedFeatures(plan)
   const moduleFeatures = allowed
-    ? SITE_FEATURE_DEFINITIONS.filter(f => allowed[f.key]).map(f => ({ key: f.key, label: f.label, included: true }))
+    ? SITE_FEATURE_DEFINITIONS.map(f => ({ key: f.key, label: f.label, included: allowed[f.key] === true }))
     : []
   return {
     plan: { id: plan.id, name: plan.name, description: plan.description },
-    limits: limited.map((l, i) => ({ key: l.key, label: l.label, kind: l.kind, monthly: l.monthly, unit: l.unit, used: used[i]!, max: planMax(plan, l.key)! })),
+    limits: visible.map(({ l, used: u, max }) => ({ key: l.key, label: l.label, kind: l.kind, monthly: l.monthly, unit: l.unit, used: u, max })),
     features: [
       ...PLAN_FEATURES.map(f => ({ key: f.key, label: f.label, included: plan[f.column] === true })),
       ...moduleFeatures,

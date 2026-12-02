@@ -68,7 +68,7 @@ function controlPlaneCall<T>(promise: Promise<T>): Promise<T> {
  * Step 3 of site sign-in in a pool: hands the one-time code to the control plane, which
  * uses it up, and sets up this pool's copies. Null when the code is refused.
  */
-export async function signInThroughControlPlane(event: H3Event, input: { code: string; siteId: string; redirectUri: string }): Promise<{ userId: string; parentSessionId: string } | null> {
+export async function signInThroughControlPlane(event: H3Event, input: { code: string; siteId: string; redirectUri: string }): Promise<{ userId: string; parentSessionId: string; impersonatedBy: string | null } | null> {
   const grant = await controlPlaneCall(controlPlane(event).redeemSignInCode({ protocol: POOL_PROTOCOL, poolId: getPoolId()!, ...input }))
   if (!grant) return null
   const db = useDb(event)
@@ -87,7 +87,7 @@ export async function signInThroughControlPlane(event: H3Event, input: { code: s
     for (const siteId of await activatePendingInvitations(db, grant.user.id, grant.user.credentialUpdatedAt)) clearCachedRole(grant.user.id, siteId)
   }
   remember(grant.parentSessionId, true)
-  return { userId: grant.user.id, parentSessionId: grant.parentSessionId }
+  return { userId: grant.user.id, parentSessionId: grant.parentSessionId, impersonatedBy: grant.impersonatedBy ?? null }
 }
 
 async function syncPoolPasskeyStandIn(db: Db, userId: string, hasPasskey: boolean): Promise<void> {

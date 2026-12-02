@@ -7,6 +7,8 @@ interface PlatformState {
   hostingEnabled: boolean
   signupsOpen: boolean
   signup: { termsUrl: string | null; dailyCap: number | null }
+  billing: { allowPromoCodes: boolean; automaticTax: boolean; taxIdCollection: boolean }
+  support: { supportEmail: string | null; supportUrl: string | null }
   endedSiteRetentionDays: number | null
   primarySite: { id: string; name: string; domain: string } | null
   centralAuth: boolean
@@ -21,7 +23,18 @@ interface PlatformState {
 }
 
 // Every event the hosting webhook acts on — the operator ticks these in Stripe.
-const WEBHOOK_EVENTS = ['checkout.session.completed', 'customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.paused', 'customer.subscription.resumed', 'customer.subscription.deleted']
+const WEBHOOK_EVENTS = [
+  'checkout.session.completed',
+  'checkout.session.expired',
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.paused',
+  'customer.subscription.resumed',
+  'customer.subscription.deleted',
+  'customer.subscription.trial_will_end',
+  'invoice.payment_action_required',
+  'invoice.payment_failed',
+]
 
 const { data, error, refresh } = await useFetch<PlatformState>('/api/v1/admin/platform')
 const access = useAdminAccessState()
@@ -67,6 +80,29 @@ const capInvalid = computed(() => signupGuards.dailyCap.trim() !== '' && !/^[1-9
 async function saveSignupGuards() {
   const cap = signupGuards.dailyCap.trim()
   await save({ termsUrl: signupGuards.termsUrl.trim(), dailySignupCap: cap === '' ? null : Number(cap) }, 'Sign-up settings saved')
+}
+
+const billingOpts = reactive({ allowPromoCodes: true, automaticTax: false, taxIdCollection: false })
+function setBillingOpt(key: keyof typeof billingOpts, value: unknown) {
+  billingOpts[key] = Boolean(value)
+}
+const supportOpts = reactive({ supportEmail: '', supportUrl: '' })
+watch(() => data.value, (d) => {
+  if (!d) return
+  billingOpts.allowPromoCodes = d.billing?.allowPromoCodes ?? true
+  billingOpts.automaticTax = d.billing?.automaticTax ?? false
+  billingOpts.taxIdCollection = d.billing?.taxIdCollection ?? false
+  supportOpts.supportEmail = d.support?.supportEmail ?? ''
+  supportOpts.supportUrl = d.support?.supportUrl ?? ''
+}, { immediate: true })
+async function saveBillingAndSupport() {
+  await save({
+    allowPromoCodes: billingOpts.allowPromoCodes,
+    automaticTax: billingOpts.automaticTax,
+    taxIdCollection: billingOpts.taxIdCollection,
+    supportEmail: supportOpts.supportEmail.trim(),
+    supportUrl: supportOpts.supportUrl.trim(),
+  }, 'Billing and support settings saved')
 }
 
 function setSignupsOpen(open: boolean) {
@@ -302,13 +338,32 @@ async function copy(text: string) {
           <UButton :loading="saving" :disabled="termsInvalid || capInvalid" @click="saveSignupGuards">Save</UButton>
         </div>
 
-        <div v-if="data.signUpUrl" class="mt-5 text-sm text-gray-500">
+        <div class="mt-5 space-y-3 border-t border-gray-100 dark:border-gray-800 pt-4">
+          <p class="text-sm font-medium text-gray-900 dark:text-white">Checkout, tax &amp; support</p>
+          <div class="space-y-2.5">
+            <UCheckbox :model-value="billingOpts.allowPromoCodes" label="Allow Stripe promotion codes at checkout" description="Let customers enter coupon / Black Friday / discount codes on Stripe Checkout." @update:model-value="setBillingOpt('allowPromoCodes', $event)" />
+            <UCheckbox :model-value="billingOpts.automaticTax" label="Enable Stripe Tax (automatic VAT / GST)" description="Collects billing address and calculates tax automatically (requires Stripe Tax enabled in your Stripe account)." @update:model-value="setBillingOpt('automaticTax', $event)" />
+            <UCheckbox :model-value="billingOpts.taxIdCollection" label="Collect B2B Tax / VAT IDs at checkout" description="Shows the optional business tax ID field on Stripe Checkout." @update:model-value="setBillingOpt('taxIdCollection', $event)" />
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2 pt-1">
+            <UFormField label="Support email (optional)" help="Shown on maintenance and suspended site pages.">
+              <UInput v-model="supportOpts.supportEmail" type="email" placeholder="support@example.com" class="w-full" />
+            </UFormField>
+            <UFormField label="Support / status page URL (optional)" help="Full https:// link shown on maintenance and suspended site pages.">
+              <UInput v-model="supportOpts.supportUrl" placeholder="https://example.com/support" class="w-full" />
+            </UFormField>
+          </div>
+          <UButton :loading="saving" @click="saveBillingAndSupport">Save</UButton>
+        </div>
+
+        <div v-if="data && data.signUpUrl" class="mt-5 text-sm text-gray-500">
           Sign-up page:
           <a :href="data.signUpUrl" target="_blank" class="text-primary-500 hover:underline break-all">{{ data.signUpUrl }}</a>.
           Plans appear there once they have a price and "Offer on the sign-up page" is ticked (Super Admin → Plans).
         </div>
       </UCard>
 
+      <template v-if="data">
       <UCard v-if="data.hostingEnabled && data.webhookUrl">
         <template #header>
           <h2 class="font-semibold text-gray-900 dark:text-white">Stripe webhook</h2>
@@ -480,6 +535,7 @@ async function copy(text: string) {
           </p>
         </div>
       </UCard>
+      </template>
     </template>
 
 

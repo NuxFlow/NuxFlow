@@ -44,9 +44,12 @@ export default defineEventHandler(async (event) => {
   // their documented cross-site access), and anyone else genuinely has no access to
   // this site — reported as null rather than a fabricated 'viewer' that would
   // overstate what they can actually do.
+  const impersonatedBy = (session.session as { impersonatedBy?: string | null } | undefined)?.impersonatedBy ?? null
   return {
     role: effectiveRole,
     isSuperAdmin,
+    impersonating: Boolean(impersonatedBy),
+    impersonatingUserEmail: impersonatedBy ? session.user.email : null,
     requiresTwoFactorSetup,
     /** The Super Admin hosting-platform switch (hosting-platform.ts) — shows Plans/Usage. */
     hostingPlatform: isTeam ? hostingPlatform : false,

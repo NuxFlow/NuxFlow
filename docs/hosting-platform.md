@@ -178,3 +178,12 @@ A customer site's AI runs in one of two ways:
 - **Hourly metrics:** Video minutes watched.
 - **Nightly snapshots (3 AM UTC):** Storage (R2), Pages/content count, Team count, Members count, Plugins count, Database size (D1 estimate).
 - History is retained for **400 days** with zero visitor PII stored.
+
+---
+
+## Promotions, Tax & Grandfathering
+
+- **Stripe Promotion Codes & Black Friday Deals:** Enable **Allow Stripe promotion codes at checkout** under **Super Admin → Platform**. Customers can enter codes during sign-up (`/account/hosting/new`) or when restarting an ended subscription. Net discounted MRR and active discount details are tracked in **Super Admin → Customers**.
+- **Automatic Tax & B2B VAT IDs:** Enable **Stripe Tax** and **Collect B2B Tax / VAT IDs** under **Super Admin → Platform**.
+- **Price-Rise Cohorts & Migration:** Changing a plan's price in **Super Admin → Plans** creates a new Stripe Price and leaves existing subscribers grandfathered on their original price (`isLegacyPrice`). Operators can schedule a renewal-time migration to the current plan price from **Super Admin → Customers** (`POST /api/v1/admin/customers/migrate-price`).
+- **Customer Access & Ownership Transfer:** Operators can ban/suspend customer accounts (`POST /api/v1/admin/customers/:userId/ban`) or transfer site ownership (`POST /api/v1/admin/sites/:id/transfer`). Customers can also self-serve transfer active sites from **My hosting** (`POST /api/accounts/hosting/sites/:id/transfer`).

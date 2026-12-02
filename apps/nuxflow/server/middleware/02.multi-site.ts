@@ -3,8 +3,22 @@ import { useDb } from '../utils/db'
 import { isAccountsHost } from '../utils/accounts-origin'
 import { hasSuperAdminRole, isSiteTeamMember } from '../utils/permissions'
 import { getSiteInfo } from '../utils/site-info'
+import { getPlatformSetting } from '../utils/control-plane'
 import { isSignInPath, statusPageHtml } from '../utils/status-page'
 import { resolveSiteForHost } from '../utils/site-resolution'
+
+async function statusBranding(event: Parameters<typeof useDb>[0]) {
+  try {
+    const db = useDb(event)
+    const [supportEmail, supportUrl] = await Promise.all([
+      getPlatformSetting(db, 'platform.support_email'),
+      getPlatformSetting(db, 'platform.support_url'),
+    ])
+    return { supportEmail, supportUrl }
+  } catch {
+    return {}
+  }
+}
 
 // Resolves the request's site (utils/site-resolution.ts) and enforces what its status
 // means for this request: extra-address redirects, unknown hosts, suspension, moves and
@@ -34,7 +48,7 @@ export default defineEventHandler(async (event) => {
     return
   }
 
-  let host = getHeader(event, 'host')?.split(':')[0] ?? ''
+  let host = (getHeader(event, 'host')?.split(':')[0] ?? '').trim().toLowerCase().replace(/\.$/, '')
   if (host === '127.0.0.1' || host === '::1') {
     host = 'localhost'
   }
@@ -65,7 +79,7 @@ export default defineEventHandler(async (event) => {
       return { statusCode: 404, statusMessage: 'No site is served at this address.' }
     }
     setHeader(event, 'Content-Type', 'text/html; charset=utf-8')
-    return statusPageHtml({ icon: '🔍', title: 'Site not found', message: "There's no website at this address. Check the address for typos, or contact the site's owner." })
+    return statusPageHtml({ icon: '🔍', title: 'Site not found', message: "There's no website at this address. Check the address for typos, or contact the site's owner.", ...await statusBranding(event) })
   }
 
   if (site?.status === 'suspended') {
@@ -80,7 +94,10 @@ export default defineEventHandler(async (event) => {
     let isPrivileged = false
     try {
       const session = await getAuthSession(event)
-      if (session) isPrivileged = await hasSuperAdminRole(useDb(event), session.user.id)
+      if (session) {
+        const impersonated = Boolean((session.session as { impersonatedBy?: string | null } | undefined)?.impersonatedBy)
+        isPrivileged = impersonated || await hasSuperAdminRole(useDb(event), session.user.id)
+      }
     } catch {
       // Any session-check failure is treated as "not privileged" — never let it crash
       // the request or accidentally grant access to a suspended site.
@@ -94,7 +111,7 @@ export default defineEventHandler(async (event) => {
         return { statusCode: 403, statusMessage: 'This site has been suspended.' }
       }
       setHeader(event, 'Content-Type', 'text/html; charset=utf-8')
-      return statusPageHtml({ icon: '🚫', title: 'Site suspended', message: 'This site is currently unavailable. If you believe this is a mistake, contact the platform operator.' })
+      return statusPageHtml({ icon: '🚫', title: 'Site suspended', message: 'This site is currently unavailable. If you believe this is a mistake, contact the platform operator.', ...await statusBranding(event) })
     }
   }
 
@@ -125,6 +142,7 @@ export default defineEventHandler(async (event) => {
       message: moving
         ? 'This site is moving to a new server. It will be back in a few minutes.'
         : "This site is closed for a little while. We'll be back soon. Thank you for your patience.",
+      ...await statusBranding(event),
     })
   }
 })

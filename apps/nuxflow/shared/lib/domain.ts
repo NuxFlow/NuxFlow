@@ -29,3 +29,16 @@ export function normalizeDomain(input: string): string | null {
   if (labels.length < 2 || !labels.every(l => LABEL.test(l))) return null
   return host
 }
+
+/**
+ * Canonical pairing key for custom-domain plan counting: treats `example.com` and
+ * `www.example.com` as one domain pair so customers can connect both without using two slots.
+ */
+export function canonicalDomainPairKey(host: string): string {
+  const clean = host.trim().toLowerCase().replace(/\.$/, '')
+  const labels = clean.split('.')
+  if (labels.length >= 3 && labels[0] === 'www') {
+    return labels.slice(1).join('.')
+  }
+  return clean
+}

@@ -33,22 +33,68 @@ const { data, pending, error, refresh } = await useFetch<UsageReport>('/api/v1/a
 
 const sortKey = ref<UsageMetric | 'name'>('views')
 const sortDesc = ref(true)
+const search = ref('')
+const poolFilter = ref<string>('all')
+const onlyHighUsage = ref(false)
+
 function sortBy(key: UsageMetric | 'name') {
   if (sortKey.value === key) sortDesc.value = !sortDesc.value
   else { sortKey.value = key; sortDesc.value = key !== 'name' }
 }
 
+const poolOptions = computed(() => {
+  const ids = new Set<string>()
+  for (const s of data.value?.sites ?? []) {
+    if (s.poolId) ids.add(s.poolId)
+  }
+  return [
+    { label: 'All pools', value: 'all' },
+    { label: 'Control plane', value: 'local' },
+    ...[...ids].sort().map(id => ({ label: `Pool: ${id}`, value: id })),
+  ]
+})
+
 const rows = computed(() => {
-  const list = [...(data.value?.sites ?? [])]
+  const q = search.value.trim().toLowerCase()
+  const list = (data.value?.sites ?? []).filter((s) => {
+    if (poolFilter.value === 'local' && s.poolId !== null) return false
+    if (poolFilter.value !== 'all' && poolFilter.value !== 'local' && s.poolId !== poolFilter.value) return false
+    if (onlyHighUsage.value && (s.maxPct ?? 0) < 80) return false
+    if (q && !s.name.toLowerCase().includes(q) && !s.domain.toLowerCase().includes(q)) return false
+    return true
+  })
   const dir = sortDesc.value ? -1 : 1
-  return list.sort((a, b) => sortKey.value === 'name'
+  return [...list].sort((a, b) => sortKey.value === 'name'
     ? dir * a.name.localeCompare(b.name)
     : dir * (a.usage[sortKey.value] - b.usage[sortKey.value]))
 })
 
 const totals = computed(() => Object.fromEntries(EVENT_METRICS.map(m => [
-  m.key, (data.value?.sites ?? []).reduce((sum, s) => sum + s.usage[m.key], 0),
+  m.key, rows.value.reduce((sum, s) => sum + s.usage[m.key], 0),
 ])) as Record<UsageMetric, number>)
+
+function exportCsv() {
+  const headers = ['Site', 'Domain', 'Pool', 'Plan', 'Peak %', ...METRICS.map(m => m.label)]
+  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
+  const lines = [
+    headers.map(esc).join(','),
+    ...rows.value.map(s => [
+      s.name,
+      s.domain,
+      s.poolId ?? 'control-plane',
+      s.planName ?? '',
+      s.maxPct ?? '',
+      ...METRICS.map(m => s.usage[m.key] ?? 0),
+    ].map(esc).join(',')),
+  ]
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `nuxflow-usage-${month.value}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+}
 
 function format(value: number | null | undefined, bytes?: boolean): string {
   if (value === null || value === undefined) return '—'
@@ -108,6 +154,7 @@ const hovered = ref<{ metric: UsageMetric; index: number } | null>(null)
   >
     <template #actions>
       <UInput v-model="month" type="month" aria-label="Month" size="sm" />
+      <UButton variant="outline" color="neutral" size="sm" icon="i-lucide-download" :disabled="!rows.length" @click="exportCsv">Export CSV</UButton>
       <UButton variant="ghost" color="neutral" size="sm" icon="i-lucide-refresh-cw" :loading="pending" @click="() => refresh()">Refresh</UButton>
     </template>
 
@@ -130,8 +177,17 @@ const hovered = ref<{ metric: UsageMetric; index: number } | null>(null)
 
       <UCard>
         <template #header>
-          <p class="text-sm font-semibold text-gray-900 dark:text-white">By site</p>
-          <p class="text-xs text-gray-500 mt-0.5">Select a site to see its last 30 days. Select a column heading to sort.</p>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p class="text-sm font-semibold text-gray-900 dark:text-white">By site</p>
+              <p class="text-xs text-gray-500 mt-0.5">Select a site to see its last 30 days. Snapshots updated nightly at 02:00 UTC.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <UInput v-model="search" icon="i-lucide-search" placeholder="Filter sites…" size="xs" class="w-48" aria-label="Filter sites" />
+              <USelect v-if="poolOptions.length > 2" v-model="poolFilter" :items="poolOptions" size="xs" class="w-40" aria-label="Pool filter" />
+              <UCheckbox v-model="onlyHighUsage" label="≥80% limit" />
+            </div>
+          </div>
         </template>
         <div class="overflow-x-auto">
           <table class="w-full text-sm">
@@ -158,6 +214,8 @@ const hovered = ref<{ metric: UsageMetric; index: number } | null>(null)
                     <button type="button" class="text-left" :aria-expanded="selectedSiteId === site.id" @click="showTrend(site.id)">
                       <span class="font-medium text-gray-900 dark:text-white hover:underline">{{ site.name }}</span>
                       <UBadge v-if="site.isPrimary" size="sm" variant="subtle" class="ml-1">Primary</UBadge>
+                      <UBadge v-if="site.planName" size="sm" color="primary" variant="subtle" class="ml-1 whitespace-nowrap">{{ site.planName }}</UBadge>
+                      <UBadge v-if="site.maxPct != null && site.maxPct >= 80" size="sm" :color="site.maxPct >= 100 ? 'error' : 'warning'" variant="subtle" class="ml-1 whitespace-nowrap">{{ site.maxPct }}%</UBadge>
                       <UBadge v-if="site.poolId" size="sm" color="neutral" variant="outline" class="ml-1 whitespace-nowrap">Pool: {{ site.poolId }}</UBadge>
                       <UBadge v-if="site.status !== 'active'" size="sm" color="warning" variant="subtle" class="ml-1">{{ site.status }}</UBadge>
                       <span class="block text-xs text-gray-400">{{ site.domain }}</span>

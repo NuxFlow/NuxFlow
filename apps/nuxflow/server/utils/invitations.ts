@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { siteInvitations, userSiteRoles } from '@nuxflow/db/schema'
 import type { Db } from './db'
+import { checkPlanLimit, limitForRole } from './hosting-plans'
 
 // How long a pending invitation (see site_invitations in packages/db/src/schema/users.ts)
 // waits for its set-password link to be used.
@@ -51,6 +52,14 @@ export async function activatePendingInvitations(db: Db, userId: string, credent
     // have been updated at or after the invitation was issued so a pre-registered attacker
     // cannot activate an invite merely because the victim clicked a verification link.
     if (credentialUpdatedAt && credentialUpdatedAt < inv.createdAt) continue
+    const existingRole = await db.query.userSiteRoles.findFirst({
+      where: (r, { and, eq }) => and(eq(r.userId, userId), eq(r.siteId, inv.siteId)),
+      columns: { id: true },
+    })
+    if (!existingRole) {
+      const check = await checkPlanLimit(db, inv.siteId, limitForRole(inv.role), 0)
+      if (!check.allowed) continue
+    }
     await db.insert(userSiteRoles)
       .values({ id: ulid(), userId, siteId: inv.siteId, role: inv.role })
       .onConflictDoUpdate({

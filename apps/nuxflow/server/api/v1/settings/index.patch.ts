@@ -8,6 +8,7 @@ import { sites } from '@nuxflow/db/schema'
 import { eq, sql } from 'drizzle-orm'
 import { resolveStringSetting, resolveBooleanSetting, batchSaveSettings, isOllamaAvailable, SERVER_MANAGED_SETTING_KEYS } from '../../../utils/settings'
 import { normalizeDomain } from '../../../utils/domain'
+import { domainTaken } from '../../../utils/site-admin'
 import { siteLocaleSchema, siteTimezoneSchema } from '../../../utils/site-fields'
 import { clearSiteCache } from '../../../utils/site-resolution'
 import { clearAppearanceCache } from '../../../utils/appearance-cache'
@@ -128,8 +129,7 @@ export default defineEventHandler(async (event) => {
       if (!(await isSuperAdminOnSite(db, userId, siteId))) {
         throw forbidden('Only the platform operator can change a site\'s domain')
       }
-      const taken = await db.query.sites.findFirst({ where: eq(sites.domain, normalized), columns: { id: true } })
-      if (taken) throw conflict('Another site already uses that domain')
+      if (await domainTaken(db, normalized, siteId)) throw conflict('Another site already uses that domain')
       body.domain = normalized
     }
   }

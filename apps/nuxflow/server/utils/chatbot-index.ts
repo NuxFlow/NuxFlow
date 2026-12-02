@@ -11,7 +11,6 @@ import { getIndexableEntries } from './sitemap-entries'
 import { contentToMarkdown } from './markdown'
 import { sha256Hex } from './buffer'
 import { chatbotIncluded } from './chatbot'
-import { isServedCopy } from './move-state'
 import { chunk } from '../../shared/lib/array'
 import { CHATBOT_SETTING_KEY, chatNamespace, chunkText, knowledgeText, MAX_CHUNKS_PER_DOCUMENT, parseChatbotSettings, type ChatbotIndexStatus, type ChatbotSettings } from '../../shared/lib/chatbot'
 
@@ -311,8 +310,8 @@ export async function sitesNeedingChatIndex(event: H3Event, db: Db): Promise<Cha
 
   const out: ChatIndexCandidate[] = []
   for (const site of siteRows) {
-    // A suspended site, or a copy mid-move that isn't the live one, learns nothing.
-    if (site.status === 'suspended' || !isServedCopy(site.moveState)) continue
+    // A suspended site, or any site currently mid-move, learns nothing.
+    if (site.status === 'suspended' || site.moveState !== null) continue
     const settings = settingsBy.get(site.id)
     if (!settings?.enabled) continue
     const stamp = chatIndexStamp(info.model.id, settings, contentBy.get(site.id), knowledgeBy.get(site.id), noindexSignature(noindexBy.get(site.id) ?? []))

@@ -17,6 +17,8 @@ const bodySchema = z.object({
   template: starterIdSchema.default(DEFAULT_STARTER_ID),
   /** Ticked "I agree to the terms" (required while the operator has set a terms link). */
   acceptTerms: z.boolean().optional(),
+  /** Optional Stripe Promotion Code. */
+  promoCode: z.string().trim().max(64).optional(),
 })
 
 /** Starts a hosting sign-up and returns the Stripe Checkout page to send the customer to. */

@@ -36,6 +36,7 @@ export default defineEventHandler(async (event) => {
     userId: grant.userId,
     siteId,
     parentSessionId: grant.parentSessionId,
+    impersonatedBy: grant.impersonatedBy ?? null,
   })
   return sendRedirect(event, '/admin', 302)
 })

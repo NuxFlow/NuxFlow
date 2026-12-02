@@ -16,6 +16,7 @@ import { publicSubmissionData } from './form-files'
 import { fetchBytesCapped } from './bounded-fetch'
 import { errorMessage } from './errors'
 import { base64ToBytes } from '../../shared/lib/base64'
+import { planIncludes } from './hosting-plans'
 import { apiKeyRoleAtLeast, toolJsonResult, parseToolArgs, toolRoleError, textResult, type McpToolContext, type McpToolDefinition, type McpToolResult } from './mcp-common'
 
 // MCP tools for the rest of a site beyond its content (mcp-tools.ts): the media library,
@@ -582,6 +583,7 @@ async function deleteRedirect(args: unknown, ctx: McpToolContext): Promise<McpTo
 async function listForms(_args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
   const denied = toolRoleError(ctx, 'editor', 'read form submissions')
   if (denied) return denied
+  if (!(await planIncludes(ctx.db, ctx.siteId, 'forms'))) return textResult('Error: Forms is not included in your plan.')
   const rows = await ctx.db.query.forms.findMany({
     where: eq(forms.siteId, ctx.siteId),
     orderBy: [asc(forms.name)],
@@ -611,6 +613,7 @@ async function listForms(_args: unknown, ctx: McpToolContext): Promise<McpToolRe
 async function listFormSubmissions(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
   const denied = toolRoleError(ctx, 'editor', 'read form submissions')
   if (denied) return denied
+  if (!(await planIncludes(ctx.db, ctx.siteId, 'forms'))) return textResult('Error: Forms is not included in your plan.')
   const p = parseToolArgs(listSubmissionsArgs, args)
   if ('error' in p) return p.error
   const form = await ctx.db.query.forms.findFirst({

@@ -26,7 +26,51 @@ export class StripeProvider implements PaymentProvider {
 
   async findCustomerForSite(email: string, siteId: string) {
     const result = await this.client.customers.list({ email, limit: 100 })
-    return result.data.find(c => c.metadata?.nuxflowSiteId === siteId) ?? null
+    return result.data.find(c => c.metadata?.nuxflowSiteId === siteId && c.metadata?.nuxflowHosting !== '1') ?? null
+  }
+
+  /** Isolated Stripe Customer for hosting platform subscriptions so Billing Portal never mixes CMS memberships. */
+  async createHostingCustomer(email: string, name: string, siteId: string) {
+    return this.client.customers.create({ email, name, metadata: { nuxflowSiteId: siteId, nuxflowHosting: '1' } })
+  }
+
+  async findHostingCustomer(email: string, siteId: string) {
+    const result = await this.client.customers.list({ email, limit: 100 })
+    return result.data.find(c => c.metadata?.nuxflowSiteId === siteId && c.metadata?.nuxflowHosting === '1') ?? null
+  }
+
+  async resolvePromotionCode(code: string): Promise<{
+    id: string
+    code: string
+    percentOff: number | null
+    amountOff: number | null
+    currency: string | null
+    duration: string
+    durationInMonths: number | null
+  } | null> {
+    const res = await this.client.promotionCodes.list({
+      code: code.trim(),
+      active: true,
+      limit: 1,
+      expand: ['data.coupon'],
+    })
+    const pc = res.data[0]
+    if (!pc) return null
+    const raw = pc as unknown as {
+      coupon?: Stripe.Coupon
+      promotion?: { coupon?: Stripe.Coupon | string }
+    }
+    const coupon = raw.coupon ?? (typeof raw.promotion?.coupon === 'object' ? raw.promotion.coupon : undefined)
+    if (!coupon || !coupon.valid) return null
+    return {
+      id: pc.id,
+      code: pc.code,
+      percentOff: coupon.percent_off ?? null,
+      amountOff: coupon.amount_off ?? null,
+      currency: coupon.currency ?? null,
+      duration: coupon.duration,
+      durationInMonths: coupon.duration_in_months ?? null,
+    }
   }
 
   async createProduct(name: string, description?: string) {
@@ -67,23 +111,50 @@ export class StripeProvider implements PaymentProvider {
     trialDays?: number
     /** Allow customers to enter Stripe Promotion Codes at checkout. */
     allowPromotionCodes?: boolean
+    /** Pre-applied Stripe Promotion Code ID (mutually exclusive with allowPromotionCodes). */
+    promotionCodeId?: string
+    /** Enable Stripe Tax & billing address collection. */
+    automaticTax?: boolean
+    /** Collect B2B VAT / Tax IDs at checkout. */
+    taxIdCollection?: boolean
+    /** Human-readable site label shown on the Stripe subscription & portal. */
+    subscriptionDescription?: string
     /** Flexible billing mode, which Stripe needs to pause a subscription after failed payments. */
     flexibleBilling?: boolean
+    paymentMethodCollection?: 'always' | 'if_required'
   }) {
-    return this.client.checkout.sessions.create({
+    const params: Stripe.Checkout.SessionCreateParams = {
       customer: opts.customerId,
       mode: 'subscription',
       line_items: [{ price: opts.priceId, quantity: 1 }],
       success_url: opts.successUrl,
       cancel_url: opts.cancelUrl,
       metadata: opts.metadata,
-      ...(opts.allowPromotionCodes ? { allow_promotion_codes: true } : {}),
       subscription_data: {
         metadata: opts.metadata,
+        ...(opts.subscriptionDescription ? { description: opts.subscriptionDescription } : {}),
         ...(opts.trialDays ? { trial_period_days: opts.trialDays } : {}),
         ...(opts.flexibleBilling ? { billing_mode: { type: 'flexible' as const } } : {}),
       },
-    })
+    }
+    if (opts.promotionCodeId) {
+      params.discounts = [{ promotion_code: opts.promotionCodeId }]
+    }
+    else if (opts.allowPromotionCodes) {
+      params.allow_promotion_codes = true
+    }
+    if (opts.automaticTax) {
+      params.automatic_tax = { enabled: true }
+      params.billing_address_collection = 'required'
+      params.customer_update = { address: 'auto', name: 'auto' }
+    }
+    if (opts.taxIdCollection) {
+      params.tax_id_collection = { enabled: true }
+    }
+    if (opts.paymentMethodCollection) {
+      params.payment_method_collection = opts.paymentMethodCollection
+    }
+    return this.client.checkout.sessions.create(params)
   }
 
   /**
@@ -241,7 +312,47 @@ export class StripeProvider implements PaymentProvider {
   }
 
   async getSubscription(subscriptionId: string) {
-    return this.client.subscriptions.retrieve(subscriptionId)
+    return this.client.subscriptions.retrieve(subscriptionId, {
+      expand: ['discounts.coupon', 'discounts.promotion_code'],
+    })
+  }
+
+  /**
+   * Schedules a subscription price change at the end of its current billing period using
+   * Stripe Subscription Schedules (avoids mid-cycle proration surprises).
+   */
+  async scheduleSubscriptionPriceChange(opts: {
+    subscriptionId: string
+    newPriceId: string
+    preserveDiscount?: boolean
+  }) {
+    const sub = await this.client.subscriptions.retrieve(opts.subscriptionId, { expand: ['discounts'] })
+    const item = sub.items.data[0]
+    if (!item) throw new Error('Subscription has no active items.')
+    const scheduleId = typeof sub.schedule === 'string'
+      ? sub.schedule
+      : sub.schedule?.id ?? (await this.client.subscriptionSchedules.create({ from_subscription: sub.id })).id
+
+    const existingDiscounts = (sub.discounts ?? [])
+      .map(d => (typeof d === 'string' ? { discount: d } : { discount: d.id }))
+      .filter(d => Boolean(d.discount))
+
+    return this.client.subscriptionSchedules.update(scheduleId, {
+      end_behavior: 'release',
+      phases: [
+        {
+          start_date: item.current_period_start,
+          end_date: item.current_period_end,
+          items: [{ price: item.price.id, quantity: item.quantity ?? 1 }],
+          ...(existingDiscounts.length ? { discounts: existingDiscounts } : {}),
+        },
+        {
+          start_date: item.current_period_end,
+          items: [{ price: opts.newPriceId, quantity: item.quantity ?? 1 }],
+          ...(opts.preserveDiscount && existingDiscounts.length ? { discounts: existingDiscounts } : {}),
+        },
+      ],
+    })
   }
 
   async constructWebhookEvent(payload: string, signature: string, secret: string) {

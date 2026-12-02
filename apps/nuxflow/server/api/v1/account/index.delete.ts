@@ -8,6 +8,10 @@ import {
   activeHostingSubscriptionSites, cancelActiveSubscriptions, cleanupUserExternalAndEmailData,
   deleteAccountInPools, eraseUser, soleAdminDomains, soleAdminDomainsInPools,
 } from '../../../utils/account-data'
+import { hostingSubscriptions } from '@nuxflow/db/schema'
+import { and, eq } from 'drizzle-orm'
+import { eventForSite, getPrimarySite } from '../../../utils/site-info'
+import { resolveStripeProvider } from '../../../utils/payments/resolve'
 
 // Article 17 (right to erasure) self-service account deletion. `users` is a single
 // global account shared across every site in this D1 instance (no siteId column — see
@@ -97,9 +101,21 @@ export default defineEventHandler(async (event) => {
   // the whole deletion before anything is removed, naming the site involved. Each member
   // pool does the same for its sites and then erases its copy of the person — first, so
   // a failure there leaves the account in place to try again (account-data.ts).
-  await deleteAccountInPools(event, userId)
   await cancelActiveSubscriptions(event, userId)
+  await deleteAccountInPools(event, userId, session.user.email)
   await cleanupUserExternalAndEmailData(event, db, userId, session.user.email)
+
+  // Best-effort expire any open hosting checkout sessions so completing an old tab can't charge a deleted user.
+  const openCheckouts = await db.select({ sessionId: hostingSubscriptions.stripeCheckoutSessionId })
+    .from(hostingSubscriptions)
+    .where(and(eq(hostingSubscriptions.ownerUserId, userId), eq(hostingSubscriptions.status, 'checkout')))
+  if (openCheckouts.some(c => c.sessionId)) {
+    const primary = await getPrimarySite(event)
+    const stripe = primary ? await resolveStripeProvider(eventForSite(event, primary.id)).catch(() => null) : null
+    if (stripe) {
+      await Promise.all(openCheckouts.filter(c => c.sessionId).map(c => stripe.expireCheckoutSession(c.sessionId!).catch(() => {})))
+    }
+  }
 
   // Best-effort — clears the session cookie via Better Auth's own sign-out so the
   // browser doesn't keep presenting a cookie for a session row that's about to be

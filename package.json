@@ -16,6 +16,7 @@
     "release": "turbo build --filter=@nuxflow/cli --filter=create-nuxflow-app && changeset publish",
     "ring:canary": "pnpm -C apps/nuxflow ring:canary",
     "ring:promote": "pnpm -C apps/nuxflow ring:promote",
+    "ring:rollback": "pnpm -C apps/nuxflow ring:rollback",
     "ring:status": "pnpm -C apps/nuxflow ring:status",
     "nuxflow:install": "pnpm -C apps/nuxflow nuxflow:install",
     "pool:create": "pnpm -C apps/nuxflow pool:create",

@@ -1,3 +1,4 @@
+import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { sql, type SQL } from 'drizzle-orm'
 import { getTableConfig, SQLiteAsyncDialect, SQLiteTable } from 'drizzle-orm/sqlite-core'
@@ -12,6 +13,9 @@ import { POOL_PROTOCOL, assertCompatibleProtocol } from './pool-admin'
 import { callPool, poolAdminStub } from './pools'
 import { clearHostingPlanCache } from './hosting-plans'
 import { clearSiteCache } from './site-resolution'
+import { decryptText, encryptText } from './encryption'
+import { SENSITIVE_SETTING_KEYS } from './settings'
+import { decryptWebhookSecret, encryptWebhookSecret } from './outgoing-webhooks'
 import { httpError } from './response'
 
 /**
@@ -34,8 +38,8 @@ import { httpError } from './response'
 const NOT_MOVED = new Set(['site_sessions', 'site_auth_codes'])
 /** Tables that background work can still add rows to while a site is locked; copied again just before the switch. */
 export const CATCH_UP_TABLES = ['email_messages', 'email_log', 'notifications', 'audit_logs'] as const
-/** Per-site KV prefixes (cf-plugin-kv.ts, cf-theme-kv.ts). */
-const KV_PREFIXES = (siteId: string) => [`plugin:${siteId}:`, `theme:${siteId}:`]
+/** Per-site KV prefixes (cf-plugin-kv.ts, cf-theme-kv.ts, stream.ts, settings.ts). */
+const KV_PREFIXES = (siteId: string) => [`plugin:${siteId}:`, `theme:${siteId}:`, `stream-key:site:${siteId}:`, `settings:${siteId}:`]
 
 export type MoveState = 'outgoing' | 'incoming' | 'moved'
 
@@ -220,6 +224,95 @@ async function moveStateOf(db: Db, siteId: string): Promise<{ present: boolean; 
   return { present: !!row, moveState: row?.move_state ?? null }
 }
 
+async function prepareExportRowSecrets(tableName: string, row: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const secret = useRuntimeConfig().betterAuthSecret as string
+  if (!secret) return row
+  if (tableName === 'site_settings' && typeof row.value === 'string') {
+    const key = String(row.key ?? '')
+    if (SENSITIVE_SETTING_KEYS.has(key)) {
+      try {
+        const parsed = JSON.parse(row.value)
+        if (typeof parsed === 'string' && parsed) {
+          const plain = await decryptText(parsed, secret)
+          return { ...row, value: JSON.stringify({ __nuxflowMovePlaintext: true, value: plain }) }
+        }
+      } catch { /* Leave as-is if already plain or unreadable. */ }
+    } else if (key === 'webhooks.outgoing') {
+      try {
+        const items = JSON.parse(row.value)
+        if (Array.isArray(items)) {
+          const decoded = await Promise.all(items.map(async (item: Record<string, unknown>) => {
+            if (typeof item?.secret === 'string' && item.secret) {
+              return { ...item, secret: await decryptWebhookSecret(item.secret).catch(() => item.secret) }
+            }
+            return item
+          }))
+          return { ...row, value: JSON.stringify({ __nuxflowMovePlaintext: true, value: decoded }) }
+        }
+      } catch { /* Ignore malformed. */ }
+    }
+  } else if (tableName === 'dynamic_plugins' && typeof row.settings === 'string' && typeof row.manifest === 'string') {
+    try {
+      const manifest = JSON.parse(row.manifest) as { settings?: Array<{ key: string; type: string }> }
+      const settings = JSON.parse(row.settings) as Record<string, unknown>
+      const secretKeys = (manifest.settings ?? []).filter(f => f.type === 'secret').map(f => f.key)
+      if (secretKeys.length && settings && typeof settings === 'object') {
+        const next: Record<string, unknown> = { ...settings }
+        const decryptedKeys: string[] = []
+        for (const k of secretKeys) {
+          if (typeof next[k] === 'string' && next[k]) {
+            try {
+              next[k] = await decryptText(String(next[k]), secret)
+              decryptedKeys.push(k)
+            } catch { /* Leave unreadable secret as-is. */ }
+          }
+        }
+        if (decryptedKeys.length) {
+          return { ...row, settings: JSON.stringify({ __nuxflowMovePlaintext: true, secretKeys: decryptedKeys, value: next }) }
+        }
+      }
+    } catch { /* Ignore malformed. */ }
+  }
+  return row
+}
+
+async function restoreImportRowSecrets(tableName: string, row: Record<string, unknown>): Promise<void> {
+  const secret = useRuntimeConfig().betterAuthSecret as string
+  if (!secret) return
+  if (tableName === 'site_settings' && typeof row.value === 'string') {
+    try {
+      const parsed = JSON.parse(row.value) as { __nuxflowMovePlaintext?: boolean; value?: unknown }
+      if (parsed && typeof parsed === 'object' && parsed.__nuxflowMovePlaintext) {
+        const key = String(row.key ?? '')
+        if (key === 'webhooks.outgoing' && Array.isArray(parsed.value)) {
+          const reencrypted = await Promise.all(parsed.value.map(async (item: Record<string, unknown>) => {
+            if (typeof item?.secret === 'string' && item.secret) {
+              return { ...item, secret: await encryptWebhookSecret(item.secret) }
+            }
+            return item
+          }))
+          row.value = JSON.stringify(reencrypted)
+        } else if (typeof parsed.value === 'string') {
+          row.value = JSON.stringify(await encryptText(parsed.value, secret))
+        }
+      }
+    } catch { /* Not an envelope. */ }
+  } else if (tableName === 'dynamic_plugins' && typeof row.settings === 'string') {
+    try {
+      const parsed = JSON.parse(row.settings) as { __nuxflowMovePlaintext?: boolean; secretKeys?: string[]; value?: Record<string, unknown> }
+      if (parsed && typeof parsed === 'object' && parsed.__nuxflowMovePlaintext && parsed.value) {
+        const next = { ...parsed.value }
+        for (const k of parsed.secretKeys ?? []) {
+          if (typeof next[k] === 'string' && next[k]) {
+            next[k] = await encryptText(String(next[k]), secret)
+          }
+        }
+        row.settings = JSON.stringify(next)
+      }
+    } catch { /* Not an envelope. */ }
+  }
+}
+
 /** The site's rows in this Worker's own database (and its KV). */
 export function localMoveStore(event: H3Event): MoveStore {
   const db = useDb(event)
@@ -269,13 +362,17 @@ export function localMoveStore(event: H3Event): MoveStore {
         order by rowid limit ${PAGE_ROWS} offset ${offset}`)
       let bytes = 0
       let kept = 0
-      for (const row of rows) {
+      const prepared: Record<string, unknown>[] = []
+      for (const raw of rows) {
+        const row = (table.name === 'site_settings' || table.name === 'dynamic_plugins')
+          ? await prepareExportRowSecrets(table.name, raw)
+          : raw
         bytes += JSON.stringify(row).length
         if (kept > 0 && bytes > PAGE_BYTES) break
+        prepared.push(row)
         kept++
       }
-      const page = rows.slice(0, kept)
-      return { rows: page, next: kept < rows.length || rows.length === PAGE_ROWS ? offset + kept : null }
+      return { rows: prepared, next: kept < rows.length || rows.length === PAGE_ROWS ? offset + kept : null }
     },
 
     async importRows(siteId, tableName, input) {
@@ -283,7 +380,7 @@ export function localMoveStore(event: H3Event): MoveStore {
       if (!table || !input.length) return { inserted: 0, dropped: 0 }
       const state = await moveStateOf(db, siteId)
       if (table.name === 'sites') {
-        if (state.present) throw new Error('This database already has that site.')
+        if (state.present && state.moveState !== 'incoming') throw new Error('This database already has that site.')
       }
       else if (state.moveState !== 'incoming') {
         throw new Error('Rows can only be added to a site that is being moved here.')
@@ -304,6 +401,9 @@ export function localMoveStore(event: H3Event): MoveStore {
       for (const original of input) {
         const row: Record<string, unknown> = {}
         for (const [key, value] of Object.entries(original)) if (table.columns.has(key)) row[key] = value
+        if (table.name === 'site_settings' || table.name === 'dynamic_plugins') {
+          await restoreImportRowSecrets(table.name, row)
+        }
         if (table.name === 'sites') {
           row.move_state = 'incoming'
           row.is_primary = 0

@@ -84,9 +84,12 @@ export async function flushUsage(db: Db, batch: UsageCount[]): Promise<void> {
   }
 }
 
-/** Writes nightly totals, replacing any value already stored for that day. */
-export async function writeUsageSnapshot(db: Db, rows: UsageCount[]): Promise<void> {
+/** Writes nightly totals, replacing (or keeping the max of) any value already stored for that day. */
+export async function writeUsageSnapshot(db: Db, rows: UsageCount[], opts?: { monotonic?: boolean }): Promise<void> {
   if (!rows.length) return
+  const valueExpr = opts?.monotonic
+    ? sql`max(${siteUsageDaily.value}, excluded.value)`
+    : sql`excluded.value`
   const statements = []
   for (let i = 0; i < rows.length; i += ROWS_PER_STATEMENT) {
     statements.push(
@@ -94,7 +97,7 @@ export async function writeUsageSnapshot(db: Db, rows: UsageCount[]): Promise<vo
         .values(rows.slice(i, i + ROWS_PER_STATEMENT))
         .onConflictDoUpdate({
           target: [siteUsageDaily.siteId, siteUsageDaily.day, siteUsageDaily.metric],
-          set: { value: sql`excluded.value`, updatedAt: sql`(datetime('now'))` },
+          set: { value: valueExpr, updatedAt: sql`(datetime('now'))` },
         }),
     )
   }

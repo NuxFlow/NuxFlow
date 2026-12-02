@@ -1,6 +1,6 @@
 import { getFallbackEnv } from '../utils/cf-env'
 import { eq, isNotNull } from 'drizzle-orm'
-import { hostingSubscriptions, sites } from '@nuxflow/db/schema'
+import { hostingSubscriptions, sites, users } from '@nuxflow/db/schema'
 import { useDb } from '../utils/db'
 import { createSystemEvent } from '../utils/system-event'
 import { isMemberPool } from '../utils/control-plane'
@@ -11,6 +11,8 @@ import { findSite } from '../utils/pool-sites'
 import { deleteSiteFromControlPlane } from '../utils/site-deletion-control-plane'
 import { syncSiteDirectory } from '../utils/site-directory'
 import { notifySiteRole } from '../utils/notify'
+import { sendTemplatedEmail } from '../utils/email-template'
+import { accountsUrl, isCentralAuth } from '../utils/accounts-origin'
 import { errorMessage } from '../utils/errors'
 
 /** Cap per nightly run so a large batch of expiring sites stays well inside Worker subrequest limits. */
@@ -44,8 +46,12 @@ export const pruneEndedSites = async (now = new Date()): Promise<PruneEndedSites
 
   const allWithSites = await db.select({
     id: hostingSubscriptions.id,
+    ownerUserId: hostingSubscriptions.ownerUserId,
     hostedSiteId: hostingSubscriptions.hostedSiteId,
+    requestedSiteName: hostingSubscriptions.requestedSiteName,
     status: hostingSubscriptions.status,
+    endedAt: hostingSubscriptions.endedAt,
+    deletionWarnedStage: hostingSubscriptions.deletionWarnedStage,
     updatedAt: hostingSubscriptions.updatedAt,
     currentPeriodEnd: hostingSubscriptions.currentPeriodEnd,
   })
@@ -62,20 +68,51 @@ export const pruneEndedSites = async (now = new Date()): Promise<PruneEndedSites
   const endedStatuses = new Set(ENDED_SUBSCRIPTION_STATUSES)
   const nowMs = now.getTime()
   const dueSiteIds = new Set<string>()
+  const event = createSystemEvent({ env: getFallbackEnv(), siteId: primary.id, host: primary.domain })
+  const DAY_MS = 86_400_000
+  const ownerBySite = new Map<string, { email: string; name: string }>()
 
   for (const row of allWithSites) {
     const siteId = row.hostedSiteId
     if (!siteId || siteId === primary.id || liveSiteIds.has(siteId)) continue
     if (!endedStatuses.has(row.status)) continue
     const scheduledAt = computeScheduledDeletionAt(row, retentionDays)
-    if (scheduledAt && Date.parse(scheduledAt) <= nowMs) {
+    if (!scheduledAt) continue
+    const scheduledMs = Date.parse(scheduledAt)
+    if (scheduledMs <= nowMs) {
       dueSiteIds.add(siteId)
+      continue
+    }
+    const msLeft = scheduledMs - nowMs
+    const nextStage = msLeft <= DAY_MS ? 2 : msLeft <= 7 * DAY_MS ? 1 : 0
+    if (nextStage > row.deletionWarnedStage) {
+      const owner = await db.query.users.findFirst({ where: eq(users.id, row.ownerUserId), columns: { email: true } })
+      if (owner) {
+        const site = await findSite(event, siteId).catch(() => null)
+        const label = site ? `${site.name} (${site.domain})` : row.requestedSiteName
+        const deleteDate = new Date(scheduledMs).toLocaleDateString('en-GB', { dateStyle: 'medium' })
+        await sendTemplatedEmail(event, {
+          to: owner.email,
+          subject: nextStage === 2
+            ? `Final notice: ${site?.name ?? row.requestedSiteName} will be deleted within 24 hours`
+            : `Reminder: ${site?.name ?? row.requestedSiteName} will be deleted on ${deleteDate}`,
+          category: 'billing',
+          template: {
+            heading: nextStage === 2 ? 'Your ended site will be deleted tomorrow' : 'Your ended site is scheduled for deletion',
+            paragraphs: [
+              `Your hosting subscription for ${label} has ended, and the site is scheduled to be permanently deleted on ${deleteDate}.`,
+              'Restart your plan or sign in to download a backup from Admin → Administration → Import & backup before then.',
+            ],
+            action: { label: 'Go to My hosting', url: isCentralAuth() ? accountsUrl('/account/hosting') : '/account/hosting' },
+          },
+        }).catch(err => console.error('[prune-ended-sites] Pre-deletion warning email failed:', siteId, err))
+      }
+      await db.update(hostingSubscriptions).set({ deletionWarnedStage: nextStage }).where(eq(hostingSubscriptions.id, row.id))
     }
   }
 
   if (!dueSiteIds.size) return { checked: allWithSites.length, deleted: [], failed: [] }
 
-  const event = createSystemEvent({ env: getFallbackEnv(), siteId: primary.id, host: primary.domain })
   const deleted: string[] = []
   const failed: Array<{ siteId: string; domain: string; error: string }> = []
 
@@ -90,9 +127,27 @@ export const pruneEndedSites = async (now = new Date()): Promise<PruneEndedSites
       continue
     }
     if (!site) continue
+    const subRow = allWithSites.find(r => r.hostedSiteId === siteId)
+    const owner = subRow ? await db.query.users.findFirst({ where: eq(users.id, subRow.ownerUserId), columns: { email: true } }) : null
+    if (owner) ownerBySite.set(siteId, { email: owner.email, name: site.name })
     try {
       await deleteSiteFromControlPlane(event, siteId, null, { skipSync: true })
       deleted.push(site.domain)
+      if (owner) {
+        await sendTemplatedEmail(event, {
+          to: owner.email,
+          subject: `${site.name} has been removed`,
+          category: 'billing',
+          template: {
+            heading: 'Your ended site was removed',
+            paragraphs: [
+              `The ${retentionDays}-day retention window for ${site.name} (${site.domain}) has ended, so the site and its data have been permanently deleted.`,
+              'You can still view your past invoices or start a new site anytime from My hosting.',
+            ],
+            action: { label: 'Go to My hosting', url: isCentralAuth() ? accountsUrl('/account/hosting') : '/account/hosting' },
+          },
+        }).catch(() => {})
+      }
     }
     catch (err) {
       const msg = errorMessage(err, String(err))

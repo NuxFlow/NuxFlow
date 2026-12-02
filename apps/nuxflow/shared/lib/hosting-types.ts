@@ -76,6 +76,13 @@ export interface CustomerHostedSite {
   pastDueSince: string | null
   /** Put into maintenance for non-payment (reopens by itself once paid). */
   paused: boolean
+  billedAmountMinor?: number | null
+  billedCurrency?: string | null
+  discountPercent?: number | null
+  discountAmountMinor?: number | null
+  discountCode?: string | null
+  discountEndsAt?: string | null
+  scheduledDeletionAt?: string | null
 }
 
 export interface CustomerHostingResponse {
@@ -92,6 +99,7 @@ export interface CustomerDomain {
   status: string
   sslStatus: string | null
   errors: string[]
+  verification?: { type: string; name: string; value: string } | null
 }
 
 /** The domains panel (domainPanel(), every /api/accounts/hosting/domains route). */

@@ -40,6 +40,8 @@ export const sites = sqliteTable('sites', {
   hostingPlanId: text('hosting_plan_id'),
   /** Private notes written by the platform operator (Super Admin → Sites). Never shown to site admins or exported in backups. */
   operatorNotes: text('operator_notes'),
+  suspendedReason: text('suspended_reason'),
+  emailDisabled: integer('email_disabled', { mode: 'boolean' }).notNull().default(false),
   settings: text('settings', { mode: 'json' }).$type<Record<string, unknown>>(),
   /**
    * Set only while the site is being moved between a hosting platform's control plane and

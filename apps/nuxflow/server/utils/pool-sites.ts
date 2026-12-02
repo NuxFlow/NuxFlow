@@ -1,11 +1,11 @@
 import type { H3Event } from 'h3'
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { auditLogs, contentTypes, hostingPlans, siteDirectory, sites, userSiteRoles, users } from '@nuxflow/db/schema'
 import { useDb } from './db'
 import { isMemberPool } from './control-plane'
 import { POOL_PROTOCOL, assertCompatibleProtocol } from './pool-admin'
-import { callPool, poolAdminStub, poolBindings } from './pools'
+import { callPool, poolAdminStub, poolBindings, type PoolPushResult } from './pools'
 import { assertDomainAvailable, knownUserId, updateSiteRecord, type SiteChanges } from './site-admin'
 import { seedNewSite, type SiteTemplate } from './site-seeding'
 import { deleteSiteCompletely, prepareSiteDeletion, sitePeople, type SitePeople } from './site-deletion'
@@ -212,13 +212,29 @@ export async function sitePool(event: H3Event, siteId: string) {
   return { poolId: listed.poolId, stub }
 }
 
-/** Sends every hosting plan to the pools (all, or just those bindings). Throws on the first that can't take them. */
-export async function pushPlansToPools(event: H3Event, onlyBindings?: string[]): Promise<void> {
+/** Sends every hosting plan to the pools (all, or just those bindings). Broadcasts never throw on one unreachable pool; targeted single-pool calls throw on failure. */
+export async function pushPlansToPools(event: H3Event, onlyBindings?: string[]): Promise<PoolPushResult[]> {
   const plans = await useDb(event).select().from(hostingPlans)
-  for (const { binding, stub } of poolBindings(event)) {
-    if (onlyBindings && !onlyBindings.includes(binding)) continue
-    await callPool(stub.setPlans({ protocol: POOL_PROTOCOL, plans }), binding)
+  const targets = poolBindings(event).filter(({ binding }) => !onlyBindings || onlyBindings.includes(binding))
+  if (!targets.length) return []
+  const settled = await Promise.allSettled(targets.map(async ({ binding, stub }): Promise<PoolPushResult> => {
+    try {
+      await callPool(stub.setPlans({ protocol: POOL_PROTOCOL, plans }), binding)
+      return { binding, ok: true, error: null }
+    } catch (err) {
+      const error = err instanceof Error ? err.message : `Couldn't reach ${binding}`
+      console.error(`[pool-sites] Sending hosting plans to ${binding} failed:`, error)
+      return { binding, ok: false, error }
+    }
+  }))
+  const results = settled.map((r, i) => r.status === 'fulfilled'
+    ? r.value
+    : { binding: targets[i]!.binding, ok: false, error: r.reason instanceof Error ? r.reason.message : String(r.reason) })
+  if (onlyBindings?.length) {
+    const failed = results.find(r => !r.ok)
+    if (failed) throw httpError({ status: 503, message: failed.error ?? `Couldn't reach ${failed.binding}` })
   }
+  return results
 }
 
 /**
@@ -284,6 +300,27 @@ export async function changeSite(event: H3Event, site: { id: string; poolId: str
   await callPool(stub.updateSite({ protocol: POOL_PROTOCOL, siteId: site.id, changes, actorUserId: null, quiet: true }), `pool ${site.poolId}`)
 }
 
+/** Member pool RPC: grants `admin` on `siteId` to `newOwner`, optionally removing `previousOwnerId`. */
+export async function poolTransferSiteOwner(event: H3Event, input: {
+  protocol: number
+  siteId: string
+  newOwner: PoolSignInUser
+  previousOwnerId?: string | null
+  removePreviousOwner?: boolean
+}): Promise<{ transferred: boolean }> {
+  assertCompatibleProtocol(input.protocol)
+  if (!isMemberPool()) throw new Error('Only a member pool transfers local site roles.')
+  const db = useDb(event)
+  await upsertUserCopy(db, input.newOwner)
+  await db.insert(userSiteRoles)
+    .values({ id: ulid(), userId: input.newOwner.id, siteId: input.siteId, role: 'admin' })
+    .onConflictDoUpdate({ target: [userSiteRoles.userId, userSiteRoles.siteId], set: { role: 'admin' } })
+  if (input.removePreviousOwner && input.previousOwnerId && input.previousOwnerId !== input.newOwner.id) {
+    await db.delete(userSiteRoles).where(and(eq(userSiteRoles.userId, input.previousOwnerId), eq(userSiteRoles.siteId, input.siteId)))
+  }
+  return { transferred: true }
+}
+
 export interface CreateInPoolInput {
   poolId: string
   name: string
@@ -343,14 +380,16 @@ export async function createSiteInPool(event: H3Event, input: CreateInPoolInput,
 
 export type { SiteListing }
 
-/** Every site: the control plane's own, then each reachable pool's. */
-export async function listAllSites(event: H3Event): Promise<{ sites: SiteListing[]; unreachablePools: string[] }> {
+/** Every site: the control plane's own, then each reachable pool's, plus the reachable pool IDs. */
+export async function listAllSites(event: H3Event): Promise<{ sites: SiteListing[]; unreachablePools: string[]; pools: string[] }> {
   const own = (await useDb(event).query.sites.findMany({ limit: 1000 })).filter(s => isServedCopy(s.moveState))
   const listed: SiteListing[] = own.map(s => ({ id: s.id, name: s.name, domain: s.domain, status: s.status, locale: s.locale ?? undefined, timezone: s.timezone ?? undefined, hostingPlanId: s.hostingPlanId ?? null, createdAt: s.createdAt, poolId: null, isPrimary: s.isPrimary, setupCompleted: s.setupCompleted, operatorNotes: s.operatorNotes ?? null, moving: !!s.moveState }))
   const unreachablePools: string[] = []
+  const pools: string[] = []
   await Promise.all(poolBindings(event).map(async ({ binding, stub }) => {
     try {
       const status = await callPool(stub.status(), binding)
+      if (status.poolId) pools.push(status.poolId)
       const poolSites = await callPool(stub.listSites(), binding)
       for (const s of poolSites) {
         listed.push({ id: s.id, name: s.name, domain: s.domain, status: s.status, locale: s.locale, timezone: s.timezone, hostingPlanId: s.hostingPlanId ?? null, createdAt: s.createdAt, poolId: status.poolId, isPrimary: false, setupCompleted: true, operatorNotes: s.operatorNotes ?? null, moving: !!s.moving })
@@ -360,5 +399,5 @@ export async function listAllSites(event: H3Event): Promise<{ sites: SiteListing
       unreachablePools.push(binding)
     }
   }))
-  return { sites: listed, unreachablePools }
+  return { sites: listed, unreachablePools, pools }
 }

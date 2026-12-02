@@ -56,24 +56,23 @@ function setCachedPoolId(host: string, poolId: string | null, now: number): void
   _directoryCache.set(host, { poolId, expires: now + DIRECTORY_ISOLATE_TTL_MS })
 }
 
-function isSharedImmutableAsset(pathname: string): boolean {
-  return pathname.startsWith('/_nuxt/') || pathname === '/favicon.svg' || pathname.startsWith('/_nuxflow/vendor/')
-}
-
 function isFetcher(value: unknown): value is ServiceFetcher {
   return typeof value === 'object' && value !== null && typeof (value as ServiceFetcher).fetch === 'function'
 }
 
+export interface PickTargetResult {
+  target: ServiceFetcher | null
+  poolId: string | null
+  missingBinding?: string
+}
+
 /**
- * The pool serving this request's address, or the control plane. Every failure falls back
- * to the control plane, which answers exactly as it did before there were pools.
+ * The pool serving this request's address, or the control plane. If a directory entry
+ * points to a pool whose service binding is missing here, returns `target: null` so the
+ * router answers 503 instead of silently 404ing on the control plane.
  */
-export async function pickTarget(request: Request, env: RouterEnv): Promise<{ target: ServiceFetcher; poolId: string | null }> {
+export async function pickTarget(request: Request, env: RouterEnv): Promise<PickTargetResult> {
   const url = new URL(request.url)
-  // Every pool runs the same NuxFlow build; shared immutable assets never need a KV lookup.
-  if (isSharedImmutableAsset(url.pathname)) {
-    return { target: env.CONTROL_PLANE, poolId: null }
-  }
 
   // The Host header first, the URL as fallback — the same header the pool's own site lookup
   // (server/middleware/02.multi-site.ts) reads, so the two can never disagree.
@@ -94,9 +93,11 @@ export async function pickTarget(request: Request, env: RouterEnv): Promise<{ ta
     }
   }
   if (poolId) {
-    const pool = env[poolBindingName(poolId)]
+    const binding = poolBindingName(poolId)
+    const pool = env[binding]
     if (isFetcher(pool)) return { target: pool, poolId }
-    console.error(`[router] ${host} belongs to pool "${poolId}", but this router has no ${poolBindingName(poolId)} binding; sending it to the control plane.`)
+    console.error(`[router] ${host} belongs to pool "${poolId}", but this router has no ${binding} binding.`)
+    return { target: null, poolId, missingBinding: binding }
   }
   return { target: env.CONTROL_PLANE, poolId: null }
 }

@@ -1,6 +1,15 @@
 import { defineEventHandler, getHeader, readRawBody } from 'h3'
 import type Stripe from 'stripe'
-import { HOSTING_WEBHOOK_SECRET_KEY, hostingContext, isHostingStripeObject, syncHostingSubscription } from '../../../utils/hosting-billing'
+import {
+  expireHostingCheckout,
+  HOSTING_WEBHOOK_SECRET_KEY,
+  hostingContext,
+  isHostingStripeObject,
+  notifyInvoicePaymentFailed,
+  notifyPaymentActionRequired,
+  notifyTrialWillEnd,
+  syncHostingSubscription,
+} from '../../../utils/hosting-billing'
 import { getStripeProvider } from '../../../utils/payments/resolve'
 import { resolveStringSetting } from '../../../utils/settings'
 import { rateLimit } from '../../../utils/rate-limit'
@@ -29,10 +38,46 @@ export default defineEventHandler(async (event) => {
   }
 
   let subscriptionId: string | null = null
+  let invoiceUrl: string | null = null
   switch (stripeEvent.type) {
     case 'checkout.session.completed': {
       const session = stripeEvent.data.object
       if (isHostingStripeObject(session) && typeof session.subscription === 'string') subscriptionId = session.subscription
+      break
+    }
+    case 'checkout.session.expired': {
+      const session = stripeEvent.data.object
+      if (isHostingStripeObject(session) && session.metadata?.hostingSubscriptionId) {
+        await expireHostingCheckout(ctx, session.metadata.hostingSubscriptionId)
+        return { received: true, expired: true }
+      }
+      break
+    }
+    case 'customer.subscription.trial_will_end': {
+      const sub = stripeEvent.data.object
+      if (isHostingStripeObject(sub)) {
+        await notifyTrialWillEnd(ctx, sub)
+        return { received: true }
+      }
+      break
+    }
+    case 'invoice.payment_action_required':
+    case 'invoice.payment_failed': {
+      const inv = stripeEvent.data.object as Stripe.Invoice & {
+        subscription?: string | Stripe.Subscription | null
+        parent?: { subscription_details?: { subscription?: string | Stripe.Subscription | null; metadata?: Record<string, string> | null } | null } | null
+      }
+      const rawSub = inv.parent?.subscription_details?.subscription ?? inv.subscription
+      const subId = typeof rawSub === 'string' ? rawSub : rawSub?.id ?? null
+      const invMeta = inv.parent?.subscription_details?.metadata ?? inv.metadata
+      if (subId && (!invMeta || isHostingStripeObject({ metadata: invMeta }))) {
+        invoiceUrl = inv.hosted_invoice_url ?? null
+        if (stripeEvent.type === 'invoice.payment_action_required') {
+          await notifyPaymentActionRequired(ctx, subId, invoiceUrl)
+          return { received: true }
+        }
+        subscriptionId = subId
+      }
       break
     }
     case 'customer.subscription.created':
@@ -54,6 +99,11 @@ export default defineEventHandler(async (event) => {
   catch (err) {
     // Not a 2xx, so Stripe retries later instead of treating the event as delivered.
     throw httpError({ status: 502, message: `Failed to fetch Stripe subscription ${subscriptionId}: ${(err as Error).message}` })
+  }
+  if (!isHostingStripeObject(sub)) return { received: true, ignored: true }
+  if (stripeEvent.type === 'invoice.payment_failed') {
+    await notifyInvoicePaymentFailed(ctx, sub, invoiceUrl)
+    return { received: true, status: sub.status }
   }
   const row = await syncHostingSubscription(ctx, sub)
   return { received: true, status: row?.status ?? null }

@@ -10,6 +10,7 @@ import { useDb } from './db'
 import { getSiteInfo, isPrimarySite } from './site-info'
 import { countUsage } from './usage'
 import { checkPlanLimit, PlanLimitError } from './hosting-plans'
+import { isHostingPlatform } from './hosting-platform'
 import { bytesToBase64 } from './buffer'
 
 export { escapeHtml } from '../../shared/lib/html-text'
@@ -281,12 +282,17 @@ export async function assertSharedSenderAllowed(event: H3Event, siteId: string |
   if (!siteId) return
   const site = await getSiteInfo(event, siteId)
   if (!site || site.isPrimary) return
-  const senderDomain = address.slice(address.lastIndexOf('@') + 1).toLowerCase()
+  const at = address.lastIndexOf('@')
+  const localPart = at > 0 ? address.slice(0, at).toLowerCase() : ''
+  const senderDomain = address.slice(at + 1).toLowerCase()
   const base = site.domain.replace(/^www\./, '').toLowerCase()
   const platform = String(useRuntimeConfig().inboundEmailDomain ?? '').trim().toLowerCase()
-  if (senderDomain === base || senderDomain.endsWith(`.${base}`) || (platform && senderDomain === platform)) return
+  if (senderDomain === base || senderDomain.endsWith(`.${base}`)) return
   const hostingSender = await hostingSenderDomainForSite(event, siteId, site.domain)
-  if (hostingSender && senderDomain === hostingSender) return
+  if ((platform && senderDomain === platform) || (hostingSender && senderDomain === hostingSender)) {
+    if (localPart === 'noreply') return
+    throw new Error(`Sending from ${address} isn't allowed for this site — shared platform addresses may only send from noreply@${senderDomain}.`)
+  }
   throw new Error(`Sending from ${address} isn't allowed for this site — the from address must be on ${base}.`)
 }
 
@@ -352,8 +358,10 @@ function explainEmailError(error: string): string {
 
 async function logEmail(event: H3Event, config: EmailConfig, msg: EmailMessage, outcome: { messageId?: string; error?: string }): Promise<void> {
   if (!config.siteId) return
-  // Usage counts what a provider actually accepted — not failures, and not console "sends".
-  if (!outcome.error && (config.emailProvider || 'console') !== 'console') {
+  const category = msg.category ?? 'general'
+  // Usage counts what a provider actually accepted — not failures, not console "sends",
+  // and not exempt auth/invite/security emails (which must never exhaust monthly quota).
+  if (!outcome.error && (config.emailProvider || 'console') !== 'console' && !ALWAYS_SENT_EMAIL_CATEGORIES.has(category)) {
     countUsage(event, 'emails', allRecipients(msg).length, config.siteId)
   }
   try {
@@ -377,14 +385,40 @@ async function logEmail(event: H3Event, config: EmailConfig, msg: EmailMessage, 
 // Never held back by a hosting plan's email allowance: signing in, setting a password,
 // accepting an invitation, and security alerts must always reach people.
 export const ALWAYS_SENT_EMAIL_CATEGORIES: ReadonlySet<string> = new Set(['auth', 'invite', 'security'])
+const HOURLY_HOSTING_EMAIL_BURST_CAP = 100
 
 export async function sendEmailWithConfig(config: EmailConfig, msg: EmailMessage, event: H3Event): Promise<SendResult> {
-  if (config.siteId && !ALWAYS_SENT_EMAIL_CATEGORIES.has(msg.category ?? 'general')) {
-    const check = await checkPlanLimit(useDb(event), config.siteId, 'emails', allRecipients(msg).length)
+  const category = msg.category ?? 'general'
+  if (config.siteId && !ALWAYS_SENT_EMAIL_CATEGORIES.has(category)) {
+    const db = useDb(event)
+    const site = await getSiteInfo(event, config.siteId)
+    if (site?.emailDisabled) {
+      const msgText = 'Outbound email has been disabled for this site by the platform operator.'
+      await logEmail(event, config, msg, { error: msgText })
+      httpError({ status: 403, message: msgText })
+    }
+    const check = await checkPlanLimit(db, config.siteId, 'emails', allRecipients(msg).length)
     if (!check.allowed) {
       const error = new PlanLimitError(check)
       await logEmail(event, config, msg, { error: error.message })
       throw error
+    }
+    const provider = config.emailProvider || 'console'
+    if (provider !== 'console') {
+      if (site && !site.isPrimary && await isHostingPlatform(db)) {
+        const [burst] = await db.select({ n: sql<number>`count(*)` })
+          .from(emailLog)
+          .where(and(
+            eq(emailLog.siteId, config.siteId),
+            eq(emailLog.status, 'sent'),
+            sql`datetime(${emailLog.createdAt}) > datetime('now', '-1 hour')`,
+          ))
+        if ((burst?.n ?? 0) >= HOURLY_HOSTING_EMAIL_BURST_CAP) {
+          const msgText = 'Hourly outbound email limit reached for this site. Please try again later.'
+          await logEmail(event, config, msg, { error: msgText })
+          httpError({ status: 429, message: msgText })
+        }
+      }
     }
   }
   try {

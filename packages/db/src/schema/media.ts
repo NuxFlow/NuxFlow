@@ -36,6 +36,7 @@ export const media = sqliteTable('media', {
   folderId: text('folder_id'),
   /** Pre-generated responsive WebP variants keyed by pixel width (e.g. "400", "960", "1600"). */
   variants: text('variants', { mode: 'json' }).$type<MediaVariantsMap>(),
+  variantBytes: integer('variant_bytes').notNull().default(0),
   metadata: text('metadata', { mode: 'json' }).$type<Record<string, unknown>>(),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
@@ -92,6 +93,7 @@ export const videoAssets = sqliteTable('video_assets', {
    * requires signed links whenever `is_private || watch_paused`.
    */
   watchPaused: integer('watch_paused', { mode: 'boolean' }).notNull().default(false),
+  reservedMinutes: integer('reserved_minutes').notNull().default(0),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_video_assets_site').on(t.siteId),

@@ -74,15 +74,15 @@ async function labeledD1Query<T>(label: string, query: Promise<T>): Promise<T> {
 async function computeD1SizeStats(event: H3Event): Promise<D1SizeStats> {
   const d1 = getD1(event)
 
-  const [sitesResult, contentResult, revisionResult, mediaResult] = await Promise.all([
-    labeledD1Query('sites lookup', d1.prepare('SELECT id, name, domain FROM sites').all<{ id: string; name: string; domain: string }>()),
+  const [sitesResult, contentResult, revisionResult, mediaResult, extraResult] = await Promise.all([
+    labeledD1Query('sites lookup', d1.prepare('SELECT id, name, domain FROM sites WHERE move_state IS NULL').all<{ id: string; name: string; domain: string }>()),
     labeledD1Query('content_items size scan', d1.prepare(`
-      SELECT site_id as siteId, COUNT(*) as count, COALESCE(SUM(LENGTH(content)), 0) as bytes
+      SELECT site_id as siteId, COUNT(*) as count, COALESCE(SUM(LENGTH(CAST(content AS BLOB))), 0) as bytes
       FROM content_items GROUP BY site_id
     `).all<{ siteId: string; count: number; bytes: number }>()),
     // content_revisions has no direct site_id — join through its parent content item.
     labeledD1Query('content_revisions size scan', d1.prepare(`
-      SELECT ci.site_id as siteId, COUNT(*) as count, COALESCE(SUM(LENGTH(cr.content)), 0) as bytes
+      SELECT ci.site_id as siteId, COUNT(*) as count, COALESCE(SUM(LENGTH(CAST(cr.content AS BLOB))), 0) as bytes
       FROM content_revisions cr JOIN content_items ci ON cr.item_id = ci.id
       GROUP BY ci.site_id
     `).all<{ siteId: string; count: number; bytes: number }>()),
@@ -91,15 +91,30 @@ async function computeD1SizeStats(event: H3Event): Promise<D1SizeStats> {
     // this single column tells us both the byte cost and (via the local-provider count
     // below) whether a site is relying on that fallback at all.
     labeledD1Query('media size scan', d1.prepare(`
-      SELECT site_id as siteId, COUNT(*) as count, COALESCE(SUM(LENGTH(url)), 0) as bytes,
+      SELECT site_id as siteId, COUNT(*) as count, COALESCE(SUM(LENGTH(CAST(url AS BLOB))), 0) as bytes,
         SUM(CASE WHEN storage_provider = 'local' THEN 1 ELSE 0 END) as localCount
       FROM media GROUP BY site_id
     `).all<{ siteId: string; count: number; bytes: number; localCount: number }>()),
+    Promise.all([
+      labeledD1Query('email_messages size scan', d1.prepare('SELECT site_id as siteId, COALESCE(SUM(LENGTH(CAST(text_body AS BLOB))), 0) + COALESCE(SUM(LENGTH(CAST(html_body AS BLOB))), 0) as bytes FROM email_messages GROUP BY site_id').all<{ siteId: string; bytes: number }>()),
+      labeledD1Query('form_submissions size scan', d1.prepare('SELECT site_id as siteId, COALESCE(SUM(LENGTH(CAST(data AS BLOB))), 0) as bytes FROM form_submissions GROUP BY site_id').all<{ siteId: string; bytes: number }>()),
+      labeledD1Query('comments size scan', d1.prepare('SELECT site_id as siteId, COALESCE(SUM(LENGTH(CAST(body AS BLOB))), 0) as bytes FROM comments GROUP BY site_id').all<{ siteId: string; bytes: number }>()),
+      labeledD1Query('plugin_storage size scan', d1.prepare('SELECT site_id as siteId, COALESCE(SUM(LENGTH(CAST(value AS BLOB))), 0) as bytes FROM plugin_storage GROUP BY site_id').all<{ siteId: string; bytes: number }>()),
+      labeledD1Query('chat_knowledge size scan', d1.prepare('SELECT site_id as siteId, COALESCE(SUM(LENGTH(CAST(body AS BLOB))), 0) as bytes FROM chat_knowledge GROUP BY site_id').all<{ siteId: string; bytes: number }>()),
+      labeledD1Query('chat_chunks size scan', d1.prepare('SELECT site_id as siteId, COALESCE(SUM(LENGTH(CAST(text AS BLOB))), 0) as bytes FROM chat_chunks GROUP BY site_id').all<{ siteId: string; bytes: number }>()),
+      labeledD1Query('chat_messages size scan', d1.prepare('SELECT site_id as siteId, COALESCE(SUM(LENGTH(CAST(text AS BLOB))), 0) as bytes FROM chat_messages GROUP BY site_id').all<{ siteId: string; bytes: number }>()),
+    ]),
   ])
 
   const contentBySite = new Map(contentResult.results.map(r => [r.siteId, r]))
   const revisionBySite = new Map(revisionResult.results.map(r => [r.siteId, r]))
   const mediaBySite = new Map(mediaResult.results.map(r => [r.siteId, r]))
+  const extraBySite = new Map<string, number>()
+  for (const res of extraResult) {
+    for (const r of res.results) {
+      extraBySite.set(r.siteId, (extraBySite.get(r.siteId) ?? 0) + Number(r.bytes ?? 0))
+    }
+  }
 
   // With the R2 binding present every site has real storage (binding-only R2 needs no
   // per-site settings — see getActiveProvider), so the per-site settings lookups are only
@@ -128,7 +143,7 @@ async function computeD1SizeStats(event: H3Event): Promise<D1SizeStats> {
       mediaBytes: mediaStats.bytes,
       localFallbackMediaCount: mediaStats.localCount,
       storageProvider: providerBySite.get(site.id) ?? 'unknown',
-      approxTotalBytes: contentStats.bytes + revisionStats.bytes + mediaStats.bytes,
+      approxTotalBytes: contentStats.bytes + revisionStats.bytes + mediaStats.bytes + (extraBySite.get(site.id) ?? 0),
     }
   }).sort((a, b) => b.approxTotalBytes - a.approxTotalBytes)
 

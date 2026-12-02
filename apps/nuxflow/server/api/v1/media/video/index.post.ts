@@ -10,6 +10,7 @@ import { z } from 'zod'
 import { requireSiteId } from '../../../../utils/site-context'
 import { and, eq } from 'drizzle-orm'
 import { getStreamVideo, STREAM_ID_RE, streamAccountFor, streamNotConfigured, uploadStreamAccount, type StreamVideoDetails } from '../../../../utils/stream'
+import { checkPlanLimit, planLimitMessage } from '../../../../utils/hosting-plans'
 
 const bodySchema = z.object({
   // Cloudflare Stream video UIDs are 32 hex characters; anything else is never a real
@@ -46,6 +47,7 @@ export default defineEventHandler(async (event) => {
       status,
       duration: details?.duration && details.duration > 0 ? Math.round(details.duration) : existing.duration,
       thumbnailUrl: details?.thumbnail || existing.thumbnailUrl,
+      ...(status === 'ready' || status === 'failed' ? { reservedMinutes: 0 } : {}),
       ...(title && { title }),
     }
     await db.update(videoAssets).set(update).where(and(eq(videoAssets.id, existing.id), eq(videoAssets.siteId, siteId)))
@@ -82,6 +84,14 @@ export default defineEventHandler(async (event) => {
 
   const status = statusOf(res)
 
+  if (account.kind === 'platform') {
+    const mins = duration ? Math.ceil(duration / 60) : 1
+    const check = await checkPlanLimit(db, siteId, 'video', mins)
+    if (!check.allowed) {
+      throw forbidden(planLimitMessage('video', check.max ?? 0), { code: 'plan_limit', limit: 'video', used: check.used, max: check.max })
+    }
+  }
+
   const finalTitle = title || 'Untitled Video'
   const fileId = ulid()
 
@@ -96,6 +106,7 @@ export default defineEventHandler(async (event) => {
     status,
     size: size || null,
     isPrivate: res.requireSignedURLs === true,
+    reservedMinutes: (status === 'ready' || status === 'failed') ? 0 : (account.kind === 'platform' ? 1 : 0),
     streamAccount: account.kind,
   })
 

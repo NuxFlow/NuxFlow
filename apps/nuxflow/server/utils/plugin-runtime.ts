@@ -146,7 +146,7 @@ export async function getPluginWorker(event: H3Event, plugin: RunnablePlugin): P
  * (`plugin_calls`, the hosting plan's soft "Plugin requests a month").
  */
 export async function invokePlugin(event: H3Event, plugin: RunnablePlugin, request: Request): Promise<Response> {
-  countUsage(event, 'plugin_calls')
+  countUsage(event, 'plugin_calls', 1, plugin.siteId)
   const worker = await getPluginWorker(event, plugin)
   // Also enforced on the spawned WorkerLoaderWorkerCode itself (cf-plugin-kv.ts) — the
   // lower of the two wins, so either call site changing later can't drop the bound.

@@ -1,6 +1,7 @@
 import { defineEventHandler, getHeader, getRouterParam } from 'h3'
 import { useDb } from '../../../../../../../utils/db'
 import { requireSuperAdmin } from '../../../../../../../utils/permissions'
+import { requireControlPlane } from '../../../../../../../utils/control-plane'
 import { dynamicPluginTrust, sites, auditLogs } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -12,6 +13,7 @@ import { getClientIp } from '../../../../../../../utils/client-ip'
 // a tenant's pinned publisher key. This one runs from the primary site's domain and names
 // the target site explicitly, the same way the rest of /api/v1/admin/sites does.
 export default defineEventHandler(async (event) => {
+  requireControlPlane(event)
   const { userId } = await requireSuperAdmin(event)
   const db = useDb(event)
   const siteId = getRouterParam(event, 'id')!

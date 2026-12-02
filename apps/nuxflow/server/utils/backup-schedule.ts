@@ -7,6 +7,8 @@ import { useDb, type Db } from './db'
 import { buildBackup } from './backup'
 import { getCfBindings } from './cf-env'
 import { writeAuditLog } from './audit'
+import { checkPlanLimit, planLimitMessage } from './hosting-plans'
+import { forbidden } from './response'
 import { utcDay } from './utc-day'
 import type { BackupScheduleConfig, BackupSnapshotEntry } from '../../shared/lib/backup-schedule-types'
 
@@ -145,6 +147,11 @@ export async function createSiteBackupSnapshot(
   const nowIso = new Date().toISOString()
   const filename = `nuxflow-backup-${utcDay()}-${id.slice(-6).toLowerCase()}.zip`
   const r2Key = `_private/${siteId}/backups/${id}.zip`
+
+  const room = await checkPlanLimit(db, siteId, 'storage', zipBytes.byteLength)
+  if (!room.allowed) {
+    throw forbidden(planLimitMessage('storage', room.max ?? 0), { code: 'plan_limit', limit: 'storage', used: room.used, max: room.max })
+  }
 
   await r2.put(r2Key, zipBytes, {
     httpMetadata: { contentType: 'application/zip' },

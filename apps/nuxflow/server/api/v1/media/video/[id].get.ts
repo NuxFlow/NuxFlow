@@ -25,9 +25,9 @@ export default defineEventHandler(async (event) => {
         if (res === null) {
           // Video no longer exists on Cloudflare Stream (expired/deleted) — stop polling.
           await db.update(videoAssets)
-            .set({ status: 'failed' })
+            .set({ status: 'failed', reservedMinutes: 0 })
             .where(scopedById(videoAssets.id, id, videoAssets.siteId, siteId))
-          asset = { ...asset, status: 'failed' }
+          asset = { ...asset, status: 'failed', reservedMinutes: 0 }
         } else if (res) {
           const cfState = res.status?.state
           const duration = res.duration && res.duration > 0 ? Math.round(res.duration) : null
@@ -46,6 +46,7 @@ export default defineEventHandler(async (event) => {
               status: newStatus,
               duration: duration ?? asset.duration,
               thumbnailUrl: asset.thumbnailUrl ?? thumbnailUrl,
+              ...(newStatus === 'ready' || newStatus === 'failed' ? { reservedMinutes: 0 } : {}),
             }
             await db.update(videoAssets)
               .set(update)
