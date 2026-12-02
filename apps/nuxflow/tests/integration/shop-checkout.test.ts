@@ -250,6 +250,30 @@ describe('checkout', () => {
     expect(await stockOf(a!)).toBe(0)
   })
 
+  it('gives the stock back at once when they come back from Stripe without paying', async () => {
+    const { variantIds: [a] } = await product([{ stock: 1 }])
+    const first = await checkout([{ variantId: a!, quantity: 1 }]) as { orderId: string; token: string }
+    expect(await stockOf(a!)).toBe(0)
+    expect((stripe.createOrderCheckout.mock.calls.at(-1)![0] as { cancelUrl: string }).cancelUrl).toMatch(/\/checkout\?back=1$/)
+
+    await expect((publicShopPost as Handler)(ev({ body: { action: 'close', orderId: first.orderId, token: 'f'.repeat(64) } }))).resolves.toEqual({ result: 'nothing' })
+    expect(await stockOf(a!)).toBe(0)
+
+    await expect((publicShopPost as Handler)(ev({ body: { action: 'close', orderId: first.orderId, token: first.token } }))).resolves.toEqual({ result: 'closed' })
+    expect(stripe.expireCheckoutSession).toHaveBeenCalledTimes(1)
+    expect((await getOrder(first.orderId)).status).toBe('expired')
+    expect(await stockOf(a!)).toBe(1)
+  })
+
+  it('says so, and changes nothing, when the order they came back from was paid after all', async () => {
+    const { variantIds: [a] } = await product([{ stock: 2 }])
+    const first = await checkout([{ variantId: a!, quantity: 1 }]) as { orderId: string; token: string }
+    stripe.getCheckoutSession.mockResolvedValue({ id: 'cs', status: 'complete' })
+    await expect((publicShopPost as Handler)(ev({ body: { action: 'close', orderId: first.orderId, token: first.token } }))).resolves.toEqual({ result: 'paid' })
+    expect((await getOrder(first.orderId)).status).toBe('pending')
+    expect(await stockOf(a!)).toBe(1)
+  })
+
   it('refuses a second order when the first was paid after all', async () => {
     const { variantIds: [a] } = await product([{ stock: 5 }])
     const first = await checkout([{ variantId: a!, quantity: 1 }]) as { orderId: string; token: string }
