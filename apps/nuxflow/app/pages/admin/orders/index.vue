@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { formatCollectAt } from '#shared/lib/shop-collection'
 import { formatMoney, fromMinorUnits, toMinorUnits } from '#shared/lib/money'
-import type { AdminCustomerList, AdminOrderDetail, AdminOrderList, AdminOrderSummary, OrderLineKind, OrderStatus } from '#shared/lib/shop-types'
+import type { AdminCustomerList, AdminOrderDetail, AdminOrderList, AdminOrderSummary, AdminSalesSummary, OrderLineKind, OrderStatus } from '#shared/lib/shop-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Orders' })
@@ -39,7 +39,7 @@ const kindItems = [
   ...Object.entries(KIND_LABELS).map(([value, label]) => ({ label, value })),
 ]
 
-const activeView = ref<'orders' | 'customers'>('orders')
+const activeView = ref<'orders' | 'customers' | 'summary'>('orders')
 const filter = ref('sales')
 const kind = ref('any')
 const search = ref('')
@@ -66,8 +66,32 @@ const { data: customersData, refresh: refreshCustomers, status: customersStatus 
   watch: false,
 })
 
+// ── Summary ───────────────────────────────────────────────────────────────
+const summaryDays = ref(30)
+const dayItems = [
+  { label: 'Last 7 days', value: 7 },
+  { label: 'Last 30 days', value: 30 },
+  { label: 'Last 90 days', value: 90 },
+  { label: 'Last 12 months', value: 365 },
+]
+const { data: summary, refresh: refreshSummary, status: summaryStatus, error: summaryError } = useFetch<AdminSalesSummary>('/api/v1/orders', {
+  query: computed(() => ({ view: 'summary', days: summaryDays.value })),
+  server: false,
+  immediate: false,
+  watch: false,
+})
+watch(summaryDays, () => refreshSummary())
+
+/** "+12%" against the period before, or null when there's nothing to compare with. */
+function change(now: number, before: number): string | null {
+  if (before <= 0) return null
+  const pct = Math.round(((now - before) / before) * 100)
+  return `${pct > 0 ? '+' : ''}${pct}%`
+}
+
 watch(activeView, (v) => {
   if (v === 'customers' && !customersData.value) void refreshCustomers()
+  if (v === 'summary' && !summary.value) void refreshSummary()
 })
 
 const customerColumns = [
@@ -265,12 +289,64 @@ async function confirmRefund() {
         >
           Customers
         </button>
+        <button
+          type="button"
+          class="px-3 py-1.5 font-medium transition-colors cursor-pointer"
+          :class="activeView === 'summary' ? 'bg-primary text-inverted' : 'text-muted hover:bg-elevated'"
+          @click="activeView = 'summary'"
+        >
+          Summary
+        </button>
       </div>
     </template>
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load orders')" />
 
-    <UCard v-if="activeView === 'customers'">
+    <UCard v-if="activeView === 'summary'">
+      <div class="flex flex-wrap items-end justify-between gap-3 mb-4">
+        <p class="text-sm text-gray-500">What was paid in the time chosen, less refunds, compared with the same length of time before.</p>
+        <UFormField label="Show"><USelect v-model="summaryDays" :items="dayItems" class="w-44" /></UFormField>
+      </div>
+      <UAlert v-if="summaryError" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(summaryError, 'Could not load the summary')" />
+      <p v-else-if="summaryStatus === 'pending' && !summary" class="text-sm text-gray-500 py-8 text-center">Loading…</p>
+      <p v-else-if="summary && !summary.totals.length" class="text-sm text-gray-500 py-8 text-center">Nothing sold in this time.</p>
+      <div v-else-if="summary" class="space-y-6">
+        <div v-for="t in summary.totals" :key="t.currency" class="grid gap-3 sm:grid-cols-3">
+          <div class="rounded-lg border border-default p-4">
+            <p class="text-xs text-gray-500">Takings<template v-if="summary.totals.length > 1"> ({{ t.currency }})</template></p>
+            <p class="text-2xl font-semibold">{{ money(t.netMinor, t.currency) }}</p>
+            <p class="text-xs text-gray-500">
+              <template v-if="t.refundedMinor">{{ money(t.grossMinor, t.currency) }} less {{ money(t.refundedMinor, t.currency) }} refunded. </template>
+              <template v-if="change(t.netMinor, t.previousNetMinor)">{{ change(t.netMinor, t.previousNetMinor) }} on the {{ summary.days === 365 ? '12 months' : `${summary.days} days` }} before</template>
+            </p>
+          </div>
+          <div class="rounded-lg border border-default p-4">
+            <p class="text-xs text-gray-500">Orders</p>
+            <p class="text-2xl font-semibold">{{ t.orders }}</p>
+            <p class="text-xs text-gray-500">{{ t.previousOrders }} in the time before</p>
+          </div>
+          <div class="rounded-lg border border-default p-4">
+            <p class="text-xs text-gray-500">Average order</p>
+            <p class="text-2xl font-semibold">{{ money(t.averageMinor, t.currency) }}</p>
+          </div>
+        </div>
+        <div v-if="summary.bestSellers.length">
+          <h2 class="font-semibold mb-2">Best sellers</h2>
+          <table class="w-full text-sm">
+            <thead><tr class="text-left text-gray-500 border-b border-default"><th class="py-2 font-medium">What</th><th class="py-2 font-medium text-right">Sold</th><th class="py-2 font-medium text-right">Takings</th></tr></thead>
+            <tbody>
+              <tr v-for="(s, i) in summary.bestSellers" :key="i" class="border-b border-default">
+                <td class="py-2">{{ s.name }} <span class="text-xs text-gray-400">{{ KIND_LABELS[s.kind] }}</span></td>
+                <td class="py-2 text-right">{{ s.quantity }}</td>
+                <td class="py-2 text-right">{{ money(s.totalMinor, s.currency) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </UCard>
+
+    <UCard v-else-if="activeView === 'customers'">
       <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
         <form class="flex gap-2" @submit.prevent="refreshCustomers()">
           <UInput v-model="customerSearch" placeholder="Name or email" aria-label="Search customers" class="w-64" />

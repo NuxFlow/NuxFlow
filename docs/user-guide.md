@@ -454,6 +454,7 @@ Card payments only, as with paid bookings. Stripe needs the `checkout.session.ex
 
 - **Sales** (the default view) shows paid orders, including refunded ones. **Everything** also shows checkouts people started and didn't finish. Unfinished ones are cleared away after 90 days; paid orders are always kept.
 - Search by name, email or order number (`1042` or `#1042`).
+- **Summary** (top right) shows what was taken in the last 7 days, 30 days, 90 days or 12 months: takings less refunds, the number of orders and the average order, each compared with the same length of time before, plus the ten best sellers. Orders count on the day they were paid.
 - **Download CSV** saves the orders the list is showing (with its filter and search) as a spreadsheet: one row per order, with the items, amounts, discount code, delivery address, tracking and the customer's note. Up to 5,000 orders at a time.
 - **To send** shows paid orders with something to post or hand over that you haven't marked yet. Each one has a **To send** (or **To hand over**) badge in the list.
 - **Mark as sent:** open the order, add the courier's tracking number and link if you have them, and press **Mark as sent**. Tick the box to email the customer that it's on its way, with the tracking. Their order page shows when it was sent and links to the tracking too. **Change tracking** fixes a typo; **Undo** puts it back on the To send list. For click and collect, press **Mark as collected** once they've picked it up (no email).
