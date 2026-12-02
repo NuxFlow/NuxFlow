@@ -445,6 +445,8 @@ The basket icon in the header opens `/checkout`. The basket is kept in the visit
 
 Afterwards they get a receipt by email, with a link to their order. That link shows the order and any downloads; no account is needed.
 
+**Free downloads** (a download priced at 0, such as a guide you give away) need no card. When everything in the basket is a free download, the button reads **Get my download**: the visitor gives their email address, the order is placed at once, and the link to the download is on the next page and in the email. Free downloads show in Admin → Orders like any other order. A free item that has to be posted still goes through Stripe to pay for the postage.
+
 Card payments only, as with paid bookings. Stripe needs the `checkout.session.expired` and `charge.refunded` webhook events as well as `checkout.session.completed` (see the [Payments Setup Guide](./payments-setup.md)).
 
 ### Orders

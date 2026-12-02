@@ -47,6 +47,8 @@ export interface BasketQuote {
   downloadConsent: boolean
   /** Why this basket can't be paid for by card: it's free, or under the payment provider's smallest charge. Null when it can. */
   belowMinimum: string | null
+  /** Only free downloads: no card payment, the downloads are emailed straight away. */
+  free: boolean
 }
 
 export type OrderStatus = 'pending' | 'paid' | 'partially_refunded' | 'refunded' | 'expired' | 'cancelled'

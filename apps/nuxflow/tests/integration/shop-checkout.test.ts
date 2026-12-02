@@ -310,9 +310,10 @@ describe('checkout', () => {
     const q2 = await (publicShopPost as Handler)(ev({ body: { action: 'quote', lines: [{ variantId: small!, quantity: 2 }] } })) as { belowMinimum: string | null }
     expect(q2.belowMinimum).toBeNull()
 
-    const { variantIds: [free] } = await product([{ priceMinor: 0, kind: 'digital', stock: null }])
-    await uploadVariantFile(ev({ userId: adminId }), free!, { name: 'free.pdf', data: new Uint8Array([1]) })
-    await expect(checkout([{ variantId: free!, quantity: 1 }])).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining('Free items') })
+    // A free item still pays its postage by card (free downloads need no card: see below).
+    const { variantIds: [free] } = await product([{ priceMinor: 0 }])
+    await checkout([{ variantId: free!, quantity: 1 }])
+    expect(stripe.createOrderCheckout).toHaveBeenCalledTimes(1)
   })
 
   it('turns Stripe\'s own "too small" refusal into the same message', async () => {
@@ -880,5 +881,42 @@ describe('low stock and the CSV export', () => {
     await handleOneOffCheckoutCompleted(ev(), paidSession(await getOrder(orderId), { customer_details: { email: 'formula@example.test', name: '=HYPERLINK("x")' } }))
     const csv = await (ordersGet as Handler)(ev({ userId: adminId, query: { format: 'csv', search: 'formula@' } })) as string
     expect(csv).toContain(`"'=HYPERLINK(""x"")"`)
+  })
+})
+
+describe('free downloads', () => {
+  async function freeDownload() {
+    const { variantIds: [d] } = await product([{ priceMinor: 0, kind: 'digital', stock: null }])
+    await uploadVariantFile(ev({ userId: adminId }), d!, { name: 'Starter guide.pdf', data: new Uint8Array([1]) })
+    return d!
+  }
+
+  it('says a basket of free downloads needs no card, even without Stripe', async () => {
+    const d = await freeDownload()
+    const q = await quote([{ variantId: d, quantity: 1 }]) as unknown as { free: boolean; belowMinimum: string | null; downloadConsent: boolean }
+    expect(q).toMatchObject({ free: true, belowMinimum: null, downloadConsent: false })
+  })
+
+  it('needs an email address, then completes at once and emails the download link', async () => {
+    const d = await freeDownload()
+    await expect(checkout([{ variantId: d, quantity: 1 }])).rejects.toMatchObject({ statusCode: 422 })
+    const { url, orderId } = await checkout([{ variantId: d, quantity: 1 }], { email: 'Lead@Example.test', acceptedDownloadTerms: false })
+    expect(stripe.createOrderCheckout).not.toHaveBeenCalled()
+    expect(url).toContain('/checkout/thanks?order=')
+    expect(await getOrder(orderId)).toMatchObject({ status: 'paid', provider: 'free', totalMinor: 0, email: 'lead@example.test' })
+    const email = JSON.stringify(sentTo('lead@example.test'))
+    expect(email).toContain('with your download below')
+    expect(email).toContain('Total: free')
+
+    const { order } = await (publicShopGet as Handler)(ev({ query: { order: orderId, token: await orderToken(SITE, orderId) } })) as { order: { lines: { download: { url: string } | null }[] } }
+    expect(order.lines[0]!.download?.url).toContain('/_nuxflow/download/')
+  })
+
+  it('still goes through Stripe when anything in the basket costs money', async () => {
+    const d = await freeDownload()
+    const { variantIds: [paid] } = await product([{ priceMinor: 900, kind: 'digital', stock: null }])
+    await uploadVariantFile(ev({ userId: adminId }), paid!, { name: 'paid.pdf', data: new Uint8Array([1]) })
+    await checkout([{ variantId: d, quantity: 1 }, { variantId: paid!, quantity: 1 }])
+    expect(stripe.createOrderCheckout).toHaveBeenCalledTimes(1)
   })
 })
