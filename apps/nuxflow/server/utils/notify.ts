@@ -58,6 +58,7 @@ export const NOTIFICATION_TYPES: Record<string, NotificationTypeDef> = {
   'appointment.booked': { label: 'Appointments', description: 'Someone booked or cancelled an appointment.', email: true, push: true, minRole: 'editor' },
   'event.rsvp': { label: 'Event RSVPs', description: 'Someone said they\'re coming to an event, joined its waitlist or cancelled.', email: false, push: false, minRole: 'editor' },
   'shop.order': { label: 'Shop orders', description: 'Someone bought something from the shop, or an order had to be refunded automatically.', email: true, push: true, minRole: 'admin' },
+  'shop.low_stock': { label: 'Low stock', description: 'A product is running low or has sold out (Admin → Shop sets when).', email: true, push: false, minRole: 'admin' },
   'form.submission': { label: 'Form submissions', description: 'Someone filled in one of this site\'s forms (spam is left out). The form\'s own email setting is separate.', email: false, push: true, minRole: 'editor' },
   'content.review': { label: 'Waiting for review', description: 'An author sent something for review.', email: true, push: true, minRole: 'editor' },
   'content.reviewed': { label: 'Your content reviewed', description: 'Something you sent for review was published, or sent back to you as a draft.', email: true, push: true, minRole: 'author' },

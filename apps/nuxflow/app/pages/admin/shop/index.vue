@@ -27,6 +27,7 @@ const form = reactive({
   discountCodes: false,
   askPhone: false,
   askNote: false,
+  lowStockAt: 3,
   noteLabel: 'Gift message or delivery note',
   receiptName: '',
   receiptAddress: '',
@@ -60,6 +61,7 @@ watch(() => data.value?.settings, (s) => {
     discountCodes: s.discountCodes,
     askPhone: s.askPhone,
     askNote: s.askNote,
+    lowStockAt: s.lowStockAt,
     noteLabel: s.noteLabel,
     receiptName: s.receiptName,
     receiptAddress: s.receiptAddress,
@@ -107,6 +109,7 @@ async function saveSettings() {
       discountCodes: form.discountCodes,
       askPhone: form.askPhone,
       askNote: form.askNote,
+      lowStockAt: Math.max(0, Math.round(Number(form.lowStockAt) || 0)),
       noteLabel: form.noteLabel.trim() || 'Gift message or delivery note',
       receiptName: form.receiptName.trim(),
       receiptAddress: form.receiptAddress.trim(),
@@ -224,6 +227,11 @@ async function saveSettings() {
             <USwitch v-model="form.askNote" label="Let customers add a note" />
           </UFormField>
           <UFormField v-if="form.askNote" label="Label for the note box" hint="Up to 50 characters"><UInput v-model="form.noteLabel" maxlength="50" class="w-full sm:w-80" /></UFormField>
+
+          <h2 class="font-semibold pt-2">Stock</h2>
+          <UFormField label="Tell me when stock falls to" hint="Admins get a notification (and an email, unless they've turned it off in their account) when an order takes a product to this many or fewer, and when it sells out. 0 turns it off.">
+            <UInput v-model.number="form.lowStockAt" type="number" min="0" max="100000" class="w-32" />
+          </UFormField>
 
           <h2 class="font-semibold pt-2">On receipts</h2>
           <p class="text-xs text-gray-500">In the UK and EU, an order confirmation should say who the seller is and give a postal address. Blank name and address are taken from <NuxtLink to="/admin/settings?tab=Business" class="underline">Settings → Business</NuxtLink>, whose email and phone are shown too. These details appear only on receipts and order pages, not on your site.</p>

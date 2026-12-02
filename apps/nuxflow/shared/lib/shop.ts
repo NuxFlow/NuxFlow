@@ -58,6 +58,8 @@ export interface ShopSettings {
   discountCodes: boolean
   /** Stripe's payment page asks for a phone number (it's then required), kept on the order. */
   askPhone: boolean
+  /** Tell the team when a variant's tracked stock falls to this many or fewer. 0: never. */
+  lowStockAt: number
   /** Stripe's payment page has an optional note box (a gift message, delivery instructions), kept on the order. */
   askNote: boolean
   /** The note box's label on Stripe's page (Stripe allows 50 characters). */
@@ -99,6 +101,7 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   discountCodes: false,
   askPhone: false,
   askNote: false,
+  lowStockAt: 3,
   noteLabel: 'Gift message or delivery note',
   receiptName: '',
   receiptAddress: '',

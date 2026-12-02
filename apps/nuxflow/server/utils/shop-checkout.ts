@@ -445,6 +445,7 @@ export async function settleShopOrder(event: H3Event, session: StripeShopSession
 
   await sendOrderConfirmation(event, paid).catch(err => console.error('[shop] Order email failed:', err))
   notifyShopTeam(event, `New order #${order.number}`, `${order.name || email || 'Someone'} paid ${formatMoney(order.totalMinor, order.currency)}.`)
+  await warnLowStock(event, db, siteId, lines).catch(err => console.error('[shop] Low-stock check failed:', err))
   queuePluginHook(event, siteId, 'order.paid', {
     orderId: order.id,
     number: order.number,
@@ -507,6 +508,36 @@ async function refundUnfulfillable(event: H3Event, order: OrderRow): Promise<voi
     }).catch(err => console.error('[shop] Refund email failed:', err))
   }
   notifyShopTeam(event, `Order #${order.number} refunded`, 'It was paid after its stock had gone, so the customer was refunded automatically.')
+}
+
+/**
+ * After a paid order: tells the team about each variant this order took to the shop's
+ * low-stock level (as it crosses it) or sold out, naming the product and what's left.
+ */
+async function warnLowStock(event: H3Event, db: Db, siteId: string, lines: OrderLineRow[]): Promise<void> {
+  const shop = await getShopSettings(event)
+  if (shop.lowStockAt <= 0) return
+  const taken = lines.filter(l => !l.isDigital && l.refId && l.stockTaken > 0)
+  if (!taken.length) return
+  const variants = await db.select({ id: productVariants.id, stock: productVariants.stock, productId: productVariants.contentItemId })
+    .from(productVariants)
+    .where(and(eq(productVariants.siteId, siteId), inArray(productVariants.id, taken.map(l => l.refId!))))
+  for (const line of taken) {
+    const v = variants.find(x => x.id === line.refId)
+    if (!v || v.stock === null || v.stock > shop.lowStockAt) continue
+    // Once as it falls to the level, and again when it sells out.
+    const crossed = v.stock + line.stockTaken > shop.lowStockAt
+    if (!crossed && v.stock !== 0) continue
+    const what = `${line.name}${line.description ? ` (${line.description})` : ''}`
+    waitUntil(event, notifySiteRole(event, {
+      siteId,
+      minRole: 'admin',
+      type: 'shop.low_stock',
+      title: v.stock === 0 ? `${what} has sold out` : `${what} is running low`,
+      body: v.stock === 0 ? 'None left. Add more stock in the product\'s editor to sell it again.' : `${v.stock} left.`,
+      pushUrl: `/admin/content/${v.productId}`,
+    }).catch(err => console.error('[shop] Low-stock notification failed:', err)))
+  }
 }
 
 /** A product that just sold out: its cached page still says it's available. */
