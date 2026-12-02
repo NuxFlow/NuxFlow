@@ -499,6 +499,26 @@ async function purgeSoldOut(event: H3Event, db: Db, siteId: string, lines: Order
   await purgeContentCache(event, { published: true, slugs: items.map(i => i.slug) }).catch(err => console.error('[shop] Cache purge failed:', err))
 }
 
+/**
+ * A refunded order's posted goods go back on sale (the owner ticked "Put back in stock"):
+ * every line's stock returns, and the products' cached pages forget "sold out". Returns how
+ * many items went back. Safe twice: a line's stock is only given back once.
+ */
+export async function restockOrder(event: H3Event, orderId: string): Promise<number> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const lines = await db.query.orderLines.findMany({ where: and(eq(orderLines.orderId, orderId), eq(orderLines.siteId, siteId), gt(orderLines.stockTaken, 0)) })
+  if (!lines.length) return 0
+  await releaseOrderStock(db, siteId, orderId, { paidToo: true })
+  const productIds = [...new Set(lines.map(l => l.productId).filter((id): id is string => Boolean(id)))]
+  if (productIds.length) {
+    const items = await db.select({ slug: contentItems.slug }).from(contentItems)
+      .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, productIds)))
+    await purgeContentCache(event, { published: true, slugs: items.map(i => i.slug) }).catch(err => console.error('[shop] Cache purge failed:', err))
+  }
+  return lines.reduce((sum, l) => sum + l.stockTaken, 0)
+}
+
 /** A shop checkout closed unpaid: its stock goes back. */
 export async function expireShopOrder(event: H3Event, session: StripeCheckoutSession): Promise<void> {
   const db = useDb(event)

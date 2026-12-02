@@ -11,6 +11,8 @@ const bodySchema = z.discriminatedUnion('action', [
     id: z.string().min(1).max(64),
     amountMinor: z.number().int().min(1).optional(),
     reason: z.string().trim().max(500).optional(),
+    // A full refund only: put its posted goods back in stock.
+    restock: z.boolean().optional(),
   }),
   // Internal staff note on an order.
   z.object({
@@ -53,12 +55,12 @@ export default defineEventHandler(async (event) => {
     return result
   }
 
-  const order = await refundOrder(event, body.id, { amountMinor: body.amountMinor, reason: body.reason, userId })
+  const order = await refundOrder(event, body.id, { amountMinor: body.amountMinor, reason: body.reason, userId, restock: body.restock })
   await writeAuditLog(event, userId, {
     action: 'refund',
     resource: 'order',
     resourceId: order.id,
-    after: { amountMinor: body.amountMinor ?? 'remaining', refundedMinor: order.refundedMinor, status: order.status },
+    after: { amountMinor: body.amountMinor ?? 'remaining', refundedMinor: order.refundedMinor, status: order.status, restocked: order.restocked },
   })
   return { order }
 })
