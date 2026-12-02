@@ -455,6 +455,7 @@ Card payments only, as with paid bookings. Stripe needs the `checkout.session.ex
 - **Packing slip** opens a printable page with the order number, the address (or who's collecting) and what to pack, without prices, so it's fine for gifts.
 - Open an order to see what was bought, the total, tax, and any refunds.
 - **Refund** gives back all of what's left, or part of it. A part refund only returns money. A full refund also ends what was bought: the booking is cancelled and its place freed, a class pass stops, or one-time membership access ends.
+- On a full refund of a shop order with posted goods, tick **Put the items back in stock** when they've come back in a state you can sell again. Leave it off if they kept them, or they came back damaged. A part refund never changes stock, and neither does a refund made in Stripe's dashboard.
 - Refunds made anywhere are shown: from here, from cancelling a booking, from **Refund unused sessions**, or in Stripe's dashboard.
 
 Orders hold names and email addresses, so mention them in your privacy policy. Erasing someone's details from an attendee list or a pass leaves their orders, which are your record of the sale.

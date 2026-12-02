@@ -717,6 +717,36 @@ describe('who sold it, on the receipt', () => {
   })
 })
 
+describe('restocking on refund', () => {
+  async function paidOrder(stock: number, quantity: number) {
+    const { variantIds: [v] } = await product([{ priceMinor: 2000, stock }])
+    const { orderId } = await checkout([{ variantId: v!, quantity }])
+    await handleOneOffCheckoutCompleted(ev(), paidSession(await getOrder(orderId)))
+    return { orderId, variantId: v! }
+  }
+  const refund = (body: Record<string, unknown>) => (ordersPost as Handler)(ev({ userId: adminId, body: { action: 'refund', ...body } })) as Promise<{ order: { restocked: number } }>
+
+  it('puts the goods back in stock on a full refund when asked, once', async () => {
+    const { orderId, variantId } = await paidOrder(5, 2)
+    expect(await stockOf(variantId)).toBe(3)
+    const { order } = await refund({ id: orderId, restock: true })
+    expect(order.restocked).toBe(2)
+    expect(await stockOf(variantId)).toBe(5)
+    expect((await linesOf(orderId))[0]!.stockTaken).toBe(0)
+  })
+
+  it("leaves stock alone without the tick, or on a part refund", async () => {
+    const kept = await paidOrder(5, 1)
+    await refund({ id: kept.orderId })
+    expect(await stockOf(kept.variantId)).toBe(4)
+
+    const part = await paidOrder(5, 1)
+    const { order } = await refund({ id: part.orderId, amountMinor: 100, restock: true })
+    expect(order.restocked).toBe(0)
+    expect(await stockOf(part.variantId)).toBe(4)
+  })
+})
+
 describe('marking orders as sent', () => {
   const post = (body: Record<string, unknown>) => (ordersPost as Handler)(ev({ userId: adminId, body }))
   const toSend = async () => ((await (ordersGet as Handler)(ev({ userId: adminId, query: { filter: 'to-send' } }))) as { orders: { id: string }[] }).orders.map(o => o.id)

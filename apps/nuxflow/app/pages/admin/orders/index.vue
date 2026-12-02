@@ -169,18 +169,21 @@ const canRefund = computed(() => {
 })
 
 const refundOpen = ref(false)
-const refundForm = reactive({ amount: 0, reason: '' })
+const refundForm = reactive({ amount: 0, reason: '', restock: true })
 
 function startRefund() {
   const o = detail.value?.order
   if (!o) return
   refundForm.amount = fromMinorUnits(refundLeft.value, o.currency)
   refundForm.reason = ''
+  refundForm.restock = true
   refundOpen.value = true
 }
 
 const refundMinor = computed(() => detail.value ? toMinorUnits(Number(refundForm.amount) || 0, detail.value.order.currency) : 0)
 const refundIsFull = computed(() => refundMinor.value >= refundLeft.value)
+/** Posted goods on the order, which a full refund can put back in stock. */
+const canRestock = computed(() => Boolean(detail.value?.lines.some(l => l.kind === 'product' && !l.isDigital)))
 
 const orderNote = ref('')
 watch(detail, (d) => {
@@ -226,10 +229,16 @@ async function confirmRefund() {
   if (!o) return
   const amountMinor = refundIsFull.value ? undefined : refundMinor.value
   await run(async () => {
-    await $fetch<Record<string, unknown>, string>('/api/v1/orders', { method: 'POST', body: { action: 'refund', id: o.id, amountMinor, reason: refundForm.reason || undefined } })
+    const restock = refundIsFull.value && canRestock.value && refundForm.restock
+    const { order } = await $fetch<{ order: { restocked: number } }, string>('/api/v1/orders', { method: 'POST', body: { action: 'refund', id: o.id, amountMinor, reason: refundForm.reason || undefined, restock } })
     refundOpen.value = false
     await Promise.all([loadDetail(o.id), refresh()])
-  }, { key: 'refund', successTitle: 'Refund sent', errorTitle: 'Couldn\'t refund the order' })
+    return order
+  }, {
+    key: 'refund',
+    successTitle: r => r.restocked ? `Refund sent, and ${r.restocked === 1 ? '1 item' : `${r.restocked} items`} back in stock` : 'Refund sent',
+    errorTitle: 'Couldn\'t refund the order',
+  })
 }
 </script>
 
@@ -443,6 +452,7 @@ async function confirmRefund() {
           <UFormField label="Reason" hint="Only you and your team see this"><UInput v-model="refundForm.reason" maxlength="500" class="w-full" /></UFormField>
           <UAlert v-if="refundIsFull && detail.refundNotes.length" color="warning" variant="soft" icon="i-lucide-triangle-alert" :description="detail.refundNotes.join(' ')" />
           <p v-else-if="!refundIsFull" class="text-sm text-gray-500">A part refund only gives money back. What they bought stays as it is.</p>
+          <UCheckbox v-if="refundIsFull && canRestock" v-model="refundForm.restock" label="Put the items back in stock" description="Leave this off if they kept the goods, or they came back damaged." />
         </form>
       </template>
       <template #footer>
