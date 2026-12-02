@@ -42,6 +42,11 @@ const address = computed(() => {
       <p class="font-medium">Posting to</p>
       <p class="text-gray-600 dark:text-gray-400">{{ address.join(', ') }}</p>
     </div>
+    <div v-if="order.fulfilled" class="text-sm">
+      <p class="font-medium">{{ order.fulfilled.kind === 'collected' ? 'Collected' : 'Sent' }} {{ order.fulfilled.when }}</p>
+      <p v-if="order.fulfilled.trackingNumber" class="text-gray-600 dark:text-gray-400">Tracking number {{ order.fulfilled.trackingNumber }}</p>
+      <a v-if="order.fulfilled.trackingUrl" :href="order.fulfilled.trackingUrl" target="_blank" rel="noopener noreferrer" class="underline">Track your parcel</a>
+    </div>
     <div class="text-xs text-gray-500 space-y-0.5 border-t border-gray-200 dark:border-gray-800 pt-3">
       <p>Sold by {{ order.seller.name }}<template v-if="order.seller.address">, {{ order.seller.address }}</template></p>
       <p v-if="order.seller.vatNumber">VAT number {{ order.seller.vatNumber }}</p>

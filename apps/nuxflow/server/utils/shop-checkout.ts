@@ -656,6 +656,36 @@ export async function sendOrderConfirmation(event: H3Event, order: OrderRow): Pr
 }
 
 /**
+ * "Your order is on its way": sent when the team marks a posted order as sent and ticks the
+ * box. Lists what was posted (downloads are already theirs) and the tracking details.
+ */
+export async function sendOrderSentEmail(event: H3Event, order: OrderRow): Promise<void> {
+  if (!order.email) return
+  const db = useDb(event)
+  const site = await getSiteInfo(event, order.siteId)
+  const lines = (await getOrderLines(db, order.siteId, order.id)).filter(l => l.kind === 'product' && !l.isDigital)
+  const paragraphs = [
+    'Good news: your order is on its way.',
+    ...lines.map(l => `${l.quantity} × ${l.name}${l.description ? ` (${l.description})` : ''}`),
+    ...(order.trackingNumber ? [`Tracking number: ${order.trackingNumber}`] : []),
+    ...(order.trackingUrl ? [`Track your parcel: ${order.trackingUrl}`] : []),
+  ]
+  const address = order.shippingAddress
+  if (address) paragraphs.push(`Posted to: ${[address.name, address.line1, address.line2, address.city, address.state, address.postalCode, address.country].filter(Boolean).join(', ')}`)
+  await sendTemplatedEmail(event, {
+    to: order.email,
+    subject: `Order #${order.number} is on its way`,
+    category: 'shop_order',
+    template: {
+      preheader: `Your order from ${site?.name ?? 'us'} has been sent.`,
+      heading: `Order #${order.number} is on its way`,
+      paragraphs,
+      action: { label: 'View your order', url: await orderLink(event, order) },
+    },
+  })
+}
+
+/**
  * What the signed order link shows its customer: the order, where it's going, and a download
  * link for each digital line once paid. Null for a wrong token or an unknown order.
  */
@@ -687,6 +717,14 @@ export async function customerOrderView(event: H3Event, orderId: string, token: 
       ? { when: formatCollectAt(order.collectAt, locale), label: shop.collectionLabel, instructions: shop.collectionInstructions }
       : null,
     seller: await sellerDetails(event, shop, site?.name, locale),
+    fulfilled: order.fulfilledAt
+      ? {
+          kind: order.fulfilment === 'collect' ? 'collected' : 'sent',
+          when: formatOrderDate(order.fulfilledAt, locale, site?.timezone),
+          trackingNumber: order.trackingNumber,
+          trackingUrl: order.trackingUrl,
+        }
+      : null,
     lines: await Promise.all(lines.map(async l => ({
       id: l.id,
       name: l.name,
