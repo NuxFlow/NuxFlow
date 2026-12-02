@@ -250,6 +250,30 @@ describe('checkout', () => {
     expect(await stockOf(a!)).toBe(0)
   })
 
+  it('gives the stock back at once when they come back from Stripe without paying', async () => {
+    const { variantIds: [a] } = await product([{ stock: 1 }])
+    const first = await checkout([{ variantId: a!, quantity: 1 }]) as { orderId: string; token: string }
+    expect(await stockOf(a!)).toBe(0)
+    expect((stripe.createOrderCheckout.mock.calls.at(-1)![0] as { cancelUrl: string }).cancelUrl).toMatch(/\/checkout\?back=1$/)
+
+    await expect((publicShopPost as Handler)(ev({ body: { action: 'close', orderId: first.orderId, token: 'f'.repeat(64) } }))).resolves.toEqual({ result: 'nothing' })
+    expect(await stockOf(a!)).toBe(0)
+
+    await expect((publicShopPost as Handler)(ev({ body: { action: 'close', orderId: first.orderId, token: first.token } }))).resolves.toEqual({ result: 'closed' })
+    expect(stripe.expireCheckoutSession).toHaveBeenCalledTimes(1)
+    expect((await getOrder(first.orderId)).status).toBe('expired')
+    expect(await stockOf(a!)).toBe(1)
+  })
+
+  it('says so, and changes nothing, when the order they came back from was paid after all', async () => {
+    const { variantIds: [a] } = await product([{ stock: 2 }])
+    const first = await checkout([{ variantId: a!, quantity: 1 }]) as { orderId: string; token: string }
+    stripe.getCheckoutSession.mockResolvedValue({ id: 'cs', status: 'complete' })
+    await expect((publicShopPost as Handler)(ev({ body: { action: 'close', orderId: first.orderId, token: first.token } }))).resolves.toEqual({ result: 'paid' })
+    expect((await getOrder(first.orderId)).status).toBe('pending')
+    expect(await stockOf(a!)).toBe(1)
+  })
+
   it('refuses a second order when the first was paid after all', async () => {
     const { variantIds: [a] } = await product([{ stock: 5 }])
     const first = await checkout([{ variantId: a!, quantity: 1 }]) as { orderId: string; token: string }
@@ -725,5 +749,62 @@ describe('the product list: pages, sorting and search', () => {
     expect(found.products.map(p => p.title)).toEqual(['Wildflower honey jar'])
     expect(found.total).toBe(1)
     expect((await list({ search: 'no-such-thing-at-all' })).total).toBe(0)
+  })
+})
+
+describe('marking orders as sent', () => {
+  const post = (body: Record<string, unknown>) => (ordersPost as Handler)(ev({ userId: adminId, body }))
+  const toSend = async () => ((await (ordersGet as Handler)(ev({ userId: adminId, query: { filter: 'to-send' } }))) as { orders: { id: string }[] }).orders.map(o => o.id)
+
+  async function paidOrder(email: string, variants: Parameters<typeof product>[0] = [{ priceMinor: 2000 }]) {
+    const { variantIds: [v] } = await product(variants)
+    if (variants[0]?.kind === 'digital') await uploadVariantFile(ev({ userId: adminId }), v!, { name: 'zine.pdf', data: new Uint8Array([1]) })
+    const { orderId } = await checkout([{ variantId: v!, quantity: 1 }])
+    await handleOneOffCheckoutCompleted(ev(), paidSession(await getOrder(orderId), { customer_details: { email, name: 'Tam' } }))
+    mockSend.mockClear()
+    return orderId
+  }
+
+  it('lists paid orders with something to post until they are marked sent', async () => {
+    const posted = await paidOrder('tam@example.test')
+    const download = await paidOrder('dee@example.test', [{ priceMinor: 500, kind: 'digital', stock: null }])
+    expect(await toSend()).toContain(posted)
+    expect(await toSend()).not.toContain(download)
+
+    await post({ action: 'mark-sent', id: posted, trackingNumber: 'AB123456789GB', trackingUrl: 'https://track.example.test/AB123', notify: false })
+    expect(await toSend()).not.toContain(posted)
+    expect(sentTo('tam@example.test')).toHaveLength(0)
+    expect(await getOrder(posted)).toMatchObject({ trackingNumber: 'AB123456789GB', trackingUrl: 'https://track.example.test/AB123' })
+
+    await post({ action: 'unmark-sent', id: posted })
+    expect(await getOrder(posted)).toMatchObject({ fulfilledAt: null, trackingNumber: null, trackingUrl: null })
+    expect(await toSend()).toContain(posted)
+  })
+
+  it('tells the customer it is on its way, with the tracking, on their order page too', async () => {
+    const orderId = await paidOrder('ola@example.test')
+    const result = await post({ action: 'mark-sent', id: orderId, trackingNumber: 'RM42', trackingUrl: 'https://track.example.test/RM42', notify: true }) as { emailed: boolean }
+    expect(result.emailed).toBe(true)
+    const email = JSON.stringify(sentTo('ola@example.test'))
+    expect(email).toContain('is on its way')
+    expect(email).toContain('Tracking number: RM42')
+    expect(email).toContain('https://track.example.test/RM42')
+
+    const { order } = await (publicShopGet as Handler)(ev({ query: { order: orderId, token: await orderToken(SITE, orderId) } })) as { order: { fulfilled: Record<string, unknown> } }
+    expect(order.fulfilled).toMatchObject({ kind: 'sent', trackingNumber: 'RM42', trackingUrl: 'https://track.example.test/RM42' })
+  })
+
+  it('refuses a tracking link that isn\'t https, and orders with nothing to post', async () => {
+    const orderId = await paidOrder('pip@example.test')
+    await expect(post({ action: 'mark-sent', id: orderId, trackingUrl: 'javascript:alert(1)' })).rejects.toMatchObject({ statusCode: 422 })
+    await expect(post({ action: 'mark-sent', id: orderId, trackingUrl: 'http://track.example.test/1' })).rejects.toMatchObject({ statusCode: 422 })
+    const download = await paidOrder('kit@example.test', [{ priceMinor: 500, kind: 'digital', stock: null }])
+    await expect(post({ action: 'mark-sent', id: download })).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('refuses an order that isn\'t paid', async () => {
+    const { variantIds: [v] } = await product([{ priceMinor: 2000 }])
+    const { orderId } = await checkout([{ variantId: v!, quantity: 1 }])
+    await expect(post({ action: 'mark-sent', id: orderId })).rejects.toMatchObject({ statusCode: 409 })
   })
 })

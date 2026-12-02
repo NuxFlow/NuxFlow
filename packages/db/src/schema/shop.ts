@@ -62,6 +62,11 @@ export const orders = sqliteTable('orders', {
   // day alone), else 'delivery' (also downloads-only orders).
   fulfilment: text('fulfilment', { enum: ['delivery', 'collect'] }).notNull().default('delivery'),
   collectAt: text('collect_at'),
+  // When the team marked it sent (posted orders) or collected (click and collect). Null: not yet.
+  fulfilledAt: text('fulfilled_at'),
+  // The courier's tracking number and link, shown to the customer when given.
+  trackingNumber: text('tracking_number'),
+  trackingUrl: text('tracking_url'),
   // Internal staff notes on the order (never shown to the customer).
   notes: text('notes'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
