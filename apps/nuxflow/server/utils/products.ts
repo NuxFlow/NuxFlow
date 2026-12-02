@@ -1,7 +1,7 @@
 import { IN_LIST_CHUNK } from './db-helpers'
 import { chunk } from '../../shared/lib/array'
 import type { H3Event } from 'h3'
-import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, like, notInArray, or, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { z } from 'zod'
 import { contentItems, contentTaxonomyTerms, contentTypes, products, productVariants, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
@@ -261,9 +261,34 @@ export interface ProductCard {
  * Published public products for the Products and Product blocks, newest first: all of them,
  * one collection's (sub-collections included), or the ones named by slug.
  */
-export async function listProductCards(db: Db, siteId: string, opts: { limit: number; collection?: string; slugs?: string[]; currency: string; locale: string }): Promise<ProductCard[]> {
+/** How a product list is ordered. */
+export type ProductSort = 'newest' | 'price-asc' | 'price-desc' | 'name'
+
+export interface ProductListQuery {
+  limit: number
+  /** Products skipped first, for page 2 onwards. */
+  offset?: number
+  collection?: string
+  slugs?: string[]
+  sort?: ProductSort
+  /** Words in the product's name or summary. */
+  search?: string
+  currency: string
+  locale: string
+}
+
+export async function listProductCards(db: Db, siteId: string, opts: ProductListQuery): Promise<ProductCard[]> {
+  return (await listProductPage(db, siteId, opts)).cards
+}
+
+/**
+ * One page of the shop's published products, with how many there are in all (for paging).
+ * Products with nothing on sale aren't counted or shown.
+ */
+export async function listProductPage(db: Db, siteId: string, opts: ProductListQuery): Promise<{ cards: ProductCard[]; total: number }> {
+  const none = { cards: [], total: 0 }
   const type = await db.query.contentTypes.findFirst({ where: and(eq(contentTypes.siteId, siteId), eq(contentTypes.slug, 'product')), columns: { id: true } })
-  if (!type) return []
+  if (!type) return none
   let termIds: string[] | null = null
   if (opts.collection) {
     const terms = await db.select({ id: taxonomyTerms.id, parentId: taxonomyTerms.parentId, slug: taxonomyTerms.slug })
@@ -271,7 +296,7 @@ export async function listProductCards(db: Db, siteId: string, opts: { limit: nu
       .innerJoin(taxonomies, eq(taxonomies.id, taxonomyTerms.taxonomyId))
       .where(and(eq(taxonomies.siteId, siteId), eq(taxonomies.slug, 'collection')))
     const root = terms.find(t => t.slug === opts.collection)
-    if (!root) return []
+    if (!root) return none
     // The collection and everything under it; the walk can't loop, as each term is visited once.
     const ids = new Set([root.id])
     for (let grew = true; grew;) {
@@ -280,20 +305,36 @@ export async function listProductCards(db: Db, siteId: string, opts: { limit: nu
     }
     termIds = [...ids]
   }
-  const items = await db.select({ id: contentItems.id, title: contentItems.title, slug: contentItems.slug, excerpt: contentItems.excerpt, ogImage: contentItems.ogImage })
-    .from(contentItems)
-    .where(and(
-      eq(contentItems.siteId, siteId),
-      eq(contentItems.typeId, type.id),
-      eq(contentItems.status, 'published'),
-      eq(contentItems.visibility, 'public'),
-      isNull(contentItems.sourceItemId),
-      opts.slugs?.length ? inArray(contentItems.slug, opts.slugs) : undefined,
-      termIds ? inArray(contentItems.id, db.select({ id: contentTaxonomyTerms.contentItemId }).from(contentTaxonomyTerms).where(inArray(contentTaxonomyTerms.termId, termIds))) : undefined,
-    ))
-    .orderBy(desc(contentItems.publishedAt), desc(contentItems.id))
-    .limit(opts.limit)
-  if (!items.length) return []
+  // The cheapest active variant: what a product is sorted by, and whether it's on sale at all.
+  const fromPrice = sql<number | null>`(select min(${productVariants.priceMinor}) from ${productVariants} where ${productVariants.contentItemId} = ${contentItems.id} and ${productVariants.siteId} = ${siteId} and ${productVariants.isActive} = 1)`
+  const words = (opts.search ?? '').replace(/[%_]/g, '').trim().split(/\s+/).filter(Boolean).slice(0, 5)
+  const where = and(
+    eq(contentItems.siteId, siteId),
+    eq(contentItems.typeId, type.id),
+    eq(contentItems.status, 'published'),
+    eq(contentItems.visibility, 'public'),
+    isNull(contentItems.sourceItemId),
+    sql`${fromPrice} is not null`,
+    opts.slugs?.length ? inArray(contentItems.slug, opts.slugs) : undefined,
+    termIds ? inArray(contentItems.id, db.select({ id: contentTaxonomyTerms.contentItemId }).from(contentTaxonomyTerms).where(inArray(contentTaxonomyTerms.termId, termIds))) : undefined,
+    ...words.map(w => or(like(contentItems.title, `%${w}%`), like(contentItems.excerpt, `%${w}%`))),
+  )
+  const order = {
+    'newest': [desc(contentItems.publishedAt), desc(contentItems.id)],
+    'price-asc': [asc(fromPrice), desc(contentItems.publishedAt), desc(contentItems.id)],
+    'price-desc': [desc(fromPrice), desc(contentItems.publishedAt), desc(contentItems.id)],
+    'name': [sql`${contentItems.title} collate nocase`, desc(contentItems.id)],
+  }[opts.sort ?? 'newest']
+  const [items, [{ total } = { total: 0 }]] = await Promise.all([
+    db.select({ id: contentItems.id, title: contentItems.title, slug: contentItems.slug, excerpt: contentItems.excerpt, ogImage: contentItems.ogImage })
+      .from(contentItems)
+      .where(where)
+      .orderBy(...order)
+      .limit(opts.limit)
+      .offset(opts.offset ?? 0),
+    db.select({ total: sql<number>`count(*)` }).from(contentItems).where(where),
+  ])
+  if (!items.length) return { cards: [], total: Number(total) }
   const variants = await db.query.productVariants.findMany({
     where: and(eq(productVariants.siteId, siteId), inArray(productVariants.contentItemId, items.map(i => i.id)), eq(productVariants.isActive, true)),
   })
@@ -317,5 +358,8 @@ export async function listProductCards(db: Db, siteId: string, opts: { limit: nu
   })
   // A product with nothing on sale isn't shown.
   const shown = cards.filter(c => c.hasVariants).map(({ hasVariants: _, ...card }) => card)
-  return opts.slugs?.length ? opts.slugs.map(s => shown.find(c => c.path === publicPathForItem({ slug: s }, opts.locale))).filter((c): c is ProductCard => Boolean(c)) : shown
+  return {
+    cards: opts.slugs?.length ? opts.slugs.map(s => shown.find(c => c.path === publicPathForItem({ slug: s }, opts.locale))).filter((c): c is ProductCard => Boolean(c)) : shown,
+    total: Number(total),
+  }
 }
