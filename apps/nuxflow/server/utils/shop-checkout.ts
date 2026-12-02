@@ -3,7 +3,7 @@ import type { H3Event } from 'h3'
 import { and, eq, gt, inArray, isNotNull, lt, sql } from 'drizzle-orm'
 import { contentItems, contentTypes, orderLines, orders, productVariants } from '@nuxflow/db/schema'
 import { basketTotals, MAX_BASKET_LINES, MAX_LINE_QUANTITY, variantLabel, type ShopSettings } from '../../shared/lib/shop'
-import { formatMoney } from '../../shared/lib/money'
+import { chargeTooSmallProblem, formatMoney } from '../../shared/lib/money'
 import { useDb, type Db } from './db'
 import { requireSiteId } from './site-context'
 import { getShopSettings } from './shop'
@@ -140,6 +140,8 @@ export async function quoteBasket(event: H3Event, lines: readonly BasketRequestL
       : null,
     returnsPath: shop.returnsPage ? publicPathForItem({ slug: shop.returnsPage }, locale) : null,
     paymentsReady,
+    // Said only about a basket that's otherwise fine (lines with problems aren't counted).
+    belowMinimum: sellable.length > 0 && sellable.length === priced.length ? chargeTooSmallProblem(totals.subtotalMinor + totals.shippingMinor, shop.currency, locale) : null,
   }
 }
 
@@ -269,6 +271,8 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
   }
   const totals = collecting ? { ...delivered, shippingMinor: 0 } : delivered
   if (shop.returnsPage && !input.acceptedTerms) validationError('Please confirm you\'ve read the returns policy.')
+  const tooSmall = chargeTooSmallProblem(totals.subtotalMinor + totals.shippingMinor, shop.currency, locale)
+  if (tooSmall) conflict(tooSmall, { code: 'below_minimum' })
 
   const now = new Date()
   const email = input.email ? normalizeEmail(input.email) : ''
@@ -335,6 +339,10 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
     await db.update(orders).set({ status: 'cancelled', updatedAt: new Date().toISOString() }).where(and(eq(orders.id, order.id), eq(orders.siteId, siteId)))
     await releaseOrderStock(db, siteId, order.id)
     await discardOrder(db, siteId, order.id).catch(() => null)
+    // Our table of minimums is a guide: Stripe's rule follows the account's own currency.
+    if ((err as { code?: unknown } | null)?.code === 'amount_too_small') {
+      conflict('This order is below the smallest amount we can take by card. Please add something else to your basket.', { code: 'below_minimum' })
+    }
     httpError({ status: 502, message: 'We couldn\'t reach the payment provider. Please try again in a few minutes.' })
   }
 }

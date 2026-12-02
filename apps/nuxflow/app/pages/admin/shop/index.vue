@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { fromMinorUnits, toMinorUnits } from '#shared/lib/money'
+import { currencyDecimals, fromMinorUnits, toMinorUnits } from '#shared/lib/money'
 import type { ShopSettings } from '#shared/lib/shop'
 import type { ShopStatus } from '#shared/lib/shop-types'
 
@@ -27,6 +27,11 @@ const form = reactive({
   returnsPage: '',
   downloadLimit: 5,
   downloadDays: 30,
+})
+// Yen has no decimals, a few currencies have three.
+const priceStep = computed(() => {
+  const d = /^[A-Z]{3}$/i.test(form.currency) ? currencyDecimals(form.currency) : 2
+  return d ? (1 / 10 ** d).toFixed(d) : '1'
 })
 watch(() => data.value?.settings, (s) => {
   if (!s) return
@@ -159,8 +164,8 @@ async function saveSettings() {
           </UFormField>
           <div class="grid gap-3 sm:grid-cols-3">
             <UFormField label="Delivery name" required><UInput v-model="form.shippingLabel" maxlength="100" required class="w-full" /></UFormField>
-            <UFormField :label="`Price per order (${form.currency})`"><UInput v-model.number="form.shippingRate" type="number" min="0" step="0.01" class="w-full" /></UFormField>
-            <UFormField :label="`Free from (${form.currency})`" hint="Blank: never free"><UInput v-model.number="form.freeOver" type="number" min="0" step="0.01" class="w-full" /></UFormField>
+            <UFormField :label="`Price per order (${form.currency})`"><UInput v-model.number="form.shippingRate" type="number" min="0" :step="priceStep" class="w-full" /></UFormField>
+            <UFormField :label="`Free from (${form.currency})`" hint="Blank: never free"><UInput v-model.number="form.freeOver" type="number" min="0" :step="priceStep" class="w-full" /></UFormField>
           </div>
 
           <h2 class="font-semibold pt-2">Click and collect</h2>

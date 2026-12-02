@@ -15,7 +15,7 @@ const chosenId = ref('')
 const name = ref('')
 const email = ref('')
 const website = ref('')
-const turnstileToken = ref('')
+const { token: turnstileToken, widget: turnstileWidget, reset: resetTurnstile } = useTurnstileWidget()
 const loading = ref(false)
 const error = ref('')
 
@@ -61,6 +61,7 @@ async function buy() {
   }
   finally {
     loading.value = false
+    resetTurnstile()
   }
 }
 </script>
@@ -106,7 +107,7 @@ async function buy() {
         <label for="pass-website">Website</label>
         <input id="pass-website" v-model="website" type="text" name="website" tabindex="-1" autocomplete="off">
       </div>
-      <NuxtTurnstile v-if="site?.turnstileSiteKey" v-model="turnstileToken" :site-key="site.turnstileSiteKey" />
+      <NuxtTurnstile v-if="site?.turnstileSiteKey" ref="turnstileWidget" v-model="turnstileToken" :site-key="site.turnstileSiteKey" />
       <UButton type="submit" :loading="loading">Pay {{ formatPrice(chosen.price, chosen.currency) }}</UButton>
     </form>
 

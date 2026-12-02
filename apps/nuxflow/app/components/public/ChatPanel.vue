@@ -25,7 +25,7 @@ const inputEl = ref<{ $el?: HTMLElement } | null>(null)
 const listEl = ref<HTMLElement | null>(null)
 
 const siteKey = computed(() => site.value?.turnstileSiteKey ?? null)
-const turnstileToken = ref('')
+const { token: turnstileToken, widget: turnstileWidget, reset: resetTurnstile } = useTurnstileWidget()
 // Turnstile guards the first message (and a message left before any chat).
 const showTurnstile = computed(() => !!siteKey.value && (messages.value.length === 0 || needsTurnstile.value))
 
@@ -59,7 +59,7 @@ async function submit(text = draft.value) {
   if (showTurnstile.value && !turnstileToken.value) return
   draft.value = ''
   await send(message, { path: route.path, turnstileToken: turnstileToken.value || undefined })
-  turnstileToken.value = ''
+  resetTurnstile()
   focusInput()
 }
 
@@ -96,6 +96,7 @@ async function submitLead() {
   }
   finally {
     leadBusy.value = false
+    resetTurnstile()
   }
 }
 
@@ -205,7 +206,7 @@ function startOver() {
     </div>
 
     <div class="border-t border-gray-200 dark:border-gray-800 p-3 space-y-2">
-      <NuxtTurnstile v-if="showTurnstile && siteKey" v-model="turnstileToken" :site-key="siteKey" />
+      <NuxtTurnstile v-if="showTurnstile && siteKey" ref="turnstileWidget" v-model="turnstileToken" :site-key="siteKey" />
       <p v-if="stopped === 'limit'" class="text-xs text-gray-500">This conversation has reached its limit. <button class="underline" @click="startOver">Start a new one</button>.</p>
       <form v-else class="flex items-end gap-2" @submit.prevent="submit()">
         <UTextarea

@@ -47,3 +47,31 @@ export function formatMoney(minor: number, currency: string, locale = 'en-GB'): 
 
 /** A three-letter ISO currency code, upper case. */
 export const CURRENCY_RE = /^[A-Z]{3}$/
+
+/**
+ * The smallest charge Stripe takes in each currency, in minor units
+ * (https://docs.stripe.com/currencies#minimum-and-maximum-charge-amounts). Strictly the rule
+ * is about the account's settlement currency, so this is a guide that saves a visitor a
+ * confusing failure; checkout also turns Stripe's own refusal into the same message.
+ * Unlisted currencies: anything above zero.
+ */
+const STRIPE_MINIMUM_CHARGE: Record<string, number> = {
+  USD: 50, AED: 200, AUD: 50, BGN: 100, BRL: 50, CAD: 50, CHF: 50, CZK: 1500, DKK: 250, EUR: 50,
+  GBP: 30, HKD: 400, HUF: 17500, INR: 50, JPY: 50, MXN: 1000, MYR: 200, NOK: 300, NZD: 50,
+  PLN: 200, RON: 200, SEK: 300, SGD: 50, THB: 1000,
+}
+
+export function stripeMinimumMinor(currency: string): number {
+  return STRIPE_MINIMUM_CHARGE[currency.toUpperCase()] ?? 1
+}
+
+/**
+ * Why an amount can't be taken by card, in words for a visitor, or null when it can: free
+ * (nothing to charge) or under the smallest charge.
+ */
+export function chargeTooSmallProblem(totalMinor: number, currency: string, locale?: string): string | null {
+  if (totalMinor <= 0) return 'Free items can\'t be ordered online yet. Please contact the shop.'
+  const min = stripeMinimumMinor(currency)
+  if (totalMinor >= min) return null
+  return `The smallest order we can take by card is ${formatMoney(min, currency, locale)}. Please add something else to your basket.`
+}

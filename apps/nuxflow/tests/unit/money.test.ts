@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { currencyDecimals, formatMoney, fromMinorUnits, toMinorUnits } from '../../shared/lib/money'
+import { chargeTooSmallProblem, currencyDecimals, formatMoney, fromMinorUnits, stripeMinimumMinor, toMinorUnits } from '../../shared/lib/money'
 
 describe('money in minor units', () => {
   it.each([
@@ -30,5 +30,19 @@ describe('money in minor units', () => {
     expect(formatMoney(1250, 'GBP')).toBe('£12.50')
     expect(formatMoney(1000, 'JPY', 'en-GB')).toBe('JP¥1,000')
     expect(formatMoney(500, 'ZZ')).toBe('5.00 ZZ')
+  })
+})
+
+describe('the smallest card payment', () => {
+  it('knows Stripe\'s minimums, and anything above zero elsewhere', () => {
+    expect(stripeMinimumMinor('gbp')).toBe(30)
+    expect(stripeMinimumMinor('JPY')).toBe(50)
+    expect(stripeMinimumMinor('XYZ')).toBe(1)
+  })
+
+  it('explains a free or too-small basket, and is quiet otherwise', () => {
+    expect(chargeTooSmallProblem(0, 'GBP')).toContain('Free items')
+    expect(chargeTooSmallProblem(29, 'GBP')).toContain('£0.30')
+    expect(chargeTooSmallProblem(30, 'GBP')).toBeNull()
   })
 })

@@ -18,7 +18,7 @@ const loading = ref(false)
 
 const email = ref('')
 const website = ref('')
-const turnstileToken = ref('')
+const { token: turnstileToken, widget: turnstileWidget, reset: resetTurnstile } = useTurnstileWidget()
 const sending = ref(false)
 const sent = ref(false)
 const sendError = ref('')
@@ -55,6 +55,7 @@ async function requestLink() {
   }
   finally {
     sending.value = false
+    resetTurnstile()
   }
 }
 
@@ -140,7 +141,7 @@ function passDetail(pass: MyBookings['passes'][number]): string {
           <label for="my-website">Website</label>
           <input id="my-website" v-model="website" type="text" name="website" tabindex="-1" autocomplete="off">
         </div>
-        <NuxtTurnstile v-if="site?.turnstileSiteKey" v-model="turnstileToken" :site-key="site.turnstileSiteKey" />
+        <NuxtTurnstile v-if="site?.turnstileSiteKey" ref="turnstileWidget" v-model="turnstileToken" :site-key="site.turnstileSiteKey" />
         <p v-if="sendError" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ sendError }}</p>
         <UButton type="submit" :loading="sending">Email me a link</UButton>
       </form>

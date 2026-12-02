@@ -28,7 +28,7 @@ const date = ref('')
 const method = ref<'card' | 'pass'>('card')
 // Honeypot — hidden from people and screen readers; see api/public/rsvp/[id].post.ts.
 const website = ref('')
-const turnstileToken = ref('')
+const { token: turnstileToken, widget: turnstileWidget, reset: resetTurnstile } = useTurnstileWidget()
 const loading = ref(false)
 const errorMessage = ref('')
 const result = ref<'pending' | 'confirmed' | 'waitlist' | null>(null)
@@ -148,6 +148,7 @@ async function submit() {
   }
   finally {
     loading.value = false
+    resetTurnstile()
   }
 }
 </script>
@@ -210,7 +211,7 @@ async function submit() {
         <label :for="`${uid}-website`">Website</label>
         <input :id="`${uid}-website`" v-model="website" type="text" name="website" tabindex="-1" autocomplete="off">
       </div>
-      <NuxtTurnstile v-if="site?.turnstileSiteKey" v-model="turnstileToken" :site-key="site.turnstileSiteKey" />
+      <NuxtTurnstile v-if="site?.turnstileSiteKey" ref="turnstileWidget" v-model="turnstileToken" :site-key="site.turnstileSiteKey" />
       <p v-if="errorMessage" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ errorMessage }}</p>
       <UButton type="submit" :loading="loading">{{ buttonLabel }}</UButton>
       <p v-if="cancelNote" class="text-xs opacity-70">{{ cancelNote }}</p>

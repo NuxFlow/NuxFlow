@@ -11,6 +11,7 @@ import type { Db } from './db'
 import { assertWithinPlan } from './hosting-plans'
 import { assertPlanIncludesShop } from './shop'
 import { publicPathForItem } from './seo'
+import { activeDownloadsProblem } from './shop-downloads'
 import type { EditorProduct, PublicProduct, PublicVariant } from '../../shared/lib/product-types'
 
 export type { PublicProduct, PublicVariant }
@@ -186,6 +187,8 @@ export async function planProductSave(event: H3Event, db: Db, siteId: string, it
   const keep = input.variants.map(v => v.id)
   const removed = existing.variants.filter(v => !keep.includes(v.id))
   if (removed.length) {
+    const problem = await activeDownloadsProblem(event, { variantIds: removed.map(v => v.id) }, 'remove that variant')
+    if (problem) conflict(problem, { code: 'active_downloads' })
     changed = true
     statements.push(db.delete(productVariants).where(and(eq(productVariants.contentItemId, itemId), eq(productVariants.siteId, siteId), notInArray(productVariants.id, keep))))
   }
@@ -193,6 +196,11 @@ export async function planProductSave(event: H3Event, db: Db, siteId: string, it
 }
 
 // ── What visitors see ───────────────────────────────────────────────────────
+
+/** Whether a variant can be bought now. Downloads never run out, whatever stock number they kept from being posted goods. */
+function isAvailable(v: Pick<VariantRow, 'kind' | 'stock'>): boolean {
+  return v.kind === 'digital' || stockState(v.stock) !== 'out'
+}
 
 export function toPublicProduct(itemId: string, loaded: { product: ProductRow | null; variants: VariantRow[] }, shop: { currency: string; pricesIncludeTax: boolean }, locale?: string): PublicProduct | null {
   if (!loaded.product) return null
@@ -207,7 +215,7 @@ export function toPublicProduct(itemId: string, loaded: { product: ProductRow | 
     compareAt: v.compareAtMinor ? formatMoney(v.compareAtMinor, shop.currency, locale) : null,
     kind: v.kind,
     imageUrl: v.imageUrl,
-    available: stockState(v.stock) !== 'out',
+    available: isAvailable(v),
   }))
   return {
     id: itemId,
@@ -300,7 +308,7 @@ export async function listProductCards(db: Db, siteId: string, opts: { limit: nu
       image: item.ogImage,
       price: priceLabel(own, opts.currency, opts.locale),
       compareAt: cheapest?.compareAtMinor ? formatMoney(cheapest.compareAtMinor, opts.currency, opts.locale) : null,
-      available: own.some(v => stockState(v.stock) !== 'out'),
+      available: own.some(isAvailable),
       // One thing to buy, so a block can put it straight in the basket.
       variantId: own.length === 1 ? own[0]!.id : null,
       variantLabel: own.length === 1 ? variantLabel(own[0]!.options) : null,

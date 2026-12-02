@@ -1,6 +1,6 @@
 import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNotNull, lt, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { orderLines, orders, productVariants } from '@nuxflow/db/schema'
 import { useDb } from './db'
@@ -9,6 +9,9 @@ import { getCfBindings } from './cf-env'
 import { assertWithinPlan } from './hosting-plans'
 import { getShopSettings } from './shop'
 import { bookingOrigin } from './class-passes'
+import { getSiteInfo } from './site-info'
+import { IN_LIST_CHUNK } from './db-helpers'
+import { chunk } from '../../shared/lib/array'
 import { hmacSha256Hex, constantTimeEqualHex } from './webhook-crypto'
 import type { DownloadState } from '../../shared/lib/shop-types'
 
@@ -60,6 +63,7 @@ export async function removeVariantFile(event: H3Event, variantId: string): Prom
   const siteId = requireSiteId(event)
   const variant = await db.query.productVariants.findFirst({ where: and(eq(productVariants.id, variantId), eq(productVariants.siteId, siteId)), columns: { fileKey: true } })
   if (!variant) notFound('That variant was not found.')
+  if (variant.fileKey) await assertNoActiveDownloads(event, { variantIds: [variantId] }, 'remove this file')
   await db.update(productVariants).set({ fileKey: null, fileName: null, fileSize: null, updatedAt: new Date().toISOString() })
     .where(and(eq(productVariants.id, variantId), eq(productVariants.siteId, siteId)))
   if (variant.fileKey) await deleteShopFiles(event, [variant.fileKey])
@@ -72,6 +76,58 @@ export async function deleteShopFiles(event: H3Event, keys: string[]): Promise<v
   const own = keys.filter(k => k.startsWith(`_private/${siteId}/shop/`))
   if (!r2 || !own.length) return
   await r2.delete(own).catch(err => console.error('[shop] Deleting download files failed:', err))
+}
+
+// ── Files customers still need ──────────────────────────────────────────────
+
+/**
+ * When the last customer who can still download one of these variants (or any of a
+ * product's) loses that right: a paid, not fully refunded order inside the download period,
+ * with downloads left. Null when nobody can. A download is served through the variant's
+ * current file, so deleting the product, the variant or the file would break it for them.
+ */
+export async function activeDownloadsUntil(event: H3Event, target: { variantIds?: string[]; productId?: string }, now = new Date()): Promise<Date | null> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const shop = await getShopSettings(event)
+  const cutoff = new Date(now.getTime() - shop.downloadDays * 86_400_000).toISOString()
+  const base = [
+    eq(orderLines.siteId, siteId),
+    eq(orderLines.kind, 'product'),
+    eq(orderLines.isDigital, true),
+    lt(orderLines.downloads, shop.downloadLimit),
+  ]
+  const groups = target.productId
+    ? [eq(orderLines.productId, target.productId)]
+    : chunk(target.variantIds ?? [], IN_LIST_CHUNK).map(ids => inArray(orderLines.refId, ids))
+  const latest = (await Promise.all(groups.map(async (match) => {
+    const [row] = await db.select({ paidAt: sql<string | null>`max(${orders.paidAt})` })
+      .from(orderLines)
+      .innerJoin(orders, and(eq(orders.id, orderLines.orderId), eq(orders.siteId, siteId)))
+      .where(and(...base, match, inArray(orders.status, ['paid', 'partially_refunded']), isNotNull(orders.paidAt), gte(orders.paidAt, cutoff)))
+    return row?.paidAt ?? null
+  }))).filter((p): p is string => Boolean(p)).sort().pop()
+  return latest ? new Date(Date.parse(latest) + shop.downloadDays * 86_400_000) : null
+}
+
+/** The refusal, in words for the editor, when customers can still download what's being deleted. Null when it's safe. */
+export async function activeDownloadsProblem(event: H3Event, target: { variantIds?: string[]; productId?: string }, doing: string): Promise<string | null> {
+  const until = await activeDownloadsUntil(event, target)
+  if (!until) return null
+  const site = await getSiteInfo(event, requireSiteId(event))
+  let date: string
+  try {
+    date = new Intl.DateTimeFormat(site?.locale || 'en-GB', { dateStyle: 'long', timeZone: site?.timezone || 'UTC' }).format(until)
+  }
+  catch {
+    date = until.toISOString().slice(0, 10)
+  }
+  return `Customers who bought this can still download it until ${date}, so you can't ${doing} yet. To stop selling it now, switch it off or unpublish it instead. (Uploading a new file is fine: customers get the new one.)`
+}
+
+export async function assertNoActiveDownloads(event: H3Event, target: { variantIds?: string[]; productId?: string }, doing: string): Promise<void> {
+  const problem = await activeDownloadsProblem(event, target, doing)
+  if (problem) conflict(problem, { code: 'active_downloads' })
 }
 
 // ── Signed links ────────────────────────────────────────────────────────────

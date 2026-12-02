@@ -3,7 +3,7 @@
 // they make, and each variant's price, stock and image. Saved with the post (`product` on
 // the content PATCH), like the event card's fields.
 import { ulid } from 'ulid'
-import { fromMinorUnits, toMinorUnits } from '#shared/lib/money'
+import { currencyDecimals, fromMinorUnits, toMinorUnits } from '#shared/lib/money'
 import { MAX_OPTIONS, optionCombinations, sameOptions, variantLabel } from '#shared/lib/shop'
 import type { EditorProduct, EditorProductVariant } from '#shared/lib/product-types'
 
@@ -144,6 +144,9 @@ function applyOptions() {
 
 const major = (minor: number | null) => (minor === null ? null : fromMinorUnits(minor, props.currency))
 const minor = (value: unknown) => toMinorUnits(Number(value) || 0, props.currency)
+// Yen has no decimals, a few currencies have three: the inputs and the summary follow the shop's.
+const decimals = computed(() => currencyDecimals(props.currency))
+const priceStep = computed(() => (decimals.value ? (1 / 10 ** decimals.value).toFixed(decimals.value) : '1'))
 
 function setPrice(v: ProductFormVariant, value: unknown) {
   v.priceMinor = minor(value)
@@ -225,15 +228,15 @@ function removeImage(i: number) {
             @click="openVariant = openVariant === v.id ? null : v.id"
           >
             <span class="font-medium" :class="{ 'line-through text-gray-400': !v.isActive }">{{ variantLabel(v.options) }}</span>
-            <span class="text-xs text-gray-500">{{ major(v.priceMinor)?.toFixed(2) }}<template v-if="v.stock !== null"> · {{ v.stock }} left</template></span>
+            <span class="text-xs text-gray-500">{{ major(v.priceMinor)?.toFixed(decimals) }}<template v-if="v.stock !== null"> · {{ v.stock }} left</template></span>
           </button>
           <div v-if="openVariant === v.id || !product.optionNames.length" class="space-y-2 px-3 pb-3" :class="{ 'pt-3': !product.optionNames.length }">
             <div class="grid grid-cols-2 gap-2">
               <UFormField label="Price" class="text-xs">
-                <UInput :model-value="major(v.priceMinor) ?? 0" type="number" min="0" step="0.01" size="xs" @update:model-value="setPrice(v, $event)" />
+                <UInput :model-value="major(v.priceMinor) ?? 0" type="number" min="0" :step="priceStep" size="xs" @update:model-value="setPrice(v, $event)" />
               </UFormField>
               <UFormField label="Was" hint="Optional" class="text-xs">
-                <UInput :model-value="major(v.compareAtMinor) ?? undefined" type="number" min="0" step="0.01" size="xs" @update:model-value="setCompareAt(v, $event)" />
+                <UInput :model-value="major(v.compareAtMinor) ?? undefined" type="number" min="0" :step="priceStep" size="xs" @update:model-value="setCompareAt(v, $event)" />
               </UFormField>
             </div>
             <div class="grid grid-cols-2 gap-2 items-end">

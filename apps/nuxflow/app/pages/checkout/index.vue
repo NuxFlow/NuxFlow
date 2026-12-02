@@ -6,7 +6,7 @@ useSeoMeta({ title: 'Your basket', robots: 'noindex,nofollow' })
 
 const cart = useCart()
 const { data: site } = usePublicSite()
-const turnstileToken = ref('')
+const { token: turnstileToken, widget: turnstileWidget, reset: resetTurnstile } = useTurnstileWidget()
 
 // The last checkout this browser opened, replaced by the next one (sessionStorage: this tab only).
 const PREVIOUS_KEY = 'nuxflow:checkout:last'
@@ -80,7 +80,7 @@ function remove(variantId: string) {
 }
 
 const problems = computed(() => quote.value?.lines.filter(l => l.problem) ?? [])
-const canPay = computed(() => Boolean(quote.value && quote.value.paymentsReady && !quote.value.cannotShip && !problems.value.length
+const canPay = computed(() => Boolean(quote.value && quote.value.paymentsReady && !quote.value.cannotShip && !problems.value.length && !quote.value.belowMinimum
   && quote.value.lines.length && (!quote.value.returnsPath || acceptedTerms.value)
   && (!collecting.value || collectAt.value)))
 
@@ -108,6 +108,7 @@ async function pay() {
   catch (e: unknown) {
     payError.value = getErrorMessage(e, 'We couldn\'t start the payment. Please try again.')
     paying.value = false
+    resetTurnstile()
     await load()
   }
 }
@@ -182,9 +183,10 @@ async function pay() {
               I've read the <NuxtLink :to="quote.returnsPath" target="_blank" class="underline">returns policy</NuxtLink>
             </template>
           </UCheckbox>
-          <NuxtTurnstile v-if="site?.turnstileSiteKey" v-model="turnstileToken" :site-key="site.turnstileSiteKey" />
+          <NuxtTurnstile v-if="site?.turnstileSiteKey" ref="turnstileWidget" v-model="turnstileToken" :site-key="site.turnstileSiteKey" />
           <UAlert v-if="quote && !quote.paymentsReady" color="warning" variant="soft" icon="i-lucide-credit-card" description="This shop can't take payments at the moment. Please try again later." />
           <UAlert v-else-if="quote?.cannotShip" color="warning" variant="soft" icon="i-lucide-truck" description="This shop isn't posting anything at the moment." />
+          <UAlert v-else-if="quote?.belowMinimum" color="warning" variant="soft" icon="i-lucide-coins" :description="quote.belowMinimum" />
           <UAlert v-else-if="problems.length" color="warning" variant="soft" icon="i-lucide-triangle-alert" description="Some things in your basket can't be bought as they are. Change or remove them to carry on." />
           <UAlert v-if="payError" color="error" variant="soft" icon="i-lucide-circle-alert" :description="payError" />
           <div class="flex flex-wrap items-center justify-between gap-3">

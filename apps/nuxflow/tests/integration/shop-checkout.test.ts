@@ -63,6 +63,10 @@ const { sweepShopHolds } = await import('../../server/scheduled/shop-holds')
 const { orderToken, releaseOrderStock } = await import('../../server/utils/shop-checkout')
 const { downloadToken, serveDownload, uploadVariantFile } = await import('../../server/utils/shop-downloads')
 const { default: ordersPost } = await import('../../server/api/v1/orders/index.post')
+const { default: ordersGet } = await import('../../server/api/v1/orders/index.get')
+const { default: deleteContent } = await import('../../server/api/v1/content/[id].delete')
+const { default: patchContent } = await import('../../server/api/v1/content/[id].patch')
+const { createOrder } = await import('../../server/utils/orders')
 
 type Handler = (e: H3Event) => Promise<unknown>
 type Order = typeof orders.$inferSelect
@@ -269,6 +273,30 @@ describe('checkout', () => {
     expect(stripe.createOrderCheckout.mock.calls[0]![0]).toMatchObject({ shipping: null })
   })
 
+  it('says when a basket is under the smallest card payment, or free, instead of failing at Stripe', async () => {
+    const { variantIds: [small] } = await product([{ priceMinor: 20, kind: 'digital', stock: null }])
+    await uploadVariantFile(ev({ userId: adminId }), small!, { name: 'tiny.pdf', data: new Uint8Array([1]) })
+    const q = await (publicShopPost as Handler)(ev({ body: { action: 'quote', lines: [{ variantId: small!, quantity: 1 }] } })) as { belowMinimum: string | null }
+    expect(q.belowMinimum).toContain('£0.30')
+    await expect(checkout([{ variantId: small!, quantity: 1 }])).rejects.toMatchObject({ statusCode: 409, data: { code: 'below_minimum' } })
+    expect(stripe.createOrderCheckout).not.toHaveBeenCalled()
+
+    // Two of them make enough.
+    const q2 = await (publicShopPost as Handler)(ev({ body: { action: 'quote', lines: [{ variantId: small!, quantity: 2 }] } })) as { belowMinimum: string | null }
+    expect(q2.belowMinimum).toBeNull()
+
+    const { variantIds: [free] } = await product([{ priceMinor: 0, kind: 'digital', stock: null }])
+    await uploadVariantFile(ev({ userId: adminId }), free!, { name: 'free.pdf', data: new Uint8Array([1]) })
+    await expect(checkout([{ variantId: free!, quantity: 1 }])).rejects.toMatchObject({ statusCode: 409, message: expect.stringContaining('Free items') })
+  })
+
+  it('turns Stripe\'s own "too small" refusal into the same message', async () => {
+    const { variantIds: [v] } = await product([{ priceMinor: 100, stock: 3 }])
+    stripe.createOrderCheckout.mockRejectedValueOnce(Object.assign(new Error('Amount must be at least 50 pence'), { code: 'amount_too_small' }))
+    await expect(checkout([{ variantId: v!, quantity: 1 }])).rejects.toMatchObject({ statusCode: 409, data: { code: 'below_minimum' } })
+    expect(await stockOf(v!)).toBe(3)
+  })
+
   it('asks for the returns policy to be accepted when the shop has one', async () => {
     const { variantIds: [a] } = await product([{}])
     await (shopPost as Handler)(ev({ userId: adminId, body: { action: 'settings', config: { returnsPage: 'returns' } } }))
@@ -401,6 +429,40 @@ describe('the customer\'s own order and downloads', () => {
     await expect(serveDownload(ev(), lineId, await downloadToken(SITE, lineId))).rejects.toMatchObject({ statusCode: 410 })
   })
 
+  it('won\'t delete a product, a variant or its file while a customer can still download it', async () => {
+    const { orderId } = await paidDownload()
+    const [line] = await linesOf(orderId)
+    const productId = line!.productId!
+    const variantId = line!.refId!
+
+    await expect((deleteContent as Handler)(ev({ userId: adminId, params: { id: productId }, method: 'DELETE' })))
+      .rejects.toMatchObject({ statusCode: 409, data: { code: 'active_downloads' } })
+    await expect((shopPost as Handler)(ev({ userId: adminId, body: { action: 'remove-file', variantId } })))
+      .rejects.toMatchObject({ statusCode: 409 })
+    const replacement = { id: ulid(), sku: null, options: [], priceMinor: 900, compareAtMinor: null, stock: null, weightGrams: null, kind: 'digital', imageUrl: null, isActive: true }
+    await expect((patchContent as Handler)(ev({ userId: adminId, params: { id: productId }, method: 'PATCH', body: { product: { optionNames: [], images: [], variants: [replacement] } } })))
+      .rejects.toMatchObject({ statusCode: 409 })
+    // Still there for the customer.
+    expect(await db().query.productVariants.findFirst({ where: eq(productVariants.id, variantId) })).toMatchObject({ fileName: 'Pattern book.pdf' })
+
+    // Once the download period is over, it can go.
+    await db().update(orders).set({ paidAt: new Date(Date.now() - 31 * 86_400_000).toISOString() }).where(eq(orders.id, orderId))
+    await (deleteContent as Handler)(ev({ userId: adminId, params: { id: productId }, method: 'DELETE' }))
+    expect(await db().query.productVariants.findFirst({ where: eq(productVariants.id, variantId) })).toBeUndefined()
+  })
+
+  it('lets a download go once its customers have used every download, or were refunded', async () => {
+    const used = await paidDownload()
+    await db().update(orderLines).set({ downloads: 5 }).where(eq(orderLines.id, used.lineId))
+    const [usedLine] = await linesOf(used.orderId)
+    await (shopPost as Handler)(ev({ userId: adminId, body: { action: 'remove-file', variantId: usedLine!.refId! } }))
+
+    const refunded = await paidDownload()
+    await (ordersPost as Handler)(ev({ userId: adminId, body: { action: 'refund', id: refunded.orderId } }))
+    const [refundedLine] = await linesOf(refunded.orderId)
+    await (deleteContent as Handler)(ev({ userId: adminId, params: { id: refundedLine!.productId! }, method: 'DELETE' }))
+  })
+
   it('keeps files out of the public part of the bucket, and replaces the old one', async () => {
     const { variantIds: [d] } = await product([{ kind: 'digital', stock: null }])
     await uploadVariantFile(ev({ userId: adminId }), d!, { name: 'one.zip', data: new Uint8Array([1]) })
@@ -462,5 +524,24 @@ describe('click and collect', () => {
     const { variantIds: [a] } = await product([{ priceMinor: 900 }])
     const today = new Date().toISOString().slice(0, 10)
     await expect(checkout([{ variantId: a!, quantity: 1 }], { fulfilment: 'collect', collectAt: today })).rejects.toMatchObject({ statusCode: 409 })
+  })
+})
+
+describe('audit fixes', () => {
+  it('never shows a download as out of stock, whatever stock number it kept from being posted goods', async () => {
+    const { id, variantIds: [d] } = await product([{ kind: 'digital', stock: 0 }])
+    const { products } = await (publicShopGet as Handler)(ev({ query: {} })) as { products: { id: string; available: boolean }[] }
+    expect(products.find(p => p.id === id)).toMatchObject({ available: true })
+    const { variants } = await (publicShopGet as Handler)(ev({ query: { product: id } })) as { variants: { id: string; state: string }[] }
+    expect(variants.find(v => v.id === d)).toMatchObject({ state: 'in_stock' })
+  })
+
+  it('totals each customer per currency rather than adding pence to cents', async () => {
+    const email = 'two-currencies@example.test'
+    for (const currency of ['GBP', 'USD']) {
+      await createOrder(db(), SITE, { email, currency, lines: [{ kind: 'product', name: 'Thing', quantity: 1, unitMinor: 1000 }], status: 'paid', totalMinor: 1000 })
+    }
+    const { customers } = await (ordersGet as Handler)(ev({ userId: adminId, query: { view: 'customers', search: 'two-currencies' } })) as { customers: { email: string; currency: string; totalMinor: number }[] }
+    expect(customers.map(c => [c.email, c.currency, c.totalMinor]).sort()).toEqual([[email, 'GBP', 1000], [email, 'USD', 1000]])
   })
 })
