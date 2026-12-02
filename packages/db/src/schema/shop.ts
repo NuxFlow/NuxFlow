@@ -53,6 +53,9 @@ export const orders = sqliteTable('orders', {
   phone: text('phone'),
   // The discount code(s) the customer typed on Stripe's page (codes are made in Stripe), comma-separated.
   discountCode: text('discount_code'),
+  // When a download buyer ticked "I want my download now, and lose my right to cancel once it
+  // starts" (UK/EU distance-selling rules for digital content; shop.config downloadConsent).
+  downloadConsentAt: text('download_consent_at'),
   // When the customer ticked "I've read the returns policy".
   termsAcceptedAt: text('terms_accepted_at'),
   // Click and collect: 'collect' with the chosen time (site time, "YYYY-MM-DDTHH:MM", or a

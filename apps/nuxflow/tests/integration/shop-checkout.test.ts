@@ -120,7 +120,7 @@ async function product(variants: VariantIn[], optionNames: string[] = []) {
 }
 
 const quote = (lines: { variantId: string; quantity: number }[]) => (publicShopPost as Handler)(ev({ body: { action: 'quote', lines } })) as Promise<{ lines: { variantId: string; problem: string | null }[]; subtotal: string; shipping: string | null; subtotalMinor: number; shippingMinor: number }>
-const checkout = (lines: { variantId: string; quantity: number }[], extra: Record<string, unknown> = {}) => (publicShopPost as Handler)(ev({ body: { action: 'checkout', lines, ...extra } })) as Promise<{ url: string; orderId: string }>
+const checkout = (lines: { variantId: string; quantity: number }[], extra: Record<string, unknown> = {}) => (publicShopPost as Handler)(ev({ body: { action: 'checkout', lines, acceptedDownloadTerms: true, ...extra } })) as Promise<{ url: string; orderId: string }>
 const stockOf = async (variantId: string) => (await db().query.productVariants.findFirst({ where: eq(productVariants.id, variantId) }))?.stock
 const getOrder = async (id: string) => (await db().query.orders.findFirst({ where: eq(orders.id, id) })) as Order
 const linesOf = (orderId: string) => db().query.orderLines.findMany({ where: eq(orderLines.orderId, orderId) })
@@ -605,5 +605,49 @@ describe('discount codes and phone numbers', () => {
     expect(await getOrder(orderId)).toMatchObject({ status: 'paid', totalMinor: 0, stripePaymentIntentId: null })
     expect(await stockOf(v!)).toBe(1)
     expect(sentTo('lucky@example.test')).toHaveLength(1)
+  })
+})
+
+describe('download consent', () => {
+  async function download(priceMinor = 900) {
+    const { variantIds: [d] } = await product([{ kind: 'digital', stock: null, priceMinor }])
+    await uploadVariantFile(ev({ userId: adminId }), d!, { name: 'zine.pdf', data: new Uint8Array([1]) })
+    return d!
+  }
+
+  it('asks a download buyer to tick the box, and won\'t take the order without it', async () => {
+    const d = await download()
+    const q = await (publicShopPost as Handler)(ev({ body: { action: 'quote', lines: [{ variantId: d, quantity: 1 }] } })) as { downloadConsent: boolean }
+    expect(q.downloadConsent).toBe(true)
+    await expect(checkout([{ variantId: d, quantity: 1 }], { acceptedDownloadTerms: false })).rejects.toMatchObject({ statusCode: 422 })
+    expect(stripe.createOrderCheckout).not.toHaveBeenCalled()
+  })
+
+  it('records when they ticked it, and confirms it in the receipt', async () => {
+    const d = await download()
+    const { orderId } = await checkout([{ variantId: d, quantity: 1 }])
+    expect((await getOrder(orderId)).downloadConsentAt).toBeTruthy()
+    await handleOneOffCheckoutCompleted(ev(), paidSession(await getOrder(orderId), { collected_information: null, customer_details: { email: 'reader@example.test', name: 'Reader' } }))
+    expect(JSON.stringify(sentTo('reader@example.test'))).toContain('I lose my right to cancel')
+  })
+
+  it('doesn\'t ask when nothing is a download', async () => {
+    const { variantIds: [v] } = await product([{ priceMinor: 2000 }])
+    const q = await (publicShopPost as Handler)(ev({ body: { action: 'quote', lines: [{ variantId: v!, quantity: 1 }] } })) as { downloadConsent: boolean }
+    expect(q.downloadConsent).toBe(false)
+    const { orderId } = await checkout([{ variantId: v!, quantity: 1 }], { acceptedDownloadTerms: false })
+    expect((await getOrder(orderId)).downloadConsentAt).toBeNull()
+  })
+
+  it('can be switched off by a shop that doesn\'t sell to the UK or EU', async () => {
+    await (shopPost as Handler)(ev({ userId: adminId, body: { action: 'settings', config: { downloadConsent: false } } }))
+    try {
+      const d = await download()
+      const { orderId } = await checkout([{ variantId: d, quantity: 1 }], { acceptedDownloadTerms: false })
+      expect((await getOrder(orderId)).downloadConsentAt).toBeNull()
+    }
+    finally {
+      await (shopPost as Handler)(ev({ userId: adminId, body: { action: 'settings', config: { downloadConsent: true } } }))
+    }
   })
 })

@@ -43,6 +43,8 @@ export interface BasketQuote {
   paymentsReady: boolean
   /** Customers can type a discount code on the payment page. */
   discountCodes: boolean
+  /** The basket has a download and the shop asks for the buyer's consent (DOWNLOAD_CONSENT_TEXT). */
+  downloadConsent: boolean
   /** Why this basket can't be paid for by card: it's free, or under the payment provider's smallest charge. Null when it can. */
   belowMinimum: string | null
 }
@@ -125,6 +127,8 @@ export interface AdminOrder {
   phone?: string | null
   /** The code(s) the customer typed, when the order had a discount. */
   discountCode?: string | null
+  /** When a download buyer ticked the consent box. */
+  downloadConsentAt?: string | null
 }
 
 /** One row of GET /api/v1/orders?view=customers. */

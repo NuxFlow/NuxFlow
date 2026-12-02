@@ -29,6 +29,7 @@ const form = reactive({
   returnsPage: '',
   downloadLimit: 5,
   downloadDays: 30,
+  downloadConsent: true,
 })
 // Yen has no decimals, a few currencies have three.
 const priceStep = computed(() => {
@@ -55,6 +56,7 @@ watch(() => data.value?.settings, (s) => {
     returnsPage: s.returnsPage,
     downloadLimit: s.downloadLimit,
     downloadDays: s.downloadDays,
+    downloadConsent: s.downloadConsent,
   })
 }, { immediate: true })
 
@@ -95,6 +97,7 @@ async function saveSettings() {
       returnsPage: form.returnsPage.trim(),
       downloadLimit: Number(form.downloadLimit),
       downloadDays: Number(form.downloadDays),
+      downloadConsent: form.downloadConsent,
     }
     await $fetch<Record<string, unknown>, string>('/api/v1/shop', { method: 'POST', body: { action: 'settings', config } })
     await refresh()
@@ -210,6 +213,9 @@ async function saveSettings() {
             <UFormField label="Downloads per purchase" required><UInput v-model.number="form.downloadLimit" type="number" min="1" max="100" required class="w-32" /></UFormField>
             <UFormField label="Link works for (days)" required><UInput v-model.number="form.downloadDays" type="number" min="1" max="3650" required class="w-32" /></UFormField>
           </div>
+          <UFormField hint="In the UK and EU, someone who buys a download can usually cancel within 14 days, even after downloading, unless they agreed to get it straight away and to lose that right. With this on, they tick a box saying so at checkout, and their receipt confirms it. Turn it off only if you don't sell to the UK or EU. This isn't legal advice.">
+            <USwitch v-model="form.downloadConsent" label="Ask download buyers to give up their 14-day right to cancel" />
+          </UFormField>
 
           <div class="flex justify-end">
             <UButton type="submit" :loading="isRunning('save')">Save</UButton>

@@ -2,7 +2,7 @@ import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { and, eq, gt, inArray, isNotNull, lt, sql } from 'drizzle-orm'
 import { contentItems, contentTypes, orderLines, orders, productVariants } from '@nuxflow/db/schema'
-import { basketTotals, MAX_BASKET_LINES, MAX_LINE_QUANTITY, variantLabel, type ShopSettings } from '../../shared/lib/shop'
+import { basketTotals, DOWNLOAD_CONSENT_TEXT, MAX_BASKET_LINES, MAX_LINE_QUANTITY, variantLabel, type ShopSettings } from '../../shared/lib/shop'
 import { chargeTooSmallProblem, formatMoney } from '../../shared/lib/money'
 import { useDb, type Db } from './db'
 import { requireSiteId } from './site-context'
@@ -141,6 +141,7 @@ export async function quoteBasket(event: H3Event, lines: readonly BasketRequestL
     returnsPath: shop.returnsPage ? publicPathForItem({ slug: shop.returnsPage }, locale) : null,
     paymentsReady,
     discountCodes: shop.discountCodes,
+    downloadConsent: shop.downloadConsent && sellable.some(l => l.isDigital),
     // Said only about a basket that's otherwise fine (lines with problems aren't counted).
     belowMinimum: sellable.length > 0 && sellable.length === priced.length ? chargeTooSmallProblem(totals.subtotalMinor + totals.shippingMinor, shop.currency, locale) : null,
   }
@@ -196,6 +197,8 @@ export interface ShopCheckoutRequest {
   lines: BasketRequestLine[]
   email?: string
   acceptedTerms: boolean
+  /** A download buyer's "I want it now and lose my right to cancel" (DOWNLOAD_CONSENT_TEXT). */
+  acceptedDownloadTerms?: boolean
   /** This browser's last checkout, which a new one replaces (it came back without paying). */
   previous?: { orderId: string; token: string }
   /** Posted goods: sent, or collected at `collectAt` (one of collectionChoices()). */
@@ -272,6 +275,8 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
   }
   const totals = collecting ? { ...delivered, shippingMinor: 0 } : delivered
   if (shop.returnsPage && !input.acceptedTerms) validationError('Please confirm you\'ve read the returns policy.')
+  const needsDownloadConsent = shop.downloadConsent && priced.some(l => l.isDigital)
+  if (needsDownloadConsent && !input.acceptedDownloadTerms) validationError('Please tick the box about your download to carry on.')
   const tooSmall = chargeTooSmallProblem(totals.subtotalMinor + totals.shippingMinor, shop.currency, locale)
   if (tooSmall) conflict(tooSmall, { code: 'below_minimum' })
 
@@ -294,6 +299,7 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
     shippingMinor: totals.shippingMinor,
     holdExpiresAt: new Date(now.getTime() + HOLD_MS).toISOString(),
     termsAcceptedAt: input.acceptedTerms ? now.toISOString() : null,
+    downloadConsentAt: needsDownloadConsent ? now.toISOString() : null,
   })
 
   if (collecting) {
@@ -584,6 +590,10 @@ export async function sendOrderConfirmation(event: H3Event, order: OrderRow): Pr
     ...(fresh.fulfilment === 'collect' && fresh.collectAt ? await collectionLines(event, fresh.collectAt, locale) : []),
   ]
   const hasDownloads = lines.some(l => l.isDigital)
+  // The rules ask for the buyer's agreement to be confirmed in writing, so it's in the receipt.
+  if (hasDownloads && fresh.downloadConsentAt) {
+    paragraphs.push(`At checkout you ticked: "${DOWNLOAD_CONSENT_TEXT}"`)
+  }
   await sendTemplatedEmail(event, {
     to: order.email,
     subject: `Order #${order.number} confirmed`,

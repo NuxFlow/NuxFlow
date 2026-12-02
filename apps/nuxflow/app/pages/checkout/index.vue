@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { BasketQuote } from '#shared/lib/shop-types'
+import { DOWNLOAD_CONSENT_TEXT } from '#shared/lib/shop'
 // The basket. What's in it lives in this browser (useCart); every time the page opens, the
 // server prices it again and says what can't be had any more.
 useSeoMeta({ title: 'Your basket', robots: 'noindex,nofollow' })
@@ -24,6 +25,7 @@ const quote = ref<BasketQuote | null>(null)
 const loadError = ref('')
 const email = ref('')
 const acceptedTerms = ref(false)
+const acceptedDownloadTerms = ref(false)
 const paying = ref(false)
 const payError = ref('')
 
@@ -81,7 +83,7 @@ function remove(variantId: string) {
 
 const problems = computed(() => quote.value?.lines.filter(l => l.problem) ?? [])
 const canPay = computed(() => Boolean(quote.value && quote.value.paymentsReady && !quote.value.cannotShip && !problems.value.length && !quote.value.belowMinimum
-  && quote.value.lines.length && (!quote.value.returnsPath || acceptedTerms.value)
+  && quote.value.lines.length && (!quote.value.returnsPath || acceptedTerms.value) && (!quote.value.downloadConsent || acceptedDownloadTerms.value)
   && (!collecting.value || collectAt.value)))
 
 async function pay() {
@@ -93,7 +95,7 @@ async function pay() {
     const result = await $fetch<{ url: string; orderId: string; token: string }, string>('/api/public/shop', {
       method: 'POST',
       body: {
-        action: 'checkout', lines: lines(), email: email.value || undefined, acceptedTerms: acceptedTerms.value, previous: previousCheckout(), turnstileToken: turnstileToken.value || undefined,
+        action: 'checkout', lines: lines(), email: email.value || undefined, acceptedTerms: acceptedTerms.value, acceptedDownloadTerms: acceptedDownloadTerms.value, previous: previousCheckout(), turnstileToken: turnstileToken.value || undefined,
         ...(collecting.value ? { fulfilment: 'collect', collectAt: collectAt.value } : {}),
       },
     })
@@ -179,6 +181,7 @@ async function pay() {
           <UFormField label="Email for your receipt" hint="Optional: you can also give it on the payment page">
             <UInput v-model="email" type="email" maxlength="254" autocomplete="email" class="w-full" />
           </UFormField>
+          <UCheckbox v-if="quote?.downloadConsent" v-model="acceptedDownloadTerms" :label="DOWNLOAD_CONSENT_TEXT" />
           <UCheckbox v-if="quote?.returnsPath" v-model="acceptedTerms">
             <template #label>
               I've read the <NuxtLink :to="quote.returnsPath" target="_blank" class="underline">returns policy</NuxtLink>
