@@ -224,6 +224,8 @@ export class StripeProvider implements PaymentProvider {
     allowPromotionCodes?: boolean
     /** Ask for a phone number (Stripe then requires one). */
     collectPhone?: boolean
+    /** An optional note box with this label (up to 50 characters), read back as custom field `note`. */
+    noteLabel?: string
   }) {
     const currency = opts.currency.toLowerCase()
     const taxBehavior = opts.pricesIncludeTax ? 'inclusive' as const : 'exclusive' as const
@@ -252,6 +254,15 @@ export class StripeProvider implements PaymentProvider {
     }
     if (opts.allowPromotionCodes) params.allow_promotion_codes = true
     if (opts.collectPhone) params.phone_number_collection = { enabled: true }
+    if (opts.noteLabel) {
+      params.custom_fields = [{
+        key: 'note',
+        label: { type: 'custom', custom: opts.noteLabel.slice(0, 50) },
+        type: 'text',
+        optional: true,
+        text: { maximum_length: 255 },
+      }]
+    }
     if (opts.customerEmail) params.customer_email = opts.customerEmail
     if (opts.shipping) {
       params.shipping_address_collection = { allowed_countries: opts.shipping.countries as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry[] }

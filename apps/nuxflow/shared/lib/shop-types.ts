@@ -101,6 +101,8 @@ export interface CustomerOrder {
   collection: { when: string; label: string; instructions: string } | null
   /** Who sold it and how to reach them, as the receipt gives it. */
   seller: SellerDetails
+  /** What they typed in the note box at checkout. */
+  note: string | null
   /** Once the team has posted it (or it's been collected): when, and the courier's tracking. */
   fulfilled: { kind: 'sent' | 'collected'; when: string; trackingNumber: string | null; trackingUrl: string | null } | null
   lines: {
@@ -142,6 +144,8 @@ export interface AdminOrder {
   notes?: string | null
   /** From Stripe's page, when the shop asks for one. */
   phone?: string | null
+  /** The customer's note from checkout (gift message, delivery instructions). */
+  customerNote?: string | null
   /** The code(s) the customer typed, when the order had a discount. */
   discountCode?: string | null
   /** When a download buyer ticked the consent box. */

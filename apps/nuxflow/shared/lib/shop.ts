@@ -58,6 +58,10 @@ export interface ShopSettings {
   discountCodes: boolean
   /** Stripe's payment page asks for a phone number (it's then required), kept on the order. */
   askPhone: boolean
+  /** Stripe's payment page has an optional note box (a gift message, delivery instructions), kept on the order. */
+  askNote: boolean
+  /** The note box's label on Stripe's page (Stripe allows 50 characters). */
+  noteLabel: string
   /** Who the seller is, on receipts. Blank: the name in Settings → Business, else the site's. */
   receiptName: string
   /** The seller's address on receipts, as lines. Blank: the address in Settings → Business. */
@@ -94,6 +98,8 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   collectionDays: 3,
   discountCodes: false,
   askPhone: false,
+  askNote: false,
+  noteLabel: 'Gift message or delivery note',
   receiptName: '',
   receiptAddress: '',
   vatNumber: '',

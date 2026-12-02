@@ -26,6 +26,8 @@ const form = reactive({
   collectionDays: 3,
   discountCodes: false,
   askPhone: false,
+  askNote: false,
+  noteLabel: 'Gift message or delivery note',
   receiptName: '',
   receiptAddress: '',
   vatNumber: '',
@@ -57,6 +59,8 @@ watch(() => data.value?.settings, (s) => {
     collectionDays: s.collectionDays,
     discountCodes: s.discountCodes,
     askPhone: s.askPhone,
+    askNote: s.askNote,
+    noteLabel: s.noteLabel,
     receiptName: s.receiptName,
     receiptAddress: s.receiptAddress,
     vatNumber: s.vatNumber,
@@ -102,6 +106,8 @@ async function saveSettings() {
       collectionDays: Number(form.collectionDays) || 0,
       discountCodes: form.discountCodes,
       askPhone: form.askPhone,
+      askNote: form.askNote,
+      noteLabel: form.noteLabel.trim() || 'Gift message or delivery note',
       receiptName: form.receiptName.trim(),
       receiptAddress: form.receiptAddress.trim(),
       vatNumber: form.vatNumber.trim(),
@@ -214,6 +220,10 @@ async function saveSettings() {
           <UFormField hint="Stripe's payment page asks for one and won't continue without it. You'll see it on the order, which helps couriers and collections.">
             <USwitch v-model="form.askPhone" label="Ask for a phone number" />
           </UFormField>
+          <UFormField hint="An optional box on Stripe's payment page, up to 255 characters. You'll see it on the order and the packing slip, and it's repeated in their receipt.">
+            <USwitch v-model="form.askNote" label="Let customers add a note" />
+          </UFormField>
+          <UFormField v-if="form.askNote" label="Label for the note box" hint="Up to 50 characters"><UInput v-model="form.noteLabel" maxlength="50" class="w-full sm:w-80" /></UFormField>
 
           <h2 class="font-semibold pt-2">On receipts</h2>
           <p class="text-xs text-gray-500">In the UK and EU, an order confirmation should say who the seller is and give a postal address. Blank name and address are taken from <NuxtLink to="/admin/settings?tab=Business" class="underline">Settings → Business</NuxtLink>, whose email and phone are shown too. These details appear only on receipts and order pages, not on your site.</p>

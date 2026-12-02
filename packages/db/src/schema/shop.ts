@@ -51,6 +51,9 @@ export const orders = sqliteTable('orders', {
   // The customer's phone number, when the shop asks for one at checkout (shop.config askPhone),
   // for posted and collected orders alike. A posted order's address carries it too.
   phone: text('phone'),
+  // What the customer typed in the note box on Stripe's page (shop.config askNote): a gift
+  // message, delivery instructions. Up to 255 characters, plain text.
+  customerNote: text('customer_note'),
   // The discount code(s) the customer typed on Stripe's page (codes are made in Stripe), comma-separated.
   discountCode: text('discount_code'),
   // When a download buyer ticked "I want my download now, and lose my right to cancel once it

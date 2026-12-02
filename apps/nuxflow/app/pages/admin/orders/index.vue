@@ -372,6 +372,11 @@ async function confirmRefund() {
             <p class="text-gray-600 dark:text-gray-400">{{ formatCollectAt(detail.order.collectAt) }}</p>
           </div>
 
+          <div v-if="detail.order.customerNote" class="text-sm">
+            <p class="font-medium">Customer's note</p>
+            <p class="text-gray-600 dark:text-gray-400 whitespace-pre-line">{{ detail.order.customerNote }}</p>
+          </div>
+
           <div v-if="addressLines.length" class="text-sm">
             <p class="font-medium">Post to</p>
             <p v-for="(part, i) in addressLines" :key="i" class="text-gray-600 dark:text-gray-400">{{ part }}</p>
