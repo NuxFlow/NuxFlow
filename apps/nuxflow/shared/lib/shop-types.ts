@@ -69,6 +69,19 @@ export interface DownloadState {
   available: boolean
 }
 
+/** The seller on a receipt: who they are, where, and how to reach them. Blank parts are null. */
+export interface SellerDetails {
+  name: string
+  /** One line, e.g. "1 High Street, Leeds, LS1 1AA, GB". */
+  address: string | null
+  vatNumber: string | null
+  companyNumber: string | null
+  email: string | null
+  phone: string | null
+  /** The returns policy page, absolute. */
+  returnsUrl: string | null
+}
+
 /** A customer's own order, as /checkout/order and /checkout/thanks show it. Amounts are formatted. */
 export interface CustomerOrder {
   number: number
@@ -86,6 +99,8 @@ export interface CustomerOrder {
   shippingAddress: ShippingAddress | null
   /** Click and collect: when, what the shop calls it, and where/how. */
   collection: { when: string; label: string; instructions: string } | null
+  /** Who sold it and how to reach them, as the receipt gives it. */
+  seller: SellerDetails
   lines: {
     id: string
     name: string

@@ -58,6 +58,14 @@ export interface ShopSettings {
   discountCodes: boolean
   /** Stripe's payment page asks for a phone number (it's then required), kept on the order. */
   askPhone: boolean
+  /** Who the seller is, on receipts. Blank: the name in Settings → Business, else the site's. */
+  receiptName: string
+  /** The seller's address on receipts, as lines. Blank: the address in Settings → Business. */
+  receiptAddress: string
+  /** Shown on receipts when the seller is VAT registered (and then they say prices include VAT). */
+  vatNumber: string
+  /** A limited company's registration number, shown on receipts. */
+  companyNumber: string
   /** Slug of the page with the returns policy, linked from a box to tick before paying. */
   returnsPage: string
   /** Times each download link works, and for how many days after paying. */
@@ -86,6 +94,10 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   collectionDays: 3,
   discountCodes: false,
   askPhone: false,
+  receiptName: '',
+  receiptAddress: '',
+  vatNumber: '',
+  companyNumber: '',
   returnsPage: '',
   downloadLimit: 5,
   downloadDays: 30,
