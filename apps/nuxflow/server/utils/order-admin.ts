@@ -3,6 +3,9 @@ import { and, desc, eq, gte, inArray, isNull, like, lt, or, sql, type SQL } from
 import type { AdminSalesSummary } from '../../shared/lib/shop-types'
 import { orderLines, orderRefunds, orders } from '@nuxflow/db/schema'
 import { useDb } from './db'
+import { requireRole } from './permissions'
+import { getShopSettings } from './shop'
+import { roleAtLeast, type Role } from '@nuxflow/db/roles'
 import { IN_LIST_CHUNK } from './db-helpers'
 import { chunk } from '../../shared/lib/array'
 import { csvField } from './mailing-list'
@@ -13,6 +16,23 @@ import { getOrderLines, PAID_STATUSES, refundPayment, type OrderLineKind, type O
 import { restockOrder, sendOrderConfirmation, sendOrderSentEmail } from './shop-checkout'
 
 /** Admin → Orders: the list, one order, and refunds from there. */
+
+/**
+ * Who may work on orders: admins, and editors when Admin → Shop says editors handle orders
+ * (packing and posting without being a full admin). Refunds and the sales summary use
+ * requireRole('admin') on top.
+ */
+export async function requireOrdersAccess(event: H3Event): Promise<{ userId: string; role: Role }> {
+  const caller = await requireRole(event, 'editor')
+  if (!(await canHandleOrders(event, caller.role))) forbidden('Only admins can see orders on this site.')
+  return caller
+}
+
+/** requireOrdersAccess()'s rule without throwing, for GET /api/v1/users/me. */
+export async function canHandleOrders(event: H3Event, role: Role | null | undefined): Promise<boolean> {
+  if (roleAtLeast(role, 'admin')) return true
+  return role === 'editor' && (await getShopSettings(event)).editorsHandleOrders
+}
 
 /** `to-send`: paid, with something to post or hand over, not yet marked sent or collected. */
 export type OrderFilter = 'sales' | 'all' | 'to-send' | OrderStatus

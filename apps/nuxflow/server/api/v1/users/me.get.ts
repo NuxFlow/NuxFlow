@@ -5,6 +5,7 @@ import { isMemberPool } from '../../../utils/control-plane'
 import { isHostingPlatform } from '../../../utils/hosting-platform'
 import { isDemoMode } from '../../../utils/demo-mode'
 import { isShopOn } from '../../../utils/shop'
+import { canHandleOrders } from '../../../utils/order-admin'
 import { getAiStatus } from '../../../utils/ai-sdk'
 import { getSiteFeatures } from '../../../utils/site-features'
 import { getPlanAllowedFeatures, getSitePlan } from '../../../utils/hosting-plans'
@@ -55,6 +56,8 @@ export default defineEventHandler(async (event) => {
     hostingPlatform: isTeam ? hostingPlatform : false,
     /** The site's shop is on (shop.ts) — shows Products in the admin menu. */
     shop,
+    /** May open Admin → Orders: admins, and editors when the shop lets them (requireOrdersAccess()). */
+    orders: siteId && isTeam ? await canHandleOrders(event, effectiveRole) : false,
     /** The public demo (demo-mode.ts) — the admin shows a banner saying what's switched off. */
     demo: isDemoMode(event),
     /** Whether AI features are enabled and have a configured provider on this site. */

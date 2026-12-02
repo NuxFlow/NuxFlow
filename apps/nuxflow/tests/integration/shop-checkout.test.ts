@@ -944,3 +944,32 @@ describe('sales summary', () => {
     await expect((ordersGet as Handler)(ev({ userId: adminId, query: { view: 'summary', days: '3' } }))).rejects.toMatchObject({ statusCode: 422 })
   })
 })
+
+describe('editors handling orders', () => {
+  let editorId = ''
+  const settings = (config: Record<string, unknown>) => (shopPost as Handler)(ev({ userId: adminId, body: { action: 'settings', config } }))
+  beforeAll(async () => {
+    editorId = await seedUser(db(), { email: 'packer@checkout.test' })
+    await seedRole(db(), editorId, SITE, 'editor')
+  })
+  afterAll(() => settings({ editorsHandleOrders: false }))
+
+  it('keeps orders from editors until the shop lets them', async () => {
+    await expect((ordersGet as Handler)(ev({ userId: editorId, query: {} }))).rejects.toMatchObject({ statusCode: 403 })
+    await settings({ editorsHandleOrders: true })
+    const list = await (ordersGet as Handler)(ev({ userId: editorId, query: {} })) as { orders: unknown[] }
+    expect(Array.isArray(list.orders)).toBe(true)
+  })
+
+  it('lets them mark an order sent, but never refund it or see the takings', async () => {
+    await settings({ editorsHandleOrders: true })
+    const { variantIds: [v] } = await product([{ priceMinor: 2000 }])
+    const { orderId } = await checkout([{ variantId: v!, quantity: 1 }])
+    await handleOneOffCheckoutCompleted(ev(), paidSession(await getOrder(orderId)))
+    await (ordersPost as Handler)(ev({ userId: editorId, body: { action: 'mark-sent', id: orderId } }))
+    expect((await getOrder(orderId)).fulfilledAt).not.toBeNull()
+    await expect((ordersPost as Handler)(ev({ userId: editorId, body: { action: 'refund', id: orderId } }))).rejects.toMatchObject({ statusCode: 403 })
+    await expect((ordersGet as Handler)(ev({ userId: editorId, query: { view: 'summary' } }))).rejects.toMatchObject({ statusCode: 403 })
+    expect(stripe.refundPayment).not.toHaveBeenCalled()
+  })
+})

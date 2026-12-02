@@ -29,6 +29,8 @@ export interface AdminNavItem {
   hostingOnly?: boolean
   /** Only while the site's shop is on (Admin → Shop). */
   shopOnly?: boolean
+  /** Admin → Orders: admins, and editors when Admin → Shop lets editors handle orders (`orders` on /users/me). */
+  ordersRule?: boolean
   /** Optional feature module (Admin → Features). Turning the module off hides this link from the sidebar & ⌘K. */
   feature?: SiteFeatureKey
   /** Route-guard rule only — not listed in the sidebar (a sub-page reached from its parent). */
@@ -89,7 +91,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { label: 'Mailing list', to: '/admin/mailing-list', icon: 'i-lucide-mail-plus', minRole: 'admin', feature: 'mailing_list', group: 'audience' },
 
   { label: 'Products', to: PRODUCTS_TO, icon: 'i-lucide-shopping-bag', minRole: 'editor', shopOnly: true, feature: 'shop', group: 'sales' },
-  { label: 'Orders', to: '/admin/orders', icon: 'i-lucide-receipt', minRole: 'admin', feature: 'shop', group: 'sales' },
+  { label: 'Orders', to: '/admin/orders', icon: 'i-lucide-receipt', minRole: 'admin', ordersRule: true, feature: 'shop', group: 'sales' },
   { label: 'Shop', to: '/admin/shop', icon: 'i-lucide-store', minRole: 'admin', feature: 'shop', group: 'sales' },
   { label: 'Memberships', to: '/admin/memberships', icon: 'i-lucide-badge-check', minRole: 'admin', feature: 'memberships', group: 'sales' },
   { label: 'Class passes', to: '/admin/class-passes', icon: 'i-lucide-ticket', minRole: 'admin', feature: 'events', group: 'sales' },
@@ -169,12 +171,13 @@ export function navGroupOf(to: string | undefined): AdminNavGroup | undefined {
   return [...ADMIN_NAV, ...SUPER_ADMIN_NAV].find(item => item.to === to)?.group
 }
 
-export function canAccessNavItem(item: AdminNavItem, access: { role: Role | null; isSuperAdmin: boolean; hostingPlatform?: boolean; shop?: boolean; features?: Partial<SiteFeatures>; planFeatures?: Partial<SiteFeatures> | null } | null | undefined): boolean {
+export function canAccessNavItem(item: AdminNavItem, access: { role: Role | null; isSuperAdmin: boolean; hostingPlatform?: boolean; shop?: boolean; orders?: boolean; features?: Partial<SiteFeatures>; planFeatures?: Partial<SiteFeatures> | null } | null | undefined): boolean {
   if (!isTeamRole(access?.role) && !access?.isSuperAdmin) return false
   if (item.hostingOnly && !access?.hostingPlatform) return false
   if (item.shopOnly && !access?.shop) return false
   if (item.feature && access?.planFeatures && access.planFeatures[item.feature] === false) return false
   if (item.superAdminOnly) return access?.isSuperAdmin ?? false
+  if (item.ordersRule && access?.orders) return true
   return roleAtLeast(access?.role, item.minRole ?? 'viewer')
 }
 

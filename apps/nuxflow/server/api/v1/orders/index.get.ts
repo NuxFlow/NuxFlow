@@ -2,7 +2,7 @@ import { defineEventHandler, setHeader } from 'h3'
 import { z } from 'zod'
 import { requireRole } from '../../../utils/permissions'
 import { parsePagination } from '../../../utils/pagination'
-import { getOrderDetail, listOrderCustomers, listOrders, ordersCsv, refundConsequences, salesSummary } from '../../../utils/order-admin'
+import { getOrderDetail, listOrderCustomers, listOrders, ordersCsv, refundConsequences, requireOrdersAccess, salesSummary } from '../../../utils/order-admin'
 import { writeAuditLog } from '../../../utils/audit'
 import type { AdminCustomerList, AdminOrderDetail, AdminOrderList, AdminSalesSummary } from '../../../../shared/lib/shop-types'
 
@@ -24,7 +24,7 @@ const querySchema = z.object({
 
 // Admin → Orders. Customers' names and addresses, and the site's takings: admins only.
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'admin')
+  const { userId } = await requireOrdersAccess(event)
   const query = parseQuery(event, querySchema)
   if (query.format === 'csv') {
     const { csv, rows } = await ordersCsv(event, { filter: query.filter, kind: query.kind, search: query.search })
@@ -38,7 +38,11 @@ export default defineEventHandler(async (event) => {
     const detail = await getOrderDetail(event, query.id)
     return { ...detail, refundNotes: refundConsequences(detail.lines) } satisfies AdminOrderDetail
   }
-  if (query.view === 'summary') return (await salesSummary(event, query.days)) satisfies AdminSalesSummary
+  if (query.view === 'summary') {
+    // The shop's takings: admins only, even where editors handle orders.
+    await requireRole(event, 'admin')
+    return (await salesSummary(event, query.days)) satisfies AdminSalesSummary
+  }
   if (query.view === 'customers') {
     return (await listOrderCustomers(event, query.search)) satisfies AdminCustomerList
   }

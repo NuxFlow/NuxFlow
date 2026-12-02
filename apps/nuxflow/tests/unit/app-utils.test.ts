@@ -27,6 +27,15 @@ describe('admin-nav', () => {
     expect(roleAtLeast(undefined, 'viewer')).toBe(false)
   })
 
+  it('opens Orders to editors only when the shop lets them handle orders', () => {
+    const orders = findNavRule('/admin/orders/slip')!
+    expect(orders.to).toBe('/admin/orders')
+    expect(canAccessNavItem(orders, { role: 'editor', isSuperAdmin: false })).toBe(false)
+    expect(canAccessNavItem(orders, { role: 'editor', isSuperAdmin: false, orders: true })).toBe(true)
+    expect(canAccessNavItem(orders, { role: 'admin', isSuperAdmin: false })).toBe(true)
+    expect(canAccessNavItem(orders, { role: 'member', isSuperAdmin: false, orders: true })).toBe(false)
+  })
+
   it('gates super-admin items on isSuperAdmin alone, not on role', () => {
     const sites = SUPER_ADMIN_NAV[0]!
     expect(canAccessNavItem(sites, { role: 'super_admin', isSuperAdmin: false })).toBe(false)

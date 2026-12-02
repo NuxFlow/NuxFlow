@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { formatCollectAt } from '#shared/lib/shop-collection'
 import { formatMoney, fromMinorUnits, toMinorUnits } from '#shared/lib/money'
+import { useAdminAccessState } from '~/composables/useAdminAccess'
+import { roleAtLeast } from '~/utils/admin-nav'
 import type { AdminCustomerList, AdminOrderDetail, AdminOrderList, AdminOrderSummary, AdminSalesSummary, OrderLineKind, OrderStatus } from '#shared/lib/shop-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -165,6 +167,10 @@ const detailOpen = computed({
 })
 
 const { run, isRunning } = useAdminAction()
+// Editors may handle orders (Admin → Shop); money back and takings stay with admins.
+// (The route guard has already loaded it.)
+const adminAccess = useAdminAccessState()
+const isAdmin = computed(() => Boolean(adminAccess.value?.isSuperAdmin || roleAtLeast(adminAccess.value?.role, 'admin')))
 
 async function loadDetail(id: string) {
   const url: string = `/api/v1/orders?id=${encodeURIComponent(id)}`
@@ -197,7 +203,7 @@ const addressLines = computed(() => {
 const refundLeft = computed(() => detail.value ? detail.value.order.totalMinor - detail.value.order.refundedMinor : 0)
 const canRefund = computed(() => {
   const o = detail.value?.order
-  return Boolean(o && (o.status === 'paid' || o.status === 'partially_refunded') && o.stripePaymentIntentId && refundLeft.value > 0)
+  return Boolean(isAdmin.value && o && (o.status === 'paid' || o.status === 'partially_refunded') && o.stripePaymentIntentId && refundLeft.value > 0)
 })
 
 const refundOpen = ref(false)
@@ -299,6 +305,7 @@ async function confirmRefund() {
           Customers
         </button>
         <button
+          v-if="isAdmin"
           type="button"
           class="px-3 py-1.5 font-medium transition-colors cursor-pointer"
           :class="activeView === 'summary' ? 'bg-primary text-inverted' : 'text-muted hover:bg-elevated'"

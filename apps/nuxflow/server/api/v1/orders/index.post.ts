@@ -2,7 +2,7 @@ import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { requireRole } from '../../../utils/permissions'
 import { writeAuditLog } from '../../../utils/audit'
-import { markOrderFulfilled, refundOrder, resendOrderReceipt, resetOrderDownloads, saveOrderNote, unmarkOrderFulfilled } from '../../../utils/order-admin'
+import { markOrderFulfilled, refundOrder, requireOrdersAccess, resendOrderReceipt, resetOrderDownloads, saveOrderNote, unmarkOrderFulfilled } from '../../../utils/order-admin'
 
 const bodySchema = z.discriminatedUnion('action', [
   // Money back, all of what's left (no amount) or part of it, in minor units.
@@ -49,7 +49,7 @@ const bodySchema = z.discriminatedUnion('action', [
 ])
 
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'admin')
+  const { userId } = await requireOrdersAccess(event)
   const body = await parseBody(event, bodySchema)
 
   if (body.action === 'save-note') {
@@ -87,6 +87,8 @@ export default defineEventHandler(async (event) => {
     return result
   }
 
+  // Money back: admins only, even where editors handle orders.
+  await requireRole(event, 'admin')
   const order = await refundOrder(event, body.id, { amountMinor: body.amountMinor, reason: body.reason, userId, restock: body.restock })
   await writeAuditLog(event, userId, {
     action: 'refund',
