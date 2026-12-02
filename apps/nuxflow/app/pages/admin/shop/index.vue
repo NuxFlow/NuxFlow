@@ -26,6 +26,10 @@ const form = reactive({
   collectionDays: 3,
   discountCodes: false,
   askPhone: false,
+  receiptName: '',
+  receiptAddress: '',
+  vatNumber: '',
+  companyNumber: '',
   returnsPage: '',
   downloadLimit: 5,
   downloadDays: 30,
@@ -53,6 +57,10 @@ watch(() => data.value?.settings, (s) => {
     collectionDays: s.collectionDays,
     discountCodes: s.discountCodes,
     askPhone: s.askPhone,
+    receiptName: s.receiptName,
+    receiptAddress: s.receiptAddress,
+    vatNumber: s.vatNumber,
+    companyNumber: s.companyNumber,
     returnsPage: s.returnsPage,
     downloadLimit: s.downloadLimit,
     downloadDays: s.downloadDays,
@@ -94,6 +102,10 @@ async function saveSettings() {
       collectionDays: Number(form.collectionDays) || 0,
       discountCodes: form.discountCodes,
       askPhone: form.askPhone,
+      receiptName: form.receiptName.trim(),
+      receiptAddress: form.receiptAddress.trim(),
+      vatNumber: form.vatNumber.trim(),
+      companyNumber: form.companyNumber.trim(),
       returnsPage: form.returnsPage.trim(),
       downloadLimit: Number(form.downloadLimit),
       downloadDays: Number(form.downloadDays),
@@ -202,6 +214,15 @@ async function saveSettings() {
           <UFormField hint="Stripe's payment page asks for one and won't continue without it. You'll see it on the order, which helps couriers and collections.">
             <USwitch v-model="form.askPhone" label="Ask for a phone number" />
           </UFormField>
+
+          <h2 class="font-semibold pt-2">On receipts</h2>
+          <p class="text-xs text-gray-500">In the UK and EU, an order confirmation should say who the seller is and give a postal address. Blank name and address are taken from <NuxtLink to="/admin/settings?tab=Business" class="underline">Settings → Business</NuxtLink>, whose email and phone are shown too. These details appear only on receipts and order pages, not on your site.</p>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <UFormField label="Seller name" hint="Your business or legal name"><UInput v-model="form.receiptName" maxlength="200" class="w-full" /></UFormField>
+            <UFormField label="VAT number" hint="Only if you're VAT registered"><UInput v-model="form.vatNumber" maxlength="30" placeholder="GB 123 4567 89" class="w-full" /></UFormField>
+            <UFormField label="Address" class="sm:row-span-2"><UTextarea v-model="form.receiptAddress" :rows="3" maxlength="500" class="w-full" /></UFormField>
+            <UFormField label="Company number" hint="For a limited company"><UInput v-model="form.companyNumber" maxlength="30" class="w-full" /></UFormField>
+          </div>
 
           <h2 class="font-semibold pt-2">Returns</h2>
           <UFormField label="Returns policy page" hint="The slug of a page you've written, such as returns. Buyers tick a box to say they've read it. In the UK and EU people buying online can usually cancel within 14 days; this isn't legal advice, so check what applies to you.">

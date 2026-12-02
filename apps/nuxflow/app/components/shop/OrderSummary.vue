@@ -42,5 +42,12 @@ const address = computed(() => {
       <p class="font-medium">Posting to</p>
       <p class="text-gray-600 dark:text-gray-400">{{ address.join(', ') }}</p>
     </div>
+    <div class="text-xs text-gray-500 space-y-0.5 border-t border-gray-200 dark:border-gray-800 pt-3">
+      <p>Sold by {{ order.seller.name }}<template v-if="order.seller.address">, {{ order.seller.address }}</template></p>
+      <p v-if="order.seller.vatNumber">VAT number {{ order.seller.vatNumber }}</p>
+      <p v-if="order.seller.companyNumber">Company number {{ order.seller.companyNumber }}</p>
+      <p v-if="order.seller.email || order.seller.phone">Questions: {{ [order.seller.email, order.seller.phone].filter(Boolean).join(' · ') }}</p>
+      <p v-if="order.seller.returnsUrl"><a :href="order.seller.returnsUrl" class="underline">Returns and cancellations</a></p>
+    </div>
   </div>
 </template>

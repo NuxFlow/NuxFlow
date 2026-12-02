@@ -24,9 +24,9 @@ import type { StripeCheckoutSession } from './booking-webhooks'
 import { downloadLink, downloadState } from './shop-downloads'
 import { getBusinessInfo } from './business'
 import { collectionDays, formatCollectAt, isCollectionChoice, type CollectionDay } from '../../shared/lib/shop-collection'
-import type { BasketQuote, CustomerOrder, PricedLine } from '../../shared/lib/shop-types'
+import type { BasketQuote, CustomerOrder, PricedLine, SellerDetails } from '../../shared/lib/shop-types'
 
-export type { BasketQuote, CustomerOrder, PricedLine }
+export type { BasketQuote, CustomerOrder, PricedLine, SellerDetails }
 
 /**
  * The shop's basket and checkout. The basket lives in the visitor's browser (a cookie would
@@ -555,6 +555,38 @@ function notifyShopTeam(event: H3Event, title: string, body: string): void {
   }).catch(err => console.error('[shop] Team notification failed:', err)))
 }
 
+/**
+ * Who sold it, for the receipt and the order page: Admin → Shop's receipt details, falling
+ * back to Settings → Business, then the site's name. UK/EU rules expect a distance sale's
+ * confirmation to name the trader and give a geographic address.
+ */
+export async function sellerDetails(event: H3Event, shop: ShopSettings, siteName: string | undefined, locale: string): Promise<SellerDetails> {
+  const business = await getBusinessInfo(event)
+  const ownAddress = shop.receiptAddress.split(/\r?\n/).map(l => l.trim()).filter(Boolean).join(', ')
+  const businessAddress = business ? [business.street, business.locality, business.region, business.postcode, business.country].filter(Boolean).join(', ') : ''
+  return {
+    name: shop.receiptName || business?.name || siteName || 'This shop',
+    address: ownAddress || businessAddress || null,
+    vatNumber: shop.vatNumber || null,
+    companyNumber: shop.companyNumber || null,
+    email: business?.email || null,
+    phone: business?.phone || null,
+    returnsUrl: shop.returnsPage ? `${bookingOrigin(event)}${publicPathForItem({ slug: shop.returnsPage }, locale)}` : null,
+  }
+}
+
+/** The receipt's lines about the seller, in the order a reader looks for them. */
+function sellerLines(seller: SellerDetails, opts: { vatIncluded: boolean }): string[] {
+  const contact = [seller.email, seller.phone].filter(Boolean).join(' · ')
+  return [
+    `Sold by: ${seller.name}${seller.address ? `, ${seller.address}` : ''}`,
+    ...(seller.vatNumber ? [`VAT number: ${seller.vatNumber}${opts.vatIncluded ? '. Prices include VAT.' : ''}`] : []),
+    ...(seller.companyNumber ? [`Company number: ${seller.companyNumber}`] : []),
+    ...(contact ? [`Questions about your order: ${contact}`] : []),
+    ...(seller.returnsUrl ? [`Returns and cancellations: ${seller.returnsUrl}`] : []),
+  ]
+}
+
 /** "Discount (SUMMER10)", or "Discount" when the code isn't known. */
 function discountLabel(code: string | null): string {
   return code ? `Discount (${code})` : 'Discount'
@@ -569,6 +601,16 @@ async function collectionLines(event: H3Event, collectAt: string, locale: string
   ]
 }
 
+/** "2 December 2026", in the site's language and time zone. */
+function formatOrderDate(iso: string, locale: string, timeZone?: string | null): string {
+  try {
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeZone: timeZone || 'UTC' }).format(new Date(iso))
+  }
+  catch {
+    return iso.slice(0, 10)
+  }
+}
+
 /** The receipt: what they bought, where it's going, and the link to their order and downloads. */
 export async function sendOrderConfirmation(event: H3Event, order: OrderRow): Promise<void> {
   if (!order.email) return
@@ -581,6 +623,7 @@ export async function sendOrderConfirmation(event: H3Event, order: OrderRow): Pr
   const address = fresh.shippingAddress
   const paragraphs = [
     'Thank you. Your payment has gone through, and this is your receipt.',
+    ...(fresh.paidAt ? [`Order date: ${formatOrderDate(fresh.paidAt, locale, site?.timezone)}`] : []),
     ...lines.map(l => `${l.quantity} × ${l.name}${l.description ? ` (${l.description})` : ''}: ${money(l.totalMinor)}`),
     ...(fresh.discountMinor ? [`${discountLabel(fresh.discountCode)}: −${money(fresh.discountMinor)}`] : []),
     ...(fresh.shippingMinor ? [`Delivery: ${money(fresh.shippingMinor)}`] : []),
@@ -594,6 +637,10 @@ export async function sendOrderConfirmation(event: H3Event, order: OrderRow): Pr
   if (hasDownloads && fresh.downloadConsentAt) {
     paragraphs.push(`At checkout you ticked: "${DOWNLOAD_CONSENT_TEXT}"`)
   }
+  const shop = await getShopSettings(event)
+  const seller = await sellerDetails(event, shop, site?.name, locale)
+  // Stripe Tax shows tax as its own line; otherwise the prices entered already include it.
+  paragraphs.push(...sellerLines(seller, { vatIncluded: shop.pricesIncludeTax && !fresh.taxMinor }))
   await sendTemplatedEmail(event, {
     to: order.email,
     subject: `Order #${order.number} confirmed`,
@@ -639,6 +686,7 @@ export async function customerOrderView(event: H3Event, orderId: string, token: 
     collection: order.fulfilment === 'collect' && order.collectAt
       ? { when: formatCollectAt(order.collectAt, locale), label: shop.collectionLabel, instructions: shop.collectionInstructions }
       : null,
+    seller: await sellerDetails(event, shop, site?.name, locale),
     lines: await Promise.all(lines.map(async l => ({
       id: l.id,
       name: l.name,

@@ -651,3 +651,44 @@ describe('download consent', () => {
     }
   })
 })
+
+describe('who sold it, on the receipt', () => {
+  const settings = (config: Record<string, unknown>) => (shopPost as Handler)(ev({ userId: adminId, body: { action: 'settings', config } }))
+  afterAll(() => settings({ receiptName: '', receiptAddress: '', vatNumber: '', companyNumber: '', returnsPage: '' }))
+
+  async function paidOrder(email: string) {
+    const { variantIds: [v] } = await product([{ priceMinor: 2000 }])
+    const { orderId } = await checkout([{ variantId: v!, quantity: 1 }], { acceptedTerms: true })
+    await handleOneOffCheckoutCompleted(ev(), paidSession(await getOrder(orderId), { total_details: { amount_tax: 0, amount_shipping: 395 }, customer_details: { email, name: 'Ria' } }))
+    return orderId
+  }
+
+  it('names the seller, their address, VAT and company numbers, and links the returns policy', async () => {
+    await settings({ receiptName: 'Hollow Oak Ltd', receiptAddress: '1 High Street\nLeeds\nLS1 1AA', vatNumber: 'GB 123 4567 89', companyNumber: '01234567', returnsPage: 'returns' })
+    const orderId = await paidOrder('ria@example.test')
+    const receipt = JSON.stringify(sentTo('ria@example.test'))
+    expect(receipt).toContain('Sold by: Hollow Oak Ltd, 1 High Street, Leeds, LS1 1AA')
+    expect(receipt).toContain('VAT number: GB 123 4567 89. Prices include VAT.')
+    expect(receipt).toContain('Company number: 01234567')
+    expect(receipt).toContain('Returns and cancellations: http')
+    expect(receipt).toContain('/returns')
+    expect(receipt).toContain('Order date: ')
+
+    const { order } = await (publicShopGet as Handler)(ev({ query: { order: orderId, token: await orderToken(SITE, orderId) } })) as { order: { seller: Record<string, unknown> } }
+    expect(order.seller).toMatchObject({ name: 'Hollow Oak Ltd', address: '1 High Street, Leeds, LS1 1AA', vatNumber: 'GB 123 4567 89', companyNumber: '01234567' })
+  })
+
+  it('falls back to Settings → Business, with its email and phone', async () => {
+    await settings({ receiptName: '', receiptAddress: '', vatNumber: '', companyNumber: '', returnsPage: '' })
+    await seedSetting(db(), SITE, 'business.profile', { kind: 'Store', name: 'Hollow Oak', street: '2 Mill Lane', locality: 'York', postcode: 'YO1 2AB', country: 'GB', email: 'hello@hollowoak.test', phone: '01234 567890', hours: {}, exceptions: [] })
+    await paidOrder('sol@example.test')
+    const receipt = JSON.stringify(sentTo('sol@example.test'))
+    expect(receipt).toContain('Sold by: Hollow Oak, 2 Mill Lane, York, YO1 2AB, GB')
+    expect(receipt).toContain('Questions about your order: hello@hollowoak.test · 01234 567890')
+    expect(receipt).not.toContain('VAT number')
+  })
+
+  it('refuses a VAT number with odd characters', async () => {
+    await expect(settings({ vatNumber: '<script>' })).rejects.toMatchObject({ statusCode: 422 })
+  })
+})
