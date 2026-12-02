@@ -11,6 +11,7 @@ import { getPlatformSetting } from './control-plane'
 import { getCfBindings } from './cf-env'
 import { decryptText, encryptText } from './encryption'
 import { bumpCacheVersion } from './cache-version'
+import { resolveGlobalBlocks } from './global-blocks'
 import { errorMessage } from './errors'
 import { bytesToBase64, bytesToBase64Url, base64ToBytes } from '../../shared/lib/base64'
 import { httpError } from './response'
@@ -356,14 +357,25 @@ export function needsSignedLink(row: { isPrivate: boolean; watchPaused: boolean 
  * content save. Best effort per video — a refusal is logged and the video stays public
  * (shown as such in Media → Videos) rather than failing the save.
  */
-export async function makePageVideosPrivate(event: H3Event, siteId: string, item: { content: unknown; visibility: string | null }): Promise<number> {
-  if (item.visibility !== 'password' && item.visibility !== 'members') return 0
-  const ids = streamIdsInContent(item.content)
-  if (!ids.length) return 0
+export async function makePageVideosPrivate(
+  event: H3Event,
+  siteId: string,
+  item: { content: unknown; visibility: string | null },
+  opts?: { onlyUploadedBy?: string },
+): Promise<number> {
+  if (item.visibility !== 'password' && item.visibility !== 'members' && item.visibility !== 'private') return 0
   const db = useDb(event)
+  const expanded = await resolveGlobalBlocks(db, siteId, item.content)
+  const ids = streamIdsInContent(expanded)
+  if (!ids.length) return 0
   const rows = await db.select({ id: videoAssets.id, uid: videoAssets.cloudflareStreamId, streamAccount: videoAssets.streamAccount, watchPaused: videoAssets.watchPaused })
     .from(videoAssets)
-    .where(and(eq(videoAssets.siteId, siteId), inArray(videoAssets.cloudflareStreamId, ids), eq(videoAssets.isPrivate, false)))
+    .where(and(
+      eq(videoAssets.siteId, siteId),
+      inArray(videoAssets.cloudflareStreamId, ids),
+      eq(videoAssets.isPrivate, false),
+      ...(opts?.onlyUploadedBy ? [eq(videoAssets.uploadedBy, opts.onlyUploadedBy)] : []),
+    ))
   let changed = 0
   for (const row of rows) {
     try {

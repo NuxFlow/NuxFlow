@@ -1,6 +1,7 @@
 import { defineEventHandler, getRouterParam } from 'h3'
 import { useDb } from '../../../../utils/db'
 import { requireSuperAdmin } from '../../../../utils/permissions'
+import { requireControlPlane } from '../../../../utils/control-plane'
 import { buildAuditLogInsert, batchWithAudit } from '../../../../utils/audit'
 import { dynamicPluginTrust } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
@@ -13,6 +14,7 @@ import { requireSiteId } from '../../../../utils/site-context'
 // Only works on a site where the caller holds super_admin; for a tenant's site, use
 // DELETE /api/v1/admin/sites/:siteId/plugins/:pluginId/trust from the primary site.
 export default defineEventHandler(async (event) => {
+  requireControlPlane(event)
   const { userId } = await requireSuperAdmin(event)
   const db = useDb(event)
   const siteId = requireSiteId(event)

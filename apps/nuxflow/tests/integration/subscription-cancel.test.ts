@@ -168,4 +168,15 @@ describe('DELETE /api/v1/account/subscription', () => {
     })
     expect(sub!.status).toBe('cancelled')
   })
+
+  it('refuses to cancel a paid one-time (free_once_) membership', async () => {
+    const db = getCurrentTestDb()
+    const onceUserId = await seedUser(db, { email: 'once-cancel@sub.test' })
+    await seedSubscription(db, SITE, onceUserId, tierId, {
+      provider: 'stripe',
+      providerSubscriptionId: 'free_once_cs_test_1',
+      status: 'active',
+    })
+    await expect((handler as HandlerFn)(mkEvent(onceUserId))).rejects.toMatchObject({ statusCode: 400 })
+  })
 })

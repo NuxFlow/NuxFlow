@@ -11,8 +11,18 @@ import { archiveSuffix, freeArchiveSlug } from './shared'
 import { IN_LIST_CHUNK } from '../db-helpers'
 import { chunk } from '../../../shared/lib/array'
 import { syncSearchIndex } from '../search'
+import { deriveVisibilityFromSettings } from '../content-queries'
 
 const META_ROBOTS_VALUES = new Set(['index,follow', 'noindex,follow', 'noindex,nofollow', 'index,nofollow'])
+function restoredVisibility(backupItem: { visibility: string; settings: Record<string, unknown> | null }): 'public' | 'private' | 'members' | 'password' {
+  const v = backupItem.visibility
+  if (v === 'private' || v === 'members' || v === 'password') return v
+  if (v === 'public') {
+    const derived = deriveVisibilityFromSettings(backupItem.settings)
+    return derived !== 'public' ? derived : 'public'
+  }
+  return 'members'
+}
 const STATUSES = new Set(['draft', 'review', 'scheduled', 'published', 'archived'])
 type ItemStatus = 'draft' | 'review' | 'scheduled' | 'published' | 'archived'
 
@@ -167,9 +177,7 @@ export async function restoreContent(
         // Proceed to insert the new page cleanly!
       } else if (opts.conflictMode === 'overwrite') {
         const schedule = restoredSchedule(backupItem)
-        const visibility = (backupItem.visibility === 'public' || backupItem.visibility === 'private' || backupItem.visibility === 'members' || backupItem.visibility === 'password')
-          ? backupItem.visibility
-          : 'members'
+        const visibility = restoredVisibility(backupItem)
         await db.update(contentItems).set({
           title: backupItem.title,
           ...schedule,
@@ -219,9 +227,7 @@ export async function restoreContent(
     const id = ulid()
     idBySlug.set(backupItem.slug, id)
     const schedule = restoredSchedule(backupItem)
-    const visibility = (backupItem.visibility === 'public' || backupItem.visibility === 'private' || backupItem.visibility === 'members' || backupItem.visibility === 'password')
-      ? backupItem.visibility
-      : 'members'
+    const visibility = restoredVisibility(backupItem)
     await db.insert(contentItems).values({
       id, siteId, typeId,
       // Set to the backup's author by email once users are restored (restore-authors.ts).

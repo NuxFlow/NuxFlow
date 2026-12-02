@@ -108,12 +108,17 @@ describe('MCP media tools', () => {
 
   it('sets alt text and writes an audit entry; refuses another site\'s file', async () => {
     const db = getCurrentTestDb()
-    const id = await seedMedia(db, SITE, { originalName: 'cat.jpg', mimeType: 'image/jpeg' })
+    const id = await seedMedia(db, SITE, { originalName: 'cat.jpg', mimeType: 'image/jpeg', uploadedBy: authorId })
     expect(text(await call('update_media', { id, altText: 'A cat asleep on a windowsill' }, { role: 'author', user: authorId }))).toContain('Success')
     const row = await db.query.media.findFirst({ where: eq(media.id, id) })
     expect(row!.altText).toBe('A cat asleep on a windowsill')
     const log = await db.query.auditLogs.findFirst({ where: and(eq(auditLogs.resource, 'media'), eq(auditLogs.resourceId, id)) })
     expect(log!.action).toBe('update')
+
+    const editorsFile = await seedMedia(db, SITE, { originalName: 'editors.jpg', mimeType: 'image/jpeg', uploadedBy: editorId })
+    const deniedRes = await call('update_media', { id: editorsFile, altText: 'nope' }, { role: 'author', user: authorId })
+    expect(deniedRes.isError).toBe(true)
+    expect(text(deniedRes)).toMatch(/editor/)
 
     const foreign = await seedMedia(db, OTHER_SITE, { originalName: 'theirs.jpg', mimeType: 'image/jpeg' })
     const res = await call('update_media', { id: foreign, altText: 'x' })

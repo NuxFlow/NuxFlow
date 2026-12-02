@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { ulid } from 'ulid'
 import { canvasTemplates } from '@nuxflow/db/schema'
 import { useDb } from '../../../utils/db'
-import { requireRole } from '../../../utils/permissions'
+import { requireRole, roleAtLeast } from '../../../utils/permissions'
 import { requireSiteId } from '../../../utils/site-context'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { created } from '../../../utils/response'
@@ -16,10 +16,13 @@ const bodySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'author')
+  const { userId, role } = await requireRole(event, 'author')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const body = await parseBody(event, bodySchema)
+  if (body.kind === 'global' && !roleAtLeast(role, 'editor')) {
+    forbidden('Only an editor can create global synced blocks')
+  }
 
   const id = ulid()
   const insert = db.insert(canvasTemplates).values({

@@ -45,6 +45,8 @@ export const publishScheduled = async (cloudflare?: ScheduledCloudflareContext) 
       .set({
         status: 'published',
         publishedAt: sql`(datetime('now'))`,
+        previewToken: null,
+        previewTokenExpiresAt: null,
         // An editor tab still open on the item holds the old version, so its next autosave
         // (which would send status 'scheduled' back) is refused instead of unpublishing it.
         version: sql`${contentItems.version} + 1`,

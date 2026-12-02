@@ -210,6 +210,8 @@ async function handleCompose(event: H3Event, payload: z.infer<typeof composeSche
  * Nitro's InternalApi (which is near TypeScript's TS2589 limit).
  */
 export default defineEventHandler(async (event) => {
+  // Authenticate before reading up to 15 MB of multipart/JSON body.
+  await requireRole(event, 'editor')
   const ct = getHeader(event, 'content-type') ?? ''
   if (ct.toLowerCase().startsWith('multipart/form-data')) {
     assertContentLength(event, 15 * 1024 * 1024, 'Attachments cannot exceed 15 MB in total.')

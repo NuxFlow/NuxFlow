@@ -21,7 +21,7 @@ const EXPIRY_OPTIONS = [
 // read API; the admin's own REST routes need a signed-in session (docs/mcp.md).
 const ALL_SCOPE_OPTIONS = [
   { value: 'read:content', minRole: 'author' as const, label: 'Read content, media, menus and redirects (MCP and the content list API)' },
-  { value: 'write:content', minRole: 'author' as const, label: 'Create, update and publish content, media, menus and redirects (over MCP)' },
+  { value: 'write:content', minRole: 'author' as const, label: 'Create and update content, media, menus and redirects (over MCP, within your site role)' },
   { value: 'read:personal', minRole: 'editor' as const, label: "Read people's data: form submissions, bookings, appointments, orders and the inbox (for AI assistants over MCP)" },
   { value: 'manage:plugins', minRole: 'admin' as const, label: 'Install and remove plugins (for the nuxflow CLI)' },
   { value: 'manage:themes', minRole: 'admin' as const, label: 'Upload and update themes (for the nuxflow CLI)' },

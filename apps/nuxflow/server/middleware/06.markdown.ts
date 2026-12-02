@@ -1,7 +1,7 @@
 import { appendResponseHeader, defineEventHandler, getHeader, getRequestURL, setHeader, setResponseStatus } from 'h3'
 import { users } from '@nuxflow/db/schema'
 import { eq } from 'drizzle-orm'
-import { useReplicaDb } from '../utils/db'
+import { useDb, useReplicaDb } from '../utils/db'
 import { markdownCachePath, withEdgeCacheKey } from '../utils/edge-cache'
 import { pageToMarkdown } from '../utils/markdown'
 import { findPublishedPage, itemPublicPath, parseLocalePath } from '../utils/public-page'
@@ -75,17 +75,18 @@ export default defineEventHandler(async (event) => {
     `${url.origin}${markdownCachePath(pagePath)}`,
     3600,
     async () => {
+      const primaryDb = useDb(event)
       const slugPath = pagePath === '/' ? 'home' : pagePath.slice(1)
-      const { locale, slug } = await parseLocalePath(db, siteId, slugPath)
-      const page = await findPublishedPage(db, siteId, slug, locale)
+      const { locale, slug } = await parseLocalePath(primaryDb, siteId, slugPath)
+      const page = await findPublishedPage(primaryDb, siteId, slug, locale)
       if (!page || page.visibility !== 'public') return null
 
       const site = event.context.siteDomain
       const base = siteBaseUrl(seo, site, url.origin)
-      const htmlPath = await itemPublicPath(db, siteId, page)
+      const htmlPath = await itemPublicPath(primaryDb, siteId, page)
       const htmlUrl = `${base}${htmlPath}`
       const author = page.authorId
-        ? await db.query.users.findFirst({ where: eq(users.id, page.authorId), columns: { name: true } })
+        ? await primaryDb.query.users.findFirst({ where: eq(users.id, page.authorId), columns: { name: true } })
         : null
       const markdown = pageToMarkdown({
         title: page.seoTitle || page.title,

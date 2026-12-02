@@ -3,7 +3,7 @@ import type { RevisionDetail, RevisionKind, RevisionSummary } from '#shared/lib/
 import { diffCanvasBlocks, diffLines, diffSnapshots, extractReadableLines, isCanvasContent } from '#shared/lib/revision-diff'
 import { renderTipTap } from '#shared/lib/render-tiptap'
 
-const props = defineProps<{ contentId: string }>()
+const props = defineProps<{ contentId: string; canEdit?: boolean }>()
 const emit = defineEmits<{ restored: [] }>()
 
 const { data, refresh } = await useFetch<{ revisions?: RevisionSummary[] }>(() => `/api/v1/content/${props.contentId}/revisions`)
@@ -131,7 +131,7 @@ async function restore(revisionId: string, scope: 'full' | 'content' = 'full') {
       <div class="flex items-center justify-between gap-2">
         <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Revision history</p>
         <UButton
-          v-if="can('author')"
+          v-if="can('author') && canEdit !== false"
           size="xs"
           variant="ghost"
           icon="i-lucide-bookmark-plus"

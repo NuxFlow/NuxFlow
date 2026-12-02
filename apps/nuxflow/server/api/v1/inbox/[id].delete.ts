@@ -24,6 +24,7 @@ export default defineEventHandler(async (event) => {
   const { scope } = parseQuery(event, querySchema)
 
   const message = await getEmailMessageOrThrow(db, siteId, id)
+  if (message.contentItemId) notFound('Message not found')
 
   if (scope === 'thread') {
     const threadMessages = await db.query.emailMessages.findMany({

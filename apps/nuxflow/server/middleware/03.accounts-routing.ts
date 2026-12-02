@@ -22,6 +22,7 @@ const ACCOUNTS_API_PREFIXES = [
   // The hosting sign-up page's starter-site picker.
   '/api/v1/setup/starters',
   '/api/v1/account/data-export',
+  '/api/v1/account/resend-verification',
   '/api/_nuxt_icon/',
   '/api/health',
 ]
@@ -30,9 +31,11 @@ function isAccountsPage(path: string): boolean {
   return ACCOUNTS_PAGES.some(p => path === p || path.startsWith(`${p}/`))
 }
 
+const STATIC_ASSET_EXT_RE = /\.(?:ico|png|svg|webp|jpe?g|gif|woff2?|ttf|eot|css|js|mjs|map)$/i
+
 function isFrameworkAsset(path: string): boolean {
-  // Nuxt's own bundles/payloads, and static files from public/ (favicon etc.).
-  return path.startsWith('/_nuxt/') || path.startsWith('/__nuxt') || path.endsWith('/_payload.json') || /\.[a-z0-9]{2,5}$/i.test(path)
+  // Nuxt's own bundles/payloads, and static image/font/bundle assets from public/.
+  return path.startsWith('/_nuxt/') || path.startsWith('/__nuxt') || path.endsWith('/_payload.json') || STATIC_ASSET_EXT_RE.test(path)
 }
 
 export default defineEventHandler((event) => {
@@ -50,7 +53,7 @@ export default defineEventHandler((event) => {
       'Cache-Control': 'no-store',
     })
     if (path === '/') return sendRedirect(event, '/account', 302)
-    if (path === '/api/v1/account' && event.method === 'DELETE') return
+    if (path === '/api/v1/account' && (event.method === 'GET' || event.method === 'PATCH' || event.method === 'DELETE')) return
     if (isAccountsPage(path) || ACCOUNTS_API_PREFIXES.some(p => path === p.replace(/\/$/, '') || path.startsWith(p))) return
     throw notFound()
   }

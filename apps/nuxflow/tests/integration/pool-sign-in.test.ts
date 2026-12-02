@@ -136,7 +136,7 @@ describe('control plane: sessionStatus and endSession', () => {
     const parent = await newSession(editorId, 60_000)
     const later = new Date(Date.now() + 5 * 86_400_000).toISOString()
     expect(await sessionStatus(db, { protocol: POOL_PROTOCOL, parentSessionId: parent, userId: editorId, extendTo: later }))
-      .toEqual({ alive: true, expiresAt: later, platformSuperAdmin: false })
+      .toEqual({ alive: true, expiresAt: later, platformSuperAdmin: false, twoFactorEnabled: false, hasPasskey: false })
     // Someone else's id can't be used to probe or end it.
     expect((await sessionStatus(db, { protocol: POOL_PROTOCOL, parentSessionId: parent, userId: operatorId })).alive).toBe(false)
     expect(await endSession(db, { protocol: POOL_PROTOCOL, parentSessionId: parent, userId: operatorId })).toEqual({ ended: false })
@@ -226,6 +226,41 @@ describe('pool: signing in through the control plane', () => {
     const again = { ...cp, stub: { ...cp.stub, redeemSignInCode: async (i: { code: string }) => ({ ...(await cp.stub.redeemSignInCode(i))!, platformSuperAdmin: false }) } }
     await signInOnPool(again)
     expect(await roleOf()).toBeUndefined()
+  })
+
+  it('syncs twoFactorEnabled and hasPasskey from control plane and revokes super_admin when platformSuperAdmin turns false', async () => {
+    setMode('clientx')
+    let psa = true
+    const cp = fakeControlPlane({ psa: true })
+    const customStub = {
+      ...cp.stub,
+      redeemSignInCode: async (input: { code: string }) => {
+        const res = await cp.stub.redeemSignInCode(input)
+        return res ? { ...res, user: { ...res.user, twoFactorEnabled: true, hasPasskey: true } } : null
+      },
+      sessionStatus: async () => ({
+        alive: true,
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+        platformSuperAdmin: psa,
+        twoFactorEnabled: true,
+        hasPasskey: true,
+      }),
+    }
+    const cookie = (await signInOnPool({ ...cp, stub: customStub }))!
+    const db = getCurrentTestDb()
+    const [u] = await db.select({ twoFactorEnabled: users.twoFactorEnabled }).from(users).where(eq(users.id, cp.personId))
+    expect(u?.twoFactorEnabled).toBe(true)
+
+    const { passkeys } = await import('@nuxflow/db/schema')
+    const [pk] = await db.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.id, `pool-standin:${cp.personId}`))
+    expect(pk?.id).toBe(`pool-standin:${cp.personId}`)
+
+    psa = false
+    resetPoolSessionState()
+    await getSiteSession(onPoolSite(cookie, { ...cp, stub: customStub }))
+    const roleAfter = (await db.select({ role: userSiteRoles.role }).from(userSiteRoles)
+      .where(and(eq(userSiteRoles.userId, cp.personId), eq(userSiteRoles.siteId, POOL_SITE))))[0]?.role
+    expect(roleAfter).toBeUndefined()
   })
 
   it('stops honouring the site session once the control plane says the sign-in ended', async () => {

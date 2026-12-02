@@ -55,7 +55,11 @@ const typeTitle = computed(() => currentType.value?.name ?? `${typeSlug.value.ch
 const typeSingular = computed(() => (currentType.value?.singularName ?? typeSlug.value).toLowerCase())
 
 useHead({ title: typeTitle })
-const typeOptions = computed(() => (typesData.value?.types ?? []).map(t => ({ label: t.name, value: t.slug })))
+const typeOptions = computed(() =>
+  (typesData.value?.types ?? [])
+    .filter(t => t.slug !== 'product' || siteRole.can('editor'))
+    .map(t => ({ label: t.name, value: t.slug })),
+)
 
 const siteTimeZone = await useSiteTimeZone()
 function eventWhen(row: ContentListItem): string {
@@ -366,7 +370,7 @@ async function doDelete() {
             Export
           </UButton>
         </UDropdownMenu>
-        <UButton :to="`/admin/content/new?type=${typeSlug}`" icon="i-lucide-plus">
+        <UButton v-if="typeSlug === 'product' ? siteRole.can('editor') : siteRole.can('author')" :to="`/admin/content/new?type=${typeSlug}`" icon="i-lucide-plus">
           New {{ typeSingular }}
         </UButton>
       </div>
@@ -476,7 +480,7 @@ async function doDelete() {
         <template #actions-cell="{ row }">
           <div class="flex items-center gap-1 justify-end">
             <UButton :to="`/admin/content/${row.original.id}`" variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${row.original.title}`" />
-            <UButton variant="ghost" size="xs" icon="i-lucide-copy" :loading="isRunning(`dup:${row.original.id}`)" :aria-label="`Duplicate ${row.original.title}`" @click="duplicate(row.original)" />
+            <UButton v-if="siteRole.can('author')" variant="ghost" size="xs" icon="i-lucide-copy" :loading="isRunning(`dup:${row.original.id}`)" :aria-label="`Duplicate ${row.original.title}`" @click="duplicate(row.original)" />
             <UButton v-if="siteRole.can('editor')" variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" :aria-label="`Delete ${row.original.title}`" @click="confirmDelete(row.original.id)" />
           </div>
         </template>

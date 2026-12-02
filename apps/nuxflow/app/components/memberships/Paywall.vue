@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { tierIntervalLabel, type TierSummary } from '#shared/lib/membership-types'
+import { tierCovers, tierIntervalLabel, type AccountMembership, type TierSummary } from '#shared/lib/membership-types'
 
 const props = defineProps<{
   tiers?: TierSummary[]
@@ -20,21 +20,38 @@ const { run, isRunning } = useAdminAction()
 const needsUpgrade = computed(() => props.reason === 'tier')
 const signIn = computed(() => signInUrl(useRoute().fullPath))
 
-// A month's worth of a tier's price, so monthly and yearly tiers compare (same rule as the
-// server's tier ladder, server/utils/content-access.ts).
-const perMonth = (t: TierSummary) => t.interval === 'year' ? t.price / 12 : t.price
-// For a page set to one tier, only that tier and dearer ones open it.
+// When a signed-in member hits a tier gate on a free or one-time plan, they have no
+// billing portal — offer direct checkout for the qualifying tiers instead.
+const { data: accountSub } = await useFetch<AccountMembership>('/api/v1/account/subscription', {
+  server: false,
+  immediate: false,
+})
+onMounted(() => {
+  if (needsUpgrade.value && loggedIn.value) void refreshNuxtData()
+})
+watchEffect(() => {
+  if (import.meta.client && needsUpgrade.value && loggedIn.value && !accountSub.value) {
+    void $fetch<AccountMembership>('/api/v1/account/subscription').then((res) => { accountSub.value = res }).catch(() => {})
+  }
+})
+const canUseBillingPortal = computed(() => {
+  const s = accountSub.value?.subscription
+  if (!s) return true
+  return !s.isFree && !s.oneTime && s.status !== 'cancelled'
+})
+
+// For a page set to one tier, only that tier and dearer recurring ones open it.
 const offered = computed(() => {
   const all = props.tiers ?? []
   const required = all.find(t => t.id === props.requiredTier)
-  return required ? all.filter(t => t.currency === required.currency && perMonth(t) >= perMonth(required)) : all
+  return required ? all.filter(t => tierCovers(t, required)) : all
 })
 
 // Not useAdminAction()'s toast-only flow for the redirect: the page leaves for the
 // provider's checkout, so only a failure is reported.
 async function subscribe(tierId: string) {
   if (!loggedIn.value) {
-    window.location.href = `/register?redirect=${encodeURIComponent(window.location.pathname)}`
+    window.location.href = `/register?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`
     return
   }
   const result = await run(
@@ -60,7 +77,7 @@ async function changePlan() {
       <UIcon name="i-lucide-lock" class="w-7 h-7 text-gray-400" />
     </div>
 
-    <div v-if="needsUpgrade" class="space-y-3">
+    <div v-if="needsUpgrade && canUseBillingPortal" class="space-y-3">
       <h2 class="text-xl font-bold text-gray-900 dark:text-white">Your membership doesn't include this page</h2>
       <p class="text-sm text-gray-500">
         It's for {{ offered.map(t => t.name).join(' or ') || 'another membership' }}. Change your plan to open it.
@@ -70,9 +87,9 @@ async function changePlan() {
 
     <template v-else>
       <div>
-        <h2 class="text-xl font-bold text-gray-900 dark:text-white">{{ heading ?? 'Members only' }}</h2>
+        <h2 class="text-xl font-bold text-gray-900 dark:text-white">{{ needsUpgrade ? 'Upgrade your membership' : (heading ?? 'Members only') }}</h2>
         <p class="text-sm text-gray-500 mt-1">
-          {{ subheading ?? 'Subscribe to access this content.' }}
+          {{ needsUpgrade ? `This page is for ${offered.map(t => t.name).join(' or ') || 'another membership'}.` : (subheading ?? 'Subscribe to access this content.') }}
           <template v-if="!loggedIn">Already a member? <a :href="signIn" class="text-primary-600 dark:text-primary-400 underline">Sign in</a>.</template>
         </p>
       </div>

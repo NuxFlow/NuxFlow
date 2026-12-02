@@ -127,7 +127,7 @@ const isArticle = computed(() => page.value?.type?.slug === 'post')
 useSeoMeta({
   title: pageTitle,
   description: pageDesc,
-  robots: computed(() => (locked.value ? 'noindex,nofollow' : page.value?.robots ?? undefined)),
+  robots: computed(() => (locked.value || gated.value ? 'noindex,nofollow' : page.value?.robots ?? undefined)),
   ogTitle: socialTitle,
   ogDescription: socialDesc,
   ogImage: shareImage,

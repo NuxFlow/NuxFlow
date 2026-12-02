@@ -43,6 +43,26 @@ export function tierIntervalLabel(interval: string): string {
   return INTERVAL_LABELS[interval as TierInterval] ?? interval
 }
 
+function monthlyEquivalent(t: { price: number; interval: string }): number {
+  return t.interval === 'year' ? t.price / 12 : t.price
+}
+
+/**
+ * Whether holding `held` satisfies a page gated to `required`. Exact tier match always
+ * succeeds; recurring tiers form a strict price ladder (a dearer recurring tier in the
+ * same currency unlocks cheaper recurring tiers, while equal-price distinct tiers do not
+ * unlock each other); one-time tiers are standalone products and never unlock other tiers.
+ */
+export function tierCovers(
+  held: Pick<TierSummary, 'id' | 'price' | 'interval' | 'currency'>,
+  required: Pick<TierSummary, 'id' | 'price' | 'interval' | 'currency'>,
+): boolean {
+  if (held.id === required.id) return true
+  if (held.interval === 'one_time' || required.interval === 'one_time') return false
+  if (held.currency !== required.currency) return false
+  return monthlyEquivalent(held) > monthlyEquivalent(required)
+}
+
 /** A class pass on sale, as GET /api/public/class-passes lists it (/booking/passes). */
 export interface PublicClassPass {
   id: string

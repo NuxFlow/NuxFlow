@@ -96,7 +96,13 @@ export async function upcomingEvents(db: Db, siteId: string, site: LiveSite, now
 async function productFacts(event: H3Event, db: Db, siteId: string, site: LiveSite, pages: LivePassageSource[]): Promise<string> {
   const ids = [...new Set(pages.map(p => p.id))]
   const rows = await db.select({ id: products.contentItemId }).from(products)
-    .where(and(eq(products.siteId, siteId), inArray(products.contentItemId, ids)))
+    .innerJoin(contentItems, and(eq(contentItems.id, products.contentItemId), eq(contentItems.siteId, siteId)))
+    .where(and(
+      eq(products.siteId, siteId),
+      inArray(products.contentItemId, ids),
+      eq(contentItems.status, 'published'),
+      eq(contentItems.visibility, 'public'),
+    ))
   if (!rows.length) return ''
   const shop = await getShopSettings(event)
   if (!shop.enabled) return ''

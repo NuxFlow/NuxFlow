@@ -627,6 +627,7 @@ async function copyUrl(url: string) {
       <div class="flex-1 min-w-0 space-y-4">
         <!-- Drop zone -->
         <div
+          v-if="can('author')"
           class="border-2 border-dashed border-gray-200 dark:border-gray-700 rounded-xl p-6 text-center transition-colors hover:border-primary-400 cursor-pointer"
           @dragover.prevent
           @drop="onDrop"

@@ -1,6 +1,7 @@
 import { defineEventHandler } from 'h3'
 import { useDb } from '../../../utils/db'
-import { getUserSiteRole, hasSuperAdminRole } from '../../../utils/permissions'
+import { getUserSiteRole, hasSuperAdminRole, isTeamRole } from '../../../utils/permissions'
+import { isMemberPool } from '../../../utils/control-plane'
 import { isHostingPlatform } from '../../../utils/hosting-platform'
 import { isDemoMode } from '../../../utils/demo-mode'
 import { isShopOn } from '../../../utils/shop'
@@ -27,9 +28,10 @@ export default defineEventHandler(async (event) => {
   const planFeatures = getPlanAllowedFeatures(sitePlan)
   const features = intersectSiteFeatures(siteFeatures, planFeatures)
   // Matches requireSuperAdmin(): platform actions are only accepted on a site where the
-  // caller holds super_admin, so the super-admin UI is only shown there too.
-  const isSuperAdmin = siteRole?.role === 'super_admin'
+  // caller holds super_admin, and never on a member pool.
+  const isSuperAdmin = !isMemberPool() && siteRole?.role === 'super_admin'
   const effectiveRole = siteRole?.role ?? (hasAnySuperAdminGrant ? 'viewer' : null)
+  const isTeam = isTeamRole(effectiveRole)
   const requiresTwoFactorSetup = Boolean(
     siteId
     && effectiveRole
@@ -47,16 +49,16 @@ export default defineEventHandler(async (event) => {
     isSuperAdmin,
     requiresTwoFactorSetup,
     /** The Super Admin hosting-platform switch (hosting-platform.ts) — shows Plans/Usage. */
-    hostingPlatform,
+    hostingPlatform: isTeam ? hostingPlatform : false,
     /** The site's shop is on (shop.ts) — shows Products in the admin menu. */
     shop,
     /** The public demo (demo-mode.ts) — the admin shows a banner saying what's switched off. */
     demo: isDemoMode(event),
     /** Whether AI features are enabled and have a configured provider on this site. */
-    ai,
+    ai: isTeam ? ai : { available: false, reason: 'unconfigured' as const },
     /** Which optional admin modules are turned on for this site (plan ∩ Admin → Features). */
     features,
     /** Which optional admin modules are included in the site's hosting plan (`null` = all). */
-    planFeatures,
+    planFeatures: isTeam ? planFeatures : null,
   }
 })

@@ -199,7 +199,7 @@ watch(() => props.file?.id, () => { copied.value = false })
           <div class="shrink-0 space-y-2">
             <div
               class="relative w-48 h-48 rounded-lg overflow-hidden bg-gray-100 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 flex items-center justify-center group"
-              :class="isImage(file.mimeType) ? 'cursor-crosshair' : ''"
+              :class="isImage(file.mimeType) && canEdit ? 'cursor-crosshair' : ''"
             >
               <img
                 v-if="isImage(file.mimeType)"
@@ -208,7 +208,7 @@ watch(() => props.file?.id, () => { copied.value = false })
                 :alt="form.altText || file.originalName"
                 class="w-full h-full object-cover pointer-events-auto"
                 :style="{ objectPosition: `${form.focalX ?? 50}% ${form.focalY ?? 50}%` }"
-                @click="handleImageClick"
+                @click="canEdit && handleImageClick($event)"
               >
               <!-- Focal point crosshair — positioned in container, which matches object-cover coords 1:1 -->
               <div
@@ -334,8 +334,8 @@ watch(() => props.file?.id, () => { copied.value = false })
             </div>
             <div v-if="isImage(file.mimeType)" class="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-gray-800/50 px-2.5 py-1 rounded mt-2 border border-gray-100 dark:border-gray-800">
               <span v-if="form.focalX !== null && form.focalY !== null">Focal: {{ form.focalX }}%, {{ form.focalY }}%</span>
-              <span v-else class="italic text-gray-400">Click preview to set focal point</span>
-              <span class="flex items-center gap-1">
+              <span v-else class="italic text-gray-400">{{ canEdit ? 'Click preview to set focal point' : 'No focal point set' }}</span>
+              <span v-if="canEdit" class="flex items-center gap-1">
                 <UButton size="xs" variant="ghost" icon="i-lucide-sparkles" class="h-5 p-1" :loading="focalAiLoading" aria-label="Suggest focal point with AI" title="Suggest focal point with AI" @click="suggestFocalPoint" />
                 <UButton v-if="form.focalX !== null || form.focalY !== null" size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" class="h-5 p-1" aria-label="Reset focal point" @click="resetFocalPoint" />
               </span>
@@ -374,6 +374,7 @@ watch(() => props.file?.id, () => { copied.value = false })
         <UFormField label="Title / file name">
           <UInput
             :model-value="form.originalName"
+            :disabled="!canEdit"
             class="w-full"
             placeholder="File name…"
             @update:model-value="(v) => (form = { ...form, originalName: String(v) })"
@@ -384,12 +385,13 @@ watch(() => props.file?.id, () => { copied.value = false })
           <div class="flex gap-2">
             <UInput
               :model-value="form.altText"
+              :disabled="!canEdit"
               class="flex-1"
               placeholder="A descriptive alt text…"
               @update:model-value="(v) => (form = { ...form, altText: String(v) })"
             />
             <UButton
-              v-if="file?.mimeType?.startsWith('image/')"
+              v-if="canEdit && file?.mimeType?.startsWith('image/')"
               size="sm"
               variant="ghost"
               icon="i-lucide-sparkles"
@@ -403,6 +405,7 @@ watch(() => props.file?.id, () => { copied.value = false })
         <UFormField label="Caption">
           <UInput
             :model-value="form.caption"
+            :disabled="!canEdit"
             class="w-full"
             placeholder="Optional caption shown below the image…"
             @update:model-value="(v) => (form = { ...form, caption: String(v) })"
@@ -413,6 +416,7 @@ watch(() => props.file?.id, () => { copied.value = false })
           <USelect
             :model-value="form.folderId"
             :items="folderOptions"
+            :disabled="!canEdit"
             value-key="value"
             class="w-full"
             @update:model-value="(v) => (form = { ...form, folderId: v as string | null })"

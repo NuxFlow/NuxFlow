@@ -549,6 +549,36 @@ describe('live details for the pages it found', () => {
     await saveSetting(ev(), 'shop.enabled', false)
     expect(await chatLiveFacts(ev(), db(), SITE, { timezone: 'UTC', locale: 'en-GB' }, { ...settings, live: { events: false, products: true, appointments: false } }, [{ kind: 'content', id: productId, title: 'Big mug', path: '/big-mug' }])).toBe('')
   })
+
+  it('findPassages excludes unpublished or gated content items even when stale chatChunks exist', async () => {
+    const { findPassages } = await import('../../server/utils/chatbot')
+    const { chatNamespace } = await import('../../shared/lib/chatbot')
+    const { chatChunks, contentItems } = await import('@nuxflow/db/schema')
+    const gatedId = await seedContentItem(db(), SITE, pageType, { title: 'Members Secret', slug: 'members-secret', visibility: 'members', status: 'published' })
+    const draftId = await seedContentItem(db(), SITE, pageType, { title: 'Draft Secret', slug: 'draft-secret', visibility: 'public', status: 'draft' })
+    const publicId = await seedContentItem(db(), SITE, pageType, { title: 'Public Info', slug: 'public-info', visibility: 'public', status: 'published' })
+    const nowIso = new Date().toISOString()
+
+    await db().insert(chatChunks).values([
+      { id: 'chk-gated', siteId: SITE, sourceKind: 'content', sourceId: gatedId, n: 0, hash: 'h1', sourceUpdatedAt: nowIso, model: 'test-model', title: 'Members Secret', path: '/members-secret', text: 'Secret member perk' },
+      { id: 'chk-draft', siteId: SITE, sourceKind: 'content', sourceId: draftId, n: 0, hash: 'h2', sourceUpdatedAt: nowIso, model: 'test-model', title: 'Draft Secret', path: '/draft-secret', text: 'Unpublished draft' },
+      { id: 'chk-public', siteId: SITE, sourceKind: 'content', sourceId: publicId, n: 0, hash: 'h3', sourceUpdatedAt: nowIso, model: 'test-model', title: 'Public Info', path: '/public-info', text: 'Open to all' },
+    ])
+    const ns = chatNamespace(SITE)
+    await fakeIndex.upsert([
+      { id: 'chk-gated', namespace: ns },
+      { id: 'chk-draft', namespace: ns },
+      { id: 'chk-public', namespace: ns },
+    ])
+    const passages = await findPassages(ev(), SITE, 'What is secret?')
+    const returnedIds = passages.map(p => p.id)
+    expect(returnedIds).toContain(publicId)
+    expect(returnedIds).not.toContain(gatedId)
+    expect(returnedIds).not.toContain(draftId)
+    await fakeIndex.deleteByIds(['chk-gated', 'chk-draft', 'chk-public'])
+    await db().delete(chatChunks).where(eq(chatChunks.siteId, SITE))
+    await db().delete(contentItems).where(eq(contentItems.siteId, SITE))
+  })
 })
 
 describe('the chat.lead plugin hook', () => {

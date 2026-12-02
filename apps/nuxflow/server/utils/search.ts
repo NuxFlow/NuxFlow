@@ -193,7 +193,9 @@ export async function searchIndexPaged(
       INNER JOIN content_items ci ON ci.id = s.content_item_id AND ci.site_id = s.site_id
       INNER JOIN content_types ct ON ct.id = ci.type_id
       WHERE search_index MATCH ${match}
-        AND s.site_id = ${siteId}${typeFilter}${localeFilter}
+        AND s.site_id = ${siteId}
+        AND ci.status = 'published'
+        AND ci.visibility = 'public'${typeFilter}${localeFilter}
       ORDER BY rank
       LIMIT ${opts.limit}
       OFFSET ${offset}
@@ -204,7 +206,9 @@ export async function searchIndexPaged(
       INNER JOIN content_items ci ON ci.id = s.content_item_id AND ci.site_id = s.site_id
       INNER JOIN content_types ct ON ct.id = ci.type_id
       WHERE search_index MATCH ${match}
-        AND s.site_id = ${siteId}${typeFilter}${localeFilter}
+        AND s.site_id = ${siteId}
+        AND ci.status = 'published'
+        AND ci.visibility = 'public'${typeFilter}${localeFilter}
     `),
   ])
 

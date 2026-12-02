@@ -185,7 +185,13 @@ export default defineEventHandler(async (event) => {
   await purgeContentCache(event, { published: body.status === 'published', slugs: [body.slug], taxonomyTerms: await getTermRefsWithAncestors(db, siteId, termIds) })
 
   // A password or members-only page makes its library videos private (signed links only).
-  await makePageVideosPrivate(event, siteId, { content: body.content, visibility: deriveVisibilityFromSettings(body.settings) })
+  // Authors saving a draft can only flip videos they uploaded themselves.
+  await makePageVideosPrivate(
+    event,
+    siteId,
+    { content: body.content, visibility: deriveVisibilityFromSettings(body.settings) },
+    roleAtLeast(role, 'editor') ? undefined : { onlyUploadedBy: userId },
+  )
 
   // Index full TipTap/Canvas page text in FTS5 (triggers only have excerpt/SEO description).
   if (body.status === 'published' && deriveVisibilityFromSettings(body.settings) === 'public' && body.content) {

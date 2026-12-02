@@ -16,6 +16,7 @@ vi.mock('../../server/utils/db', () => ({
 const { default: previewLinkHandler } = await import('../../server/api/v1/content/[id]/preview-link.post')
 const { default: previewTokenHandler } = await import('../../server/api/preview/[token].get')
 const { default: pageHandler } = await import('../../server/api/public/pages/[...slug].get')
+const { default: patchContentHandler } = await import('../../server/api/v1/content/[id].patch')
 
 const SITE = 'site-preview-01'
 let authorId: string
@@ -103,5 +104,59 @@ describe('draft preview links', () => {
     await expect(
       (pageHandler as Handler)(pageRequest('upcoming-post', { [PREVIEW_COOKIE]: token })),
     ).rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  it('prevents an author from minting preview links for another author draft or published/gated pages', async () => {
+    const db = getCurrentTestDb()
+    const otherAuthorId = await seedUser(db, { email: 'other-author@preview.test' })
+    await seedRole(db, otherAuthorId, SITE, 'author')
+
+    const otherAuthorsDraft = await seedContentItem(db, SITE, typeId, {
+      authorId: otherAuthorId,
+      slug: 'someone-elses-draft',
+      title: 'Someone Else',
+      status: 'draft',
+      publishedAt: null,
+    })
+    await expect((previewLinkHandler as Handler)(createMockEvent({
+      siteId: SITE,
+      session: { user: { id: authorId, name: 'Author', email: 'author@preview.test' } },
+      params: { id: otherAuthorsDraft },
+      headers: { host: 'preview.localhost' },
+    }) as unknown as H3Event)).rejects.toMatchObject({ statusCode: 403 })
+
+    const publishedOwn = await seedContentItem(db, SITE, typeId, {
+      authorId,
+      slug: 'already-published',
+      title: 'Published',
+      status: 'published',
+    })
+    await expect((previewLinkHandler as Handler)(createMockEvent({
+      siteId: SITE,
+      session: { user: { id: authorId, name: 'Author', email: 'author@preview.test' } },
+      params: { id: publishedOwn },
+      headers: { host: 'preview.localhost' },
+    }) as unknown as H3Event)).rejects.toMatchObject({ statusCode: 403 })
+  })
+
+  it('clears previewToken and previewTokenExpiresAt when publishing or changing visibility', async () => {
+    const db = getCurrentTestDb()
+    const editorId = await seedUser(db, { email: 'editor@preview.test' })
+    await seedRole(db, editorId, SITE, 'editor')
+
+    await generateToken()
+    const before = await db.query.contentItems.findFirst({ where: eq(contentItems.id, draftId) })
+    expect(before?.previewToken).toBeTruthy()
+
+    await (patchContentHandler as Handler)(createMockEvent({
+      siteId: SITE,
+      session: { user: { id: editorId, name: 'Editor', email: 'editor@preview.test' } },
+      params: { id: draftId },
+      body: { status: 'published' },
+    }) as unknown as H3Event)
+
+    const after = await db.query.contentItems.findFirst({ where: eq(contentItems.id, draftId) })
+    expect(after?.previewToken).toBeNull()
+    expect(after?.previewTokenExpiresAt).toBeNull()
   })
 })

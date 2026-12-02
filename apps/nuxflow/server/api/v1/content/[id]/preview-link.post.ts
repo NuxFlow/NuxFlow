@@ -2,22 +2,23 @@ import { defineEventHandler, getRequestURL, getRouterParam } from 'h3'
 import { requireSiteId } from '../../../../utils/site-context'
 import { useDb } from '../../../../utils/db'
 import { contentItems } from '@nuxflow/db/schema'
-import { requireRole } from '../../../../utils/permissions'
+import { assertCanEditContentItem, requireRole } from '../../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../../utils/audit'
 import { getContentItemOrThrow } from '../../../../utils/content-queries'
 import { scopedById } from '../../../../utils/db-helpers'
-import { ulid } from 'ulid'
+import { bufferToHex } from '../../../../utils/buffer'
 
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'author')
+  const { userId, role } = await requireRole(event, 'author')
   const siteId = requireSiteId(event)
   const id = getRouterParam(event, 'id')!
 
   const db = useDb(event)
 
-  await getContentItemOrThrow(db, siteId, id, 'Content not found')
+  const item = await getContentItemOrThrow(db, siteId, id, 'Content not found')
+  assertCanEditContentItem(role, userId, item)
 
-  const token = ulid().toLowerCase()
+  const token = bufferToHex(crypto.getRandomValues(new Uint8Array(32)))
   const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString()
 
   const tokenUpdate = db

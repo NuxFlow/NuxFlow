@@ -4,7 +4,7 @@ import { useDb } from '../utils/db'
 import { waitUntil } from '../utils/cf-env'
 import { apiKeys, userSiteRoles } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
-import { isTeamRole, type Role } from '../utils/permissions'
+import { roleAtLeast, type Role } from '../utils/permissions'
 
 const LAST_USED_RESOLUTION_MS = 60 * 60_000
 
@@ -54,9 +54,9 @@ export default defineEventHandler(async (event) => {
   const roleRow = await db.query.userSiteRoles.findFirst({
     where: and(eq(userSiteRoles.userId, apiKey.userId), eq(userSiteRoles.siteId, siteId)),
   })
-  // A key whose owner has been moved down to `member` (a site visitor, not team) is
-  // revoked the same way: keys are issued by admins and act on the admin API.
-  if (!roleRow || !isTeamRole(roleRow.role as Role)) return
+  // A key whose owner has been moved down to `member` or `viewer` (neither may hold or
+  // manage API keys) is revoked the same way: keys act on behalf of author+ team roles.
+  if (!roleRow || !roleAtLeast(roleRow.role as Role, 'author')) return
 
   event.context.apiKeyUserId = apiKey.userId
   event.context.apiKeyRole = roleRow.role

@@ -2,6 +2,7 @@ import { defineEventHandler, getMethod, readBody, setHeader, setResponseStatus }
 import { useDb } from '../../utils/db'
 import { errorMessage } from '../../utils/errors'
 import { rateLimit } from '../../utils/rate-limit'
+import { hasStrongAuth, isStaff2faRequired } from '../../utils/two-factor-policy'
 import { listToolDescriptors, callTool } from '../../utils/mcp-tools'
 import { version } from '../../../package.json'
 
@@ -36,6 +37,9 @@ export default defineEventHandler(async (event) => {
 
   if (!apiKeyUserId || !siteId) {
     throw unauthorized('Unauthorized: A valid API Key in the Authorization header is required.')
+  }
+  if (apiKeyRole && await isStaff2faRequired(event, apiKeyRole) && !(await hasStrongAuth(useDb(event), apiKeyUserId))) {
+    throw forbidden('This site requires two-step sign-in or a passkey for staff. Set one up in your account settings.', { code: 'STAFF_2FA_REQUIRED' })
   }
 
   // One limit for every call, reads and writes alike — generous for one editor's client.

@@ -7,10 +7,12 @@ const route = useRoute()
 const { providers: socialProviders, has: hasProvider } = await useSocialProviders()
 const { isAccountsHost, onSiteDomain } = useAccounts()
 
+const redirectPath = computed(() => safeNextPath(route.query.redirect, '/account'))
+
 // Under central sign-in passwords are only ever set on the accounts origin (the server
 // already redirects /register there; this covers client-side navigation).
 if (onSiteDomain) {
-  await navigateTo(`/_nuxflow/auth/start?${new URLSearchParams({ return_to: '/account', intent: 'join' })}`, { external: true })
+  await navigateTo(`/_nuxflow/auth/start?${new URLSearchParams({ return_to: redirectPath.value, intent: 'join' })}`, { external: true })
 }
 
 const signInSocialAction = useSignIn('social')
@@ -48,9 +50,15 @@ const registrationEnabled = computed(() => isAccountsHost ? Boolean(site.value?.
 
 // After registering on the accounts origin: sign in, then continue into the site as a member.
 const joinPath = computed(() => `/authorize?${new URLSearchParams({ site: siteId.value, intent: 'join' })}`)
-const signInPath = computed(() => isAccountsHost && siteId.value
-  ? `/login?${new URLSearchParams({ site: siteId.value, next: joinPath.value })}`
-  : '/login')
+const nextPath = computed(() => typeof route.query.next === 'string' ? safeNextPath(route.query.next, joinPath.value) : joinPath.value)
+const signInPath = computed(() => {
+  if (isAccountsHost && siteId.value) {
+    return `/login?${new URLSearchParams({ site: siteId.value, next: nextPath.value })}`
+  }
+  return typeof route.query.redirect === 'string'
+    ? `/login?${new URLSearchParams({ redirect: redirectPath.value })}`
+    : '/login'
+})
 
 const SOCIAL_ERROR_MESSAGES: Record<string, string> = {
   'account_not_linked': 'This social account is already linked to an existing user. Please sign in instead.',
@@ -96,7 +104,7 @@ async function signInSocial(provider: 'google' | 'github') {
   // A new social account isn't a member of anything yet — continue into the site's join step.
   // On a site's own domain the new account becomes a member there (social-sign-up.ts), whose
   // page is /account.
-  await signInSocialAction.execute({ provider, callbackURL: isAccountsHost && siteId.value ? joinPath.value : '/account' })
+  await signInSocialAction.execute({ provider, callbackURL: isAccountsHost && siteId.value ? nextPath.value : redirectPath.value })
 }
 </script>
 

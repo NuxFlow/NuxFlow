@@ -5,6 +5,7 @@ useHead({ title: 'Videos' })
 
 
 const { run, isRunning } = useAdminAction()
+const { can } = useSiteRole()
 const fileInput = ref<HTMLInputElement>()
 
 // Check Stream credentials before showing upload controls
@@ -209,7 +210,7 @@ function playVideo(video: VideoAsset) {
     >
       <template #description>
         Video uploads are disabled until you add your Account ID and Stream API token.
-        <NuxtLink to="/admin/settings?tab=Media" class="underline font-medium ml-1">Go to Settings → Media</NuxtLink> to set them up.
+        <template v-if="can('admin')"><NuxtLink to="/admin/settings?tab=Media" class="underline font-medium ml-1">Go to Settings → Media</NuxtLink> to set them up.</template>
       </template>
     </UAlert>
     <p v-else-if="streamStatus?.account === 'platform' && streamStatus.minutesLeft != null" class="text-sm text-gray-500 dark:text-gray-400">
@@ -309,7 +310,7 @@ function playVideo(video: VideoAsset) {
         <template v-else-if="planMessage">
           You can still show YouTube and Vimeo videos with the Video block on any page.
         </template>
-        <template v-else>
+        <template v-else-if="can('admin')">
           Add your Account ID and Stream API token in
           <NuxtLink to="/admin/settings?tab=Media" class="underline">Settings → Media</NuxtLink>
           to enable video uploads.
@@ -324,7 +325,7 @@ function playVideo(video: VideoAsset) {
           Upload first video
         </UButton>
         <UButton
-          v-else-if="!streamConfigured && !planMessage"
+          v-else-if="!streamConfigured && !planMessage && can('admin')"
           icon="i-lucide-settings"
           variant="soft"
           to="/admin/settings?tab=Media"
@@ -348,6 +349,7 @@ function playVideo(video: VideoAsset) {
       :video="selectedVideo"
       :saving="savingDetail"
       :deleting="deletingDetail"
+      :can-edit="can('editor')"
       @save="saveDetail"
       @delete="deleteVideo"
     />

@@ -2,7 +2,7 @@ import { defineEventHandler, getRouterParam } from 'h3'
 import { and, eq } from 'drizzle-orm'
 import { contentRevisions, users, type RevisionKind } from '@nuxflow/db/schema'
 import { useDb } from '../../../../../../utils/db'
-import { requireAuth } from '../../../../../../utils/permissions'
+import { requireAuth, roleAtLeast } from '../../../../../../utils/permissions'
 import { getContentItemOrThrow } from '../../../../../../utils/content-queries'
 import { requireSiteId } from '../../../../../../utils/site-context'
 import { getContentTermIds } from '../../../../../../utils/taxonomy'
@@ -14,7 +14,8 @@ import type { RevisionDetail } from '../../../../../../../shared/lib/editor-type
  * current state so the editor's Preview & Diff modal can compare them side by side.
  */
 export default defineEventHandler(async (event) => {
-  await requireAuth(event)
+  const { role } = await requireAuth(event)
+  const includeEmail = roleAtLeast(role, 'admin')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const id = getRouterParam(event, 'id')!
@@ -58,7 +59,7 @@ export default defineEventHandler(async (event) => {
     createdAt: revRow.createdAt,
     authorId: revRow.authorId,
     authorName: revRow.authorName ?? null,
-    authorEmail: revRow.authorEmail ?? null,
+    authorEmail: includeEmail ? (revRow.authorEmail ?? null) : null,
     content: revRow.content,
     snapshot: revRow.snapshot ?? null,
     termNames,

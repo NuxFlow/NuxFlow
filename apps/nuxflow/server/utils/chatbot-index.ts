@@ -253,13 +253,23 @@ export interface ChatIndexCandidate {
 }
 
 /** The fingerprint compared with the stamp: index model, filter, and each kind's count + newest edit. */
-export function chatIndexStamp(model: string, settings: ChatbotSettings, content: { n: number; latest: string | null } | undefined, knowledge: { n: number; latest: string | null } | undefined): string {
+export function chatIndexStamp(model: string, settings: ChatbotSettings, content: { n: number; latest: string | null } | undefined, knowledge: { n: number; latest: string | null } | undefined, noindexSig = ''): string {
   return [
     model,
     [...settings.contentTypes].sort().join(','),
     `${content?.n ?? 0}:${content?.latest ?? ''}`,
     `${knowledge?.n ?? 0}:${knowledge?.latest ?? ''}`,
+    ...(noindexSig ? [noindexSig] : []),
   ].join('|')
+}
+
+function noindexSignature(rows: { key: string; value: unknown }[]): string {
+  if (!rows.length) return ''
+  return rows
+    .slice()
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map(r => `${r.key}=${JSON.stringify(r.value)}`)
+    .join(';')
 }
 
 /** Enabled sites whose pages or knowledge changed since their last complete sync. */
@@ -274,7 +284,7 @@ export async function sitesNeedingChatIndex(event: H3Event, db: Db): Promise<Cha
   if (!settingRows.length) return []
 
   const enabledIds = settingRows.map(r => r.siteId)
-  const [siteRows, stampRows, contentRows, knowledgeRows] = await Promise.all([
+  const [siteRows, stampRows, contentRows, knowledgeRows, noindexRows] = await Promise.all([
     db.select({ id: sites.id, domain: sites.domain, status: sites.status, moveState: sites.moveState }).from(sites).where(inArray(sites.id, enabledIds)),
     db.select({ siteId: siteSettings.siteId, value: siteSettings.value }).from(siteSettings)
       .where(and(eq(siteSettings.key, CHATBOT_INDEX_STAMP_KEY), inArray(siteSettings.siteId, enabledIds))),
@@ -286,11 +296,18 @@ export async function sitesNeedingChatIndex(event: H3Event, db: Db): Promise<Cha
       .from(chatKnowledge)
       .where(inArray(chatKnowledge.siteId, enabledIds))
       .groupBy(chatKnowledge.siteId),
+    db.select({ siteId: siteSettings.siteId, key: siteSettings.key, value: siteSettings.value })
+      .from(siteSettings)
+      .where(and(inArray(siteSettings.siteId, enabledIds), inArray(siteSettings.key, ['seo.noindex', 'seo.noindex_content_types']))),
   ])
   const settingsBy = new Map(settingRows.map(r => [r.siteId, parseChatbotSettings(r.value)]))
   const stampBy = new Map(stampRows.map(r => [r.siteId, String(r.value ?? '')]))
   const contentBy = new Map(contentRows.map(r => [r.siteId, r]))
   const knowledgeBy = new Map(knowledgeRows.map(r => [r.siteId, r]))
+  const noindexBy = new Map<string, { key: string; value: unknown }[]>()
+  for (const r of noindexRows) {
+    noindexBy.set(r.siteId, [...(noindexBy.get(r.siteId) ?? []), { key: r.key, value: r.value }])
+  }
 
   const out: ChatIndexCandidate[] = []
   for (const site of siteRows) {
@@ -298,7 +315,7 @@ export async function sitesNeedingChatIndex(event: H3Event, db: Db): Promise<Cha
     if (site.status === 'suspended' || !isServedCopy(site.moveState)) continue
     const settings = settingsBy.get(site.id)
     if (!settings?.enabled) continue
-    const stamp = chatIndexStamp(info.model.id, settings, contentBy.get(site.id), knowledgeBy.get(site.id))
+    const stamp = chatIndexStamp(info.model.id, settings, contentBy.get(site.id), knowledgeBy.get(site.id), noindexSignature(noindexBy.get(site.id) ?? []))
     if (stampBy.get(site.id) === stamp) continue
     if (!(await chatbotIncluded(db, site.id))) continue
     out.push({ siteId: site.id, domain: site.domain, settings, stamp })
@@ -310,13 +327,15 @@ export async function sitesNeedingChatIndex(event: H3Event, db: Db): Promise<Cha
 export async function currentChatIndexStamp(event: H3Event, db: Db, siteId: string, settings: ChatbotSettings): Promise<string | null> {
   const info = await getSearchIndexInfo(event)
   if (!info?.model) return null
-  const [[content], [knowledge]] = await Promise.all([
+  const [[content], [knowledge], noindexRows] = await Promise.all([
     db.select({ n: sql<number>`count(*)`, latest: sql<string | null>`max(${contentItems.updatedAt})` }).from(contentItems)
       .where(and(eq(contentItems.siteId, siteId), eq(contentItems.status, 'published'), eq(contentItems.visibility, 'public'))),
     db.select({ n: sql<number>`count(*)`, latest: sql<string | null>`max(${chatKnowledge.updatedAt})` }).from(chatKnowledge)
       .where(eq(chatKnowledge.siteId, siteId)),
+    db.select({ key: siteSettings.key, value: siteSettings.value }).from(siteSettings)
+      .where(and(eq(siteSettings.siteId, siteId), inArray(siteSettings.key, ['seo.noindex', 'seo.noindex_content_types']))),
   ])
-  return chatIndexStamp(info.model.id, settings, content, knowledge)
+  return chatIndexStamp(info.model.id, settings, content, knowledge, noindexSignature(noindexRows))
 }
 
 /** For Admin → Chatbot: how much of the site the bot has learnt. */

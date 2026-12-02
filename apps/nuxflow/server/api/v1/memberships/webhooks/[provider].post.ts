@@ -168,14 +168,38 @@ async function handleLemonSqueezyWebhook(event: H3Event, rawBody: string) {
   const eventName = payload.meta.event_name
   const sub = payload.data
 
-  if (['subscription_created', 'subscription_updated', 'subscription_resumed'].includes(eventName)) {
+  if (['subscription_created', 'subscription_updated', 'subscription_resumed', 'subscription_cancelled', 'subscription_expired'].includes(eventName)) {
     const statusMap: Record<string, 'active' | 'cancelled' | 'past_due' | 'trialing' | 'unpaid'> = {
       ...STATUS_MAP_ACTIVE_TRIAL_PASTDUE_UNPAID, on_trial: 'trialing', cancelled: 'cancelled', expired: 'cancelled', paused: 'past_due',
     }
     // Re-fetch current state — LS gives no delivery-order guarantee across webhook events
-    // either; trusting the embedded payload risks the same stale-reactivation window
-    // described in the Stripe handler above.
+    // and no timestamp on webhooks, so trusting the embedded payload risks stale reactivation
+    // or replay of an old subscription_cancelled event.
     const fresh = await ls.getSubscription(sub.id)
+    const periodEnd = fresh.attributes.renews_at ?? fresh.attributes.ends_at ?? fresh.attributes.trial_ends_at ?? undefined
+    if (fresh.attributes.status === 'expired') {
+      await cancelSubscriptionFromWebhook(event, { provider: 'lemonsqueezy', providerSubscriptionId: fresh.id })
+      return
+    }
+    if (fresh.attributes.status === 'cancelled') {
+      const stillInPeriod = Boolean(fresh.attributes.ends_at && new Date(fresh.attributes.ends_at).getTime() > Date.now())
+      if (!stillInPeriod) {
+        await cancelSubscriptionFromWebhook(event, { provider: 'lemonsqueezy', providerSubscriptionId: fresh.id })
+        return
+      }
+      await upsertSubscriptionFromWebhook(event, {
+        provider: 'lemonsqueezy',
+        userId,
+        providerSubscriptionId: fresh.id,
+        providerCustomerId: String(fresh.attributes.customer_id),
+        status: 'active',
+        tierLookupId: String(fresh.attributes.variant_id),
+        currentPeriodEnd: fresh.attributes.ends_at ?? undefined,
+        cancelAtPeriodEnd: true,
+        pushOnActivation: false,
+      })
+      return
+    }
     await upsertSubscriptionFromWebhook(event, {
       provider: 'lemonsqueezy',
       userId,
@@ -183,11 +207,10 @@ async function handleLemonSqueezyWebhook(event: H3Event, rawBody: string) {
       providerCustomerId: String(fresh.attributes.customer_id),
       status: statusMap[fresh.attributes.status] ?? 'past_due',
       tierLookupId: String(fresh.attributes.variant_id),
-      currentPeriodEnd: fresh.attributes.renews_at ?? undefined,
+      currentPeriodEnd: periodEnd,
+      cancelAtPeriodEnd: false,
       pushOnActivation: eventName === 'subscription_created',
     })
-  } else if (['subscription_cancelled', 'subscription_expired'].includes(eventName)) {
-    await cancelSubscriptionFromWebhook(event, { provider: 'lemonsqueezy', providerSubscriptionId: sub.id })
   }
 }
 

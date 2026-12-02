@@ -16,7 +16,7 @@ import { publicSubmissionData } from './form-files'
 import { fetchBytesCapped } from './bounded-fetch'
 import { errorMessage } from './errors'
 import { base64ToBytes } from '../../shared/lib/base64'
-import { toolJsonResult, parseToolArgs, toolRoleError, textResult, type McpToolContext, type McpToolDefinition, type McpToolResult } from './mcp-common'
+import { apiKeyRoleAtLeast, toolJsonResult, parseToolArgs, toolRoleError, textResult, type McpToolContext, type McpToolDefinition, type McpToolResult } from './mcp-common'
 
 // MCP tools for the rest of a site beyond its content (mcp-tools.ts): the media library,
 // menus, redirects and form submissions. Each mirrors its admin REST route's role floor,
@@ -314,9 +314,12 @@ async function updateMedia(args: unknown, ctx: McpToolContext): Promise<McpToolR
   if (!Object.keys(changes).length) return textResult('Error: Nothing to change — give altText, caption, focalX or focalY.')
   const existing = await ctx.db.query.media.findFirst({
     where: and(eq(media.id, id), eq(media.siteId, ctx.siteId)),
-    columns: { altText: true, caption: true, focalX: true, focalY: true },
+    columns: { altText: true, caption: true, focalX: true, focalY: true, uploadedBy: true },
   })
   if (!existing) return textResult(`Error: Media file "${id}" not found.`)
+  if (!apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor') && existing.uploadedBy !== ctx.apiKeyUserId) {
+    return textResult('Error: Only an editor can update media uploaded by someone else.')
+  }
   const update = ctx.db.update(media).set(changes).where(scopedById(media.id, id, media.siteId, ctx.siteId))
   await batchWithAudit(ctx.db, [update], buildAuditLogInsert(ctx.event, ctx.apiKeyUserId, {
     action: 'update', resource: 'media', resourceId: id, before: existing, after: changes,

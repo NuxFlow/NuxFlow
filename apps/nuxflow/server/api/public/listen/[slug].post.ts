@@ -1,7 +1,7 @@
 import { defineEventHandler, getRouterParam, setHeader } from 'h3'
 import { createWorkersAI } from 'workers-ai-provider'
 import { generateSpeech } from 'ai'
-import { useReplicaDb } from '../../../utils/db'
+import { useDb } from '../../../utils/db'
 import { getCfBindings, getWorkersAiBinding, waitUntil } from '../../../utils/cf-env'
 import { sha256Hex } from '../../../utils/buffer'
 import { callAiOrThrow } from '../../../utils/ai-sdk'
@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
   const slug = getRouterParam(event, 'slug')!
 
-  const db = useReplicaDb(event)
+  const db = useDb(event)
   const listenSetting = await db.query.siteSettings.findFirst({
     where: and(eq(siteSettings.siteId, siteId), eq(siteSettings.key, 'frontend.show_listen')),
     columns: { value: true },

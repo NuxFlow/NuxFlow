@@ -36,7 +36,7 @@ const toast = useToast()
 
 async function subscribe(tierId: string) {
   if (!loggedIn.value) {
-    window.location.href = `/register?redirect=${encodeURIComponent(window.location.pathname)}`
+    window.location.href = `/register?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`
     return
   }
   loading.value = tierId

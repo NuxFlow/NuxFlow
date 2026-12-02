@@ -280,3 +280,59 @@ describe('POST /api/v1/users — reports whether the invitation email went out',
     expect(res.emailDelivery.sent).toBe(false)
   })
 })
+
+describe('PATCH /api/v1/users/:id — unclaimed promotion & API key cleanup', () => {
+  it('promotes an unclaimed member via pending invitation instead of granting staff role directly, and deletes API keys on demotion', async () => {
+    const db = getCurrentTestDb()
+    const { apiKeys } = await import('@nuxflow/db/schema')
+    const { default: patchUser } = await import('../../server/api/v1/users/[id].patch')
+
+    const memberId = await seedUser(db, { email: 'unclaimed-member@invite.test', emailVerified: false })
+    await seedRole(db, memberId, SITE, 'member')
+
+    const promoteEv = createMockEvent({
+      siteId: SITE,
+      session: { user: { id: adminId, name: 'Admin', email: 'admin@invite.test' } },
+      params: { id: memberId },
+      body: { role: 'editor' },
+    }) as unknown as H3Event
+    const res = await (patchUser as Handler)(promoteEv) as { pendingInvitation?: boolean; success?: boolean }
+    expect(res.pendingInvitation).toBe(true)
+
+    const roleRow = await db.query.userSiteRoles.findFirst({
+      where: and(eq(userSiteRoles.userId, memberId), eq(userSiteRoles.siteId, SITE)),
+    })
+    expect(roleRow?.role).toBe('member')
+
+    const inv = await db.query.siteInvitations.findFirst({
+      where: and(eq(siteInvitations.userId, memberId), eq(siteInvitations.siteId, SITE)),
+    })
+    expect(inv?.role).toBe('editor')
+
+    // Demoting a verified staff user to viewer deletes their site API keys.
+    const staffId = await seedUser(db, { email: 'staff-with-key@invite.test', emailVerified: true })
+    await seedRole(db, staffId, SITE, 'editor')
+    await db.insert(apiKeys).values({
+      id: ulid(),
+      siteId: SITE,
+      userId: staffId,
+      name: 'Test Key',
+      keyHash: 'hash-1',
+      keyPrefix: 'nxf_1234',
+      scopes: ['read:content'],
+    })
+
+    const demoteEv = createMockEvent({
+      siteId: SITE,
+      session: { user: { id: adminId, name: 'Admin', email: 'admin@invite.test' } },
+      params: { id: staffId },
+      body: { role: 'viewer' },
+    }) as unknown as H3Event
+    await (patchUser as Handler)(demoteEv)
+
+    const remainingKeys = await db.query.apiKeys.findMany({
+      where: and(eq(apiKeys.siteId, SITE), eq(apiKeys.userId, staffId)),
+    })
+    expect(remainingKeys).toHaveLength(0)
+  })
+})

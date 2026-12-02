@@ -40,6 +40,6 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // (useAccounts().reauthUrl()).
   const reauth = to.path === '/login' && to.query.reauth === '1'
   if (user.value && !reauth && (to.path === '/login' || to.path === '/register') && !useAccounts().isAccountsHost) {
-    return navigateTo('/admin')
+    return navigateTo(typeof to.query.redirect === 'string' ? safeNextPath(to.query.redirect, '/account') : '/admin')
   }
 })

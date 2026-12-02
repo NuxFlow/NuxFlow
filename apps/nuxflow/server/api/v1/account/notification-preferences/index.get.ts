@@ -2,7 +2,7 @@ import { defineEventHandler } from 'h3'
 import { and, eq } from 'drizzle-orm'
 import { notificationPreferences } from '@nuxflow/db/schema'
 import { useDb } from '../../../../utils/db'
-import { requireSiteUser, roleAtLeast } from '../../../../utils/permissions'
+import { isTeamRole, requireSiteUser, roleAtLeast } from '../../../../utils/permissions'
 import { NOTIFICATION_TYPES } from '../../../../utils/notify'
 import { requireSiteId } from '../../../../utils/site-context'
 import type { NotificationPreferencesResponse } from '../../../../../shared/lib/accounts-types'
@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     preferences: Object.entries(NOTIFICATION_TYPES)
-      .filter(([, def]) => !def.minRole || roleAtLeast(role, def.minRole))
+      .filter(([, def]) => !def.minRole || (def.minRole === 'member' ? roleAtLeast(role, def.minRole) : (isTeamRole(role) && roleAtLeast(role, def.minRole))))
       .map(([type, def]) => ({
         type,
         label: def.label,

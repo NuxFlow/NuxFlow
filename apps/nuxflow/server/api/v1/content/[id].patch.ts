@@ -142,6 +142,28 @@ export default defineEventHandler(async (event) => {
   if (updateFields.settings !== undefined || pagePassword) {
     updateFields.settings = await resolvePageSettings(updateFields.settings, existing.settings as Record<string, unknown> | null, pagePassword)
   }
+
+  // Translations inherit gating (visibility, settings.access, settings.passwordHash) from
+  // their source item so rotating a password or restricting a page cannot leave an
+  // ungated or old-password-protected translation behind.
+  const effectiveSourceId = updateFields.sourceItemId !== undefined ? updateFields.sourceItemId : existing.sourceItemId
+  let lockedSourceVisibility: 'public' | 'private' | 'members' | 'password' | undefined
+  if (effectiveSourceId) {
+    const sourceItem = await db.query.contentItems.findFirst({
+      where: and(eq(contentItems.id, effectiveSourceId), eq(contentItems.siteId, siteId)),
+      columns: { visibility: true, settings: true },
+    })
+    if (sourceItem) {
+      lockedSourceVisibility = sourceItem.visibility as 'public' | 'private' | 'members' | 'password'
+      const sourceSettings = (sourceItem.settings as Record<string, unknown> | null) ?? {}
+      const baseSettings = { ...((updateFields.settings ?? existing.settings ?? {}) as Record<string, unknown>) }
+      if (sourceSettings.access !== undefined) baseSettings.access = sourceSettings.access
+      else delete baseSettings.access
+      if (typeof sourceSettings.passwordHash === 'string') baseSettings.passwordHash = sourceSettings.passwordHash
+      else delete baseSettings.passwordHash
+      updateFields.settings = baseSettings
+    }
+  }
   if (expectedVersion !== undefined && existing.version !== expectedVersion) {
     throw conflict('Content has been modified since you last loaded it', { currentVersion: existing.version })
   }
@@ -166,9 +188,10 @@ export default defineEventHandler(async (event) => {
   // `settings.access` (the editor's "Content access" control) is the source of truth for
   // gating; `visibility` is what the public gate actually checks, so keep it derived from
   // settings on every write that touches settings — never left stale at its 'public' default.
-  const visibility = updateFields.settings !== undefined
-    ? deriveVisibilityFromSettings(updateFields.settings)
-    : undefined
+  const visibility = lockedSourceVisibility
+    ?? (updateFields.settings !== undefined
+      ? deriveVisibilityFromSettings(updateFields.settings)
+      : undefined)
 
   // A save that changes nothing (the editor sends the whole form on every autosave) ends
   // here: no write, no version bump, and above all no cache purge — on a published item
@@ -198,10 +221,18 @@ export default defineEventHandler(async (event) => {
     metadataChanged,
   })
 
+  const nextStatusForPreview = updateFields.status ?? existing.status
+  const shouldClearPreview = Boolean(
+    pagePassword
+    || visibilityChanged
+    || (nextStatusForPreview !== existing.status && (nextStatusForPreview === 'published' || nextStatusForPreview === 'archived')),
+  )
+
   const itemUpdate = db.update(contentItems)
     .set({
       ...updateFields,
       ...(visibility !== undefined ? { visibility } : {}),
+      ...(shouldClearPreview ? { previewToken: null, previewTokenExpiresAt: null } : {}),
       version: nextVersion,
       updatedAt: sql`(datetime('now'))`,
       publishedAt: updateFields.publishedAt !== undefined
@@ -216,8 +247,8 @@ export default defineEventHandler(async (event) => {
     action: auditAction('update', aiAssist),
     resource: 'content_item',
     resourceId: id,
-    before: existing,
-    after: { ...updateFields, ...aiAuditDetails(aiAssist), ...(termsChanged ? { termIds: nextTermIds } : {}), ...(productChanged ? { product: productInput } : {}) },
+    before: redactSensitiveItemFields(existing),
+    after: redactSensitiveItemFields({ ...updateFields, ...aiAuditDetails(aiAssist), ...(termsChanged ? { termIds: nextTermIds } : {}), ...(productChanged ? { product: productInput } : {}) }),
   })
 
   // One D1 round trip instead of three — none of these writes depend on
@@ -238,6 +269,56 @@ export default defineEventHandler(async (event) => {
   if (productChanged) writes.push(...productPlan!.statements)
   await batchWithAudit(db, writes, auditInsert)
   if (productPlan?.filesToDelete.length) await deleteShopFiles(event, productPlan.filesToDelete)
+
+  // When an original page's gating or password changes, propagate visibility, access,
+  // and passwordHash to all its translations so password rotation and gating apply uniformly.
+  const accessChanged = visibilityChanged || Boolean(pagePassword) || (
+    updateFields.settings !== undefined
+    && (updateFields.settings as Record<string, unknown>).access !== (existing.settings as Record<string, unknown> | null)?.access
+  )
+  if (!effectiveSourceId && accessChanged) {
+    const nextSettings = (updateFields.settings ?? existing.settings ?? {}) as Record<string, unknown>
+    const nextVis = visibility ?? existing.visibility
+    const translations = await db.query.contentItems.findMany({
+      where: and(eq(contentItems.siteId, siteId), eq(contentItems.sourceItemId, id)),
+      columns: { id: true, title: true, content: true, excerpt: true, seoDescription: true, status: true, settings: true },
+    })
+    for (const tr of translations) {
+      const trSettings = { ...((tr.settings as Record<string, unknown> | null) ?? {}) }
+      if (nextSettings.access !== undefined) trSettings.access = nextSettings.access
+      else delete trSettings.access
+      if (typeof nextSettings.passwordHash === 'string') trSettings.passwordHash = nextSettings.passwordHash
+      else delete trSettings.passwordHash
+      await db.update(contentItems)
+        .set({
+          visibility: nextVis,
+          settings: trSettings,
+          previewToken: null,
+          previewTokenExpiresAt: null,
+          updatedAt: sql`(datetime('now'))`,
+        })
+        .where(scopedById(contentItems.id, tr.id, contentItems.siteId, siteId))
+      await syncSearchIndex(db, {
+        id: tr.id,
+        siteId,
+        title: tr.title,
+        content: tr.content,
+        excerpt: tr.excerpt,
+        seoDescription: tr.seoDescription,
+        status: tr.status,
+        visibility: nextVis,
+      })
+      waitUntil(event, upsertContentEmbedding(event, {
+        contentItemId: tr.id,
+        siteId,
+        title: tr.title,
+        excerpt: tr.excerpt,
+        seoDescription: tr.seoDescription,
+        status: tr.status,
+        visibility: nextVis,
+      }))
+    }
+  }
 
   // Publishing a translation retires any other live one in its language (an AI
   // re-translation of a live page is a separate draft until this moment).
@@ -314,7 +395,12 @@ export default defineEventHandler(async (event) => {
   // A password or members-only page makes its library videos private (signed links only),
   // or a forwarded video address would get round the page's gate.
   if (contentChanged || visibilityChanged) {
-    await makePageVideosPrivate(event, siteId, { content: updateFields.content !== undefined ? updateFields.content : existing.content, visibility: nextVisibility })
+    await makePageVideosPrivate(
+      event,
+      siteId,
+      { content: updateFields.content !== undefined ? updateFields.content : existing.content, visibility: nextVisibility },
+      roleAtLeast(role, 'editor') ? undefined : { onlyUploadedBy: userId },
+    )
   }
 
   // More places (or RSVPs switched on) can let people in off the waitlist.
@@ -357,4 +443,15 @@ function sameStoredValue(next: unknown, stored: unknown): boolean {
   if (next == null || stored == null) return next == null && stored == null
   if (typeof next === 'object' || typeof stored === 'object') return JSON.stringify(next) === JSON.stringify(stored)
   return next === stored
+}
+
+function redactSensitiveItemFields<T extends Record<string, unknown>>(obj: T): T {
+  const copy: Record<string, unknown> = { ...obj }
+  if ('previewToken' in copy) copy.previewToken = copy.previewToken ? '[redacted]' : null
+  if (copy.settings && typeof copy.settings === 'object') {
+    const s = { ...(copy.settings as Record<string, unknown>) }
+    if ('passwordHash' in s) s.passwordHash = '[redacted]'
+    copy.settings = s
+  }
+  return copy as T
 }

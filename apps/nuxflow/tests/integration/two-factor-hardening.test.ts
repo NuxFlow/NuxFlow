@@ -32,7 +32,8 @@ const { default: resetTwoFactor } = await import('../../server/api/v1/users/[id]
 const { default: listUsers } = await import('../../server/api/v1/users/index.get')
 const { default: getMe } = await import('../../server/api/v1/users/me.get')
 const { default: patchSettings } = await import('../../server/api/v1/settings/index.patch')
-const { requireAuth } = await import('../../server/utils/permissions')
+const { requireAuth, requireSuperAdmin } = await import('../../server/utils/permissions')
+const { isSiteStaff } = await import('../../server/utils/page-password')
 const { clearSettingsCache } = await import('../../server/utils/settings')
 
 const SITE = 'site-2fa-01'
@@ -146,5 +147,34 @@ describe('GET /api/v1/users security flags', () => {
     expect(list.find(u => u.id === adminId)).toMatchObject({ twoFactorEnabled: true, hasPasskey: false })
     expect(list.find(u => u.id === editorId)).toMatchObject({ twoFactorEnabled: false, hasPasskey: true })
     expect(list.find(u => u.id === authorId)).toMatchObject({ twoFactorEnabled: false, hasPasskey: false })
+  })
+})
+
+describe('requireSuperAdmin and isSiteStaff 2FA / pool hardening', () => {
+  it('requireSuperAdmin rejects when running on a member pool (CONTROL_PLANE bound)', async () => {
+    const poolEvent = ev(superAdminId) as unknown as { context: Record<string, unknown> }
+    poolEvent.context.cloudflare = { env: { CONTROL_PLANE: {} } }
+    await expect(requireSuperAdmin(poolEvent as unknown as H3Event)).rejects.toMatchObject({ statusCode: 403 })
+  })
+
+  it('requireSuperAdmin enforces STAFF_2FA_REQUIRED when super admin lacks 2FA or passkey', async () => {
+    const db = getCurrentTestDb()
+    const no2faSuperId = await seedUser(db, { email: 'no2fa-super@tfa.test' })
+    await seedRole(db, no2faSuperId, SITE, 'super_admin')
+    // Enable auth.require_staff_2fa via adminId (who has 2FA).
+    await (patchSettings as Handler)(ev(adminId, { body: { settings: { 'auth.require_staff_2fa': 'true' } } }))
+    await expect(requireSuperAdmin(ev(no2faSuperId))).rejects.toMatchObject({
+      statusCode: 403,
+      data: { code: 'STAFF_2FA_REQUIRED' },
+    })
+  })
+
+  it('isSiteStaff returns false when auth.require_staff_2fa is on and editor+ lacks 2FA/passkey', async () => {
+    const db = getCurrentTestDb()
+    const no2faEditorId = await seedUser(db, { email: 'no2fa-editor@tfa.test' })
+    await seedRole(db, no2faEditorId, SITE, 'editor')
+    await (patchSettings as Handler)(ev(adminId, { body: { settings: { 'auth.require_staff_2fa': 'true' } } }))
+    expect(await isSiteStaff(ev(no2faEditorId), SITE)).toBe(false)
+    expect(await isSiteStaff(ev(editorId), SITE)).toBe(true)
   })
 })

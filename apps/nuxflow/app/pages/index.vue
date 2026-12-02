@@ -41,9 +41,10 @@ const requestOrigin = useRequestURL().origin
 const homeImage = computed(() => absolutize(page.value?.ogImage, requestOrigin) || seo.value?.ogImage || undefined)
 
 useHead({
-  title: homeTitle,
+  title: computed(() => (homepageGated.value ? undefined : homeTitle.value)),
   titleTemplate: null,
   link: computed(() => {
+    if (homepageGated.value) return []
     const links: HeadLink[] = []
     if (homeUrl.value) links.push({ rel: 'canonical' as const, href: homeUrl.value })
     const alternates = page.value?.alternates ?? []
@@ -55,7 +56,7 @@ useHead({
     return links
   }),
   script: computed(() => {
-    if (!homeUrl.value) return []
+    if (homepageGated.value || !homeUrl.value) return []
     return buildPageJsonLd({
       title: homeTitle.value,
       description: homeDesc.value,
@@ -72,8 +73,8 @@ useHead({
 })
 
 useSeoMeta({
-  description: homeDesc,
-  robots: computed(() => page.value?.robots ?? undefined),
+  description: computed(() => (homepageGated.value ? undefined : homeDesc.value)),
+  robots: computed(() => (homepageGated.value ? 'noindex,nofollow' : page.value?.robots ?? undefined)),
   ogTitle: homeTitle,
   ogDescription: homeDesc,
   ogType: 'website',

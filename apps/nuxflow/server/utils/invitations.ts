@@ -40,16 +40,28 @@ export function pendingInvitationInsert(
  * every session on reset too, and onPasswordReset drops passkeys for an unverified
  * account). Returns the site ids that gained a role.
  */
-export async function activatePendingInvitations(db: Db, userId: string): Promise<string[]> {
+export async function activatePendingInvitations(db: Db, userId: string, credentialUpdatedAt?: string | null): Promise<string[]> {
   const now = new Date().toISOString()
   const pending = await db.query.siteInvitations.findMany({
     where: (i, { and, eq, gt }) => and(eq(i.userId, userId), gt(i.expiresAt, now)),
   })
+  const activated: string[] = []
   for (const inv of pending) {
+    // When credentialUpdatedAt is supplied (member-pool sign-in), require the password to
+    // have been updated at or after the invitation was issued so a pre-registered attacker
+    // cannot activate an invite merely because the victim clicked a verification link.
+    if (credentialUpdatedAt && credentialUpdatedAt < inv.createdAt) continue
     await db.insert(userSiteRoles)
       .values({ id: ulid(), userId, siteId: inv.siteId, role: inv.role })
-      .onConflictDoNothing()
+      .onConflictDoUpdate({
+        target: [userSiteRoles.userId, userSiteRoles.siteId],
+        set: { role: inv.role },
+      })
+    await db.delete(siteInvitations).where(eq(siteInvitations.id, inv.id))
+    activated.push(inv.siteId)
   }
-  await db.delete(siteInvitations).where(eq(siteInvitations.userId, userId))
-  return pending.map(i => i.siteId)
+  if (credentialUpdatedAt === undefined) {
+    await db.delete(siteInvitations).where(eq(siteInvitations.userId, userId))
+  }
+  return activated
 }

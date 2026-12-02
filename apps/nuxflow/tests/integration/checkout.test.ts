@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
-import { seedSite, seedUser, seedTier, seedSetting } from '../helpers/seed'
+import { seedSite, seedUser, seedTier, seedSetting, seedSubscription } from '../helpers/seed'
 import checkoutHandler from '../../server/api/v1/memberships/checkout.post'
 import { subscriptions } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
@@ -111,13 +111,30 @@ describe('POST /api/v1/memberships/checkout', () => {
   })
 
   it('throws 409 when the user already has an active subscription on a different tier', async () => {
-    // `userId` already holds an active free-tier subscription from the test above.
-    const event = mkEvent(userId, { tierId: paidTierId, returnUrl: 'http://localhost/success' })
+    const db = getCurrentTestDb()
+    const paidHolderId = await seedUser(db, { email: 'paid-holder@sub.test' })
+    await seedSubscription(db, SITE, paidHolderId, freeTierId, {
+      status: 'active',
+      providerSubscriptionId: 'sub_active_paid_1',
+    })
+    const event = mkEvent(paidHolderId, { tierId: paidTierId, returnUrl: 'http://localhost/success' })
     await expect(
       (checkoutHandler as HandlerFn)(event),
     ).rejects.toMatchObject({
       statusCode: 409,
       message: 'You already have an active membership subscription. Manage or cancel it from your account page before subscribing to a different plan.',
+    })
+  })
+
+  it('allows a free-tier subscriber to proceed to checkout for a paid tier', async () => {
+    // `userId` holds an active `free_` subscription from the earlier test; upgrading to a
+    // paid tier should pass the duplicate-subscription guard (reaching the unsynced-tier 409).
+    const event = mkEvent(userId, { tierId: paidTierId, returnUrl: 'http://localhost/success' })
+    await expect(
+      (checkoutHandler as HandlerFn)(event),
+    ).rejects.toMatchObject({
+      statusCode: 409,
+      message: expect.stringContaining('has not been synced'),
     })
   })
 })

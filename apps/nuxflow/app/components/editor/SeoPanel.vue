@@ -26,7 +26,11 @@ const props = defineProps<{
   /** Rendered HTML of the page body, for the readability check below. Canvas pages (no
    * single HTML body) omit this — the readability card hides itself when absent. */
   bodyHtml?: string
+  disabled?: boolean
 }>()
+
+const { can } = useSiteRole()
+const isLocked = computed(() => Boolean(props.disabled) || !can('author'))
 
 const emit = defineEmits<{ 'update:modelValue': [value: typeof props.modelValue] }>()
 
@@ -132,16 +136,24 @@ const keywordInBody = computed(() => {
   return plain.includes(keywordLower.value)
 })
 
-const { data: tiersData } = await useFetch<{ tiers: { id: string; name: string }[] }>('/api/v1/memberships', {
-  default: () => ({ tiers: [] }),
-})
+const { data: tiersData } = can('author')
+  ? await useFetch<{ tiers: { id: string; name: string; isActive?: boolean }[] }>('/api/v1/memberships', {
+      default: () => ({ tiers: [] }),
+    })
+  : { data: ref<{ tiers: { id: string; name: string; isActive?: boolean }[] }>({ tiers: [] }) }
 
-const accessOptions = computed(() => [
-  { value: 'public', label: 'Public' },
-  { value: 'members', label: 'Members only' },
-  { value: 'password', label: 'Password protected' },
-  ...(tiersData.value?.tiers ?? []).map(t => ({ value: `tier:${t.id}`, label: t.name })),
-])
+const accessOptions = computed(() => {
+  const tiers = (tiersData.value?.tiers ?? [])
+    .filter(t => t.isActive !== false || local.access === `tier:${t.id}`)
+    .map(t => ({ value: `tier:${t.id}`, label: t.isActive === false ? `${t.name} (inactive)` : t.name }))
+  return [
+    { value: 'public', label: 'Public' },
+    { value: 'members', label: 'Members only' },
+    { value: 'password', label: 'Password protected' },
+    ...(local.access === 'private' ? [{ value: 'private', label: 'Private (admin only)' }] : []),
+    ...tiers,
+  ]
+})
 
 // Nuxt UI's <USelect>/<SelectItem> reserves the empty string internally for "no
 // selection / show placeholder" and throws at runtime if an actual item uses '' as its
@@ -190,6 +202,7 @@ const readabilityColor = computed(() => {
       <div class="flex items-center justify-between">
         <p class="text-sm font-semibold">SEO & Access</p>
         <UButton
+          v-if="!isLocked"
           size="xs"
           variant="ghost"
           icon="i-lucide-sparkles"
@@ -202,7 +215,7 @@ const readabilityColor = computed(() => {
         </UButton>
       </div>
     </template>
-    <div class="space-y-4">
+    <fieldset :disabled="isLocked" class="space-y-4">
 
       <!-- Google snippet preview -->
       <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3 bg-white dark:bg-gray-950 space-y-0.5">
@@ -342,7 +355,7 @@ const readabilityColor = computed(() => {
       <div v-if="bodyHtml" class="pt-2 border-t border-gray-100 dark:border-gray-800">
         <div class="flex items-center justify-between mb-2">
           <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Readability</p>
-          <UButton size="xs" variant="ghost" icon="i-lucide-sparkles" :loading="readabilityLoading" @click="checkReadability">
+          <UButton v-if="!isLocked" size="xs" variant="ghost" icon="i-lucide-sparkles" :loading="readabilityLoading" @click="checkReadability">
             AI check
           </UButton>
         </div>
@@ -360,6 +373,6 @@ const readabilityColor = computed(() => {
           </ul>
         </div>
       </div>
-    </div>
+    </fieldset>
   </UCard>
 </template>

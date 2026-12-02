@@ -29,7 +29,7 @@ const bodySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const { user } = await requireSession(event)
+  const { user } = await requireAccountSession(event)
   const body = await parseBody(event, bodySchema)
   const db = useDb(event)
 

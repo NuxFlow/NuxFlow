@@ -53,9 +53,13 @@ const quickActions = computed<PaletteEntry[]>(() => {
   if (roleAtLeast(role, 'author')) {
     actions.push(
       { id: 'action:new-page', group: 'Quick actions', title: 'New page', subtitle: 'Create a new page', to: '/admin/content/new?type=page', icon: 'i-lucide-file-plus' },
-      { id: 'action:new-post', group: 'Quick actions', title: 'New post', subtitle: 'Write a new blog post', to: '/admin/content/new?type=post', icon: 'i-lucide-pen-line' },
-      { id: 'action:new-event', group: 'Quick actions', title: 'New event', subtitle: 'Create an event', to: '/admin/content/new?type=event', icon: 'i-lucide-calendar-plus' },
     )
+    if (access.value?.features?.blog !== false) {
+      actions.push({ id: 'action:new-post', group: 'Quick actions', title: 'New post', subtitle: 'Write a new blog post', to: '/admin/content/new?type=post', icon: 'i-lucide-pen-line' })
+    }
+    if (access.value?.features?.events !== false) {
+      actions.push({ id: 'action:new-event', group: 'Quick actions', title: 'New event', subtitle: 'Create an event', to: '/admin/content/new?type=event', icon: 'i-lucide-calendar-plus' })
+    }
   }
   if (access.value?.isSuperAdmin) {
     actions.push(

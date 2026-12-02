@@ -161,8 +161,11 @@ async function erase(a: AdminAppointment) {
     <template #title>
       <h1 class="text-xl font-semibold tracking-tight text-highlighted">Appointments</h1>
       <p class="text-sm text-muted">
-        One-to-one bookings from Book an Appointment blocks and phone bookings. Set hours, days off or blocked hours in
-        <NuxtLink to="/admin/settings?tab=Appointments" class="underline text-primary">Settings → Appointments</NuxtLink>.
+        One-to-one bookings from Book an Appointment blocks and phone bookings.
+        <template v-if="can('admin')">
+          Set hours, days off or blocked hours in
+          <NuxtLink to="/admin/settings?tab=Appointments" class="underline text-primary">Settings → Appointments</NuxtLink>.
+        </template>
       </p>
     </template>
     <template #actions>

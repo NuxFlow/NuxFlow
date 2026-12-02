@@ -54,10 +54,10 @@ export default defineEventHandler(async (event) => {
   ])
   const shop = product.product || type?.slug === 'product' ? await getShopSettings(event) : null
 
-  // Viewers can read drafts in the admin but cannot generate preview links — never leak
-  // an active preview token to them.
+  // Only callers who may edit this item can view or rotate its draft preview token.
   const { previewToken, previewTokenExpiresAt, ...safeItem } = item
-  const includePreview = roleAtLeast(role, 'author')
+  const canEdit = canEditContentItem(role, userId, item)
+  const includePreview = canEdit
 
   // Lets the editor show a read-only notice up front instead of failing on save —
   // PATCH enforces the same rule (canEditContentItem) server-side.

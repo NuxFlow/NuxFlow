@@ -1,5 +1,6 @@
 import { defineEventHandler } from 'h3'
 import { requireSuperAdmin } from '../../../../utils/permissions'
+import { requireControlPlane } from '../../../../utils/control-plane'
 import { useDb } from '../../../../utils/db'
 import { writeAuditLog } from '../../../../utils/audit'
 import { restartSearchIndexRebuild, searchIndexStatus } from '../../../../utils/search-index-rebuild'
@@ -10,6 +11,7 @@ import { restartSearchIndexRebuild, searchIndexStatus } from '../../../../utils/
  * by the every-minute search-index-rebuild task, not here.
  */
 export default defineEventHandler(async (event) => {
+  requireControlPlane(event)
   const { userId } = await requireSuperAdmin(event)
   const state = await restartSearchIndexRebuild(event)
   if (!state) throw httpError({ status: 503, message: 'Smart search isn\'t set up on this deployment (no Vectorize index, or one of an unsupported size).' })

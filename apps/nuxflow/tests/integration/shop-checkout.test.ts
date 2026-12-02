@@ -177,6 +177,21 @@ describe('the basket', () => {
     const result = await quote([{ variantId: few!, quantity: 3 }, { variantId: gone!, quantity: 1 }, { variantId: file!, quantity: 1 }, { variantId: ulid(), quantity: 1 }])
     expect(result.lines.map(l => l.problem)).toEqual(['Only 1 left.', 'Sold out.', 'This download isn\'t ready yet.', 'This isn\'t on sale any more.'])
   })
+
+  it('refuses unpublished or members-only products without leaking their title or stock', async () => {
+    const { contentItems } = await import('@nuxflow/db/schema')
+    const { id: draftProdId, variantIds: [draftVar] } = await product([{ stock: 5 }])
+    await db().update(contentItems).set({ status: 'draft' }).where(and(eq(contentItems.id, draftProdId), eq(contentItems.siteId, SITE)))
+
+    const { id: gatedProdId, variantIds: [gatedVar] } = await product([{ stock: 5 }])
+    await db().update(contentItems).set({ visibility: 'members' }).where(and(eq(contentItems.id, gatedProdId), eq(contentItems.siteId, SITE)))
+
+    const res = await quote([{ variantId: draftVar!, quantity: 1 }, { variantId: gatedVar!, quantity: 1 }]) as unknown as {
+      lines: Array<{ problem: string | null; title: string; unitMinor: number; productId: string }>
+    }
+    expect(res.lines.map(l => l.problem)).toEqual(['This isn\'t on sale any more.', 'This isn\'t on sale any more.'])
+    expect(res.lines.every(l => l.title === 'This item' && l.unitMinor === 0 && l.productId === '')).toBe(true)
+  })
 })
 
 describe('checkout', () => {

@@ -41,7 +41,7 @@ export function statusPageHtml(opts: StatusPageOptions): string {
  * Pages that must keep working while a site is in maintenance or suspended, or nobody could
  * sign in to switch it back (single-site installs sign in on the site's own domain).
  */
-const SIGN_IN_PATHS = ['/login', '/forgot-password', '/reset-password', '/authorize']
+const SIGN_IN_PATHS = ['/login', '/forgot-password', '/reset-password', '/authorize', '/_nuxflow/auth/start', '/_nuxflow/auth/callback']
 
 export function isSignInPath(path: string): boolean {
   return SIGN_IN_PATHS.some(p => path === p || path.startsWith(`${p}/`))

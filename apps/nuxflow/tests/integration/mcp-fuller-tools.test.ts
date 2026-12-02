@@ -177,4 +177,32 @@ describe('Expanded MCP content tools', () => {
     expect(res.isError).toBeFalsy()
     expect(await db.query.media.findFirst({ where: eq(media.id, 'med-del-1') })).toBeUndefined()
   })
+
+  it('persists settings.access = tier:<id> when tierIds is passed to create_content/update_content', async () => {
+    const db = getCurrentTestDb()
+    const { membershipTiers } = await import('@nuxflow/db/schema')
+    const tierId = 'tier-mcp-1'
+    await db.insert(membershipTiers).values({
+      id: tierId,
+      siteId: SITE,
+      name: 'Gold',
+      price: 1500,
+      currency: 'usd',
+      interval: 'month',
+      isActive: true,
+    })
+
+    const created = await callTool('create_content', {
+      type: 'portfolio',
+      title: 'VIP Study',
+      slug: 'vip-study',
+      status: 'published',
+      access: 'members',
+      tierIds: [tierId],
+    }, ctx())
+    expect(created.isError).toBeFalsy()
+    const id = created.content[0]!.text.match(/ID:\s*(\S+)/)![1]!
+    const row = await db.query.contentItems.findFirst({ where: eq(contentItems.id, id) })
+    expect((row?.settings as Record<string, unknown>)?.access).toBe(`tier:${tierId}`)
+  })
 })
