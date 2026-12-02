@@ -9,7 +9,7 @@ const querySchema = z.object({
   // One order, with its lines and refunds.
   id: z.string().min(1).max(64).optional(),
   view: z.enum(['orders', 'customers']).default('orders'),
-  filter: z.enum(['sales', 'all', 'pending', 'paid', 'partially_refunded', 'refunded', 'expired', 'cancelled']).default('sales'),
+  filter: z.enum(['sales', 'all', 'to-send', 'pending', 'paid', 'partially_refunded', 'refunded', 'expired', 'cancelled']).default('sales'),
   kind: z.enum(['product', 'booking', 'pass', 'tier', 'appointment']).optional(),
   // Part of a name or address, or an order number.
   search: z.string().trim().max(200).optional(),

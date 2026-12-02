@@ -439,7 +439,7 @@ A **Download** variant needs its file: once the product has been saved, use **Up
 ### Buying
 The basket icon in the header opens `/checkout`. The basket is kept in the visitor's browser, so it works without an account. Every time the basket opens, prices and stock are checked again, and anything that can't be bought as it is gets a note.
 
-**Pay securely** sends them to Stripe's checkout, which asks for card details, the delivery address and, with Stripe Tax on, works out the tax. While they pay, the stock for their order is kept for them, about half an hour, so the last one can't be sold twice. If they don't finish, it goes back on sale within a minute or so. If a payment arrives after their stock went back and it's sold out by then, they're refunded in full automatically and emailed to say so.
+**Pay securely** sends them to Stripe's checkout, which asks for card details, the delivery address and, with Stripe Tax on, works out the tax. While they pay, the stock for their order is kept for them, about half an hour, so the last one can't be sold twice. If they press Stripe's back link, it goes back on sale straight away; if they just leave, within a minute or so of the half hour running out. If a payment arrives after their stock went back and it's sold out by then, they're refunded in full automatically and emailed to say so.
 
 Afterwards they get a receipt by email, with a link to their order. That link shows the order and any downloads; no account is needed.
 
@@ -450,6 +450,9 @@ Card payments only, as with paid bookings. Stripe needs the `checkout.session.ex
 
 - **Sales** (the default view) shows paid orders, including refunded ones. **Everything** also shows checkouts people started and didn't finish. Unfinished ones are cleared away after 90 days; paid orders are always kept.
 - Search by name, email or order number (`1042` or `#1042`).
+- **To send** shows paid orders with something to post or hand over that you haven't marked yet. Each one has a **To send** (or **To hand over**) badge in the list.
+- **Mark as sent:** open the order, add the courier's tracking number and link if you have them, and press **Mark as sent**. Tick the box to email the customer that it's on its way, with the tracking. Their order page shows when it was sent and links to the tracking too. **Change tracking** fixes a typo; **Undo** puts it back on the To send list. For click and collect, press **Mark as collected** once they've picked it up (no email).
+- **Packing slip** opens a printable page with the order number, the address (or who's collecting) and what to pack, without prices, so it's fine for gifts.
 - Open an order to see what was bought, the total, tax, and any refunds.
 - **Refund** gives back all of what's left, or part of it. A part refund only returns money. A full refund also ends what was bought: the booking is cancelled and its place freed, a class pass stops, or one-time membership access ends.
 - On a full refund of a shop order with posted goods, tick **Put the items back in stock** when they've come back in a state you can sell again. Leave it off if they kept them, or they came back damaged. A part refund never changes stock, and neither does a refund made in Stripe's dashboard.

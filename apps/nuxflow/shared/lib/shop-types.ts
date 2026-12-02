@@ -101,6 +101,8 @@ export interface CustomerOrder {
   collection: { when: string; label: string; instructions: string } | null
   /** Who sold it and how to reach them, as the receipt gives it. */
   seller: SellerDetails
+  /** Once the team has posted it (or it's been collected): when, and the courier's tracking. */
+  fulfilled: { kind: 'sent' | 'collected'; when: string; trackingNumber: string | null; trackingUrl: string | null } | null
   lines: {
     id: string
     name: string
@@ -144,6 +146,10 @@ export interface AdminOrder {
   discountCode?: string | null
   /** When a download buyer ticked the consent box. */
   downloadConsentAt?: string | null
+  /** When the team marked it sent, or collected. */
+  fulfilledAt?: string | null
+  trackingNumber?: string | null
+  trackingUrl?: string | null
 }
 
 /** One row of GET /api/v1/orders?view=customers. */
@@ -163,7 +169,7 @@ export interface AdminCustomerList {
 
 /** One row of the orders list, with a summary of what was bought. */
 export interface AdminOrderSummary extends AdminOrder {
-  lines: { kind: OrderLineKind; name: string; quantity: number }[]
+  lines: { kind: OrderLineKind; name: string; quantity: number; isDigital: boolean }[]
 }
 
 /** GET /api/v1/orders: one page of orders. */

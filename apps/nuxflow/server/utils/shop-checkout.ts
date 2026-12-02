@@ -224,22 +224,40 @@ export async function collectionChoices(event: H3Event, shop: ShopSettings, loca
  * closed and its stock let go first, so they aren't competing with their own basket. If the
  * earlier one was paid after all, its webhook is on the way, and a second order is refused.
  */
-async function replacePreviousCheckout(event: H3Event, previous: { orderId: string; token: string }): Promise<void> {
+/**
+ * Closes this browser's unpaid checkout and gives its stock back: when they start another, or
+ * come back from Stripe without paying (Stripe's "back" link), instead of holding it for the
+ * full half hour. Stripe's page is closed first, so it can't be paid afterwards; if it
+ * already was, nothing changes and `paid` says so. Needs the order's signed token, which only
+ * the browser that started it holds.
+ */
+export async function closeUnpaidCheckout(event: H3Event, previous: { orderId: string; token: string }): Promise<'closed' | 'paid' | 'nothing'> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
-  if (!(await verifyOrderToken(siteId, previous.orderId, previous.token))) return
+  if (!(await verifyOrderToken(siteId, previous.orderId, previous.token))) return 'nothing'
   const order = await db.query.orders.findFirst({ where: and(eq(orders.id, previous.orderId), eq(orders.siteId, siteId)) })
-  if (!order || order.status !== 'pending') return
+  if (!order) return 'nothing'
+  if (order.status === 'paid' || order.status === 'partially_refunded' || order.status === 'refunded') return 'paid'
+  if (order.status !== 'pending') return 'nothing'
   if (order.stripeSessionId) {
     const stripe = await getStripeProvider(event)
     const session = await stripe.getCheckoutSession(order.stripeSessionId).catch(() => null)
-    if (session?.status === 'complete') conflict('Your earlier payment for this basket went through. Check your email for the receipt.', { code: 'already_paid' })
+    if (session?.status === 'complete') return 'paid'
+    // If Stripe can't be asked, the stock goes back anyway: a payment that still lands takes
+    // it again, or is refunded (settleShopOrder).
     if (session?.status === 'open') await stripe.expireCheckoutSession(session.id).catch(() => null)
   }
   const expired = await db.update(orders).set({ status: 'expired', updatedAt: new Date().toISOString() })
     .where(and(eq(orders.id, order.id), eq(orders.siteId, siteId), eq(orders.status, 'pending')))
     .returning({ id: orders.id })
   if (expired.length) await releaseOrderStock(db, siteId, order.id)
+  return expired.length ? 'closed' : 'nothing'
+}
+
+async function replacePreviousCheckout(event: H3Event, previous: { orderId: string; token: string }): Promise<void> {
+  if (await closeUnpaidCheckout(event, previous) === 'paid') {
+    conflict('Your earlier payment for this basket went through. Check your email for the receipt.', { code: 'already_paid' })
+  }
 }
 
 /**
@@ -333,7 +351,8 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
       automaticTax: shop.stripeTax,
       pricesIncludeTax: shop.pricesIncludeTax,
       successUrl: `${origin}/checkout/thanks?${new URLSearchParams({ order: order.id, token })}`,
-      cancelUrl: `${origin}/checkout`,
+      // The basket page closes this checkout and gives its stock back (closeUnpaidCheckout).
+      cancelUrl: `${origin}/checkout?back=1`,
       metadata: { nuxflowKind: 'order', siteId, orderId: order.id },
       expiresInMinutes: CHECKOUT_MINUTES,
       allowPromotionCodes: shop.discountCodes,
@@ -676,6 +695,36 @@ export async function sendOrderConfirmation(event: H3Event, order: OrderRow): Pr
 }
 
 /**
+ * "Your order is on its way": sent when the team marks a posted order as sent and ticks the
+ * box. Lists what was posted (downloads are already theirs) and the tracking details.
+ */
+export async function sendOrderSentEmail(event: H3Event, order: OrderRow): Promise<void> {
+  if (!order.email) return
+  const db = useDb(event)
+  const site = await getSiteInfo(event, order.siteId)
+  const lines = (await getOrderLines(db, order.siteId, order.id)).filter(l => l.kind === 'product' && !l.isDigital)
+  const paragraphs = [
+    'Good news: your order is on its way.',
+    ...lines.map(l => `${l.quantity} × ${l.name}${l.description ? ` (${l.description})` : ''}`),
+    ...(order.trackingNumber ? [`Tracking number: ${order.trackingNumber}`] : []),
+    ...(order.trackingUrl ? [`Track your parcel: ${order.trackingUrl}`] : []),
+  ]
+  const address = order.shippingAddress
+  if (address) paragraphs.push(`Posted to: ${[address.name, address.line1, address.line2, address.city, address.state, address.postalCode, address.country].filter(Boolean).join(', ')}`)
+  await sendTemplatedEmail(event, {
+    to: order.email,
+    subject: `Order #${order.number} is on its way`,
+    category: 'shop_order',
+    template: {
+      preheader: `Your order from ${site?.name ?? 'us'} has been sent.`,
+      heading: `Order #${order.number} is on its way`,
+      paragraphs,
+      action: { label: 'View your order', url: await orderLink(event, order) },
+    },
+  })
+}
+
+/**
  * What the signed order link shows its customer: the order, where it's going, and a download
  * link for each digital line once paid. Null for a wrong token or an unknown order.
  */
@@ -707,6 +756,14 @@ export async function customerOrderView(event: H3Event, orderId: string, token: 
       ? { when: formatCollectAt(order.collectAt, locale), label: shop.collectionLabel, instructions: shop.collectionInstructions }
       : null,
     seller: await sellerDetails(event, shop, site?.name, locale),
+    fulfilled: order.fulfilledAt
+      ? {
+          kind: order.fulfilment === 'collect' ? 'collected' : 'sent',
+          when: formatOrderDate(order.fulfilledAt, locale, site?.timezone),
+          trackingNumber: order.trackingNumber,
+          trackingUrl: order.trackingUrl,
+        }
+      : null,
     lines: await Promise.all(lines.map(async l => ({
       id: l.id,
       name: l.name,

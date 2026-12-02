@@ -43,6 +43,13 @@
       "when": 1796242885163,
       "tag": "0005_steady_switch",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796245204383,
+      "tag": "0006_gigantic_clint_barton",
+      "breakpoints": true
     }
   ]
 }
