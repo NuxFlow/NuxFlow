@@ -232,22 +232,40 @@ export async function collectionChoices(event: H3Event, shop: ShopSettings, loca
  * closed and its stock let go first, so they aren't competing with their own basket. If the
  * earlier one was paid after all, its webhook is on the way, and a second order is refused.
  */
-async function replacePreviousCheckout(event: H3Event, previous: { orderId: string; token: string }): Promise<void> {
+/**
+ * Closes this browser's unpaid checkout and gives its stock back: when they start another, or
+ * come back from Stripe without paying (Stripe's "back" link), instead of holding it for the
+ * full half hour. Stripe's page is closed first, so it can't be paid afterwards; if it
+ * already was, nothing changes and `paid` says so. Needs the order's signed token, which only
+ * the browser that started it holds.
+ */
+export async function closeUnpaidCheckout(event: H3Event, previous: { orderId: string; token: string }): Promise<'closed' | 'paid' | 'nothing'> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
-  if (!(await verifyOrderToken(siteId, previous.orderId, previous.token))) return
+  if (!(await verifyOrderToken(siteId, previous.orderId, previous.token))) return 'nothing'
   const order = await db.query.orders.findFirst({ where: and(eq(orders.id, previous.orderId), eq(orders.siteId, siteId)) })
-  if (!order || order.status !== 'pending') return
+  if (!order) return 'nothing'
+  if (order.status === 'paid' || order.status === 'partially_refunded' || order.status === 'refunded') return 'paid'
+  if (order.status !== 'pending') return 'nothing'
   if (order.stripeSessionId) {
     const stripe = await getStripeProvider(event)
     const session = await stripe.getCheckoutSession(order.stripeSessionId).catch(() => null)
-    if (session?.status === 'complete') conflict('Your earlier payment for this basket went through. Check your email for the receipt.', { code: 'already_paid' })
+    if (session?.status === 'complete') return 'paid'
+    // If Stripe can't be asked, the stock goes back anyway: a payment that still lands takes
+    // it again, or is refunded (settleShopOrder).
     if (session?.status === 'open') await stripe.expireCheckoutSession(session.id).catch(() => null)
   }
   const expired = await db.update(orders).set({ status: 'expired', updatedAt: new Date().toISOString() })
     .where(and(eq(orders.id, order.id), eq(orders.siteId, siteId), eq(orders.status, 'pending')))
     .returning({ id: orders.id })
   if (expired.length) await releaseOrderStock(db, siteId, order.id)
+  return expired.length ? 'closed' : 'nothing'
+}
+
+async function replacePreviousCheckout(event: H3Event, previous: { orderId: string; token: string }): Promise<void> {
+  if (await closeUnpaidCheckout(event, previous) === 'paid') {
+    conflict('Your earlier payment for this basket went through. Check your email for the receipt.', { code: 'already_paid' })
+  }
 }
 
 /**
@@ -348,7 +366,8 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
       automaticTax: shop.stripeTax,
       pricesIncludeTax: shop.pricesIncludeTax,
       successUrl,
-      cancelUrl: `${origin}/checkout`,
+      // The basket page closes this checkout and gives its stock back (closeUnpaidCheckout).
+      cancelUrl: `${origin}/checkout?back=1`,
       metadata: { nuxflowKind: 'order', siteId, orderId: order.id },
       expiresInMinutes: CHECKOUT_MINUTES,
       allowPromotionCodes: shop.discountCodes,
@@ -571,6 +590,26 @@ async function purgeSoldOut(event: H3Event, db: Db, siteId: string, lines: Order
   const items = await db.select({ slug: contentItems.slug }).from(contentItems)
     .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, [...new Set(out.map(o => o.productId))])))
   await purgeContentCache(event, { published: true, slugs: items.map(i => i.slug) }).catch(err => console.error('[shop] Cache purge failed:', err))
+}
+
+/**
+ * A refunded order's posted goods go back on sale (the owner ticked "Put back in stock"):
+ * every line's stock returns, and the products' cached pages forget "sold out". Returns how
+ * many items went back. Safe twice: a line's stock is only given back once.
+ */
+export async function restockOrder(event: H3Event, orderId: string): Promise<number> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const lines = await db.query.orderLines.findMany({ where: and(eq(orderLines.orderId, orderId), eq(orderLines.siteId, siteId), gt(orderLines.stockTaken, 0)) })
+  if (!lines.length) return 0
+  await releaseOrderStock(db, siteId, orderId, { paidToo: true })
+  const productIds = [...new Set(lines.map(l => l.productId).filter((id): id is string => Boolean(id)))]
+  if (productIds.length) {
+    const items = await db.select({ slug: contentItems.slug }).from(contentItems)
+      .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, productIds)))
+    await purgeContentCache(event, { published: true, slugs: items.map(i => i.slug) }).catch(err => console.error('[shop] Cache purge failed:', err))
+  }
+  return lines.reduce((sum, l) => sum + l.stockTaken, 0)
 }
 
 /** A shop checkout closed unpaid: its stock goes back. */

@@ -10,7 +10,7 @@ import { currencyDecimals, fromMinorUnits } from '../../shared/lib/money'
 import { requireSiteId } from './site-context'
 import { applyRefundToRecords } from './booking-webhooks'
 import { getOrderLines, PAID_STATUSES, refundPayment, type OrderLineKind, type OrderRow, type OrderStatus } from './orders'
-import { sendOrderConfirmation, sendOrderSentEmail } from './shop-checkout'
+import { restockOrder, sendOrderConfirmation, sendOrderSentEmail } from './shop-checkout'
 
 /** Admin → Orders: the list, one order, and refunds from there. */
 
@@ -98,9 +98,10 @@ export function refundConsequences(lines: { kind: OrderLineKind }[]): string[] {
 
 /**
  * A refund from the Orders page, of the whole of what's left or part of it. What the order
- * bought follows, exactly as for a refund made in Stripe's dashboard.
+ * bought follows, exactly as for a refund made in Stripe's dashboard. With `restock`, a full
+ * refund also puts its posted goods back in stock (left off when they weren't sent back).
  */
-export async function refundOrder(event: H3Event, id: string, opts: { amountMinor?: number; reason?: string; userId: string }): Promise<OrderRow> {
+export async function refundOrder(event: H3Event, id: string, opts: { amountMinor?: number; reason?: string; userId: string; restock?: boolean }): Promise<OrderRow & { restocked: number }> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const order = await db.query.orders.findFirst({ where: and(eq(orders.id, id), eq(orders.siteId, siteId)) })
@@ -131,7 +132,9 @@ export async function refundOrder(event: H3Event, id: string, opts: { amountMino
   const after = await db.query.orders.findFirst({ where: and(eq(orders.id, id), eq(orders.siteId, siteId)) })
   const refundedMinor = Math.max(after?.refundedMinor ?? 0, order.refundedMinor + amount)
   await applyRefundToRecords(event, order.stripePaymentIntentId, { refundedMinor, paymentMinor: order.totalMinor, currency: order.currency })
-  return after ?? order
+  // Only a full refund: a part refund doesn't say which items came back.
+  const restocked = opts.restock && amount === left ? await restockOrder(event, id) : 0
+  return { ...(after ?? order), restocked }
 }
 
 /** Saves an internal staff note on an order (blank clears it). */
