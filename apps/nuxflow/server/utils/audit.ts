@@ -27,6 +27,13 @@ export function buildAuditLogInsert(event: H3Event, userId: string | null, opts:
   const siteId = event.context.siteId
   if (!siteId) return null
 
+  const impersonatedBy = event.context.impersonatedBy ?? null
+  const after = impersonatedBy
+    ? (opts.after && typeof opts.after === 'object' && !Array.isArray(opts.after)
+        ? { ...(opts.after as Record<string, unknown>), impersonatedBy }
+        : { value: opts.after, impersonatedBy })
+    : opts.after
+
   const db = useDb(event)
   return db.insert(auditLogs).values({
     id: ulid(),
@@ -36,7 +43,7 @@ export function buildAuditLogInsert(event: H3Event, userId: string | null, opts:
     resource: opts.resource,
     resourceId: opts.resourceId,
     before: opts.before,
-    after: opts.after,
+    after,
     ipAddress: getClientIp(event) ?? null,
     userAgent: getHeader(event, 'user-agent') ?? null,
   })

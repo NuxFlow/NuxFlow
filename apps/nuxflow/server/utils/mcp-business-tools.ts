@@ -14,6 +14,13 @@ import { formatMoney } from '../../shared/lib/money'
 import { stockMessage, variantLabel } from '../../shared/lib/shop'
 import { stripHtmlToPlainText } from '../../shared/lib/html-text'
 import { textResult, toolJsonResult, parseToolArgs, toolRoleError, type McpToolContext, type McpToolDefinition, type McpToolResult } from './mcp-common'
+import { planIncludes } from './hosting-plans'
+import type { SiteFeatureKey } from '../../shared/lib/site-features'
+
+async function toolFeatureError(ctx: McpToolContext, feature: SiteFeatureKey, label: string): Promise<McpToolResult | null> {
+  if (await planIncludes(ctx.db, ctx.siteId, feature)) return null
+  return textResult(`Error: ${label} is not included in your plan.`)
+}
 
 // MCP tools for running the business side of a site: event bookings, appointments, shop
 // orders and stock, the inbox, comment moderation and visitor analytics. Anything about
@@ -186,7 +193,7 @@ const money = (minor: number | null | undefined, currency: string | null | undef
 // ── Bookings ──────────────────────────────────────────────────────────────────
 
 async function listEventBookings(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
-  const denied = toolRoleError(ctx, 'editor', 'see bookings')
+  const denied = toolRoleError(ctx, 'editor', 'see bookings') ?? await toolFeatureError(ctx, 'events', 'Events')
   if (denied) return denied
   const p = parseToolArgs(bookingsArgs, args)
   if ('error' in p) return p.error
@@ -219,7 +226,7 @@ async function listEventBookings(args: unknown, ctx: McpToolContext): Promise<Mc
 }
 
 async function listAppointmentsTool(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
-  const denied = toolRoleError(ctx, 'editor', 'see appointments')
+  const denied = toolRoleError(ctx, 'editor', 'see appointments') ?? await toolFeatureError(ctx, 'appointments', 'Appointments')
   if (denied) return denied
   const p = parseToolArgs(appointmentsArgs, args)
   if ('error' in p) return p.error
@@ -231,7 +238,7 @@ async function listAppointmentsTool(args: unknown, ctx: McpToolContext): Promise
 // ── Orders ────────────────────────────────────────────────────────────────────
 
 async function listOrdersTool(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
-  const denied = toolRoleError(ctx, 'admin', 'see orders')
+  const denied = toolRoleError(ctx, 'admin', 'see orders') ?? await toolFeatureError(ctx, 'shop', 'Shop')
   if (denied) return denied
   const p = parseToolArgs(ordersArgs, args)
   if ('error' in p) return p.error
@@ -256,7 +263,7 @@ async function listOrdersTool(args: unknown, ctx: McpToolContext): Promise<McpTo
 }
 
 async function getOrder(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
-  const denied = toolRoleError(ctx, 'admin', 'see orders')
+  const denied = toolRoleError(ctx, 'admin', 'see orders') ?? await toolFeatureError(ctx, 'shop', 'Shop')
   if (denied) return denied
   const p = parseToolArgs(idArgs, args)
   if ('error' in p) return p.error
@@ -288,7 +295,7 @@ async function getOrder(args: unknown, ctx: McpToolContext): Promise<McpToolResu
 // ── Inbox ─────────────────────────────────────────────────────────────────────
 
 async function listInbox(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
-  const denied = toolRoleError(ctx, 'editor', 'read the inbox')
+  const denied = toolRoleError(ctx, 'editor', 'read the inbox') ?? await toolFeatureError(ctx, 'inbox', 'Team Inbox')
   if (denied) return denied
   const p = parseToolArgs(inboxArgs, args)
   if ('error' in p) return p.error
@@ -322,7 +329,7 @@ async function listInbox(args: unknown, ctx: McpToolContext): Promise<McpToolRes
 }
 
 async function getInboxThread(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
-  const denied = toolRoleError(ctx, 'editor', 'read the inbox')
+  const denied = toolRoleError(ctx, 'editor', 'read the inbox') ?? await toolFeatureError(ctx, 'inbox', 'Team Inbox')
   if (denied) return denied
   const p = parseToolArgs(idArgs, args)
   if ('error' in p) return p.error
@@ -370,7 +377,7 @@ async function getInboxThread(args: unknown, ctx: McpToolContext): Promise<McpTo
 // ── Comments ──────────────────────────────────────────────────────────────────
 
 async function listComments(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
-  const denied = toolRoleError(ctx, 'editor', 'moderate comments')
+  const denied = toolRoleError(ctx, 'editor', 'moderate comments') ?? await toolFeatureError(ctx, 'blog', 'Blog & Podcast')
   if (denied) return denied
   const p = parseToolArgs(commentsArgs, args)
   if ('error' in p) return p.error
@@ -398,7 +405,7 @@ async function listComments(args: unknown, ctx: McpToolContext): Promise<McpTool
 }
 
 async function moderateComment(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
-  const denied = toolRoleError(ctx, 'editor', 'moderate comments')
+  const denied = toolRoleError(ctx, 'editor', 'moderate comments') ?? await toolFeatureError(ctx, 'blog', 'Blog & Podcast')
   if (denied) return denied
   const p = parseToolArgs(moderateArgs, args)
   if ('error' in p) return p.error
@@ -415,6 +422,8 @@ async function moderateComment(args: unknown, ctx: McpToolContext): Promise<McpT
 // ── Products and stock ────────────────────────────────────────────────────────
 
 async function listProducts(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  const featDenied = await toolFeatureError(ctx, 'shop', 'Shop')
+  if (featDenied) return featDenied
   const p = parseToolArgs(productsArgs, args)
   if ('error' in p) return p.error
   const shop = await getShopSettings(ctx.event)
@@ -462,7 +471,7 @@ async function listProducts(args: unknown, ctx: McpToolContext): Promise<McpTool
 }
 
 async function setStock(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
-  const denied = toolRoleError(ctx, 'editor', 'change stock')
+  const denied = toolRoleError(ctx, 'editor', 'change stock') ?? await toolFeatureError(ctx, 'shop', 'Shop')
   if (denied) return denied
   const p = parseToolArgs(stockArgs, args)
   if ('error' in p) return p.error

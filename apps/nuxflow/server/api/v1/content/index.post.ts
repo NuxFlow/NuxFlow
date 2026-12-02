@@ -7,7 +7,7 @@ import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { aiAssistSchema, aiAuditDetails, auditAction } from '../../../utils/ai-provenance'
 import { getContentTypeBySlugOrThrow, getContentItemOrThrow, deriveVisibilityFromSettings, archiveReplacedTranslations } from '../../../utils/content-queries'
 import { created } from '../../../utils/response'
-import { assertWithinPlan } from '../../../utils/hosting-plans'
+import { assertWithinPlan, requirePlanFeature } from '../../../utils/hosting-plans'
 import { purgeContentCache } from '../../../utils/edge-cache'
 import { makePageVideosPrivate } from '../../../utils/stream'
 import { indexablePathsForItems, submitToIndexNow } from '../../../utils/indexnow'
@@ -85,6 +85,10 @@ export default defineEventHandler(async (event) => {
   if (body.status && !AUTHOR_SETTABLE_STATUSES.has(body.status) && !roleAtLeast(role, 'editor')) {
     forbidden('Only an editor or higher can publish, schedule, or archive content')
   }
+
+  if (body.typeSlug === 'post') await requirePlanFeature(event, 'blog')
+  if (body.typeSlug === 'event') await requirePlanFeature(event, 'events')
+  if (body.sourceItemId) await requirePlanFeature(event, 'multilingual')
 
   const type = await getContentTypeBySlugOrThrow(db, siteId, body.typeSlug, 'Content type not found')
 

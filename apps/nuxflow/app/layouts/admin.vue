@@ -35,6 +35,16 @@ const showAssistant = computed(() => roleAtLeast(adminAccess.value?.role, 'autho
 const commandPaletteOpen = ref(false)
 const { central, accountsLink } = useAccounts()
 const twoFactorAccountUrl = computed(() => (central ? accountsLink('/account') : '/account'))
+
+async function exitImpersonation() {
+  try {
+    const res = await $fetch<{ redirectUrl?: string }>('/_nuxflow/auth/exit-impersonation', { method: 'POST' })
+    window.location.href = res.redirectUrl || '/admin/super/sites'
+  }
+  catch {
+    window.location.href = '/admin/super/sites'
+  }
+}
 </script>
 
 <template>
@@ -84,6 +94,18 @@ const twoFactorAccountUrl = computed(() => (central ? accountsLink('/account') :
 
     <!-- Main content area -->
     <div class="flex flex-col flex-1 min-w-0 overflow-auto">
+      <div
+        v-if="adminAccess?.impersonating"
+        class="bg-amber-500 text-amber-950 px-4 py-2 text-xs font-medium flex flex-wrap items-center justify-between gap-2"
+      >
+        <div class="flex items-center gap-2">
+          <UIcon name="i-lucide-shield-alert" class="size-4 shrink-0" />
+          <span>Impersonating <strong>{{ adminAccess.impersonatingUserEmail }}</strong> — actions are logged under your operator account.</span>
+        </div>
+        <UButton size="xs" color="neutral" variant="solid" @click="exitImpersonation">
+          Exit impersonation
+        </UButton>
+      </div>
       <!-- Top header -->
       <header class="bg-default/80 backdrop-blur-md border-b border-default h-16 shrink-0 px-4 md:px-6 flex items-center justify-between gap-3 sticky top-0 z-10">
         <div class="flex items-center gap-2.5 min-w-0">

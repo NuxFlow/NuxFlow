@@ -1,0 +1,117 @@
+import type { H3Event } from 'h3'
+import { and, eq, ne } from 'drizzle-orm'
+import { ulid } from 'ulid'
+import { hostingSubscriptions, userSiteRoles, users } from '@nuxflow/db/schema'
+import { useDb } from './db'
+import { findSite } from './pool-sites'
+import { callPool, poolAdminStub } from './pools'
+import { POOL_PROTOCOL } from './pool-admin'
+import { eventForSite, getPrimarySite } from './site-info'
+import { sendTemplatedEmail } from './email-template'
+import { writeAuditLog } from './audit'
+import { badRequest, notFound } from './response'
+
+export interface TransferOwnershipInput {
+  siteId: string
+  newOwnerEmail: string
+  actorUserId: string
+  removePreviousOwner?: boolean
+}
+
+export async function transferSiteOwnership(event: H3Event, input: TransferOwnershipInput) {
+  const db = useDb(event)
+  const primary = await getPrimarySite(event)
+  if (!primary) throw notFound('Primary site not found')
+  const primaryEvent = eventForSite(event, primary.id)
+
+  const email = input.newOwnerEmail.trim().toLowerCase()
+  const [newOwner] = await db.select({
+    id: users.id,
+    name: users.name,
+    email: users.email,
+    emailVerified: users.emailVerified,
+    image: users.image,
+    banned: users.banned,
+  })
+    .from(users)
+    .where(eq(users.email, email))
+    .limit(1)
+
+  if (!newOwner) throw notFound('No user account found with that email address. They must create an account first.')
+  if (newOwner.banned) throw badRequest('Cannot transfer ownership to a suspended user account.')
+
+  const site = await findSite(primaryEvent, input.siteId)
+  if (!site) throw notFound('Site not found')
+
+  const [sub] = await db.select({
+    id: hostingSubscriptions.id,
+    ownerUserId: hostingSubscriptions.ownerUserId,
+  })
+    .from(hostingSubscriptions)
+    .where(and(eq(hostingSubscriptions.hostedSiteId, site.id), ne(hostingSubscriptions.status, 'deleted')))
+    .limit(1)
+
+  const previousOwnerId = sub?.ownerUserId ?? null
+  if (sub && sub.ownerUserId !== newOwner.id) {
+    await db.update(hostingSubscriptions)
+      .set({ ownerUserId: newOwner.id, updatedAt: new Date().toISOString() })
+      .where(eq(hostingSubscriptions.id, sub.id))
+  }
+
+  if (!site.poolId) {
+    await db.insert(userSiteRoles)
+      .values({ id: ulid(), userId: newOwner.id, siteId: site.id, role: 'admin' })
+      .onConflictDoUpdate({ target: [userSiteRoles.userId, userSiteRoles.siteId], set: { role: 'admin' } })
+    if (input.removePreviousOwner && previousOwnerId && previousOwnerId !== newOwner.id) {
+      await db.delete(userSiteRoles).where(and(eq(userSiteRoles.userId, previousOwnerId), eq(userSiteRoles.siteId, site.id)))
+    }
+  } else {
+    const stub = poolAdminStub(primaryEvent, site.poolId)
+    if (!stub || typeof stub.transferSiteOwner !== 'function') {
+      throw badRequest(`Pool "${site.poolId}" does not support ownership transfer yet.`)
+    }
+    await callPool(stub.transferSiteOwner({
+      protocol: POOL_PROTOCOL,
+      siteId: site.id,
+      newOwner: {
+        id: newOwner.id,
+        name: newOwner.name,
+        email: newOwner.email,
+        emailVerified: newOwner.emailVerified,
+        image: newOwner.image ?? null,
+      },
+      previousOwnerId,
+      removePreviousOwner: input.removePreviousOwner,
+    }), `pool ${site.poolId}`)
+  }
+
+  await writeAuditLog(primaryEvent, input.actorUserId, {
+    action: 'update',
+    resource: 'site',
+    resourceId: site.id,
+    before: { ownerUserId: previousOwnerId },
+    after: { ownerUserId: newOwner.id, newOwnerEmail: newOwner.email, removePreviousOwner: Boolean(input.removePreviousOwner) },
+  })
+
+  await sendTemplatedEmail(primaryEvent, {
+    to: newOwner.email,
+    subject: `You are now the owner of ${site.name}`,
+    category: 'invite',
+    template: {
+      heading: 'Site ownership transferred',
+      paragraphs: [
+        `Hi ${newOwner.name},`,
+        `Ownership of ${site.name} (${site.domain}) has been transferred to your account.`,
+      ],
+      action: { label: 'Open site admin', url: `https://${site.domain}/_nuxflow/auth/start?${new URLSearchParams({ return_to: '/admin' })}` },
+    },
+  }).catch(err => console.error('[site-transfer] Notification email failed:', err))
+
+  return {
+    ok: true,
+    siteId: site.id,
+    newOwnerId: newOwner.id,
+    newOwnerEmail: newOwner.email,
+    previousOwnerId,
+  }
+}

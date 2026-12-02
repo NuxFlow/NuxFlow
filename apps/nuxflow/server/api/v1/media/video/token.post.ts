@@ -56,6 +56,7 @@ export default defineEventHandler(async (event) => {
     title,
     status: 'uploading',
     size: body.size,
+    reservedMinutes: account.kind === 'platform' ? 1 : 0,
     streamAccount: account.kind,
   })
   const audit = buildAuditLogInsert(event, userId, {

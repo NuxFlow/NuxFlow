@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
 
   const variantFiles = extractVariantFiles(formData)
   const variantBytes = variantFiles.reduce((sum, v) => sum + v.file.size, 0)
-  const sizeDelta = Math.max(0, uploadFile.size + variantBytes - existing.size)
+  const sizeDelta = Math.max(0, uploadFile.size + variantBytes - (existing.size + existing.variantBytes))
   if (sizeDelta > 0) await assertWithinPlan(event, 'storage', sizeDelta)
 
   let url: string
@@ -107,6 +107,7 @@ export default defineEventHandler(async (event) => {
     storageProvider: provider.name as 'cloudflare' | 'local' | 'r2',
     storageKey: newStorageKey,
     variants: variantsValue,
+    variantBytes,
     metadata,
   }
 

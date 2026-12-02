@@ -5,6 +5,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { membershipTiers } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import type { Db } from '../db'
+import { planIncludes } from '../hosting-plans'
 import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 
 export async function restoreMembershipTiers(
@@ -15,6 +16,7 @@ export async function restoreMembershipTiers(
   result: RestoreResult,
 ): Promise<void> {
   if (!opts.what.includes('membershipTiers') || !backup.membershipTiers) return
+  if (!(await planIncludes(db, siteId, 'memberships'))) return
 
   // One prefetch instead of one findFirst() per tier.
   const tierNames = backup.membershipTiers.map(t => t.name)

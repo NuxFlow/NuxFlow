@@ -8,7 +8,7 @@ import {
   availabilityBlocks, availabilityFeeds, contentItems, forms, membershipTiers, products, productVariants,
 } from '@nuxflow/db/schema'
 import type { Db } from '../db'
-import { checkPlanLimit } from '../hosting-plans'
+import { checkPlanLimit, planIncludes } from '../hosting-plans'
 import { loadProduct } from '../products'
 import { deleteShopFiles, uploadVariantFile, MAX_DOWNLOAD_BYTES } from '../shop-downloads'
 import { normalizeFeedUrl, MAX_FEEDS_PER_ITEM, MAX_OWN_BLOCKS_PER_ITEM } from '../availability'
@@ -117,6 +117,7 @@ async function restoreProduct(
   opts: RestoreOptions,
   result: RestoreResult,
 ): Promise<void> {
+  if (!(await planIncludes(db, siteId, 'shop'))) return
   const existing = await loadProduct(db, siteId, itemId)
   if (!existing.product && !(await checkPlanLimit(db, siteId, 'products')).allowed) {
     noteLimit(result, 'products')

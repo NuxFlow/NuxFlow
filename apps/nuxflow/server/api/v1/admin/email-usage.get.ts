@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
 
   // When pools are connected we fetch up to `offset + limit` from each DB so cross-pool
   // chronological pagination stays accurate across the merged stream.
-  const fetchLimit = pools.length ? Math.min(offset + limit, 200) : limit
+  const fetchLimit = pools.length ? Math.min(offset + limit, 1000) : limit
   const fetchOffset = pools.length ? 0 : offset
 
   const [local, poolResults] = await Promise.all([
@@ -46,7 +46,7 @@ export default defineEventHandler(async (event) => {
       offset: fetchOffset,
     }),
     Promise.all(pools.map(async ({ binding, stub }) => {
-      const poolLabel = binding.replace(/^POOL_/, '').toLowerCase()
+      const poolLabel = binding.replace(/^POOL_/, '').toLowerCase().replace(/_/g, '-')
       if (typeof stub.emailUsage !== 'function') {
         return { pool: poolLabel, data: null, error: 'Pool is running an older release without email log support.' }
       }

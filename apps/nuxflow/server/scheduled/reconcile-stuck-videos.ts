@@ -27,7 +27,7 @@ export const reconcileStuckVideos = async () => {
     and(eq(videoAssets.status, 'uploading'), lt(videoAssets.createdAt, uploadCutoff)),
   )
 
-  const res = await db.update(videoAssets).set({ status: 'failed' }).where(where)
+  const res = await db.update(videoAssets).set({ status: 'failed', reservedMinutes: 0 }).where(where)
   const reconciled = Number((res as { meta?: { changes?: number }; rowsAffected?: number }).meta?.changes ?? (res as { rowsAffected?: number }).rowsAffected ?? 0)
 
   return { reconciled }

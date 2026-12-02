@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { chatKnowledge } from '@nuxflow/db/schema'
 import type { Db } from '../db'
+import { planIncludes } from '../hosting-plans'
 import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 import { MAX_KNOWLEDGE_ENTRIES } from '../chatbot-admin'
 
@@ -14,6 +15,7 @@ import { MAX_KNOWLEDGE_ENTRIES } from '../chatbot-admin'
  */
 export async function restoreChatKnowledge(db: Db, siteId: string, backup: NuxFlowBackup, opts: RestoreOptions, result: RestoreResult): Promise<void> {
   if (!opts.what.includes('settings') || !backup.chatKnowledge?.length) return
+  if (!(await planIncludes(db, siteId, 'chatbot'))) return
   const counts = { created: 0, updated: 0, skipped: 0 }
   const existing = await db.query.chatKnowledge.findMany({ where: eq(chatKnowledge.siteId, siteId), columns: { id: true, kind: true, title: true } })
   const byKey = new Map(existing.map(e => [`${e.kind}:${e.title}`, e.id]))

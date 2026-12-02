@@ -10,6 +10,7 @@ import { isSafeUrl, safeFetch } from './ssrf'
 import { withTimeout } from './timeout'
 import { errorMessage } from './errors'
 import { isPluginHookEvent, type PluginHookEvent } from '../../shared/lib/plugin-permissions'
+import { planIncludes } from './hosting-plans'
 import type { OutgoingWebhookSummary, OutgoingWebhookTestResult } from '../../shared/lib/webhook-types'
 
 export const OUTGOING_WEBHOOKS_SETTING_KEY = 'webhooks.outgoing'
@@ -196,6 +197,7 @@ export async function dispatchOutgoingWebhooks(
   getData: () => Promise<Record<string, unknown>>,
 ): Promise<number> {
   const db = useDb(event)
+  if (!(await planIncludes(db, siteId, 'developer'))) return 0
   const all = await readOutgoingWebhooks(db, siteId)
   const targets = all.filter(w => w.enabled && w.events.includes(hook))
   if (!targets.length) return 0

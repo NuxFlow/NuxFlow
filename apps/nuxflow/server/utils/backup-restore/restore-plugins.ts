@@ -16,7 +16,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { dynamicPlugins, dynamicPluginTrust, pluginStorage } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import type { Db } from '../db'
-import { checkPlanLimit } from '../hosting-plans'
+import { checkPlanLimit, getSitePlan, planIncludes, planMax } from '../hosting-plans'
 import { noteLimit } from './plan-limits'
 import { putPluginServerCode, putPluginClientBundle } from '../cf-plugin-kv'
 import { ownBlockDefinitions, parseCapabilitiesText, verifyArtifacts } from '../plugin-package'
@@ -37,6 +37,10 @@ export async function restoreOnePlugin(
   opts: RestoreOptions,
   result: RestoreResult,
 ): Promise<void> {
+  if (!(await planIncludes(db, siteId, 'plugins')) || planMax(await getSitePlan(db, siteId), 'plugins') === 0) {
+    result.plugins.skipped++
+    return
+  }
   const existing = await db.query.dynamicPlugins.findFirst({
     where: and(eq(dynamicPlugins.siteId, siteId), eq(dynamicPlugins.id, backupPlugin.pluginId)),
   })

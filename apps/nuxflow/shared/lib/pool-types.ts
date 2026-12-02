@@ -13,6 +13,8 @@ export interface PoolStatus {
   lastMigration: string | null
   /** When the control plane last sent platform settings (null = never). */
   settingsReceivedAt: string | null
+  /** Customer AI credits used today (UTC) in this pool. */
+  aiCreditsToday?: number
 }
 
 export interface PoolSite {
@@ -56,6 +58,11 @@ export interface ControlPlaneSummary {
   plansWithoutPool: number
 }
 
+export interface PoolCapacityRule {
+  maxSites?: number | null
+  draining?: boolean
+}
+
 /** GET /api/v1/admin/pools. */
 export interface PoolsOverview {
   controlPlane: ControlPlaneSummary
@@ -64,6 +71,8 @@ export interface PoolsOverview {
   newestRelease: string | null
   /** Addresses the front-door router sends to each pool, by pool id. */
   routed: Record<string, number>
+  /** Per-pool capacity & draining settings. */
+  capacity?: Record<string, PoolCapacityRule>
 }
 
 /** POST /api/v1/admin/pools/settings: one pool's answer. */

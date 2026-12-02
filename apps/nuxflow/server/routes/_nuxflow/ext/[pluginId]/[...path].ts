@@ -1,6 +1,7 @@
 import { defineEventHandler, getHeaders, getRequestURL, getRouterParam, readRawBody, setHeader, setResponseStatus } from 'h3'
 import type { H3Event } from 'h3'
 import { useDb } from '../../../../utils/db'
+import { getSitePlan, planIncludes, planMax } from '../../../../utils/hosting-plans'
 import { invokePlugin, pluginForwardUrl } from '../../../../utils/plugin-runtime'
 import { PLUGIN_EXT_CORS_HEADERS, confinePluginResponseHeaders } from '../../../../utils/plugin-response'
 import { getAuthSession } from '../../../../utils/auth'
@@ -63,6 +64,9 @@ export default defineEventHandler(async (event) => {
   const pluginId = getRouterParam(event, 'pluginId')!
 
   if (!siteId) throw badRequest('Unknown site')
+  if (!(await planIncludes(db, siteId, 'plugins')) || planMax(await getSitePlan(db, siteId), 'plugins') === 0) {
+    throw forbidden('Plugins are not included in your plan.', { code: 'plan_feature', feature: 'plugins' })
+  }
 
   const plugin = await db.query.dynamicPlugins.findFirst({
     where: and(eq(dynamicPlugins.id, pluginId), eq(dynamicPlugins.siteId, siteId)),

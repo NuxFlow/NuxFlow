@@ -43,10 +43,14 @@ export default defineEventHandler(async (event) => {
   // 409 storage_required without file storage (the import page checks first).
   const provider = await getActiveProvider(event)
 
-  const results = await Promise.all(body.urls.map(async (remoteUrl): Promise<MediaResult & { created?: boolean }> => {
+  const results: (MediaResult & { created?: boolean })[] = []
+  for (const remoteUrl of body.urls) {
     try {
       // SSRF Prevention: Block local or private IP requests
-      if (!isSafeUrl(remoteUrl)) return { url: remoteUrl, error: 'Not a public URL' }
+      if (!isSafeUrl(remoteUrl)) {
+        results.push({ url: remoteUrl, error: 'Not a public URL' })
+        continue
+      }
 
       const rawName = decodeURIComponentSafe(remoteUrl.split('/').pop()?.split('?')[0] ?? '') || 'image.jpg'
       const ext = (rawName.includes('.') ? rawName.split('.').pop()! : 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 10) || 'jpg'
@@ -57,7 +61,10 @@ export default defineEventHandler(async (event) => {
         where: and(eq(media.siteId, siteId), eq(media.storageKey, storageKey)),
         columns: { url: true },
       })
-      if (existing) return { url: remoteUrl, localUrl: existing.url }
+      if (existing) {
+        results.push({ url: remoteUrl, localUrl: existing.url })
+        continue
+      }
 
       // Same rules as a normal upload (media/upload.post.ts → storeMediaFile): the 20 MB cap
       // (read no further than that), the media type allowlist — the type comes from whatever
@@ -65,13 +72,19 @@ export default defineEventHandler(async (event) => {
       // SVG, the one image type that can carry script, sanitized before it's stored.
       const fetched = await fetchBytesCapped(remoteUrl, MAX_MEDIA_UPLOAD_BYTES)
       const contentType = bareMimeType(fetched.contentType) || 'image/jpeg'
-      if (!isAllowedMediaMimeType(contentType)) return { url: remoteUrl, error: `Unsupported file type: ${contentType}` }
+      if (!isAllowedMediaMimeType(contentType)) {
+        results.push({ url: remoteUrl, error: `Unsupported file type: ${contentType}` })
+        continue
+      }
       const file = contentType === 'image/svg+xml'
         ? new File([sanitizeSvg(new TextDecoder().decode(fetched.bytes))], rawName, { type: contentType })
         : new File([fetched.bytes], rawName, { type: contentType })
 
       const room = await checkPlanLimit(db, siteId, 'storage', file.size)
-      if (!room.allowed) return { url: remoteUrl, error: planLimitMessage('storage', room.max ?? 0) }
+      if (!room.allowed) {
+        results.push({ url: remoteUrl, error: planLimitMessage('storage', room.max ?? 0) })
+        continue
+      }
       // A PDF or a big image can't go to Cloudflare Images: R2 takes it instead.
       const target = await providerForFile(event, provider, { type: contentType, size: file.size })
       const { url: localUrl } = await target.upload(file, storageKey, siteId)
@@ -96,11 +109,11 @@ export default defineEventHandler(async (event) => {
         storageProvider: target.name as 'cloudflare' | 'r2',
         storageKey,
       })
-      return { url: remoteUrl, localUrl, created: true }
+      results.push({ url: remoteUrl, localUrl, created: true })
     } catch (err) {
-      return { url: remoteUrl, error: errorMessage(err, 'Upload failed') }
+      results.push({ url: remoteUrl, error: errorMessage(err, 'Upload failed') })
     }
-  }))
+  }
 
   const created = results.filter(r => r.created).length
   if (created > 0) {

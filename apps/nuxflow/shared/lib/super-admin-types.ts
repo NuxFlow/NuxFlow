@@ -83,9 +83,19 @@ export interface D1SizeStats {
   sites: SiteSizeStats[]
 }
 
+export interface PoolDbStats {
+  poolId: string | null
+  label: string
+  approxDatabaseSizeBytes: number
+  siteCount: number
+  capBytes: number
+}
+
 export interface DatabaseStatsResponse extends D1SizeStats {
   /** D1's size cap on the Workers Paid plan. */
   paidPlanSizeCapBytes: number
+  /** Per-database size summary (control plane + each reachable pool). */
+  pools?: PoolDbStats[]
   /** Pools that could not be reached while gathering stats. */
   poolErrors?: Array<{ pool: string; error: string }>
 }
@@ -158,6 +168,9 @@ export interface SiteMonthlyUsage {
   snapshotDay: string | null
   /** The member pool it lives in, or null for this Worker's own sites. */
   poolId: string | null
+  planName?: string | null
+  /** Highest usage percentage across any limited plan metric for this site. */
+  maxPct?: number | null
 }
 
 /** GET /api/v1/admin/usage. */
@@ -182,14 +195,24 @@ export interface SiteUsageSeries {
 
 export interface CustomerSubscriptionRow {
   id: string
-  owner: { id: string; name: string; email: string } | null
+  owner: { id: string; name: string; email: string; banned?: boolean } | null
   site: { id: string; name: string; domain: string; status: string; poolId: string | null } | null
   requestedSiteName: string
   requestedSubdomain: string
   plan: { id: string; name: string; currency: string; priceMonthly: number | null; priceYearly: number | null } | null
   interval: 'month' | 'year'
-  /** Estimated monthly recurring revenue in major units of `plan.currency` (0 when not active). */
+  /** Estimated monthly recurring revenue in major units of `billedCurrency ?? plan.currency` (0 when not active). */
   monthlyRevenue: number
+  stripePriceId: string | null
+  billedAmountMinor: number | null
+  billedCurrency: string | null
+  listAmountMinor: number | null
+  isLegacyPrice: boolean
+  discountPercent: number | null
+  discountAmountMinor: number | null
+  discountCode: string | null
+  discountEndsAt: string | null
+  endedAt: string | null
   status: string
   stripeCustomerId: string | null
   stripeSubscriptionId: string | null

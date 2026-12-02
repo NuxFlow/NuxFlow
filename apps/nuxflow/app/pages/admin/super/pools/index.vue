@@ -67,6 +67,25 @@ const bindingExample = `[[services]]
 binding = "POOL_CLIENTX"
 service = "nuxflow-pool-clientx"
 entrypoint = "NuxflowPoolAdmin"`
+
+const maxSitesDraft = reactive<Record<string, string>>({})
+watch(() => data.value?.capacity, (cap) => {
+  if (!cap) return
+  for (const [id, rule] of Object.entries(cap)) {
+    maxSitesDraft[id] = rule.maxSites != null ? String(rule.maxSites) : ''
+  }
+}, { immediate: true })
+
+async function updatePoolCapacity(poolId: string, patch: { draining?: boolean; maxSites?: number | null }) {
+  const res = await run(
+    () => $fetch<{ ok: boolean }>('/api/v1/admin/pools/capacity', {
+      method: 'POST',
+      body: { poolId, ...patch },
+    }),
+    { key: `cap-${poolId}`, successTitle: `Updated ${poolId} capacity`, errorTitle: "Couldn't update pool settings" },
+  )
+  if (res) await refresh()
+}
 </script>
 
 <template>
@@ -197,6 +216,33 @@ entrypoint = "NuxflowPoolAdmin"`
                 {{ data.routed[pool.status.poolId ?? ''] ?? 0 }}
                 <span v-if="pool.status.siteCount && !data.routed[pool.status.poolId ?? '']" class="text-amber-600">: press Update routing</span>
               </dd>
+            </div>
+            <div v-if="pool.status.poolId" class="sm:col-span-2 flex flex-wrap items-center gap-4 pt-2 border-t border-gray-100 dark:border-gray-800">
+              <UCheckbox
+                :model-value="Boolean(data.capacity?.[pool.status.poolId]?.draining)"
+                label="Draining (skip for new sign-ups)"
+                :disabled="isRunning(`cap-${pool.status.poolId}`)"
+                @update:model-value="(v: boolean | 'indeterminate') => updatePoolCapacity(pool.status!.poolId!, { draining: Boolean(v) })"
+              />
+              <div class="flex items-center gap-2">
+                <UInput
+                  v-model="maxSitesDraft[pool.status.poolId]"
+                  type="number"
+                  min="1"
+                  size="xs"
+                  class="w-28"
+                  placeholder="Max sites"
+                  aria-label="Max sites"
+                />
+                <UButton
+                  size="xs"
+                  variant="outline"
+                  :loading="isRunning(`cap-${pool.status.poolId}`)"
+                  @click="updatePoolCapacity(pool.status!.poolId!, { maxSites: maxSitesDraft[pool.status!.poolId!] ? Number(maxSitesDraft[pool.status!.poolId!]) : null })"
+                >
+                  Save cap
+                </UButton>
+              </div>
             </div>
           </dl>
 

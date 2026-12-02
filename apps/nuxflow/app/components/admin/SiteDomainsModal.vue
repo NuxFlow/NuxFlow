@@ -88,6 +88,7 @@ async function remove(h: string) {
 }
 
 function stateOf(d: CustomerDomain): { label: string; color: 'success' | 'warning' | 'error' | 'neutral' | 'info' } {
+  if (d.main && !d.live) return { label: 'Main address (needs attention)', color: 'warning' }
   if (d.main) return { label: 'Main address', color: 'info' }
   if (d.live) return { label: 'Working', color: 'success' }
   if (d.errors.length) return { label: 'Needs attention', color: 'warning' }
@@ -114,22 +115,30 @@ function stateOf(d: CustomerDomain): { label: string; color: 'success' | 'warnin
                   <a :href="`https://${d.hostname}`" target="_blank" class="text-sm font-medium text-gray-900 dark:text-white hover:underline truncate">{{ d.hostname }}</a>
                   <UBadge :color="stateOf(d).color" variant="subtle" size="xs">{{ stateOf(d).label }}</UBadge>
                 </div>
-                <div v-if="!d.main" class="flex flex-wrap gap-1.5">
-                  <UButton v-if="d.kind === 'custom' && !d.live" size="xs" variant="soft" icon="i-lucide-refresh-cw" :loading="isRunning(`check:${d.hostname}`)" @click="check(d.hostname)">Check now</UButton>
-                  <UButton v-if="d.live" size="xs" variant="soft" :loading="isRunning(`main:${d.hostname}`)" @click="makeMain(d.hostname)">Make main</UButton>
-                  <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" :aria-label="`Remove ${d.hostname}`" :loading="isRunning(`remove:${d.hostname}`)" @click="confirmRemove = d.hostname" />
+                <div class="flex flex-wrap gap-1.5">
+                  <UButton v-if="d.kind === 'custom'" size="xs" variant="soft" icon="i-lucide-refresh-cw" :loading="isRunning(`check:${d.hostname}`)" @click="check(d.hostname)">Check now</UButton>
+                  <UButton v-if="!d.main && d.live" size="xs" variant="soft" :loading="isRunning(`main:${d.hostname}`)" @click="makeMain(d.hostname)">Make main</UButton>
+                  <UButton v-if="!d.main && d.kind === 'custom'" size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" :aria-label="`Remove ${d.hostname}`" :loading="isRunning(`remove:${d.hostname}`)" @click="confirmRemove = d.hostname" />
                 </div>
               </div>
 
               <p v-if="!d.main && d.live" class="text-xs text-gray-500">Visitors here redirect to the main address.</p>
 
-              <div v-if="d.kind === 'custom' && !d.live" class="rounded-md bg-gray-50 dark:bg-gray-900 p-3 text-xs text-gray-600 dark:text-gray-300 space-y-1.5">
+              <div v-if="d.kind === 'custom' && (!d.live || d.errors.length)" class="rounded-md bg-gray-50 dark:bg-gray-900 p-3 text-xs text-gray-600 dark:text-gray-300 space-y-1.5">
                 <p>Add this CNAME record at the domain's DNS provider:</p>
                 <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono">
                   <span class="text-gray-400">Type</span><span>CNAME</span>
                   <span class="text-gray-400">Name</span><span class="break-all">{{ d.hostname }}</span>
                   <span class="text-gray-400">Target</span><span class="break-all">{{ panel.target }}</span>
                 </div>
+                <template v-if="d.verification">
+                  <p class="pt-1">Optional TXT ownership verification:</p>
+                  <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono">
+                    <span class="text-gray-400">Type</span><span>{{ d.verification.type.toUpperCase() }}</span>
+                    <span class="text-gray-400">Name</span><span class="break-all">{{ d.verification.name }}</span>
+                    <span class="text-gray-400">Value</span><span class="break-all">{{ d.verification.value }}</span>
+                  </div>
+                </template>
                 <ul v-if="d.errors.length" class="list-disc pl-4 text-amber-700 dark:text-amber-400">
                   <li v-for="e in d.errors" :key="e">{{ e }}</li>
                 </ul>

@@ -168,13 +168,10 @@ describe('a site in a member pool', () => {
   })
 
   // Release rings: a pool can run ahead of a control plane without this call for days.
-  it('lets the change through when the control plane cannot answer', async () => {
+  it('fails closed when the control plane cannot answer', async () => {
     setPool('clientx')
-    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
-    await saveStatus('active', adminId, { CONTROL_PLANE: { siteBillingHold: vi.fn().mockRejectedValue(new Error('no such method')) } })
-    expect(await siteStatus()).toBe('active')
-    expect(log).toHaveBeenCalled()
-    log.mockRestore()
+    await expect(saveStatus('active', adminId, { CONTROL_PLANE: { siteBillingHold: vi.fn().mockRejectedValue(new Error('no such method')) } })).rejects.toMatchObject({ statusCode: 503 })
+    expect(await siteStatus()).toBe('maintenance')
   })
 
   it('is answered from the control plane\'s subscription', async () => {

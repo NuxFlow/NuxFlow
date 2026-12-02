@@ -5,6 +5,7 @@ import { useDb, type Db } from './db'
 import { listAllSites } from './pool-sites'
 import { ENDED_SUBSCRIPTION_STATUSES } from './hosting-hold'
 import { hostingEndedRetentionDays } from './hosting-platform'
+import { toMinorUnits } from '../../shared/lib/money'
 import { chunk } from '../../shared/lib/array'
 import { IN_LIST_CHUNK } from './db-helpers'
 import type { SiteBillingSummary, SiteListing, SiteOwnerSummary } from '../../shared/lib/admin-site-types'
@@ -31,11 +32,12 @@ export function parseDbTimestamp(value: string | null | undefined): number | nul
  * still running).
  */
 export function computeScheduledDeletionAt(
-  sub: { status: string; updatedAt: string; currentPeriodEnd: string | null },
+  sub: { status: string; endedAt?: string | null; updatedAt: string; currentPeriodEnd: string | null },
   retentionDays: number | null,
 ): string | null {
   if (!retentionDays || !ENDED_STATUS_SET.has(sub.status)) return null
-  const updatedMs = parseDbTimestamp(sub.updatedAt)
+  const anchorStr = sub.endedAt ?? sub.updatedAt
+  const updatedMs = parseDbTimestamp(anchorStr)
   if (updatedMs === null) return null
   const periodEndMs = parseDbTimestamp(sub.currentPeriodEnd)
   const anchorMs = periodEndMs !== null && periodEndMs > updatedMs ? periodEndMs : updatedMs
@@ -46,9 +48,30 @@ export function computeScheduledDeletionAt(
 export function subscriptionMonthlyRevenue(
   status: string,
   interval: 'month' | 'year',
-  plan: { priceMonthly: number | null; priceYearly: number | null } | null,
+  plan: { priceMonthly: number | null; priceYearly: number | null; currency?: string } | null,
+  sub?: {
+    unitAmountMinor?: number | null
+    currency?: string | null
+    discountPercent?: number | null
+    discountAmountMinor?: number | null
+  } | null,
 ): number {
-  if (status !== 'active' || !plan) return 0
+  if (status !== 'active') return 0
+  if (sub?.unitAmountMinor != null) {
+    let netMinor = sub.unitAmountMinor
+    if (sub.discountPercent != null && sub.discountPercent > 0) {
+      netMinor = Math.round(netMinor * (1 - sub.discountPercent / 100))
+    }
+    else if (sub.discountAmountMinor != null && sub.discountAmountMinor > 0) {
+      netMinor = Math.max(0, netMinor - sub.discountAmountMinor)
+    }
+    const monthlyMinor = interval === 'year' ? netMinor / 12 : netMinor
+    // Convert minor units to major units (assume 2-decimal default; 0-decimal currencies like JPY handled cleanly via toMinorUnits ratio).
+    const cur = (sub.currency || plan?.currency || 'gbp').toLowerCase()
+    const scale = toMinorUnits(1, cur) || 100
+    return Math.round((monthlyMinor / scale) * 100) / 100
+  }
+  if (!plan) return 0
   if (interval === 'year') {
     if (plan.priceYearly != null && plan.priceYearly > 0) return Math.round((plan.priceYearly / 12) * 100) / 100
     return 0
@@ -120,7 +143,7 @@ export async function attachSiteOwnersAndBilling(db: Db, siteList: SiteListing[]
       const existing = roleOwnerBySite.get(r.siteId)
       // Prefer 'admin' over 'super_admin' for tenant sites if both exist, otherwise keep earliest.
       if (!existing || (r.role === 'admin' && existing.userId !== r.userId)) {
-        if (!existing) roleOwnerBySite.set(r.siteId, { userId: r.userId, name: r.name, email: r.email })
+        roleOwnerBySite.set(r.siteId, { userId: r.userId, name: r.name, email: r.email })
       }
     }
   }
@@ -144,13 +167,15 @@ export async function buildAdminCustomersReport(event: H3Event): Promise<AdminCu
   const [rows, { sites: allSites, unreachablePools }, retentionDays] = await Promise.all([
     db.select({
       sub: hostingSubscriptions,
-      owner: { id: users.id, name: users.name, email: users.email },
+      owner: { id: users.id, name: users.name, email: users.email, banned: users.banned },
       plan: {
         id: hostingPlans.id,
         name: hostingPlans.name,
         currency: hostingPlans.currency,
         priceMonthly: hostingPlans.priceMonthly,
         priceYearly: hostingPlans.priceYearly,
+        stripePriceMonthlyId: hostingPlans.stripePriceMonthlyId,
+        stripePriceYearlyId: hostingPlans.stripePriceYearlyId,
       },
     })
       .from(hostingSubscriptions)
@@ -183,12 +208,22 @@ export async function buildAdminCustomersReport(event: H3Event): Promise<AdminCu
     const siteRow = sub.hostedSiteId ? siteById.get(sub.hostedSiteId) ?? null : null
     const abandonedCheckout = !sub.hostedSiteId && ABANDONED_STATUS_SET.has(sub.status)
     const planInfo = plan?.id ? plan : null
-    const monthlyRevenue = subscriptionMonthlyRevenue(sub.status, sub.interval, planInfo)
+    const monthlyRevenue = subscriptionMonthlyRevenue(sub.status, sub.interval, planInfo, sub)
+    const currentListMajor = planInfo ? (sub.interval === 'year' ? planInfo.priceYearly : planInfo.priceMonthly) : null
+    const currentListCur = (planInfo?.currency || 'gbp').toLowerCase()
+    const listAmountMinor = currentListMajor != null ? toMinorUnits(currentListMajor, currentListCur) : null
+    const currentStripePriceId = planInfo ? (sub.interval === 'year' ? planInfo.stripePriceYearlyId : planInfo.stripePriceMonthlyId) : null
+    const isLegacyPrice = Boolean(
+      sub.status === 'active'
+      && sub.stripePriceId
+      && currentStripePriceId
+      && sub.stripePriceId !== currentStripePriceId,
+    )
 
     if (sub.status === 'active') {
       activeCount++
-      if (monthlyRevenue > 0 && planInfo) {
-        const cur = (planInfo.currency || 'gbp').toUpperCase()
+      if (monthlyRevenue > 0) {
+        const cur = (sub.currency || planInfo?.currency || 'gbp').toUpperCase()
         mrrByCurrency[cur] = Math.round(((mrrByCurrency[cur] ?? 0) + monthlyRevenue) * 100) / 100
       }
     }
@@ -212,15 +247,25 @@ export async function buildAdminCustomersReport(event: H3Event): Promise<AdminCu
 
     return {
       id: sub.id,
-      owner: owner?.id ? owner : null,
+      owner: owner?.id ? { id: owner.id, name: owner.name, email: owner.email, banned: Boolean(owner.banned) } : null,
       site: siteRow
         ? { id: siteRow.id, name: siteRow.name, domain: siteRow.domain, status: siteRow.status, poolId: siteRow.poolId }
         : null,
       requestedSiteName: sub.requestedSiteName,
       requestedSubdomain: sub.requestedSubdomain,
-      plan: planInfo,
+      plan: planInfo ? { id: planInfo.id, name: planInfo.name, currency: planInfo.currency, priceMonthly: planInfo.priceMonthly, priceYearly: planInfo.priceYearly } : null,
       interval: sub.interval,
       monthlyRevenue,
+      stripePriceId: sub.stripePriceId ?? null,
+      billedAmountMinor: sub.unitAmountMinor ?? listAmountMinor,
+      billedCurrency: sub.currency ?? planInfo?.currency ?? null,
+      listAmountMinor,
+      isLegacyPrice,
+      discountPercent: sub.discountPercent ?? null,
+      discountAmountMinor: sub.discountAmountMinor ?? null,
+      discountCode: sub.discountCode ?? null,
+      discountEndsAt: sub.discountEndsAt ?? null,
+      endedAt: sub.endedAt ?? null,
       status: sub.status,
       stripeCustomerId: sub.stripeCustomerId,
       stripeSubscriptionId: sub.stripeSubscriptionId,

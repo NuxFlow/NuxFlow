@@ -15,7 +15,7 @@ import { createSystemEvent } from './system-event'
 import { getAiSdkModel, callAiOrThrow } from './ai-sdk'
 import { notifySiteRole } from './notify'
 import { stripHtmlToPlainText } from './html-to-tiptap'
-import { checkPlanLimit, planLimitMessage } from './hosting-plans'
+import { checkPlanLimit, planIncludes, planLimitMessage } from './hosting-plans'
 import { countUsage } from './usage'
 import { noticePlanLimitOnce } from './plan-limit-notice'
 import { bufferToHex } from './buffer'
@@ -346,6 +346,10 @@ async function acceptForSite(env: unknown, ctx: { waitUntil(promise: Promise<unk
   const event = createSystemEvent({ env, ctx, siteId: resolved.siteId, host: resolved.siteDomain })
   const db = useDb(event)
 
+  if (!(await planIncludes(db, resolved.siteId, 'inbox'))) {
+    return 'Inbox is not included in this site’s plan'
+  }
+
   // The hosting plan's "Emails received a month". Forwarding still happens — it costs
   // nothing to keep — but nothing more is stored or processed until the 1st.
   const inbound = await checkPlanLimit(db, resolved.siteId, 'inbound')
@@ -372,6 +376,8 @@ async function acceptForSite(env: unknown, ctx: { waitUntil(promise: Promise<unk
 
   const input: InboundInput = { event, resolved, parsed, raw, auth, envelopeFrom: mail.from.toLowerCase(), envelopeTo: mail.to.toLowerCase(), messageId }
   if (resolved.mailbox.kind === 'post') {
+    const site = await db.query.sites.findFirst({ where: eq(sites.id, resolved.siteId), columns: { moveState: true } })
+    if (site?.moveState) return null
     await handlePostByEmail(input)
   }
   else {

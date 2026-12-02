@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { HostingSignupInfo, PublicHostingPlan, SubdomainCheck } from '#shared/lib/hosting-types'
+import { formatMoney as formatMinorMoney } from '#shared/lib/money'
 import { slugify } from '#shared/lib/slug'
 import type { StarterSummary } from '#shared/lib/starters'
 // Hosting sign-up, on the accounts origin: choose a plan, a name and an address, then pay
@@ -170,6 +171,47 @@ async function createAccount() {
 // ── Checkout ──────────────────────────────────────────────────────────────────
 const paying = ref(false)
 const payError = ref('')
+const promoInput = ref(typeof route.query.promo === 'string' ? route.query.promo.trim() : '')
+const appliedPromo = ref<{ code: string; percentOff: number | null; amountOff: number | null; currency: string | null; duration: string; durationInMonths: number | null } | null>(null)
+const promoChecking = ref(false)
+const promoError = ref('')
+
+async function applyPromo() {
+  const code = promoInput.value.trim()
+  if (!code) {
+    appliedPromo.value = null
+    promoError.value = ''
+    return
+  }
+  promoChecking.value = true
+  promoError.value = ''
+  try {
+    appliedPromo.value = await $fetch<typeof appliedPromo.value>('/api/accounts/hosting/promo', { query: { code } })
+  }
+  catch (e: unknown) {
+    appliedPromo.value = null
+    promoError.value = getErrorMessage(e, 'Invalid promotion code')
+  }
+  finally {
+    promoChecking.value = false
+  }
+}
+
+onMounted(() => {
+  if (promoInput.value) void applyPromo()
+})
+
+function promoSummary(p: NonNullable<typeof appliedPromo.value>): string {
+  const disc = p.percentOff != null
+    ? `${p.percentOff}% off`
+    : p.amountOff != null && p.currency
+      ? `${formatMinorMoney(p.amountOff, p.currency)} off`
+      : 'Discount applied'
+  if (p.duration === 'forever') return `${disc} forever`
+  if (p.duration === 'repeating' && p.durationInMonths) return `${disc} for ${p.durationInMonths} months`
+  return `${disc} on first payment`
+}
+
 // The operator's terms, when they've set a link (Super Admin → Platform → Customer sign-up).
 const termsUrl = computed(() => data.value?.termsUrl ?? null)
 const acceptTerms = ref(false)
@@ -182,7 +224,15 @@ async function continueToPayment() {
   try {
     const { url } = await $fetch<{ url: string }>('/api/accounts/hosting/checkout', {
       method: 'POST',
-      body: { planId: selected.value.id, interval: interval.value, subdomain: subdomain.value, siteName: siteName.value, template: template.value, acceptTerms: acceptTerms.value },
+      body: {
+        planId: selected.value.id,
+        interval: interval.value,
+        subdomain: subdomain.value,
+        siteName: siteName.value,
+        template: template.value,
+        acceptTerms: acceptTerms.value,
+        ...(appliedPromo.value ? { promoCode: appliedPromo.value.code } : {}),
+      },
     })
     window.location.href = url
   } catch (e: unknown) {
@@ -311,6 +361,16 @@ async function continueToPayment() {
                 <template v-if="selected?.trialDays">Your card is needed now, but you won't be charged for {{ selected.trialDays }} days.</template>
                 Payment is handled securely by Stripe.
               </p>
+              <UFormField label="Promotion code (optional)">
+                <div class="flex gap-2">
+                  <UInput v-model="promoInput" placeholder="e.g. BLACKFRIDAY50" class="flex-1" autocomplete="off" @keyup.enter.prevent="applyPromo" />
+                  <UButton variant="soft" color="neutral" :loading="promoChecking" @click="applyPromo">Apply</UButton>
+                </div>
+                <p v-if="appliedPromo" class="text-xs text-green-600 dark:text-green-400 mt-1">
+                  Code <strong>{{ appliedPromo.code }}</strong>: {{ promoSummary(appliedPromo) }}
+                </p>
+                <p v-else-if="promoError" class="text-xs text-red-600 dark:text-red-400 mt-1">{{ promoError }}</p>
+              </UFormField>
               <UCheckbox v-if="termsUrl" v-model="acceptTerms">
                 <template #label>
                   I agree to the <a :href="termsUrl" target="_blank" rel="noopener" class="text-primary-500 hover:underline">terms of service</a>

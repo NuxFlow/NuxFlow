@@ -55,6 +55,8 @@ const fakeProvider = {
   }),
   findCustomerForSite: vi.fn(async () => null),
   createCustomer: vi.fn(async () => ({ id: 'cus_1' })),
+  findHostingCustomer: vi.fn(async () => null),
+  createHostingCustomer: vi.fn(async () => ({ id: 'cus_1' })),
   createCheckoutSession: vi.fn(async (opts: { priceId: string; trialDays?: number; flexibleBilling?: boolean; metadata?: Record<string, string> }) => {
     stripe.lastCheckout = opts
     return { id: `cs_${Date.now()}_${Math.random()}`, url: 'https://checkout.stripe.test/pay' }

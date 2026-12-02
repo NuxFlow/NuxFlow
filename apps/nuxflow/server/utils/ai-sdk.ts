@@ -201,16 +201,35 @@ export function withUsageCounting(event: H3Event, resolved: ResolvedAiModel): La
       wrapStream: async ({ doStream }) => {
         await guard()
         const result = await doStream()
+        const reader = result.stream.getReader()
         let tokens: number | undefined
-        const stream = result.stream.pipeThrough(new TransformStream({
-          transform(part, controller) {
-            if (part.type === 'finish') tokens = totalTokens(part.usage)
-            controller.enqueue(part)
+        let recorded = false
+        const recordOnce = () => {
+          if (recorded) return
+          recorded = true
+          recordAiCall(event, payer, textCredits(tokens, heavy), trigger)
+        }
+        const stream = new ReadableStream({
+          async pull(controller) {
+            try {
+              const { done, value } = await reader.read()
+              if (done) {
+                recordOnce()
+                controller.close()
+                return
+              }
+              if (value.type === 'finish') tokens = totalTokens(value.usage)
+              controller.enqueue(value)
+            } catch (err) {
+              recordOnce()
+              controller.error(err)
+            }
           },
-          flush() {
-            recordAiCall(event, payer, textCredits(tokens, heavy), trigger)
+          cancel(reason) {
+            recordOnce()
+            return reader.cancel(reason)
           },
-        }))
+        })
         return { ...result, stream }
       },
     },

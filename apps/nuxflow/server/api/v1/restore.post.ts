@@ -8,6 +8,7 @@ import type { NuxFlowBackup, RestoreOptions } from '../../utils/backup'
 import { assertContentLength } from '../../utils/validate'
 import { unzipSync } from 'fflate'
 import { getActiveProvider, providerForFile } from '../../utils/media-providers/index'
+import { isSiteStorageKey } from '../../utils/media-providers/storage-delete'
 import { decodeDataUri } from '../../utils/media-migration'
 import { checkPlanLimit } from '../../utils/hosting-plans'
 import { noteLimit } from '../../utils/backup-restore/plan-limits'
@@ -132,7 +133,7 @@ export default defineEventHandler(async (event) => {
     // dynamicPlugins comments); 'overwrite' replaces the stored file and updates it.
     const existingMediaRows = await db.query.media.findMany({
       where: eq(media.siteId, siteId),
-      columns: { id: true, originalName: true, size: true, url: true },
+      columns: { id: true, originalName: true, size: true, url: true, storageKey: true },
     })
     const existingByIdentity = new Map(
       existingMediaRows.map(m => [`${m.originalName}::${m.size}`, m]),
@@ -190,7 +191,7 @@ export default defineEventHandler(async (event) => {
           filename: storageKey,
           originalName: item.originalName,
           mimeType: item.mimeType,
-          size: item.size,
+          size: imageFile.size,
           width: item.width ?? undefined,
           height: item.height ?? undefined,
           url,
@@ -203,6 +204,9 @@ export default defineEventHandler(async (event) => {
         }
         if (existing) {
           await db.update(media).set(values).where(eq(media.id, existing.id))
+          if (existing.storageKey && isSiteStorageKey(siteId, existing.storageKey)) {
+            await target.delete(existing.storageKey).catch(() => {})
+          }
         } else {
           await db.insert(media).values({ id: ulid(), ...values })
         }

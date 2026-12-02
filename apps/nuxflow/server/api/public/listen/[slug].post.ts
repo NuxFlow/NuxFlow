@@ -6,6 +6,7 @@ import { getCfBindings, getWorkersAiBinding, waitUntil } from '../../../utils/cf
 import { sha256Hex } from '../../../utils/buffer'
 import { callAiOrThrow } from '../../../utils/ai-sdk'
 import { assertAiAllowance, recordAiCall, speechCredits } from '../../../utils/ai-allowance'
+import { checkPlanLimit } from '../../../utils/hosting-plans'
 import { extractPlainText } from '../../../utils/tiptap-text'
 import { rateLimit } from '../../../utils/rate-limit'
 import { contentItems, sites, siteSettings } from '@nuxflow/db/schema'
@@ -89,18 +90,21 @@ export default defineEventHandler(async (event) => {
   // it off, so it uses the visitor AI allowance, never the team's.
   const credits = speechCredits(text.length)
   await assertAiAllowance(event, credits, 'visitor')
-  recordAiCall(event, 'platform', credits, 'visitor')
   const { audio } = await callAiOrThrow(() => generateSpeech({
     model: workersai.speech('@cf/deepgram/aura-2-en'),
     text,
     voice: 'asteria',
   }))
+  recordAiCall(event, 'platform', credits, 'visitor')
 
   if (r2) {
-    waitUntil(
-      event,
-      r2.put(cacheKey, audio.uint8Array, { httpMetadata: { contentType: 'audio/mpeg' } }).catch(() => {}),
-    )
+    const room = await checkPlanLimit(db, siteId, 'storage', audio.uint8Array.byteLength)
+    if (room.allowed) {
+      waitUntil(
+        event,
+        r2.put(cacheKey, audio.uint8Array, { httpMetadata: { contentType: 'audio/mpeg' } }).catch(() => {}),
+      )
+    }
   }
 
   setHeader(event, 'Content-Type', 'audio/mpeg')

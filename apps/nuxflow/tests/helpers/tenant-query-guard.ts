@@ -60,9 +60,9 @@ export const ALLOWLIST: AllowlistEntry[] = [
   },
   {
     file: 'server/utils/hosting-domains.ts',
-    match: /from "site_domains" where \("site_domains"\."kind" = \? and "site_domains"\."cf_custom_hostname_id" is not null and "site_domains"\."live_notified_at" is null\)/,
+    match: /from "site_domains" where \("site_domains"\."kind" = \? and "site_domains"\."cf_custom_hostname_id" is not null/,
     tables: ['site_domains'],
-    reason: "checkPendingCustomDomains(): the hourly check of every site's domains that aren't live yet.",
+    reason: "checkPendingCustomDomains(): the hourly check of every site's custom domains (pending and periodic live re-checks).",
   },
   {
     file: 'server/utils/site-move.ts',
@@ -219,7 +219,7 @@ export const ALLOWLIST: AllowlistEntry[] = [
   },
   {
     file: 'server/scheduled/usage-snapshot.ts',
-    tables: ['chat_chunks', 'chat_knowledge', 'chat_messages', 'comments', 'content_items', 'dynamic_plugins', 'email_messages', 'form_submissions', 'media', 'plugin_storage', 'product_variants', 'user_site_roles'],
+    tables: ['chat_chunks', 'chat_knowledge', 'chat_messages', 'comments', 'content_items', 'dynamic_plugins', 'email_messages', 'form_submissions', 'media', 'plugin_storage', 'product_variants', 'site_invitations', 'user_site_roles'],
     reason: "Nightly usage totals (and database size): one grouped query per table for every site's row at once.",
   },
   {

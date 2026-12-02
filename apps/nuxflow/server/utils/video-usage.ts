@@ -1,13 +1,13 @@
 import { IN_LIST_CHUNK } from './db-helpers'
 import { chunk } from '../../shared/lib/array'
 import type { H3Event } from 'h3'
-import { and, eq, gte, inArray, sql } from 'drizzle-orm'
+import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm'
 import { hostingPlans, siteUsageDaily, sites, videoAssets } from '@nuxflow/db/schema'
 import type { Db } from './db'
 import { isHostingPlatform } from './hosting-platform'
 import { getPlatformSetting } from './control-plane'
 import { planLimitMessage, planMax, type HostingPlan } from './hosting-plans'
-import { pendingUsage, writeUsageSnapshot, type UsageCount } from './usage'
+import { writeUsageSnapshot, type UsageCount } from './usage'
 import { noticePlanLimitOnce } from './plan-limit-notice'
 import { setStreamVideoPrivate, type StreamAccount } from './stream'
 import { bumpCacheVersion } from './cache-version'
@@ -130,7 +130,7 @@ export async function syncVideoWatchUsage(db: Db, eventFor: (siteId: string, hos
           usageRows.push({ siteId, day, metric: 'video_minutes_viewed', value: Math.ceil(minutes) })
         }
       }
-      if (usageRows.length) await writeUsageSnapshot(db, usageRows)
+      if (usageRows.length) await writeUsageSnapshot(db, usageRows, { monotonic: true })
       result.counted = true
     } catch (err) {
       // Enforcement below still runs on what was counted before.
@@ -149,7 +149,7 @@ export async function syncVideoWatchUsage(db: Db, eventFor: (siteId: string, hos
   const monthStart = `${utcDay(now).slice(0, 7)}-01`
   const [siteRows, planRows, usageSumRows] = await Promise.all([
     Promise.all(chunk(siteIds, IN_LIST_CHUNK).map(ids =>
-      db.select({ id: sites.id, domain: sites.domain, hostingPlanId: sites.hostingPlanId }).from(sites).where(inArray(sites.id, ids)),
+      db.select({ id: sites.id, domain: sites.domain, hostingPlanId: sites.hostingPlanId }).from(sites).where(and(inArray(sites.id, ids), isNull(sites.moveState))),
     )).then(parts => parts.flat()),
     db.select().from(hostingPlans),
     Promise.all(chunk(siteIds, IN_LIST_CHUNK).map(ids =>
@@ -163,13 +163,9 @@ export async function syncVideoWatchUsage(db: Db, eventFor: (siteId: string, hos
   const planById = new Map(planRows.map(p => [p.id, p as HostingPlan]))
   const planIdBySite = new Map(siteRows.map(s => [s.id, s.hostingPlanId]))
   const usedBySite = new Map(usageSumRows.map(u => [u.siteId, Number(u.total)]))
-  for (const p of pendingUsage()) {
-    if (p.metric === 'video_minutes_viewed' && p.day >= monthStart) {
-      usedBySite.set(p.siteId, (usedBySite.get(p.siteId) ?? 0) + p.value)
-    }
-  }
 
   for (const [siteId, videos] of bySite) {
+    if (!hosts.has(siteId)) continue
     result.sites++
     const planId = planIdBySite.get(siteId)
     const max = planId ? planMax(planById.get(planId) ?? null, 'video_watch') : null

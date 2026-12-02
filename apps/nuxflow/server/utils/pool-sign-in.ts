@@ -40,6 +40,8 @@ export interface PoolSignInGrant {
   parentExpiresAt: string
   /** Super admin of the platform (the primary site) — a pool lets them act as one on its sites. */
   platformSuperAdmin: boolean
+  /** Operator user id when this sign-in is an admin impersonation session. */
+  impersonatedBy?: string | null
 }
 
 async function isPlatformSuperAdmin(db: Db, userId: string): Promise<boolean> {
@@ -97,6 +99,7 @@ export async function redeemSignInCode(db: Db, input: {
     parentSessionId: grant.parentSessionId,
     parentExpiresAt: String(parent.expiresAt),
     platformSuperAdmin: await isPlatformSuperAdmin(db, user.id),
+    impersonatedBy: grant.impersonatedBy ?? null,
   }
 }
 
@@ -117,10 +120,14 @@ export async function sessionStatus(db: Db, input: { protocol: number; parentSes
   const parent = await liveSession(db, input.parentSessionId, input.userId)
   if (!parent) return { alive: false, expiresAt: null, platformSuperAdmin: false }
   let expiresAt = String(parent.expiresAt)
-  if (input.extendTo && input.extendTo > expiresAt) {
-    await db.update(sessions).set({ expiresAt: input.extendTo, updatedAt: sql`(datetime('now'))` })
-      .where(eq(sessions.id, input.parentSessionId))
-    expiresAt = input.extendTo
+  if (input.extendTo) {
+    const requestedMs = Date.parse(input.extendTo)
+    const maxAllowedMs = Date.now() + 7 * 86_400_000 + 60_000
+    if (Number.isFinite(requestedMs) && requestedMs <= maxAllowedMs && input.extendTo > expiresAt) {
+      await db.update(sessions).set({ expiresAt: input.extendTo, updatedAt: sql`(datetime('now'))` })
+        .where(eq(sessions.id, input.parentSessionId))
+      expiresAt = input.extendTo
+    }
   }
   const [platformSuperAdmin, flags] = await Promise.all([
     isPlatformSuperAdmin(db, input.userId),

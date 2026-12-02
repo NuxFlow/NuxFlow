@@ -7,6 +7,12 @@ import { pickTarget, type RouterEnv } from './route'
 export default {
   async fetch(request: Request, env: RouterEnv): Promise<Response> {
     const { target } = await pickTarget(request, env)
+    if (!target) {
+      return new Response('Service temporarily unavailable.', {
+        status: 503,
+        headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '60' },
+      })
+    }
     // The same Request object: method, body, every header (Host, CF-Connecting-IP,
     // CF-IPCountry, cookies) reach the pool as they reached the router.
     return target.fetch(request)

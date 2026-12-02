@@ -180,11 +180,13 @@ describe('connecting a domain', () => {
     ])
   })
 
-  it("refuses a domain that's already connected, and goes over the plan's allowance", async () => {
+  it("refuses a domain that's already connected, pairs apex + www, and goes over the plan's allowance", async () => {
     await call(addDomain, { hostname: 'www.cafe.co.uk' })
     await expect(call(addDomain, { hostname: 'www.cafe.co.uk' })).rejects.toMatchObject({ statusCode: 409 })
+    // Apex + www share one domain slot
     await call(addDomain, { hostname: 'cafe.co.uk' })
-    await expect(call(addDomain, { hostname: 'shop.cafe.co.uk' })).rejects.toMatchObject({ statusCode: 403, data: { code: 'plan_limit' } })
+    await call(addDomain, { hostname: 'shop.cafe.co.uk' })
+    await expect(call(addDomain, { hostname: 'blog.cafe.co.uk' })).rejects.toMatchObject({ statusCode: 403, data: { code: 'plan_limit' } })
   })
 
   it("is refused on a plan that doesn't include it, and when Cloudflare isn't set up", async () => {
@@ -334,8 +336,13 @@ describe('Super Admin managing extra domains on a hand-made site (no subscriptio
       const afterMain = await (adminMakeMain as Handler)(asSuper(handmade, { hostname: 'www.handmade.co.uk' })) as Panel
       expect(afterMain.domains.map(d => [d.hostname, d.main])).toEqual([['www.handmade.co.uk', true], ['handmade.sites.test', false]])
 
-      const afterRemove = await (adminRemoveDomain as Handler)(asSuper(handmade, { hostname: 'handmade.sites.test' })) as Panel
-      expect(afterRemove.domains.map(d => d.hostname)).toEqual(['www.handmade.co.uk'])
+      // Built-in platform address cannot be deleted
+      await expect((adminRemoveDomain as Handler)(asSuper(handmade, { hostname: 'handmade.sites.test' }))).rejects.toMatchObject({ statusCode: 409 })
+
+      // Non-main custom domain can be added and removed
+      await (adminAddDomain as Handler)(asSuper(handmade, { hostname: 'extra.handmade.co.uk' }))
+      const afterRemove = await (adminRemoveDomain as Handler)(asSuper(handmade, { hostname: 'extra.handmade.co.uk' })) as Panel
+      expect(afterRemove.domains.map(d => d.hostname)).toEqual(['www.handmade.co.uk', 'handmade.sites.test'])
     }
     finally {
       await db.delete(sites).where(eq(sites.id, handmade))

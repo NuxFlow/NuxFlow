@@ -57,8 +57,13 @@ async function heldForNonPayment(event: H3Event, siteId: string): Promise<boolea
     return await callControlPlane(event, cp => cp.siteBillingHold({ protocol: POOL_PROTOCOL, poolId: getPoolId()!, siteId }))
   }
   catch (err) {
-    console.error('[hosting-hold] Could not ask the control plane about billing:', err)
-    return false
+    const msg = err instanceof Error ? err.message : String(err)
+    // Only fail open when the control plane is on an older protocol without this RPC.
+    if (/not a function|incompatible|protocol/i.test(msg)) {
+      console.warn('[hosting-hold] Control plane lacks siteBillingHold; allowing through:', msg)
+      return false
+    }
+    throw httpError({ status: 503, message: 'Could not verify billing status with the control panel. Please try again in a moment.' })
   }
 }
 

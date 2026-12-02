@@ -15,6 +15,7 @@ import { itemPublicPath } from './public-page'
 import { invokePlugin, RESERVED_PLUGIN_PATH_PREFIX } from './plugin-runtime'
 import type { PluginHookEvent } from '../../shared/lib/plugin-permissions'
 import { dispatchOutgoingWebhooks } from './outgoing-webhooks'
+import { getSitePlan, planIncludes, planMax } from './hosting-plans'
 import { withTimeout } from './timeout'
 
 const HOOK_TIMEOUT_MS = 15_000
@@ -33,11 +34,14 @@ export async function dispatchPluginHook(event: H3Event, siteId: string, hook: P
     return cachedPayload
   }
 
-  const rows = await useDb(event).query.dynamicPlugins.findMany({
-    where: and(eq(dynamicPlugins.siteId, siteId), eq(dynamicPlugins.isActive, true), eq(dynamicPlugins.hasServer, true)),
-    columns: { id: true, siteId: true, serverChecksum: true, grantedPermissions: true },
-  })
-  const targets = rows.filter(r => r.grantedPermissions?.includes(`hook:${hook}`))
+  const db = useDb(event)
+  const pluginsAllowed = (await planIncludes(db, siteId, 'plugins')) && planMax(await getSitePlan(db, siteId), 'plugins') !== 0
+  const targets = pluginsAllowed
+    ? (await db.query.dynamicPlugins.findMany({
+        where: and(eq(dynamicPlugins.siteId, siteId), eq(dynamicPlugins.isActive, true), eq(dynamicPlugins.hasServer, true)),
+        columns: { id: true, siteId: true, serverChecksum: true, grantedPermissions: true },
+      })).filter(r => r.grantedPermissions?.includes(`hook:${hook}`))
+    : []
 
   let delivered = 0
   if (targets.length > 0) {

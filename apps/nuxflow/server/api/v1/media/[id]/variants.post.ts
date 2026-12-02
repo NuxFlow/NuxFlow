@@ -61,9 +61,10 @@ export default defineEventHandler(async (event) => {
 
   const updateSet: {
     variants: MediaVariantsMap
+    variantBytes: number
     width?: number
     height?: number
-  } = { variants: uploaded }
+  } = { variants: uploaded, variantBytes: markNone ? 0 : totalBytes }
 
   if (!existing.width && Number.isInteger(rawWidth) && rawWidth > 0 && rawWidth <= 30_000) {
     updateSet.width = rawWidth

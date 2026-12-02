@@ -68,8 +68,8 @@ async function localSiteBranding(event: H3Event, siteId: string, opts?: { allowS
  * pool over its private binding. Null when it's unknown, suspended, or its pool can't be
  * reached.
  */
-export async function findSiteForAccounts(event: H3Event, siteId: string, userId: string | null): Promise<AccountsSite | null> {
-  const isSuper = userId ? await hasSuperAdminRole(useDb(event), userId) : false
+export async function findSiteForAccounts(event: H3Event, siteId: string, userId: string | null, opts: { isSuper?: boolean } = {}): Promise<AccountsSite | null> {
+  const isSuper = opts.isSuper ?? (userId ? await hasSuperAdminRole(useDb(event), userId) : false)
   const local = await localSiteBranding(event, siteId, { allowSuspended: isSuper })
   if (local) {
     const role = userId ? (await getUserSiteRole(useDb(event), userId, siteId))?.role ?? null : null
@@ -81,7 +81,7 @@ export async function findSiteForAccounts(event: H3Event, siteId: string, userId
   const stub = listed ? poolAdminStub(event, listed.poolId) : null
   if (!listed || !stub) return null
   try {
-    const found = await callPool(stub.siteForAccounts({ protocol: POOL_PROTOCOL, siteId, userId }), `pool ${listed.poolId}`)
+    const found = await callPool(stub.siteForAccounts({ protocol: POOL_PROTOCOL, siteId, userId, isSuper }), `pool ${listed.poolId}`)
     return found ? { ...found, poolId: listed.poolId } : null
   } catch (err) {
     console.error(`[accounts] Couldn't reach pool ${listed.poolId} for site ${siteId}:`, err)
@@ -154,9 +154,9 @@ export async function listUserSites(event: H3Event, userId: string): Promise<Acc
 
 // ── Answers a member pool gives its control plane (NuxflowPoolAdmin) ─────────────────
 
-export async function poolSiteForAccounts(event: H3Event, input: { protocol: number; siteId: string; userId: string | null }): Promise<PoolAccountsSite | null> {
+export async function poolSiteForAccounts(event: H3Event, input: { protocol: number; siteId: string; userId: string | null; isSuper?: boolean }): Promise<PoolAccountsSite | null> {
   assertCompatibleProtocol(input.protocol)
-  const found = await findSiteForAccounts(event, input.siteId, input.userId)
+  const found = await findSiteForAccounts(event, input.siteId, input.userId, { isSuper: input.isSuper })
   return found && !found.poolId ? { site: found.site, role: found.role } : null
 }
 

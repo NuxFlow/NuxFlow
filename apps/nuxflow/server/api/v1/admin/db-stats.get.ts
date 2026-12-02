@@ -5,7 +5,7 @@ import { getD1SizeStats, D1_PAID_PLAN_SIZE_CAP_BYTES } from '../../../utils/d1-s
 import { callPool, poolBindings } from '../../../utils/pools'
 import { POOL_PROTOCOL } from '../../../utils/pool-admin'
 import { errorMessage } from '../../../utils/errors'
-import type { DatabaseStatsResponse, SiteSizeStats } from '../../../../shared/lib/super-admin-types'
+import type { DatabaseStatsResponse, PoolDbStats, SiteSizeStats } from '../../../../shared/lib/super-admin-types'
 
 // Whole-instance size visibility (control plane + any connected member pools).
 export default defineEventHandler(async (event) => {
@@ -23,11 +23,18 @@ export default defineEventHandler(async (event) => {
   const sites: SiteSizeStats[] = localStats.sites.map(s => ({ ...s, poolId: null }))
   let approxDatabaseSizeBytes = localStats.approxDatabaseSizeBytes
   const poolErrors: Array<{ pool: string; error: string }> = []
+  const poolStats: PoolDbStats[] = [{
+    poolId: null,
+    label: 'Control plane',
+    approxDatabaseSizeBytes: localStats.approxDatabaseSizeBytes,
+    siteCount: localStats.sites.length,
+    capBytes: D1_PAID_PLAN_SIZE_CAP_BYTES,
+  }]
 
   const pools = poolBindings(event)
   if (pools.length) {
     const results = await Promise.all(pools.map(async ({ binding, stub }) => {
-      const poolLabel = binding.replace(/^POOL_/, '').toLowerCase()
+      const poolLabel = binding.replace(/^POOL_/, '').toLowerCase().replace(/_/g, '-')
       if (typeof stub.dbStats !== 'function') {
         return { pool: poolLabel, stats: null, error: 'Pool is running an older release without database stats.' }
       }
@@ -44,6 +51,13 @@ export default defineEventHandler(async (event) => {
         continue
       }
       approxDatabaseSizeBytes += r.stats.approxDatabaseSizeBytes
+      poolStats.push({
+        poolId: r.pool,
+        label: r.pool,
+        approxDatabaseSizeBytes: r.stats.approxDatabaseSizeBytes,
+        siteCount: r.stats.sites.length,
+        capBytes: D1_PAID_PLAN_SIZE_CAP_BYTES,
+      })
       for (const s of r.stats.sites) {
         sites.push({ ...s, poolId: r.pool })
       }
@@ -55,6 +69,7 @@ export default defineEventHandler(async (event) => {
     approxDatabaseSizeBytes,
     sites,
     paidPlanSizeCapBytes: D1_PAID_PLAN_SIZE_CAP_BYTES,
+    pools: poolStats,
     ...(poolErrors.length ? { poolErrors } : {}),
   } satisfies DatabaseStatsResponse
 })

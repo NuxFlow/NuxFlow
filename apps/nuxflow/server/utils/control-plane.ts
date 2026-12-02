@@ -53,7 +53,7 @@ export function requireControlPlane(_event: H3Event): void {
  * keeps the copy its control plane sends in `platform_settings`. Anything platform-wide
  * that pool sites must read goes through getPlatformSetting() and is listed here.
  */
-export type PlatformSettingKey = 'platform.ai_daily_credit_cap' | 'analytics.cf_api_token' | 'cloudflare.account_id' | 'cloudflare.stream_token'
+export type PlatformSettingKey = 'platform.ai_daily_credit_cap' | 'analytics.cf_api_token' | 'cloudflare.account_id' | 'cloudflare.stream_token' | 'platform.support_email' | 'platform.support_url'
 
 export const POOL_PLATFORM_SETTINGS: Record<PlatformSettingKey, { sensitive: boolean; envKey?: string }> = {
   'platform.ai_daily_credit_cap': { sensitive: false },
@@ -62,6 +62,8 @@ export const POOL_PLATFORM_SETTINGS: Record<PlatformSettingKey, { sensitive: boo
   'cloudflare.account_id': { sensitive: false, envKey: 'cloudflareAccountId' },
   // Hosted customers without a Stream account of their own upload into the operator's (stream.ts).
   'cloudflare.stream_token': { sensitive: true, envKey: 'cloudflareStreamToken' },
+  'platform.support_email': { sensitive: false },
+  'platform.support_url': { sensitive: false },
 }
 
 function isPlatformSettingKey(key: string): key is PlatformSettingKey {

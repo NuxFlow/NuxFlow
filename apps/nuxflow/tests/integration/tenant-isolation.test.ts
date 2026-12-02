@@ -111,7 +111,7 @@ describe('shared Cloudflare email sender', () => {
   it('lets a tenant send only from its own domain (or the platform inbound domain)', async () => {
     await expect(assertSharedSenderAllowed(event, TENANT, 'hello@tenant.test')).resolves.toBeUndefined()
     await expect(assertSharedSenderAllowed(event, TENANT, 'noreply@mail.tenant.test')).resolves.toBeUndefined()
-    await expect(assertSharedSenderAllowed(event, TENANT, 'handle@mail.platform.test')).resolves.toBeUndefined()
+    await expect(assertSharedSenderAllowed(event, TENANT, 'handle@mail.platform.test')).rejects.toThrow(/noreply@mail\.platform\.test/)
     await expect(assertSharedSenderAllowed(event, TENANT, 'billing@other.test')).rejects.toThrow(/isn't allowed/)
     await expect(assertSharedSenderAllowed(event, TENANT, 'ceo@platform.test')).rejects.toThrow()
     await expect(assertSharedSenderAllowed(event, TENANT, 'x@eviltenant.test')).rejects.toThrow()

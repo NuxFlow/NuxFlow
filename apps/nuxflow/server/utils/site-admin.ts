@@ -28,6 +28,10 @@ export const siteChangesSchema = z.object({
   hostingPlanId: z.string().nullable().optional(),
   /** Private notes for the platform operator (null/empty clears them). */
   operatorNotes: z.string().max(4000).nullable().optional(),
+  /** Reason shown when a site is suspended (null/empty clears it). */
+  suspendedReason: z.string().max(500).nullable().optional(),
+  /** Operator kill switch for non-auth outbound email on this site. */
+  emailDisabled: z.boolean().optional(),
 })
 
 export type SiteChanges = z.infer<typeof siteChangesSchema>
@@ -80,16 +84,29 @@ export async function updateSiteRecord(event: H3Event, siteId: string, changes: 
   const body = { ...changes }
   const existing = await db.query.sites.findFirst({
     where: eq(sites.id, siteId),
-    columns: { domain: true, status: true, name: true, locale: true, timezone: true, hostingPlanId: true, operatorNotes: true },
+    columns: { domain: true, status: true, name: true, locale: true, timezone: true, hostingPlanId: true, operatorNotes: true, suspendedReason: true, emailDisabled: true, moveState: true },
   })
-  if (!existing) return false
+  if (!existing || existing.moveState === 'incoming' || existing.moveState === 'moved') return false
 
   if (body.operatorNotes !== undefined) {
     const trimmed = body.operatorNotes?.trim() ?? ''
     body.operatorNotes = trimmed ? trimmed : null
   }
+  if (body.suspendedReason !== undefined) {
+    const trimmed = body.suspendedReason?.trim() ?? ''
+    body.suspendedReason = trimmed ? trimmed : null
+  }
 
-  if (body.domain !== undefined) body.domain = await assertDomainAvailable(db, body.domain, siteId)
+  if (body.domain !== undefined) {
+    body.domain = await assertDomainAvailable(db, body.domain, siteId)
+    const ownAlias = await db.query.siteDomains.findFirst({
+      where: and(eq(siteDomains.siteId, siteId), eq(siteDomains.hostname, body.domain)),
+      columns: { kind: true, status: true, sslStatus: true },
+    })
+    if (ownAlias && ownAlias.kind === 'custom' && (ownAlias.status !== 'active' || ownAlias.sslStatus !== 'active')) {
+      throw conflict('That custom domain is not live yet (SSL/DNS verification must be active first).')
+    }
+  }
 
   if (body.hostingPlanId) {
     const plan = await db.query.hostingPlans.findFirst({ where: eq(hostingPlans.id, body.hostingPlanId), columns: { id: true } })

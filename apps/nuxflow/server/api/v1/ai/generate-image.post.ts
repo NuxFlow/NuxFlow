@@ -38,8 +38,8 @@ export default defineEventHandler(async (event) => {
   await assertWithinPlan(event, 'storage')
   // Only images the platform pays for are limited; the site's own key is never refused.
   if (imageProvider.payer === 'platform') await assertAiAllowance(event, AI_CREDITS.image)
-  recordAiCall(event, imageProvider.payer, AI_CREDITS.image)
   const imageUrl = await callAiOrThrow(() => imageProvider.generate(prompt, { shape, quality }))
+  recordAiCall(event, imageProvider.payer, AI_CREDITS.image)
 
   // Every provider returns a data: URL (image-providers/index.ts).
   const commaIdx = imageUrl.indexOf(',')

@@ -138,6 +138,16 @@ async function downloadExport() {
         <p class="text-xs text-gray-400">
           D1 doesn't expose real on-disk size to a Worker — this sums content, revisions, and media column sizes only (the actual database is somewhat larger). Use it as an early-warning trend, not an exact figure.
         </p>
+        <div v-if="(stats.pools?.length ?? 0) > 1" class="pt-3 border-t border-gray-100 dark:border-gray-800 space-y-2.5">
+          <p class="text-xs font-medium text-gray-500">Per-database breakdown</p>
+          <div v-for="p in stats.pools" :key="p.label" class="space-y-1">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-medium text-gray-700 dark:text-gray-300">{{ p.label }} ({{ p.siteCount }} site{{ p.siteCount === 1 ? '' : 's' }})</span>
+              <span class="tabular-nums text-gray-500">{{ formatBytes(p.approxDatabaseSizeBytes) }} / {{ formatBytes(p.capBytes) }}</span>
+            </div>
+            <UProgress :model-value="Math.min(100, (p.approxDatabaseSizeBytes / p.capBytes) * 100)" :color="(p.approxDatabaseSizeBytes / p.capBytes) >= 0.85 ? 'error' : (p.approxDatabaseSizeBytes / p.capBytes) >= 0.6 ? 'warning' : 'success'" size="xs" />
+          </div>
+        </div>
       </div>
 
       <!-- Media storage: nothing connected -->

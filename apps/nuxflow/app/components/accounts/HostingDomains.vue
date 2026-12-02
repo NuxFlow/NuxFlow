@@ -48,10 +48,16 @@ async function remove(h: string) {
 }
 
 function stateOf(d: CustomerDomain): { label: string; color: 'success' | 'warning' | 'error' | 'neutral' | 'info' } {
+  if (d.main && !d.live) return { label: 'Main address (needs attention)', color: 'warning' }
   if (d.main) return { label: 'Main address', color: 'info' }
   if (d.live) return { label: 'Working', color: 'success' }
   if (d.errors.length) return { label: 'Needs attention', color: 'warning' }
   return { label: 'Waiting for DNS', color: 'neutral' }
+}
+
+function isLikelyApex(hostname: string): boolean {
+  const parts = hostname.split('.')
+  return !hostname.startsWith('www.') && parts.length === 2
 }
 </script>
 
@@ -66,21 +72,32 @@ function stateOf(d: CustomerDomain): { label: string; color: 'success' | 'warnin
             <a :href="`https://${d.hostname}`" target="_blank" class="text-sm font-medium text-gray-900 dark:text-white hover:underline truncate">{{ d.hostname }}</a>
             <UBadge :color="stateOf(d).color" variant="subtle" size="sm">{{ stateOf(d).label }}</UBadge>
           </div>
-          <div v-if="!d.main" class="flex flex-wrap gap-1.5">
-            <UButton v-if="d.kind === 'custom' && !d.live" size="xs" variant="soft" icon="i-lucide-refresh-cw" :loading="isRunning(`check:${d.hostname}`)" @click="check(d.hostname)">Check now</UButton>
-            <UButton v-if="d.live" size="xs" variant="soft" :loading="isRunning(`main:${d.hostname}`)" @click="makeMain(d.hostname)">Make main address</UButton>
-            <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" :aria-label="`Remove ${d.hostname}`" :loading="isRunning(`remove:${d.hostname}`)" @click="confirmRemove = d.hostname" />
+          <div class="flex flex-wrap gap-1.5">
+            <UButton v-if="d.kind === 'custom'" size="xs" variant="soft" icon="i-lucide-refresh-cw" :loading="isRunning(`check:${d.hostname}`)" @click="check(d.hostname)">Check now</UButton>
+            <UButton v-if="!d.main && d.live" size="xs" variant="soft" :loading="isRunning(`main:${d.hostname}`)" @click="makeMain(d.hostname)">Make main address</UButton>
+            <UButton v-if="!d.main && d.kind === 'custom'" size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" :aria-label="`Remove ${d.hostname}`" :loading="isRunning(`remove:${d.hostname}`)" @click="confirmRemove = d.hostname" />
           </div>
         </div>
-        <p v-if="!d.main && d.live && d.kind === 'platform'" class="text-xs text-gray-500">Visitors here are sent to your main address.</p>
+        <p v-if="!d.main && d.live && d.kind === 'platform'" class="text-xs text-gray-500">Visitors here are sent to your main address (kept as a fallback).</p>
 
-        <div v-if="d.kind === 'custom' && !d.live" class="rounded-md bg-gray-50 dark:bg-gray-900 p-3 text-xs text-gray-600 dark:text-gray-300 space-y-2">
+        <div v-if="d.kind === 'custom' && (!d.live || d.errors.length)" class="rounded-md bg-gray-50 dark:bg-gray-900 p-3 text-xs text-gray-600 dark:text-gray-300 space-y-2">
           <p>At the company where you bought your domain (its DNS settings), add this record:</p>
           <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono">
             <span class="text-gray-400">Type</span><span>CNAME</span>
             <span class="text-gray-400">Name</span><span class="break-all">{{ d.hostname }}</span>
             <span class="text-gray-400">Target</span><span class="break-all">{{ data.target }}</span>
           </div>
+          <template v-if="d.verification">
+            <p class="pt-1">Optional pre-verification TXT record (validates ownership before switching DNS):</p>
+            <div class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 font-mono">
+              <span class="text-gray-400">Type</span><span>{{ d.verification.type.toUpperCase() }}</span>
+              <span class="text-gray-400">Name</span><span class="break-all">{{ d.verification.name }}</span>
+              <span class="text-gray-400">Value</span><span class="break-all">{{ d.verification.value }}</span>
+            </div>
+          </template>
+          <p v-if="isLikelyApex(d.hostname)" class="text-amber-700 dark:text-amber-400">
+            Apex/root domains only work with a CNAME if your DNS provider supports CNAME flattening or ALIAS records (like Cloudflare). Otherwise, connect <code>www.{{ d.hostname }}</code> and redirect the root at your registrar.
+          </p>
           <p>Some providers want only the first part as the Name (for example <code>www</code>). It can take from a few minutes to a few hours to start working. We'll email you when it does.</p>
           <p>If your domain uses Cloudflare, set the record's proxy status to <strong>DNS only</strong> (grey cloud). Proxied also works, but your own Cloudflare settings, such as caching, would then apply to your site too.</p>
           <ul v-if="d.errors.length" class="list-disc pl-4 text-amber-700 dark:text-amber-400">

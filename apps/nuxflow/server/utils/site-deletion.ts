@@ -24,7 +24,7 @@ import {
   sites, users, userSiteRoles, siteInvitations, hostingSubscriptions, media, contentItems,
   accounts, sessions, passkeys, videoAssets, siteDirectory, subscriptions,
 } from '@nuxflow/db/schema'
-import { eq, and, ne, or, inArray, isNull, sql } from 'drizzle-orm'
+import { eq, and, ne, inArray, sql } from 'drizzle-orm'
 
 /**
  * Permanently deletes a site and every record scoped to it, including users who
@@ -139,8 +139,10 @@ export async function deleteSiteCompletely(event: H3Event, siteId: string, actor
   // A site a customer pays for: stop the billing first (refuses if Stripe can't be reached).
   await cancelHostingForDeletedSite(event, siteId)
   // Its own domains are removed from Cloudflare too (best effort: a leftover costs pennies
-  // and is reported, so it never blocks the deletion).
-  const leftoverDomains = await removeDomainsForDeletedSite(event, siteId)
+  // and is reported, so it never blocks the deletion). Pools have no Cloudflare details;
+  // deleteSiteFromControlPlane() removes them from the control plane first.
+  const leftoverDomains = isMemberPool() ? [] : await removeDomainsForDeletedSite(event, siteId)
+  const deletedSiteRow = await db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { domain: true, name: true } })
 
   console.warn(JSON.stringify({
     event: 'site.delete', siteId, actorUserId, at: new Date().toISOString(),
@@ -166,7 +168,7 @@ export async function deleteSiteCompletely(event: H3Event, siteId: string, actor
   // its own Cloudflare Images account would otherwise have every delete sent to the wrong
   // storage) and only ever touches keys under that site's own prefix.
   const { r2 } = getCfBindings(event)
-  const allMedia = await db.select({ storageKey: media.storageKey, storageProvider: media.storageProvider })
+  const allMedia = await db.select({ storageKey: media.storageKey, storageProvider: media.storageProvider, variants: media.variants })
     .from(media).where(eq(media.siteId, siteId))
   const failedMediaDeletes: string[] = []
   for (const file of allMedia) {
@@ -264,6 +266,7 @@ export async function deleteSiteCompletely(event: H3Event, siteId: string, actor
       action: 'delete',
       resource: 'site',
       resourceId: siteId,
+      before: deletedSiteRow ?? undefined,
       after: failedMediaDeletes.length || leftoverDomains.length ? { failedMediaDeletes, leftoverDomains } : undefined,
     })
   }
@@ -296,7 +299,7 @@ export async function deleteR2Prefix(r2: R2Bucket, prefix: string): Promise<void
 async function deleteSiteKv(event: H3Event, siteId: string): Promise<void> {
   const { kv } = getCfBindings(event)
   if (!kv) return
-  for (const prefix of [`theme:${siteId}:`, `plugin:${siteId}:`, `stream-key:site:${siteId}:`]) {
+  for (const prefix of [`theme:${siteId}:`, `plugin:${siteId}:`, `stream-key:site:${siteId}:`, `settings:${siteId}:`]) {
     let cursor: string | undefined
     do {
       const page = await kv.list({ prefix, cursor })
@@ -377,8 +380,10 @@ async function usersStillNeeded(event: H3Event, userIds: string[], siteId: strin
   if (!pending.length) return keep
   await Promise.all(poolBindings(event).map(async ({ binding, stub }) => {
     try {
-      const { inUse } = await callPool(stub.usersInUse({ protocol: POOL_PROTOCOL, userIds: pending }), binding)
-      for (const id of inUse) keep.add(id)
+      for (const batch of chunk(pending, 500)) {
+        const { inUse } = await callPool(stub.usersInUse({ protocol: POOL_PROTOCOL, userIds: batch }), binding)
+        for (const id of inUse) keep.add(id)
+      }
     }
     catch (err) {
       console.error(JSON.stringify({ event: 'site.delete.pool_user_check_failed', siteId, pool: binding, error: errorMessage(err, String(err)) }))
@@ -405,7 +410,9 @@ async function usersInUseChunk(db: Db, userIds: string[], exceptSiteId: string |
     )),
     db.select({ userId: hostingSubscriptions.ownerUserId }).from(hostingSubscriptions).where(and(
       inArray(hostingSubscriptions.ownerUserId, userIds),
-      exceptSiteId ? or(isNull(hostingSubscriptions.hostedSiteId), ne(hostingSubscriptions.hostedSiteId, exceptSiteId)) : undefined,
+      // Keep any user who has an active/paused/ended hosting subscription record (even if their
+      // site was just deleted/pruned) so they retain access to /account/hosting & invoices.
+      ne(hostingSubscriptions.status, 'checkout'),
     )),
   ])
   return [...new Set([...roles, ...invitations, ...hosting].map(r => r.userId))]

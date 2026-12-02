@@ -4,6 +4,9 @@ import type { SiteFeatures } from '#shared/lib/site-features'
 export interface AdminAccess {
   role: Role | null
   isSuperAdmin: boolean
+  /** True when an operator is currently impersonating this site's admin. */
+  impersonating?: boolean
+  impersonatingUserEmail?: string | null
   /** True when the site requires 2FA or a passkey for staff and the user hasn't set one up yet. */
   requiresTwoFactorSetup?: boolean
   /** Super Admin → Platform's "run as a hosting platform" switch. */

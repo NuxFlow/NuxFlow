@@ -349,7 +349,7 @@ describe("the site owner's usage card", () => {
       expect.objectContaining({ key: 'shop', included: true }),
       expect.objectContaining({ key: 'imageTransformations', included: false }),
     ]))
-    expect(summary.features.some(f => f.key === 'chatbot')).toBe(false)
+    expect(summary.features.find(f => f.key === 'chatbot')).toMatchObject({ included: false })
   })
 })
 

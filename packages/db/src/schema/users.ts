@@ -39,6 +39,9 @@ export const users = sqliteTable('users', {
   // app has been confirmed. Plain ADD COLUMN — never a rebuild of this table (see above).
   twoFactorEnabled: integer('two_factor_enabled', { mode: 'boolean' }).default(false),
   website: text('website'),
+  banned: integer('banned', { mode: 'boolean' }).notNull().default(false),
+  banReason: text('ban_reason'),
+  bannedAt: text('banned_at'),
   createdAt: dateText('created_at').notNull().default(sql`(datetime('now'))`),
   updatedAt: dateText('updated_at').notNull().default(sql`(datetime('now'))`),
 })
@@ -155,6 +158,7 @@ export const siteSessions = sqliteTable('site_sessions', {
   userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
   siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
   parentSessionId: text('parent_session_id').notNull().references(() => sessions.id, { onDelete: 'cascade' }),
+  impersonatedBy: text('impersonated_by'),
   expiresAt: text('expires_at').notNull(),
   ipAddress: text('ip_address'),
   userAgent: text('user_agent'),
@@ -176,6 +180,7 @@ export const siteAuthCodes = sqliteTable('site_auth_codes', {
   // (apps/nuxflow/server/utils/pool-sign-in.ts), not in this database. Codes live 60 s.
   siteId: text('site_id').notNull(),
   parentSessionId: text('parent_session_id').notNull().references(() => sessions.id, { onDelete: 'cascade' }),
+  impersonatedBy: text('impersonated_by'),
   redirectUri: text('redirect_uri').notNull(),
   expiresAt: text('expires_at').notNull(),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),

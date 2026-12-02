@@ -52,13 +52,13 @@ export default defineEventHandler(async (event) => {
   // type. The SDK detects it internally from the audio bytes' own magic-byte signature.
   // Always Workers AI, so always platform-paid.
   await assertAiAllowance(event, AI_CREDITS.transcription)
-  recordAiCall(event, 'platform', AI_CREDITS.transcription)
   const { text } = await callAiOrThrow(() =>
     transcribe({
       model: workersai.transcription('@cf/openai/whisper-large-v3-turbo'),
       audio,
     }),
   )
+  recordAiCall(event, 'platform', AI_CREDITS.transcription)
 
   return { text }
 })

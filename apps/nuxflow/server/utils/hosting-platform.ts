@@ -75,10 +75,26 @@ export const HOSTING_TERMS_URL_KEY = 'platform.hosting_terms_url'
 export const HOSTING_DAILY_SIGNUP_CAP_KEY = 'platform.hosting_daily_signup_cap'
 /** Days an ended/paused hosted site is kept before automatic nightly deletion (null = keep forever). */
 export const HOSTING_ENDED_RETENTION_DAYS_KEY = 'platform.hosting_ended_retention_days'
+export const HOSTING_ALLOW_PROMO_CODES_KEY = 'platform.hosting_allow_promo_codes'
+export const HOSTING_AUTOMATIC_TAX_KEY = 'platform.hosting_automatic_tax'
+export const HOSTING_TAX_ID_COLLECTION_KEY = 'platform.hosting_tax_id_collection'
+export const PLATFORM_SUPPORT_EMAIL_KEY = 'platform.support_email'
+export const PLATFORM_SUPPORT_URL_KEY = 'platform.support_url'
 export const MIN_ENDED_RETENTION_DAYS = 7
 export const MAX_ENDED_RETENTION_DAYS = 3650
 
-const optionsCache = createIsolateCache<{ termsUrl: string | null; dailyCap: number | null; endedSiteRetentionDays: number | null }>(60_000)
+export interface HostingPlatformOptions {
+  termsUrl: string | null
+  dailyCap: number | null
+  endedSiteRetentionDays: number | null
+  allowPromoCodes: boolean
+  automaticTax: boolean
+  taxIdCollection: boolean
+  supportEmail: string | null
+  supportUrl: string | null
+}
+
+const optionsCache = createIsolateCache<HostingPlatformOptions>(60_000)
 
 export async function hostingSignupOptions(db: Db): Promise<{ termsUrl: string | null; dailyCap: number | null }> {
   const all = await hostingPlatformOptions(db)
@@ -90,21 +106,45 @@ export async function hostingEndedRetentionDays(db: Db): Promise<number | null> 
   return all.endedSiteRetentionDays
 }
 
-async function hostingPlatformOptions(db: Db): Promise<{ termsUrl: string | null; dailyCap: number | null; endedSiteRetentionDays: number | null }> {
+export async function hostingBillingOptions(db: Db): Promise<{ allowPromoCodes: boolean; automaticTax: boolean; taxIdCollection: boolean }> {
+  const all = await hostingPlatformOptions(db)
+  return { allowPromoCodes: all.allowPromoCodes, automaticTax: all.automaticTax, taxIdCollection: all.taxIdCollection }
+}
+
+export async function platformSupportOptions(db: Db): Promise<{ supportEmail: string | null; supportUrl: string | null }> {
+  const all = await hostingPlatformOptions(db)
+  return { supportEmail: all.supportEmail, supportUrl: all.supportUrl }
+}
+
+async function hostingPlatformOptions(db: Db): Promise<HostingPlatformOptions> {
   const cached = optionsCache.get('options')
   if (cached) return cached
   const rows = await db.select({ key: siteSettings.key, value: siteSettings.value })
     .from(siteSettings)
     .innerJoin(sites, eq(sites.id, siteSettings.siteId))
-    .where(and(eq(sites.isPrimary, true), sql`${siteSettings.key} in (${HOSTING_TERMS_URL_KEY}, ${HOSTING_DAILY_SIGNUP_CAP_KEY}, ${HOSTING_ENDED_RETENTION_DAYS_KEY})`))
+    .where(and(
+      eq(sites.isPrimary, true),
+      sql`${siteSettings.key} in (${HOSTING_TERMS_URL_KEY}, ${HOSTING_DAILY_SIGNUP_CAP_KEY}, ${HOSTING_ENDED_RETENTION_DAYS_KEY}, ${HOSTING_ALLOW_PROMO_CODES_KEY}, ${HOSTING_AUTOMATIC_TAX_KEY}, ${HOSTING_TAX_ID_COLLECTION_KEY}, ${PLATFORM_SUPPORT_EMAIL_KEY}, ${PLATFORM_SUPPORT_URL_KEY})`,
+    ))
   const map = new Map(rows.map(r => [r.key, r.value]))
   const terms = map.get(HOSTING_TERMS_URL_KEY)
   const cap = Number(map.get(HOSTING_DAILY_SIGNUP_CAP_KEY))
   const retention = Number(map.get(HOSTING_ENDED_RETENTION_DAYS_KEY))
-  const options = {
+  const promoRaw = map.get(HOSTING_ALLOW_PROMO_CODES_KEY)
+  const taxRaw = map.get(HOSTING_AUTOMATIC_TAX_KEY)
+  const taxIdRaw = map.get(HOSTING_TAX_ID_COLLECTION_KEY)
+  const supportEmailRaw = map.get(PLATFORM_SUPPORT_EMAIL_KEY)
+  const supportUrlRaw = map.get(PLATFORM_SUPPORT_URL_KEY)
+  const options: HostingPlatformOptions = {
     termsUrl: typeof terms === 'string' && /^https?:\/\//.test(terms) ? terms : null,
     dailyCap: Number.isInteger(cap) && cap > 0 ? cap : null,
     endedSiteRetentionDays: Number.isInteger(retention) && retention >= MIN_ENDED_RETENTION_DAYS && retention <= MAX_ENDED_RETENTION_DAYS ? retention : null,
+    // Promo codes default to enabled unless explicitly set to false.
+    allowPromoCodes: promoRaw === undefined ? true : !(promoRaw === false || promoRaw === 'false'),
+    automaticTax: taxRaw === true || taxRaw === 'true',
+    taxIdCollection: taxIdRaw === true || taxIdRaw === 'true',
+    supportEmail: typeof supportEmailRaw === 'string' && supportEmailRaw.includes('@') ? supportEmailRaw.trim() : null,
+    supportUrl: typeof supportUrlRaw === 'string' && /^https?:\/\//.test(supportUrlRaw) ? supportUrlRaw.trim() : null,
   }
   optionsCache.set('options', options)
   return options
@@ -119,7 +159,7 @@ export async function assertHostingSignupCapacity(db: Db): Promise<void> {
   const { dailyCap } = await hostingSignupOptions(db)
   if (!dailyCap) return
   const [row] = await db.select({ n: count() }).from(hostingSubscriptions)
-    .where(sql`datetime(${hostingSubscriptions.createdAt}) > datetime('now', '-1 day')`)
+    .where(sql`datetime(${hostingSubscriptions.createdAt}) > datetime('now', '-1 day') AND ${hostingSubscriptions.status} != 'incomplete_expired'`)
   if ((row?.n ?? 0) >= dailyCap) {
     throw httpError({ status: 403, message: "We've reached today's limit for new sign-ups. Please try again tomorrow.", data: { code: 'hosting_signups_busy' } })
   }

@@ -66,12 +66,12 @@ runMain(async () => {
   }
   await confirm(`Deploy ${tag} to ring 1?`, flags.yes)
 
-  if (!existing) createTag(tag, `Ring 1 release ${localDateStamp(new Date())}`)
-
   const failed = targets.filter(t => !deployTarget(t, { tag, commit }))
   if (failed.length) {
-    fail(`Deploy failed for: ${failed.map(t => t.name).join(', ')} (see above).\nThe tag ${tag} stays; fix the problem and run pnpm ring:canary again.`)
+    fail(`Deploy failed for: ${failed.map(t => t.name).join(', ')} (see above).\nNo git tag was created; fix the problem and run pnpm ring:canary again.`)
   }
+
+  if (!existing) createTag(tag, `Ring 1 release ${localDateStamp(new Date())}`)
 
   heading('Checks')
   for (const t of targets) console.log(await checkTarget(t))

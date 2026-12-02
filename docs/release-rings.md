@@ -102,3 +102,14 @@ Each deployment records its release and git commit (`NUXT_BUILD_RELEASE`,
 The Cloudflare version also gets the release as its tag and message. It shows in
 **Workers & Pages → (your Worker) → Deployments**, which helps when picking a version to roll
 back to. Rolling back is only safe if no database migration came in between.
+
+## Rolling Back
+
+Use `pnpm ring:rollback` to revert Worker deployments in a ring or a specific target via `wrangler rollback`:
+
+```bash
+pnpm ring:rollback --ring 1
+pnpm ring:rollback --target pool-eu --to <version-id>
+```
+
+> **Note:** `ring:rollback` reverts Worker code only; D1 schema migrations cannot be automatically undone.

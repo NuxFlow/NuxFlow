@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
     throw notFound('Account not found')
   }
 
-  const [own, fromPools] = await Promise.all([collectUserData(db, userId, profile.email), collectUserDataFromPools(event, userId)])
+  const [own, fromPools] = await Promise.all([collectUserData(db, userId, profile.email), collectUserDataFromPools(event, userId, profile.email)])
 
   setResponseHeader(event, 'content-disposition', `attachment; filename="nuxflow-data-export.json"`)
 

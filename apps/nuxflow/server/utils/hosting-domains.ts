@@ -5,6 +5,7 @@ import { ulid } from 'ulid'
 import { auditLogs, hostingPlans, hostingSubscriptions, siteDomains, sites, users } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
 import { normalizeDomain } from './domain'
+import { canonicalDomainPairKey } from '../../shared/lib/domain'
 import { resolveStringSetting } from './settings'
 import { getAccountsHost } from './accounts-origin'
 import { assertWithinPlan, getSitePlan, planMax, type HostingPlan } from './hosting-plans'
@@ -13,7 +14,8 @@ import { eventForSite, getPrimarySite } from './site-info'
 import { hostingSitesDomain, type HostingContext } from './hosting-billing'
 import { sendTemplatedEmail } from './email-template'
 import { notifySiteRole } from './notify'
-import { CloudflareApiError, createCustomHostname, deleteCustomHostname, DUPLICATE_HOSTNAME_CODE, getCustomHostname, isLive, type SaasConfig } from './cloudflare-saas'
+import { CloudflareApiError, createCustomHostname, deleteCustomHostname, DUPLICATE_HOSTNAME_CODE, getCustomHostname, isLive, NOT_FOUND_HOSTNAME_CODE, retryCustomHostnameValidation, type SaasConfig } from './cloudflare-saas'
+import { ENDED_SUBSCRIPTION_STATUSES } from './hosting-hold'
 import { domainTaken } from './site-admin'
 import { findSite } from './pool-sites'
 import { syncSiteDirectory } from './site-directory'
@@ -91,13 +93,25 @@ export interface HostedSite {
 }
 
 /** The customer's own hosted site behind one of their sign-ups, or a 404. */
-export async function ownedHostedSite(ctx: HostingContext, userId: string, subscriptionId: string): Promise<HostedSite> {
-  const [sub] = await ctx.db.select({ siteId: hostingSubscriptions.hostedSiteId })
+export async function ownedHostedSite(ctx: HostingContext, userId: string, subscriptionId: string, opts: { allowReadOnly?: boolean } = {}): Promise<HostedSite> {
+  const [sub] = await ctx.db.select({
+    siteId: hostingSubscriptions.hostedSiteId,
+    status: hostingSubscriptions.status,
+    pausedForNonPayment: hostingSubscriptions.pausedForNonPayment,
+  })
     .from(hostingSubscriptions)
     .where(and(eq(hostingSubscriptions.id, subscriptionId), eq(hostingSubscriptions.ownerUserId, userId)))
     .limit(1)
   const site = sub?.siteId ? await findSite(ctx.primaryEvent, sub.siteId) : null
   if (!site) throw notFound('Site not found')
+  if (!opts.allowReadOnly) {
+    if (site.status === 'suspended') {
+      throw forbidden('This site has been suspended. Contact support for assistance.')
+    }
+    if (sub!.pausedForNonPayment || (ENDED_SUBSCRIPTION_STATUSES as readonly string[]).includes(sub!.status)) {
+      throw forbidden('Domains cannot be changed while your hosting subscription is paused or ended.')
+    }
+  }
   return { id: site.id, name: site.name, domain: site.domain, hostingPlanId: site.hostingPlanId, poolId: site.poolId }
 }
 
@@ -122,12 +136,26 @@ export async function listSiteDomains(db: Db, siteId: string): Promise<SiteDomai
   return db.select().from(siteDomains).where(eq(siteDomains.siteId, siteId)).orderBy(asc(siteDomains.createdAt))
 }
 
+function verificationOf(row: SiteDomain | undefined) {
+  if (!row?.verificationType || !row.verificationName || !row.verificationValue) return null
+  return { type: row.verificationType, name: row.verificationName, value: row.verificationValue }
+}
+
 /** What the customer sees for each address of their site. */
 export function describeDomains(site: { domain: string }, rows: SiteDomain[]) {
   const byHost = new Map(rows.map(r => [r.hostname, r]))
   const main = byHost.get(site.domain)
   return [
-    { hostname: site.domain, kind: main?.kind ?? 'platform', main: true, live: true, status: 'active', sslStatus: 'active', errors: [] as string[] },
+    {
+      hostname: site.domain,
+      kind: main?.kind ?? 'platform',
+      main: true,
+      live: !main || main.kind === 'platform' || isLive(main),
+      status: main?.status ?? 'active',
+      sslStatus: main ? main.sslStatus : 'active',
+      errors: main?.verificationErrors ?? ([] as string[]),
+      verification: verificationOf(main),
+    },
     ...rows.filter(r => r.hostname !== site.domain).map(r => ({
       hostname: r.hostname,
       kind: r.kind,
@@ -136,6 +164,7 @@ export function describeDomains(site: { domain: string }, rows: SiteDomain[]) {
       status: r.status,
       sslStatus: r.sslStatus,
       errors: r.verificationErrors ?? [],
+      verification: verificationOf(r),
     })),
   ]
 }
@@ -149,18 +178,24 @@ export interface NewCustomDomain {
   status: string
   sslStatus: string | null
   verificationErrors: string[]
+  verificationType?: string | null
+  verificationName?: string | null
+  verificationValue?: string | null
 }
 
 export interface DomainStatus {
   status: string
   sslStatus: string | null
   verificationErrors: string[]
+  verificationType?: string | null
+  verificationName?: string | null
+  verificationValue?: string | null
 }
 
 export interface DomainStore {
   rows(): Promise<SiteDomain[]>
   /** Throws when the site may not have another domain of its own (the per-site cap, its plan). */
-  assertCanAdd(): Promise<void>
+  assertCanAdd(hostname?: string): Promise<void>
   /** Throws a 409 when the name is already connected to a site. */
   insert(row: NewCustomDomain): Promise<SiteDomain>
   setStatus(id: string, status: DomainStatus): Promise<void>
@@ -176,10 +211,15 @@ export function localDomainStore(event: H3Event, siteId: string): DomainStore {
   return {
     rows: () => listSiteDomains(db, siteId),
 
-    async assertCanAdd() {
-      const [count] = await db.select({ n: sql<number>`count(*)` }).from(siteDomains).where(and(eq(siteDomains.siteId, siteId), eq(siteDomains.kind, 'custom')))
-      if (Number(count?.n ?? 0) >= MAX_DOMAINS_PER_SITE) throw conflict(`A site can have up to ${MAX_DOMAINS_PER_SITE} of its own domains.`)
-      await assertWithinPlan(event, 'domains', 1, siteId)
+    async assertCanAdd(hostname) {
+      const existing = await db.select({ hostname: siteDomains.hostname })
+        .from(siteDomains)
+        .where(and(eq(siteDomains.siteId, siteId), eq(siteDomains.kind, 'custom')))
+      if (existing.length >= MAX_DOMAINS_PER_SITE) throw conflict(`A site can have up to ${MAX_DOMAINS_PER_SITE} of its own domains.`)
+      const alreadyPaired = hostname
+        ? existing.some(r => canonicalDomainPairKey(r.hostname) === canonicalDomainPairKey(hostname))
+        : false
+      await assertWithinPlan(event, 'domains', alreadyPaired ? 0 : 1, siteId)
     },
 
     async insert(row) {
@@ -236,7 +276,7 @@ export function localDomainStore(event: H3Event, siteId: string): DomainStore {
 
 export type DomainOp =
   | { op: 'rows' }
-  | { op: 'assertCanAdd' }
+  | { op: 'assertCanAdd'; hostname?: string }
   | { op: 'insert'; row: NewCustomDomain }
   | { op: 'setStatus'; id: string; status: DomainStatus }
   | { op: 'claimLiveNotice'; id: string }
@@ -262,7 +302,7 @@ function poolDomainStore(event: H3Event, poolId: string, siteId: string): Domain
   }
   return {
     rows: () => call<SiteDomain[]>({ op: 'rows' }),
-    assertCanAdd: () => call<undefined>({ op: 'assertCanAdd' }),
+    assertCanAdd: hostname => call<undefined>({ op: 'assertCanAdd', hostname }),
     insert: row => call<SiteDomain>({ op: 'insert', row }),
     setStatus: (id, status) => call<undefined>({ op: 'setStatus', id, status }),
     claimLiveNotice: id => call<boolean>({ op: 'claimLiveNotice', id }),
@@ -283,7 +323,7 @@ export async function poolSiteDomains(event: H3Event, input: { protocol: number;
   try {
     switch (op.op) {
       case 'rows': return { ok: true, value: await store.rows() }
-      case 'assertCanAdd': return { ok: true, value: await store.assertCanAdd() }
+      case 'assertCanAdd': return { ok: true, value: await store.assertCanAdd(op.hostname) }
       case 'insert': return { ok: true, value: await store.insert(op.row) }
       case 'setStatus': return { ok: true, value: await store.setStatus(op.id, op.status) }
       case 'claimLiveNotice': return { ok: true, value: await store.claimLiveNotice(op.id) }
@@ -311,9 +351,14 @@ export async function poolPendingDomains(event: H3Event, input: { protocol: numb
 export type PendingDomain = SiteDomain & { siteName: string }
 
 async function pendingCustomDomains(db: Db, limit: number): Promise<PendingDomain[]> {
+  // Check both unverified pending domains AND live domains not checked in >24 hours.
   const rows = await db.select().from(siteDomains)
-    .where(and(eq(siteDomains.kind, 'custom'), isNotNull(siteDomains.cfCustomHostnameId), sql`${siteDomains.liveNotifiedAt} is null`))
-    .orderBy(sql`coalesce(${siteDomains.lastCheckedAt}, '')`)
+    .where(and(
+      eq(siteDomains.kind, 'custom'),
+      isNotNull(siteDomains.cfCustomHostnameId),
+      sql`(${siteDomains.liveNotifiedAt} is null OR ${siteDomains.lastCheckedAt} is null OR datetime(${siteDomains.lastCheckedAt}) < datetime('now', '-1 day'))`,
+    ))
+    .orderBy(sql`case when ${siteDomains.liveNotifiedAt} is null then 0 else 1 end`, sql`coalesce(${siteDomains.lastCheckedAt}, '')`)
     .limit(limit)
   if (!rows.length) return []
   const names = await db.select({ id: sites.id, name: sites.name }).from(sites).where(inArray(sites.id, [...new Set(rows.map(r => r.siteId))]))
@@ -352,7 +397,7 @@ export async function addCustomDomain(ctx: HostingContext, site: HostedSite, inp
   if (!cfg) throw httpError({ status: 503, message: "Connecting your own domain isn't available yet. Please contact us." })
 
   const store = domainStore(ctx.primaryEvent, site)
-  await store.assertCanAdd()
+  await store.assertCanAdd(hostname)
   // Every site's addresses, including those the router sends to a pool.
   if (await domainTaken(ctx.db, hostname)) throw conflict('That domain is already connected to a site.')
 
@@ -368,7 +413,17 @@ export async function addCustomDomain(ctx: HostingContext, site: HostedSite, inp
 
   let row: SiteDomain
   try {
-    row = await store.insert({ id: ulid(), hostname, cfCustomHostnameId: cf.id, status: cf.status, sslStatus: cf.sslStatus, verificationErrors: cf.errors })
+    row = await store.insert({
+      id: ulid(),
+      hostname,
+      cfCustomHostnameId: cf.id,
+      status: cf.status,
+      sslStatus: cf.sslStatus,
+      verificationErrors: cf.errors,
+      verificationType: cf.verification?.type ?? null,
+      verificationName: cf.verification?.name ?? null,
+      verificationValue: cf.verification?.value ?? null,
+    })
   }
   catch (err) {
     // Lost a race with someone adding the same name (or the pool didn't answer): don't
@@ -388,8 +443,30 @@ export async function refreshCustomDomain(ctx: HostingContext, store: DomainStor
   if (row.kind !== 'custom' || !row.cfCustomHostnameId) return row
   const cfg = await saasConfig(ctx.primaryEvent)
   if (!cfg) return row
-  const cf = await getCustomHostname(cfg, row.cfCustomHostnameId)
-  const status: DomainStatus = { status: cf.status, sslStatus: cf.sslStatus, verificationErrors: cf.errors }
+  const wasLive = isLive(row)
+  let cf
+  try {
+    cf = await getCustomHostname(cfg, row.cfCustomHostnameId)
+    if (!isLive(cf) && cf.sslStatus === 'validation_timed_out') {
+      cf = await retryCustomHostnameValidation(cfg, row.cfCustomHostnameId).catch(() => cf!)
+    }
+  }
+  catch (err) {
+    if (err instanceof CloudflareApiError && (err.httpStatus === 404 || err.codes.includes(NOT_FOUND_HOSTNAME_CODE))) {
+      const status: DomainStatus = { status: 'deleted', sslStatus: null, verificationErrors: ['This hostname was removed or expired in Cloudflare.'] }
+      await store.setStatus(row.id, status)
+      return { ...row, ...status }
+    }
+    throw err
+  }
+  const status: DomainStatus = {
+    status: cf.status,
+    sslStatus: cf.sslStatus,
+    verificationErrors: cf.errors,
+    verificationType: cf.verification?.type ?? row.verificationType ?? null,
+    verificationName: cf.verification?.name ?? row.verificationName ?? null,
+    verificationValue: cf.verification?.value ?? row.verificationValue ?? null,
+  }
   await store.setStatus(row.id, status)
   let current: SiteDomain = { ...row, ...status }
 
@@ -397,7 +474,43 @@ export async function refreshCustomDomain(ctx: HostingContext, store: DomainStor
     current = { ...current, liveNotifiedAt: new Date().toISOString() }
     await tellDomainLive(ctx, current, siteName)
   }
+  else if (wasLive && !isLive(cf)) {
+    await tellDomainBroken(ctx, current, siteName)
+  }
   return current
+}
+
+async function tellDomainBroken(ctx: HostingContext, row: SiteDomain, siteName: string) {
+  const [owner] = await ctx.db.select({ email: users.email })
+    .from(hostingSubscriptions)
+    .innerJoin(users, eq(users.id, hostingSubscriptions.ownerUserId))
+    .where(eq(hostingSubscriptions.hostedSiteId, row.siteId))
+    .limit(1)
+  if (owner) {
+    await sendTemplatedEmail(ctx.primaryEvent, {
+      to: owner.email,
+      subject: `DNS/SSL issue with ${row.hostname}`,
+      category: 'billing',
+      template: {
+        heading: 'Your custom domain needs attention',
+        paragraphs: [
+          `${row.hostname} for ${siteName} is no longer active (status: ${row.status}, SSL: ${row.sslStatus ?? 'unknown'}).`,
+          'Please check your DNS CNAME record under My hosting → Addresses and click Check now.',
+        ],
+        action: { label: 'Check domain', url: accountsHostingUrl() },
+      },
+    }).catch(err => console.error('[hosting-domains] Broken-domain email failed:', row.hostname, err))
+  }
+  await notifySiteRole(ctx.primaryEvent, {
+    siteId: ctx.primary.id,
+    minRole: 'super_admin',
+    type: 'system.hosting',
+    title: `Domain degraded: ${row.hostname}`,
+    body: `${row.hostname} (${siteName}) dropped from active (${row.status}/${row.sslStatus ?? 'none'}).`,
+    pushUrl: '/admin/super/sites',
+    sendEmailNotification: false,
+    sendPush: true,
+  }).catch(() => {})
 }
 
 async function tellDomainLive(ctx: HostingContext, row: SiteDomain, siteName: string) {
@@ -457,12 +570,15 @@ export async function makeMainDomain(ctx: HostingContext, site: HostedSite, host
   await domainStore(ctx.primaryEvent, site).makeMain(hostname)
 }
 
-/** Disconnects an extra address. The main address can't be removed. */
+/** Disconnects an extra address. The main address and the built-in platform fallback can't be removed. */
 export async function removeSiteDomain(ctx: HostingContext, site: HostedSite, hostname: string): Promise<void> {
   if (site.domain === hostname) throw conflict('This is your main address. Make another address the main one first.')
   const store = domainStore(ctx.primaryEvent, site)
   const row = (await store.rows()).find(r => r.hostname === hostname)
   if (!row) throw notFound("That address isn't connected to this site.")
+  if (row.kind === 'platform') {
+    throw conflict('Your built-in platform address cannot be removed because it is used as a fallback and for system email.')
+  }
   if (row.kind === 'custom' && row.cfCustomHostnameId) {
     const cfg = await saasConfig(ctx.primaryEvent)
     if (!cfg) throw httpError({ status: 503, message: "Domains can't be changed right now. Please contact us." })
@@ -530,7 +646,8 @@ export async function checkPendingCustomDomains(event: H3Event, limit = 50): Pro
   const primary = await getPrimarySite(event)
   if (!primary) return { checked: 0, live: 0 }
   const ctx: HostingContext = { db, primary, primaryEvent: eventForSite(event, primary.id) }
-  if (!(await saasConfig(ctx.primaryEvent))) return { checked: 0, live: 0 }
+  const cfg = await saasConfig(ctx.primaryEvent)
+  if (!cfg) return { checked: 0, live: 0 }
 
   const pending: { row: PendingDomain; poolId: string | null }[] = (await pendingCustomDomains(db, limit)).map(row => ({ row, poolId: null }))
   for (const { binding, stub } of poolBindings(event)) {
@@ -548,10 +665,20 @@ export async function checkPendingCustomDomains(event: H3Event, limit = 50): Pro
     }
   }
 
+  const PENDING_TTL_MS = 14 * 86_400_000
+  const nowMs = Date.now()
   let live = 0
   for (const { row, poolId } of pending.slice(0, limit)) {
     try {
-      const after = await refreshCustomDomain(ctx, domainStore(event, { id: row.siteId, poolId }), row, row.siteName)
+      const store = domainStore(event, { id: row.siteId, poolId })
+      // Auto-expire unverified pending domains older than 14 days to prevent indefinite squatting.
+      const createdMs = Date.parse(row.createdAt.includes('T') ? row.createdAt : `${row.createdAt.replace(' ', 'T')}Z`)
+      if (!row.liveNotifiedAt && !Number.isNaN(createdMs) && nowMs - createdMs > PENDING_TTL_MS) {
+        if (row.cfCustomHostnameId) await deleteCustomHostname(cfg, row.cfCustomHostnameId).catch(() => {})
+        await store.remove(row.hostname)
+        continue
+      }
+      const after = await refreshCustomDomain(ctx, store, row, row.siteName)
       if (isLive(after)) live++
     }
     catch (err) {

@@ -141,3 +141,9 @@ Good to know:
 - "Set your password" and sign-in emails for sites in a pool are sent with the
   platform's branding, not the site's.
 - The daily AI credit cap (Super Admin → Platform) is counted separately in each pool.
+
+## Pool Capacity & Draining
+
+Under **Super Admin → Pools**, operators can set:
+- **Draining:** Skips the pool for new hosted sign-ups while keeping existing sites running.
+- **Max sites:** Soft cap on new sign-ups routed to the pool; when reached, new sign-ups fall back to another healthy pool with capacity.

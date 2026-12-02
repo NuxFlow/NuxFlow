@@ -93,12 +93,21 @@ export const hostingSubscriptions = sqliteTable('hosting_subscriptions', {
   stripeCustomerId: text('stripe_customer_id'),
   stripeSubscriptionId: text('stripe_subscription_id').unique(),
   stripeCheckoutSessionId: text('stripe_checkout_session_id').unique(),
+  stripePriceId: text('stripe_price_id'),
+  unitAmountMinor: integer('unit_amount_minor'),
+  currency: text('currency'),
+  discountPercent: real('discount_percent'),
+  discountAmountMinor: integer('discount_amount_minor'),
+  discountCode: text('discount_code'),
+  discountEndsAt: text('discount_ends_at'),
   currentPeriodEnd: text('current_period_end'),
   cancelAtPeriodEnd: integer('cancel_at_period_end', { mode: 'boolean' }).notNull().default(false),
   /** When Stripe first reported the payment failing (cleared once it's paid). */
   pastDueSince: text('past_due_since'),
   /** True while NuxFlow has put the site into maintenance for non-payment, so it knows to reopen it once paid. */
   pausedForNonPayment: integer('paused_for_non_payment', { mode: 'boolean' }).notNull().default(false),
+  endedAt: text('ended_at'),
+  deletionWarnedStage: integer('deletion_warned_stage').notNull().default(0),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
   updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
 }, t => [
@@ -128,6 +137,9 @@ export const siteDomains = sqliteTable('site_domains', {
   sslStatus: text('ssl_status'),
   /** The latest problems Cloudflare reported, as a JSON array of strings. */
   verificationErrors: text('verification_errors', { mode: 'json' }).$type<string[]>(),
+  verificationType: text('verification_type'),
+  verificationName: text('verification_name'),
+  verificationValue: text('verification_value'),
   lastCheckedAt: text('last_checked_at'),
   /** Set once the owner has been told the domain works, so they're told only once. */
   liveNotifiedAt: text('live_notified_at'),

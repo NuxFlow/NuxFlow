@@ -36,7 +36,7 @@ export type SiteMove = typeof siteMoves.$inferSelect
 export type MovePhase = 'locking' | 'copying' | 'checking' | 'switching' | 'cleaning' | 'done' | 'failed' | 'cancelled'
 
 export const LOCK_SETTLE_MS = 35_000
-export const CLEANUP_DELAY_MS = 90_000
+export const CLEANUP_DELAY_MS = 130_000
 /** How long one step may keep copying before it answers the page. */
 const STEP_BUDGET_MS = 12_000
 const LEASE_MS = 3 * 60_000
@@ -44,6 +44,7 @@ const KV_GET_BATCH = 5
 const CATCH_UP_SLACK_MS = 60_000
 /** Times the files are gone over again before a move whose file totals still differ fails. */
 const MAX_FILE_ROUNDS = 3
+const MAX_CATCHUP_ROUNDS = 10
 
 interface CopyCursor {
   stage: 'users' | 'rows' | 'kv' | 'files' | 'links' | 'catchup'
@@ -58,6 +59,7 @@ interface CopyCursor {
   fileIndex?: number
   /** How many times the files have been gone over again because the totals differed. */
   fileRounds?: number
+  catchupRounds?: number
 }
 
 /** What one step did. The move is the whole row; the page reads `SiteMoveSummary`'s part. */
@@ -262,8 +264,9 @@ async function runStep(event: H3Event, db: Db, move: SiteMove): Promise<StepChan
     }
     if (!differ.length) return { changes: { phase: 'switching', counts: { source: mine, target: theirs, dropped } }, message: 'Every table matches.' }
     // Mail or a log line that arrived since the catch-up: copy it, then count again.
-    if (differ.every(t => (CATCH_UP_TABLES as readonly string[]).includes(t))) {
-      return { changes: { phase: 'copying', cursor: { stage: 'catchup', table: 0, offset: 0, dropped, fileRounds } }, message: 'A few new messages arrived; copying them.' }
+    const catchupRounds = ((move.counts as { catchupRounds?: number } | null)?.catchupRounds) ?? 0
+    if (differ.every(t => (CATCH_UP_TABLES as readonly string[]).includes(t)) && catchupRounds < MAX_CATCHUP_ROUNDS) {
+      return { changes: { phase: 'copying', cursor: { stage: 'catchup', table: 0, offset: 0, dropped, fileRounds, catchupRounds: catchupRounds + 1 } }, message: 'A few new messages arrived; copying them.' }
     }
     return {
       changes: { phase: 'failed', counts: { source: mine, target: theirs, dropped }, error: `The copy doesn't match the original in: ${differ.map(t => `${t} (${mine[t]} vs ${theirs[t] ?? 0})`).join(', ')}. Cancel the move; the site stays where it is.` },
@@ -304,7 +307,8 @@ async function copyStep(event: H3Event, db: Db, move: SiteMove, source: MoveStor
   const cursor = { ...(move.cursor as unknown as CopyCursor) }
   const deadline = Date.now() + STEP_BUDGET_MS
 
-  while (Date.now() < deadline) {
+  try {
+    while (Date.now() < deadline) {
     if (cursor.stage === 'users') {
       // Everyone the site's rows refer to; the control plane holds every account.
       const ids = await source.userIds(siteId)
@@ -322,7 +326,7 @@ async function copyStep(event: H3Event, db: Db, move: SiteMove, source: MoveStor
       const list = cursor.stage === 'rows' ? tables.map(t => t.name) : [...CATCH_UP_TABLES]
       const index = cursor.table ?? 0
       if (index >= list.length) {
-        if (cursor.stage === 'catchup') return { changes: { phase: 'checking', cursor: null, counts: { dropped: cursor.dropped ?? {}, fileRounds: cursor.fileRounds ?? 0 } }, message: 'Copied. Checking every table…' }
+        if (cursor.stage === 'catchup') return { changes: { phase: 'checking', cursor: null, counts: { dropped: cursor.dropped ?? {}, fileRounds: cursor.fileRounds ?? 0, catchupRounds: cursor.catchupRounds ?? 0 } }, message: 'Copied. Checking every table…' }
         Object.assign(cursor, { stage: 'kv', kv: null, table: undefined, offset: undefined })
         continue
       }
@@ -387,6 +391,12 @@ async function copyStep(event: H3Event, db: Db, move: SiteMove, source: MoveStor
       continue
     }
   }
+  }
+  catch (err) {
+    // Persist progress made so far before failing so retry doesn't repeat table 0.
+    await save(db, move.id, { cursor: cursor as unknown as Record<string, unknown> }).catch(() => {})
+    throw err
+  }
 
   const label = cursor.stage === 'rows' ? `Copying ${tables[cursor.table ?? 0]?.name ?? ''}…`
     : cursor.stage === 'kv' ? 'Copying plugins and themes…'
@@ -408,15 +418,21 @@ export async function cancelSiteMove(event: H3Event, id: string, actorUserId: st
       : 'This move has already finished.')
   }
   const { source, target } = sides(event, move)
-  const there = await target.inspect(move.movedSiteId)
-  if (there.present) {
-    if (move.copyFiles) await target.purgeFiles(move.movedSiteId)
-    await target.purge(move.movedSiteId)
+  try {
+    const there = await target.inspect(move.movedSiteId)
+    if (there.present) {
+      if (move.copyFiles) await target.purgeFiles(move.movedSiteId)
+      await target.purge(move.movedSiteId)
+    }
+    await source.setMoveState(move.movedSiteId, null, 'outgoing')
+    const saved = await save(db, id, { phase: 'cancelled', lockedUntil: null })
+    await logMove(db, saved, actorUserId, 'cancel')
+    return saved
   }
-  await source.setMoveState(move.movedSiteId, null, 'outgoing')
-  const saved = await save(db, id, { phase: 'cancelled', lockedUntil: null })
-  await logMove(db, saved, actorUserId, 'cancel')
-  return saved
+  catch (err) {
+    await save(db, id, { lockedUntil: null }).catch(() => {})
+    throw err
+  }
 }
 
 async function logMove(db: Db, move: SiteMove, userId: string | null, what: 'start' | 'switch' | 'cancel') {

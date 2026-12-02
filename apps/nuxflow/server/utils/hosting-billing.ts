@@ -3,9 +3,10 @@ import type { H3Event } from 'h3'
 import type Stripe from 'stripe'
 import { and, eq, gt, inArray, isNotNull, isNull, ne, notInArray, or, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { auditLogs, contentTypes, hostingPlans, hostingSubscriptions, sites, userSiteRoles, users } from '@nuxflow/db/schema'
+import { auditLogs, contentTypes, hostingPlans, hostingSubscriptions, siteSettings, sites, userSiteRoles, users } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
-import { isHostingPlatform } from './hosting-platform'
+import { hostingBillingOptions, hostingEndedRetentionDays, isHostingPlatform } from './hosting-platform'
+import { computeScheduledDeletionAt } from './hosting-customers'
 import { ENDED_SUBSCRIPTION_STATUSES } from './hosting-hold'
 import { getPlanAllowedFeatures, refreshSitesAfterPlanChange, type HostingPlan } from './hosting-plans'
 import { SITE_FEATURE_KEYS } from '../../shared/lib/site-features'
@@ -20,7 +21,7 @@ import { sendTemplatedEmail } from './email-template'
 import { clearSiteCache } from './site-resolution'
 import { domainTaken } from './site-admin'
 import { changeSite, findSite, placeSiteInPool } from './pool-sites'
-import { poolAdminStub } from './pools'
+import { pickAvailablePool, poolAdminStub } from './pools'
 import { httpError } from './response'
 import type { CustomerHostedSite, PublicHostingPlan, SubdomainCheck } from '../../shared/lib/hosting-types'
 
@@ -90,7 +91,7 @@ export const RESERVED_SUBDOMAINS: ReadonlySet<string> = new Set([
   'help', 'support', 'status', 'docs', 'blog', 'news', 'billing', 'pay', 'payments', 'checkout', 'login', 'signin',
   'signup', 'register', 'auth', 'sso', 'oauth', 'secure', 'security', 'abuse', 'postmaster', 'hostmaster',
   'webmaster', 'root', 'system', 'test', 'demo', 'dev', 'staging', 'preview', 'nuxflow', 'cloud', 'site', 'sites',
-  'cf-bounce', 'autoconfig', 'autodiscover',
+  'cf-bounce', 'autoconfig', 'autodiscover', 'customers', 'in',
 ])
 
 export function normalizeSubdomain(value: string): string {
@@ -115,6 +116,13 @@ export async function checkSubdomain(db: Db, rawName: string, forUserId?: string
   const domain = `${name}.${base}`
   const problem = subdomainProblem(name)
   if (problem) return { available: false, domain, reason: problem }
+  const [targetRow] = await db.select({ value: siteSettings.value })
+    .from(siteSettings)
+    .innerJoin(sites, eq(sites.id, siteSettings.siteId))
+    .where(and(eq(sites.isPrimary, true), eq(siteSettings.key, 'hosting.custom_domain_target')))
+    .limit(1)
+  const targetHost = typeof targetRow?.value === 'string' ? targetRow.value.trim().toLowerCase() : ''
+  if (targetHost && domain === targetHost) return { available: false, domain, reason: 'That name is reserved. Please choose another.' }
   // Any site's address — here or in a member pool (site-admin.ts).
   if (await domainTaken(db, domain)) return { available: false, domain, reason: 'That address is already taken.' }
   const since = new Date(Date.now() - RESERVATION_MS).toISOString().replace('T', ' ').slice(0, 19)
@@ -251,12 +259,16 @@ export interface HostingCheckoutRequest {
   template: SiteTemplate
   /** The terms the customer agreed to, kept on the Stripe checkout as a record. */
   terms?: { url: string; acceptedAt: string }
+  promoCode?: string
 }
 
 /** Records the sign-up and returns the Stripe Checkout URL to send the customer to. */
 export async function startHostingCheckout(ctx: HostingContext, req: HostingCheckoutRequest): Promise<{ url: string; id: string }> {
   const { db, primary, primaryEvent } = ctx
   if (!hostingSitesDomain()) throw httpError({ status: 503, message: 'Sign-up is not open yet.' })
+
+  const userRow = await db.query.users.findFirst({ where: eq(users.id, req.user.id), columns: { banned: true } })
+  if (userRow?.banned) throw forbidden('Your account has been suspended. Please contact support.', { code: 'account_banned' })
 
   const plan = await db.query.hostingPlans.findFirst({ where: and(eq(hostingPlans.id, req.planId), eq(hostingPlans.isPublic, true)) })
   const priceId = req.interval === 'month' ? plan?.stripePriceMonthlyId : plan?.stripePriceYearlyId
@@ -266,9 +278,20 @@ export async function startHostingCheckout(ctx: HostingContext, req: HostingChec
   const check = await checkSubdomain(db, subdomain, req.user.id)
   if (!check.available) throw validationError(check.reason ?? 'That address is not available.')
 
+  const billingOpts = await hostingBillingOptions(db)
   const stripe = await getStripeProvider(primaryEvent)
+  let promotionCodeId: string | undefined
+  if (req.promoCode) {
+    if (!billingOpts.allowPromoCodes) throw validationError('Promotion codes are not enabled.')
+    const promo = await stripe.resolvePromotionCode(req.promoCode)
+    if (!promo) throw validationError('That promotion code is invalid or expired.')
+    promotionCodeId = promo.id
+  }
+
   const customer = await syncPaymentProvider('Stripe', 'find customer', async () =>
-    (await stripe.findCustomerForSite(req.user.email, primary.id)) ?? stripe.createCustomer(req.user.email, req.user.name, primary.id))
+    (await stripe.findHostingCustomer(req.user.email, primary.id))
+    ?? (await stripe.findCustomerForSite(req.user.email, primary.id))
+    ?? stripe.createHostingCustomer(req.user.email, req.user.name, primary.id))
 
   const id = ulid()
   await db.insert(hostingSubscriptions).values({
@@ -297,6 +320,11 @@ export async function startHostingCheckout(ctx: HostingContext, req: HostingChec
       ...(req.terms ? { termsUrl: req.terms.url.slice(0, 500), termsAcceptedAt: req.terms.acceptedAt } : {}),
     },
     trialDays: plan.trialDays > 0 ? plan.trialDays : undefined,
+    allowPromotionCodes: billingOpts.allowPromoCodes,
+    promotionCodeId,
+    automaticTax: billingOpts.automaticTax,
+    taxIdCollection: billingOpts.taxIdCollection,
+    subscriptionDescription: `${req.siteName} (${check.domain})`,
     // Flexible billing is what lets Stripe pause (rather than cancel) a subscription
     // whose payments failed, and resume it once the customer pays.
     flexibleBilling: true,
@@ -313,32 +341,58 @@ export async function startHostingCheckout(ctx: HostingContext, req: HostingChec
  */
 export async function restartHostingSubscription(
   ctx: HostingContext,
-  req: { subscriptionId: string; user: { id: string; email: string; name: string } },
+  req: { subscriptionId: string; planId?: string; interval?: 'month' | 'year'; promoCode?: string; user: { id: string; email: string; name: string } },
 ): Promise<{ url: string; id: string }> {
   const { db, primary, primaryEvent } = ctx
+  const userRow = await db.query.users.findFirst({ where: eq(users.id, req.user.id), columns: { banned: true } })
+  if (userRow?.banned) throw forbidden('Your account has been suspended. Please contact support.', { code: 'account_banned' })
+
   const row = await db.query.hostingSubscriptions.findFirst({
     where: and(eq(hostingSubscriptions.id, req.subscriptionId), eq(hostingSubscriptions.ownerUserId, req.user.id)),
   })
   if (!row) throw notFound('Subscription not found.')
   if (!row.hostedSiteId) throw validationError('This subscription has no site to restart. Start a new site instead.')
+
+  const site = await findSite(primaryEvent, row.hostedSiteId)
+  if (!site) throw conflict('This site has already been deleted and cannot be restarted. Start a new site instead.')
+  if (site.status === 'suspended') throw forbidden('This site has been suspended. Please contact support.')
+  if (row.status === 'paused') {
+    throw conflict('This subscription is paused due to an unpaid invoice. Open Billing to pay the outstanding invoice and your site will reopen automatically.')
+  }
   if (row.status !== 'canceled' && row.status !== 'unpaid' && !row.pausedForNonPayment) {
     throw validationError('This subscription is already active.')
   }
 
-  const plan = row.planId
-    ? await db.query.hostingPlans.findFirst({ where: eq(hostingPlans.id, row.planId) })
+  const targetPlanId = req.planId ?? row.planId
+  const targetInterval = req.interval ?? row.interval
+  const plan = targetPlanId
+    ? await db.query.hostingPlans.findFirst({ where: eq(hostingPlans.id, targetPlanId) })
     : null
-  const priceId = row.interval === 'year'
+  if (req.planId && !plan?.isPublic) {
+    throw validationError('That plan is not available for self-service restart.')
+  }
+  const priceId = targetInterval === 'year'
     ? (plan?.stripePriceYearlyId ?? plan?.stripePriceMonthlyId)
     : (plan?.stripePriceMonthlyId ?? plan?.stripePriceYearlyId)
   if (!plan || !priceId) {
     throw validationError('Your previous plan is no longer available for self-service restart. Please contact support.')
   }
 
+  const billingOpts = await hostingBillingOptions(db)
   const stripe = await getStripeProvider(primaryEvent)
+  let promotionCodeId: string | undefined
+  if (req.promoCode) {
+    if (!billingOpts.allowPromoCodes) throw validationError('Promotion codes are not enabled.')
+    const promo = await stripe.resolvePromotionCode(req.promoCode)
+    if (!promo) throw validationError('That promotion code is invalid or expired.')
+    promotionCodeId = promo.id
+  }
+
   const customerId = row.stripeCustomerId
     || (await syncPaymentProvider('Stripe', 'find customer', async () =>
-      (await stripe.findCustomerForSite(req.user.email, primary.id)) ?? stripe.createCustomer(req.user.email, req.user.name, primary.id))).id
+      (await stripe.findHostingCustomer(req.user.email, primary.id))
+      ?? (await stripe.findCustomerForSite(req.user.email, primary.id))
+      ?? stripe.createHostingCustomer(req.user.email, req.user.name, primary.id))).id
 
   const session = await syncPaymentProvider('Stripe', 'create restart checkout', () => stripe.createCheckoutSession({
     customerId,
@@ -352,6 +406,11 @@ export async function restartHostingSubscription(
       ownerUserId: req.user.id,
       restarted: '1',
     },
+    allowPromotionCodes: billingOpts.allowPromoCodes,
+    promotionCodeId,
+    automaticTax: billingOpts.automaticTax,
+    taxIdCollection: billingOpts.taxIdCollection,
+    subscriptionDescription: `${site.name} (${site.domain})`,
     flexibleBilling: true,
   }))
   await db.update(hostingSubscriptions)
@@ -389,24 +448,50 @@ export async function syncHostingSubscription(ctx: HostingContext, sub: Stripe.S
   }
 
   const item = sub.items.data[0]
-  const priceId = item?.price?.id
+  const priceId = item?.price?.id ?? null
   let planId = row.planId
   let interval = row.interval
   if (priceId) {
-    const plan = await db.query.hostingPlans.findFirst({
+    let plan = await db.query.hostingPlans.findFirst({
       where: or(eq(hostingPlans.stripePriceMonthlyId, priceId), eq(hostingPlans.stripePriceYearlyId, priceId)),
     })
+    // Fallback: match by Stripe product ID when the subscriber is on a grandfathered or custom price.
+    if (!plan && item?.price?.product) {
+      const productId = typeof item.price.product === 'string' ? item.price.product : item.price.product.id
+      if (productId) {
+        plan = await db.query.hostingPlans.findFirst({ where: eq(hostingPlans.stripeProductId, productId) })
+      }
+    }
     if (plan) {
       planId = plan.id
-      interval = plan.stripePriceYearlyId === priceId ? 'year' : 'month'
+      const recurringInterval = item?.price?.recurring?.interval
+      interval = recurringInterval === 'year' || plan.stripePriceYearlyId === priceId ? 'year' : 'month'
     }
   }
 
+  // Extract active discount/coupon snapshot from expanded subscription discounts.
+  const rawDiscounts = (sub as unknown as { discounts?: Array<string | { coupon?: Stripe.Coupon | null; promotion_code?: string | { code?: string } | null; end?: number | null }> }).discounts ?? []
+  const firstDiscount = rawDiscounts.find(d => typeof d === 'object' && d !== null && d.coupon) as
+    | { coupon: Stripe.Coupon; promotion_code?: string | { code?: string } | null; end?: number | null }
+    | undefined
+  const coupon = firstDiscount?.coupon ?? null
+  const discountCode = firstDiscount
+    ? (typeof firstDiscount.promotion_code === 'object' ? firstDiscount.promotion_code?.code : null) ?? coupon?.name ?? coupon?.id ?? null
+    : null
+
   const status = sub.status
   const live = LIVE_STATUSES.has(status)
+  const ended = ENDED_STATUSES.has(status)
   const update: Partial<HostingSubscription> = {
     stripeSubscriptionId: sub.id,
     stripeCustomerId: typeof sub.customer === 'string' ? sub.customer : sub.customer.id,
+    stripePriceId: priceId,
+    unitAmountMinor: item?.price?.unit_amount ?? null,
+    currency: item?.price?.currency ?? null,
+    discountPercent: coupon?.percent_off ?? null,
+    discountAmountMinor: coupon?.amount_off ?? null,
+    discountCode,
+    discountEndsAt: iso(firstDiscount?.end),
     status,
     planId,
     interval,
@@ -415,7 +500,14 @@ export async function syncHostingSubscription(ctx: HostingContext, sub: Stripe.S
   }
   const startedFailing = status === 'past_due' && !row.pastDueSince
   if (startedFailing) update.pastDueSince = new Date().toISOString()
-  if (live) update.pastDueSince = null
+  if (live) {
+    update.pastDueSince = null
+    update.endedAt = null
+    update.deletionWarnedStage = 0
+  }
+  else if (ended && !row.endedAt) {
+    update.endedAt = new Date().toISOString()
+  }
 
   await db.update(hostingSubscriptions)
     .set({ ...update, updatedAt: sql`(datetime('now'))` })
@@ -476,13 +568,14 @@ export async function provisionHostedSite(ctx: HostingContext, row: HostingSubsc
     domain = `${row.requestedSubdomain}-${ulid().slice(-4).toLowerCase()}.${base}`
   }
 
-  // The plan's default pool (pool-sites.ts), when it's connected; otherwise here. A paying
-  // customer always gets a site — a missing pool is the operator's to fix, not theirs.
+  // The plan's default pool (pool-sites.ts), when it's connected and not draining/full;
+  // otherwise another available pool or here. A paying customer always gets a site.
   const plan = row.planId ? await db.query.hostingPlans.findFirst({ where: eq(hostingPlans.id, row.planId), columns: { defaultPoolId: true } }) : null
-  const poolId = plan?.defaultPoolId ?? null
-  if (poolId && !poolAdminStub(ctx.primaryEvent, poolId)) {
-    await tellOperator(ctx, `Pool "${poolId}" isn't connected`, `A sign-up on a plan whose default pool is "${poolId}" got its site on this control panel instead, because that pool isn't connected. It can be moved later.`)
+  const picked = await pickAvailablePool(ctx.primaryEvent, plan?.defaultPoolId ?? null)
+  if (picked.reason) {
+    await tellOperator(ctx, 'Pool fallback during sign-up', picked.reason)
   }
+  const poolId = picked.poolId
   if (poolId && poolAdminStub(ctx.primaryEvent, poolId)) {
     await placeSiteInPool(ctx.primaryEvent, {
       poolId,
@@ -601,7 +694,7 @@ async function reopenSite(ctx: HostingContext, row: HostingSubscription) {
   }
 }
 
-async function tellPaymentFailing(ctx: HostingContext, row: HostingSubscription) {
+async function tellPaymentFailing(ctx: HostingContext, row: HostingSubscription, invoiceUrl?: string | null) {
   const { db } = ctx
   const site = row.hostedSiteId ? await findSite(ctx.primaryEvent, row.hostedSiteId).catch(() => null) : null
   const label = site ? `${site.name} (${site.domain})` : row.requestedSiteName
@@ -613,10 +706,65 @@ async function tellPaymentFailing(ctx: HostingContext, row: HostingSubscription)
         `We couldn't take the payment for ${label}. Your site is still online, and the card will be tried again automatically over the next few days.`,
         "Please check your card details. If payment still can't be taken, the site will be paused (nothing is deleted).",
       ],
-      action: { label: 'Update payment details', url: accountsUrl('/account/hosting') },
+      action: { label: invoiceUrl ? 'Pay invoice now' : 'Update payment details', url: invoiceUrl || accountsUrl('/account/hosting') },
     })
   }
   await tellOperator(ctx, `Payment failing: ${site?.name ?? row.requestedSiteName}`, `Stripe couldn't take payment for ${label} and is retrying. The site stays up for now.`)
+}
+
+/** Marks an expired Checkout session so the requested subdomain is freed immediately. */
+export async function expireHostingCheckout(ctx: HostingContext, hostingSubscriptionId: string): Promise<void> {
+  await ctx.db.update(hostingSubscriptions)
+    .set({ status: 'incomplete_expired', updatedAt: sql`(datetime('now'))` })
+    .where(and(eq(hostingSubscriptions.id, hostingSubscriptionId), eq(hostingSubscriptions.status, 'checkout'), isNull(hostingSubscriptions.hostedSiteId)))
+}
+
+/** Sends a 3-day trial-ending reminder email to the site owner. */
+export async function notifyTrialWillEnd(ctx: HostingContext, sub: Stripe.Subscription): Promise<void> {
+  const row = await ctx.db.query.hostingSubscriptions.findFirst({
+    where: eq(hostingSubscriptions.stripeSubscriptionId, sub.id),
+  })
+  if (!row) return
+  const owner = await ctx.db.query.users.findFirst({ where: eq(users.id, row.ownerUserId), columns: { email: true } })
+  if (!owner) return
+  const site = row.hostedSiteId ? await findSite(ctx.primaryEvent, row.hostedSiteId).catch(() => null) : null
+  const label = site ? `${site.name} (${site.domain})` : row.requestedSiteName
+  const trialEnd = sub.trial_end ? new Date(sub.trial_end * 1000).toLocaleDateString('en-GB', { dateStyle: 'medium' }) : 'soon'
+  await sendQuietly(ctx, owner.email, `Your free trial for ${site?.name ?? row.requestedSiteName} ends ${trialEnd}`, {
+    heading: 'Your free trial is ending soon',
+    paragraphs: [
+      `Your free trial for ${label} ends on ${trialEnd}. Your subscription will then renew automatically.`,
+      'You can review your billing details, change plan, or cancel anytime from My hosting.',
+    ],
+    action: { label: 'Manage billing', url: accountsUrl('/account/hosting') },
+  })
+}
+
+/** Sends a 3DS / SCA verification email when Stripe requires customer action on a renewal invoice. */
+export async function notifyPaymentActionRequired(ctx: HostingContext, stripeSubId: string, invoiceUrl?: string | null): Promise<void> {
+  const row = await ctx.db.query.hostingSubscriptions.findFirst({
+    where: eq(hostingSubscriptions.stripeSubscriptionId, stripeSubId),
+  })
+  if (!row) return
+  const owner = await ctx.db.query.users.findFirst({ where: eq(users.id, row.ownerUserId), columns: { email: true } })
+  if (!owner) return
+  const site = row.hostedSiteId ? await findSite(ctx.primaryEvent, row.hostedSiteId).catch(() => null) : null
+  const label = site ? `${site.name} (${site.domain})` : row.requestedSiteName
+  await sendQuietly(ctx, owner.email, `Action required: confirm payment for ${site?.name ?? row.requestedSiteName}`, {
+    heading: 'Your bank needs you to confirm a payment',
+    paragraphs: [
+      `Your card issuer requires extra verification (such as 3D Secure) to complete the renewal payment for ${label}.`,
+      'Please confirm the payment using the link below so your site stays online.',
+    ],
+    action: { label: 'Confirm payment', url: invoiceUrl || accountsUrl('/account/hosting') },
+  })
+}
+
+export async function notifyInvoicePaymentFailed(ctx: HostingContext, sub: Stripe.Subscription, invoiceUrl?: string | null): Promise<void> {
+  const row = await syncHostingSubscription(ctx, sub)
+  if (row && invoiceUrl && row.status === 'past_due') {
+    await tellPaymentFailing(ctx, row, invoiceUrl)
+  }
 }
 
 async function sendQuietly(ctx: HostingContext, to: string, subject: string, template: Parameters<typeof sendTemplatedEmail>[1]['template']) {
@@ -669,6 +817,7 @@ export async function listCustomerHosting(db: Db, userId: string, event?: H3Even
       if (found) inPools.set(sub.hostedSiteId, { id: found.id, name: found.name, domain: found.domain, status: found.status })
     }
   }
+  const retentionDays = await hostingEndedRetentionDays(db)
   return rows.map(({ sub, site, plan }) => ({
     id: sub.id,
     status: sub.status,
@@ -680,6 +829,15 @@ export async function listCustomerHosting(db: Db, userId: string, event?: H3Even
     cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
     pastDueSince: sub.pastDueSince,
     paused: sub.pausedForNonPayment,
+    billedAmountMinor: sub.unitAmountMinor ?? null,
+    billedCurrency: sub.currency ?? null,
+    discountPercent: sub.discountPercent ?? null,
+    discountAmountMinor: sub.discountAmountMinor ?? null,
+    discountCode: sub.discountCode ?? null,
+    discountEndsAt: sub.discountEndsAt ?? null,
+    scheduledDeletionAt: site?.id || (sub.hostedSiteId && inPools.get(sub.hostedSiteId))
+      ? computeScheduledDeletionAt(sub, retentionDays)
+      : null,
   }))
 }
 
@@ -698,7 +856,15 @@ export async function cancelHostingForDeletedSite(event: H3Event, siteId: string
   const primary = await getPrimarySite(event)
   const stripe = primary ? await resolveStripeProvider(eventForSite(event, primary.id)) : null
   for (const row of rows) {
-    if (!row.stripeSubscriptionId) continue
+    if (!row.stripeSubscriptionId) {
+      if (row.stripeCheckoutSessionId && stripe && row.status === 'checkout') {
+        await stripe.expireCheckoutSession(row.stripeCheckoutSessionId).catch(() => {})
+      }
+      await db.update(hostingSubscriptions)
+        .set({ status: 'canceled', pausedForNonPayment: false, endedAt: sql`COALESCE(${hostingSubscriptions.endedAt}, datetime('now'))`, updatedAt: sql`(datetime('now'))` })
+        .where(eq(hostingSubscriptions.id, row.id))
+      continue
+    }
     if (!stripe) throw conflict("This site has a hosting subscription, but Stripe isn't set up on the main site to cancel it. Cancel it in Stripe first.")
     try {
       await stripe.cancelSubscriptionNow(row.stripeSubscriptionId)
@@ -706,6 +872,8 @@ export async function cancelHostingForDeletedSite(event: H3Event, siteId: string
     catch (err) {
       throw conflict(`Couldn't cancel this site's Stripe subscription (${(err as Error).message}). Cancel it in Stripe first, then delete the site.`)
     }
-    await db.update(hostingSubscriptions).set({ status: 'canceled', updatedAt: sql`(datetime('now'))` }).where(eq(hostingSubscriptions.id, row.id))
+    await db.update(hostingSubscriptions)
+      .set({ status: 'canceled', pausedForNonPayment: false, endedAt: sql`COALESCE(${hostingSubscriptions.endedAt}, datetime('now'))`, updatedAt: sql`(datetime('now'))` })
+      .where(eq(hostingSubscriptions.id, row.id))
   }
 }

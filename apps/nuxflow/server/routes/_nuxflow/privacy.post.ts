@@ -7,6 +7,7 @@ import { isForeignOriginRequest } from '../../utils/csrf'
 import { useDb } from '../../utils/db'
 import { requireRole } from '../../utils/permissions'
 import { requireSiteId } from '../../utils/site-context'
+import { assertWithinPlan } from '../../utils/hosting-plans'
 import { eraseSubjectByEmail } from '../../utils/gdpr-dsar'
 import { generateSitePrivacyPolicy } from '../../utils/gdpr-policy'
 import { writeAuditLog } from '../../utils/audit'
@@ -77,6 +78,7 @@ export default defineEventHandler(async (event) => {
     return { id: existing.id, slug: 'privacy', updated: true }
   }
 
+  await assertWithinPlan(event, 'content')
   const id = ulid()
   await db.insert(contentItems).values({
     id,
