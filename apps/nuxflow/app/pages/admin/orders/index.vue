@@ -415,6 +415,7 @@ async function confirmRefund() {
         <template #status-cell="{ row }">
           <UBadge :color="STATUS[row.original.status].color" variant="soft" size="sm">{{ STATUS[row.original.status].label }}</UBadge>
           <span v-if="row.original.fulfilment === 'collect' && row.original.collectAt" class="block text-xs text-gray-500">Collect {{ formatCollectAt(row.original.collectAt) }}</span>
+          <span v-else-if="row.original.deliveryMethod" class="block text-xs text-gray-500">{{ row.original.deliveryMethod }}</span>
           <template v-if="hasThingsToSend(row.original, row.original.lines)">
             <span v-if="row.original.fulfilledAt" class="block text-xs text-gray-500">{{ row.original.fulfilment === 'collect' ? 'Collected' : 'Sent' }} {{ formatLocalDate(row.original.fulfilledAt) }}</span>
             <UBadge v-else color="warning" variant="outline" size="sm" class="mt-1">{{ row.original.fulfilment === 'collect' ? 'To hand over' : 'To send' }}</UBadge>
@@ -461,7 +462,7 @@ async function confirmRefund() {
           </div>
 
           <div v-if="addressLines.length" class="text-sm">
-            <p class="font-medium">Post to</p>
+            <p class="font-medium">Post to<template v-if="detail.order.deliveryMethod"> · {{ detail.order.deliveryMethod }}</template></p>
             <p v-for="(part, i) in addressLines" :key="i" class="text-gray-600 dark:text-gray-400">{{ part }}</p>
           </div>
 

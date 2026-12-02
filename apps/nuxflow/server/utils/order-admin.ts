@@ -330,7 +330,7 @@ export async function ordersCsv(event: H3Event, q: Omit<OrderListQuery, 'limit' 
       .orderBy(orderLines.sortOrder))
   }
   const amount = (minor: number, currency: string) => fromMinorUnits(minor, currency).toFixed(currencyDecimals(currency))
-  const header = ['order', 'status', 'paid_at', 'created_at', 'name', 'email', 'phone', 'items', 'currency', 'subtotal', 'discount', 'discount_code', 'delivery', 'tax', 'total', 'refunded', 'fulfilment', 'collect_at', 'ship_name', 'ship_line1', 'ship_line2', 'ship_city', 'ship_region', 'ship_postcode', 'ship_country', 'sent_at', 'tracking_number', 'tracking_url', 'customer_note']
+  const header = ['order', 'status', 'paid_at', 'created_at', 'name', 'email', 'phone', 'items', 'currency', 'subtotal', 'discount', 'discount_code', 'delivery', 'tax', 'total', 'refunded', 'fulfilment', 'delivery_method', 'collect_at', 'ship_name', 'ship_line1', 'ship_line2', 'ship_city', 'ship_region', 'ship_postcode', 'ship_country', 'sent_at', 'tracking_number', 'tracking_url', 'customer_note']
   const body = rows.map((o) => {
     const items = lines.filter(l => l.orderId === o.id).map(l => `${l.quantity} x ${l.name}${l.description ? ` (${l.description})` : ''}`).join('; ')
     const a = o.shippingAddress
@@ -338,7 +338,7 @@ export async function ordersCsv(event: H3Event, q: Omit<OrderListQuery, 'limit' 
       String(o.number), o.status, o.paidAt, o.createdAt, o.name, o.email, o.phone, items, o.currency,
       amount(o.subtotalMinor, o.currency), amount(o.discountMinor, o.currency), o.discountCode, amount(o.shippingMinor, o.currency),
       amount(o.taxMinor, o.currency), amount(o.totalMinor, o.currency), amount(o.refundedMinor, o.currency),
-      o.fulfilment, o.collectAt, a?.name, a?.line1, a?.line2, a?.city, a?.state, a?.postalCode, a?.country,
+      o.fulfilment, o.deliveryMethod, o.collectAt, a?.name, a?.line1, a?.line2, a?.city, a?.state, a?.postalCode, a?.country,
       o.fulfilledAt, o.trackingNumber, o.trackingUrl, o.customerNote,
     ].map(v => csvField(v ?? null)).join(',')
   })

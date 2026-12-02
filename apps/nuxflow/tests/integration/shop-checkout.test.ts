@@ -110,11 +110,11 @@ function ev(opts: { userId?: string; body?: unknown; params?: Record<string, str
   return event as unknown as H3Event
 }
 
-interface VariantIn { stock?: number | null; priceMinor?: number; kind?: 'physical' | 'digital'; options?: string[] }
+interface VariantIn { stock?: number | null; priceMinor?: number; kind?: 'physical' | 'digital'; options?: string[]; weightGrams?: number | null }
 
 /** A published product with the given variants; returns their ids. */
 async function product(variants: VariantIn[], optionNames: string[] = []) {
-  const vs = variants.map(v => ({ id: ulid(), sku: null, options: v.options ?? [], priceMinor: v.priceMinor ?? 1000, compareAtMinor: null, stock: v.stock === undefined ? 5 : v.stock, weightGrams: null, kind: v.kind ?? 'physical', imageUrl: null, isActive: true }))
+  const vs = variants.map(v => ({ id: ulid(), sku: null, options: v.options ?? [], priceMinor: v.priceMinor ?? 1000, compareAtMinor: null, stock: v.stock === undefined ? 5 : v.stock, weightGrams: v.weightGrams ?? null, kind: v.kind ?? 'physical', imageUrl: null, isActive: true }))
   const { id } = await (createContent as Handler)(ev({ userId: adminId, body: { title: `Thing ${++seq}`, slug: `thing-${seq}`, typeSlug: 'product', status: 'published', product: { optionNames, images: [], variants: vs } } })) as { id: string }
   return { id, variantIds: vs.map(v => v.id) }
 }
@@ -150,7 +150,7 @@ beforeAll(async () => {
   await seedRole(db(), adminId, SITE, 'admin')
   await seedSetting(db(), SITE, 'email.provider', 'resend')
   await seedSetting(db(), SITE, 'email.resend_api_key', 're_test_key')
-  await (shopPost as Handler)(ev({ userId: adminId, body: { action: 'settings', enabled: true, config: { shippingCountries: ['GB', 'US'], shippingRateMinor: 395, freeShippingOverMinor: 5000, stripeTax: true, pricesIncludeTax: true } } }))
+  await (shopPost as Handler)(ev({ userId: adminId, body: { action: 'settings', enabled: true, config: { shippingCountries: ['GB', 'US'], deliveryOptions: [{ id: 'standard', label: 'Standard delivery', countries: [], rateMinor: 395, perKgMinor: 0, freeOverMinor: 5000 }], stripeTax: true, pricesIncludeTax: true } } }))
 })
 
 afterAll(teardownTestDb)
@@ -215,7 +215,7 @@ describe('checkout', () => {
     expect(args).toMatchObject({
       currency: 'GBP',
       lines: [{ unitMinor: 1500, quantity: 3 }],
-      shipping: { countries: ['GB', 'US'], amountMinor: 395 },
+      shipping: { countries: ['GB'], amountMinor: 395 },
       automaticTax: true,
       pricesIncludeTax: true,
       metadata: { nuxflowKind: 'order', siteId: SITE, orderId },
@@ -917,5 +917,54 @@ describe('editors handling orders', () => {
     await expect((ordersPost as Handler)(ev({ userId: editorId, body: { action: 'refund', id: orderId } }))).rejects.toMatchObject({ statusCode: 403 })
     await expect((ordersGet as Handler)(ev({ userId: editorId, query: { view: 'summary' } }))).rejects.toMatchObject({ statusCode: 403 })
     expect(stripe.refundPayment).not.toHaveBeenCalled()
+  })
+})
+
+describe('delivery options', () => {
+  const settings = (config: Record<string, unknown>) => (shopPost as Handler)(ev({ userId: adminId, body: { action: 'settings', config } }))
+  const standard = { id: 'standard', label: 'Standard delivery', countries: [], rateMinor: 395, perKgMinor: 0, freeOverMinor: 5000 }
+  type DeliveryQuote = { shippingMinor: number; delivery: { countries: string[]; country: string; options: { id: string; label: string; priceMinor: number }[]; optionId: string | null } | null }
+  const quoteFor = (lines: { variantId: string; quantity: number }[], choice: Record<string, unknown> = {}) => (publicShopPost as Handler)(ev({ body: { action: 'quote', lines, ...choice } })) as Promise<DeliveryQuote>
+  beforeAll(() => settings({
+    shippingCountries: ['GB', 'US'],
+    deliveryOptions: [
+      { id: 'uk', label: 'Royal Mail', countries: ['GB'], rateMinor: 300, perKgMinor: 100, freeOverMinor: null },
+      { id: 'uk-express', label: 'Express', countries: ['GB'], rateMinor: 900, perKgMinor: 0, freeOverMinor: null },
+      { id: 'world', label: 'International', countries: ['US'], rateMinor: 1500, perKgMinor: 0, freeOverMinor: null },
+    ],
+  }))
+  afterAll(() => settings({ shippingCountries: ['GB', 'US'], deliveryOptions: [standard] }))
+
+  it('prices each country\'s own options, by weight where the option says so', async () => {
+    const { variantIds: [v] } = await product([{ priceMinor: 1000, weightGrams: 600 }])
+    const lines = [{ variantId: v!, quantity: 2 }]
+    const home = await quoteFor(lines)
+    expect(home.delivery).toMatchObject({ countries: ['GB', 'US'], country: 'GB', optionId: 'uk' })
+    expect(home.delivery!.options.map(o => [o.id, o.priceMinor])).toEqual([['uk', 300 + 2 * 100], ['uk-express', 900]])
+    expect(home.shippingMinor).toBe(500)
+    expect((await quoteFor(lines, { deliveryId: 'uk-express' })).shippingMinor).toBe(900)
+    const abroad = await quoteFor(lines, { country: 'us', deliveryId: 'uk-express' })
+    expect(abroad.delivery).toMatchObject({ country: 'US', optionId: 'world' })
+    expect(abroad.shippingMinor).toBe(1500)
+  })
+
+  it('charges the chosen option, sends Stripe only that country, and keeps the choice on the order', async () => {
+    const { variantIds: [v] } = await product([{ priceMinor: 2000 }])
+    stripe.createOrderCheckout.mockResolvedValueOnce({ id: 'cs_express', url: 'https://checkout.stripe.test/express' })
+    const { orderId } = await checkout([{ variantId: v!, quantity: 1 }], { country: 'GB', deliveryId: 'uk-express' })
+    expect(await getOrder(orderId)).toMatchObject({ shippingMinor: 900, deliveryMethod: 'Express' })
+    expect(stripe.createOrderCheckout.mock.calls.at(-1)![0]).toMatchObject({ shipping: { countries: ['GB'], label: 'Express', amountMinor: 900 } })
+  })
+
+  it('refuses an option that has gone, or a country the shop no longer posts to, instead of charging something else', async () => {
+    const { variantIds: [v] } = await product([{ priceMinor: 2000 }])
+    await expect(checkout([{ variantId: v!, quantity: 1 }], { country: 'GB', deliveryId: 'no-such-option' })).rejects.toMatchObject({ statusCode: 409 })
+    await expect(checkout([{ variantId: v!, quantity: 1 }], { country: 'FR', deliveryId: 'uk' })).rejects.toMatchObject({ statusCode: 409 })
+    await expect(checkout([{ variantId: v!, quantity: 1 }], { country: 'US', deliveryId: 'uk' })).rejects.toMatchObject({ statusCode: 409 })
+    expect(await stockOf(v!)).toBe(5)
+  })
+
+  it('won\'t save options that leave a country without delivery', async () => {
+    await expect(settings({ shippingCountries: ['GB', 'US', 'FR'] })).rejects.toMatchObject({ statusCode: 422 })
   })
 })

@@ -47,6 +47,39 @@ watch(collectDay, (day) => {
   if (!day?.times.includes(collectTime.value)) collectTime.value = day?.times[0] ?? ''
 })
 
+// Posting: the country (prices can differ by country) and the delivery option. Stripe then
+// only takes an address in that country, so the price can't change after paying.
+const country = ref('')
+const deliveryId = ref('')
+watch(quote, (q) => {
+  if (!q?.delivery) return
+  country.value = q.delivery.country
+  deliveryId.value = q.delivery.optionId ?? ''
+})
+const countryNames = computed(() => {
+  let names: Intl.DisplayNames | null = null
+  try {
+    names = new Intl.DisplayNames([site.value?.locale || 'en'], { type: 'region' })
+  }
+  catch {
+    // Older browsers: the codes themselves.
+  }
+  return (quote.value?.delivery?.countries ?? [])
+    .map(code => ({ value: code, label: names?.of(code) ?? code }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+})
+const deliveryItems = computed(() => (quote.value?.delivery?.options ?? []).map(o => ({ value: o.id, label: `${o.label} (${o.price})` })))
+const choosingDelivery = computed(() => Boolean(quote.value?.delivery && !collecting.value && (quote.value.delivery.countries.length > 1 || quote.value.delivery.options.length > 1)))
+function chooseCountry(value: string) {
+  country.value = value
+  load()
+}
+function chooseDelivery(value: string) {
+  deliveryId.value = value
+  load()
+}
+const deliveryBody = () => (country.value ? { country: country.value, deliveryId: deliveryId.value || undefined } : {})
+
 const lines = () => cart.items.value.map(i => ({ variantId: i.variantId, quantity: i.quantity }))
 const quoted = (variantId: string) => quote.value?.lines.find(l => l.variantId === variantId)
 
@@ -58,7 +91,7 @@ async function load() {
   }
   try {
     // Not useAdminAction(): a visitor page, with its messages shown inline.
-    quote.value = await $fetch<BasketQuote, string>('/api/public/shop', { method: 'POST', body: { action: 'quote', lines: lines() } })
+    quote.value = await $fetch<BasketQuote, string>('/api/public/shop', { method: 'POST', body: { action: 'quote', lines: lines(), ...deliveryBody() } })
   }
   catch (e: unknown) {
     loadError.value = getErrorMessage(e, 'We couldn\'t load your basket. Please try again.')
@@ -96,7 +129,7 @@ async function pay() {
       method: 'POST',
       body: {
         action: 'checkout', lines: lines(), email: email.value || undefined, acceptedTerms: acceptedTerms.value, acceptedDownloadTerms: acceptedDownloadTerms.value, previous: previousCheckout(), turnstileToken: turnstileToken.value || undefined,
-        ...(collecting.value ? { fulfilment: 'collect', collectAt: collectAt.value } : {}),
+        ...(collecting.value ? { fulfilment: 'collect', collectAt: collectAt.value } : deliveryBody()),
       },
     })
     try {
@@ -175,6 +208,21 @@ async function pay() {
             </div>
             <p v-if="quote.collection.instructions" class="text-sm text-gray-600 dark:text-gray-400 whitespace-pre-line">{{ quote.collection.instructions }}</p>
           </template>
+        </fieldset>
+
+        <fieldset v-if="choosingDelivery && quote?.delivery" class="space-y-3 rounded-xl border border-gray-200 dark:border-gray-800 p-4">
+          <legend class="px-1 text-sm font-semibold">Delivery</legend>
+          <UFormField v-if="quote.delivery.countries.length > 1" label="Country">
+            <USelect :model-value="country" :items="countryNames" class="w-64" @update:model-value="chooseCountry(String($event))" />
+          </UFormField>
+          <URadioGroup
+            v-if="deliveryItems.length > 1"
+            :model-value="deliveryId"
+            :items="deliveryItems"
+            aria-label="Delivery option"
+            @update:model-value="chooseDelivery(String($event))"
+          />
+          <p v-else-if="deliveryItems.length === 1" class="text-sm">{{ deliveryItems[0]!.label }}</p>
         </fieldset>
 
         <form class="space-y-4" @submit.prevent="pay">

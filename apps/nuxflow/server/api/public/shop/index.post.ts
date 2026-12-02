@@ -14,7 +14,7 @@ const linesSchema = z.array(z.object({
 
 const bodySchema = z.discriminatedUnion('action', [
   // The basket page: today's prices and stock for what's in the browser's basket.
-  z.object({ action: z.literal('quote'), lines: linesSchema }),
+  z.object({ action: z.literal('quote'), lines: linesSchema, country: z.string().regex(/^[A-Za-z]{2}$/).optional(), deliveryId: z.string().max(40).optional() }),
   // Pay: re-priced here, stock taken while they're at Stripe.
   z.object({
     action: z.literal('checkout'),
@@ -27,6 +27,9 @@ const bodySchema = z.discriminatedUnion('action', [
     // Click and collect: the time chosen from the basket page's choices.
     fulfilment: z.enum(['delivery', 'collect']).default('delivery'),
     collectAt: z.string().regex(/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?$/).optional(),
+    // Posted goods: where to and how, from the quote's choices.
+    country: z.string().regex(/^[A-Za-z]{2}$/).optional(),
+    deliveryId: z.string().max(40).optional(),
     turnstileToken: z.string().max(4096).optional(),
   }),
 ])
@@ -38,10 +41,10 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'Cache-Control', 'no-store')
   if (body.action === 'quote') {
     await rateLimit(event, { limit: 60, windowMs: 60_000, keyPrefix: 'shop-quote' })
-    return quoteBasket(event, body.lines)
+    return quoteBasket(event, body.lines, { country: body.country, deliveryId: body.deliveryId })
   }
   // Each attempt keeps stock for half an hour, so these are what stop a bot emptying the shop.
   await rateLimit(event, { limit: 6, windowMs: 60_000, keyPrefix: 'shop-checkout' })
   if (!(await verifyTurnstile(body.turnstileToken ?? '', getClientIp(event) ?? undefined))) validationError('Spam check failed')
-  return startShopCheckout(event, { lines: body.lines, email: body.email || undefined, acceptedTerms: body.acceptedTerms, acceptedDownloadTerms: body.acceptedDownloadTerms, previous: body.previous, fulfilment: body.fulfilment, collectAt: body.collectAt })
+  return startShopCheckout(event, { lines: body.lines, email: body.email || undefined, acceptedTerms: body.acceptedTerms, acceptedDownloadTerms: body.acceptedDownloadTerms, previous: body.previous, fulfilment: body.fulfilment, collectAt: body.collectAt, country: body.country, deliveryId: body.deliveryId })
 })

@@ -29,7 +29,7 @@ const address = computed(() => {
     <dl class="text-sm space-y-1">
       <div class="flex justify-between"><dt>Subtotal</dt><dd>{{ order.subtotal }}</dd></div>
       <div v-if="order.discount" class="flex justify-between"><dt>{{ order.discount.label }}</dt><dd>{{ order.discount.amount }}</dd></div>
-      <div v-if="order.shipping" class="flex justify-between"><dt>Delivery</dt><dd>{{ order.shipping }}</dd></div>
+      <div v-if="order.shipping" class="flex justify-between"><dt>Delivery<template v-if="order.deliveryMethod"> ({{ order.deliveryMethod }})</template></dt><dd>{{ order.shipping }}</dd></div>
       <div v-if="order.tax" class="flex justify-between"><dt>Tax</dt><dd>{{ order.tax }}</dd></div>
       <div class="flex justify-between font-semibold"><dt>Total</dt><dd>{{ order.total }}</dd></div>
       <div v-if="order.refunded" class="flex justify-between text-gray-500"><dt>Refunded</dt><dd>{{ order.refunded }}</dd></div>

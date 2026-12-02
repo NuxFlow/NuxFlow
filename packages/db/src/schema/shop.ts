@@ -65,6 +65,9 @@ export const orders = sqliteTable('orders', {
   // day alone), else 'delivery' (also downloads-only orders).
   fulfilment: text('fulfilment', { enum: ['delivery', 'collect'] }).notNull().default('delivery'),
   collectAt: text('collect_at'),
+  // Posted orders: the delivery option the customer chose and paid for, by its name then
+  // ("Express"), so a later rename doesn't change what was bought. Null: older orders, collected.
+  deliveryMethod: text('delivery_method'),
   // When the team marked it sent (posted orders) or collected (click and collect). Null: not yet.
   fulfilledAt: text('fulfilled_at'),
   // The courier's tracking number and link, shown to the customer when given.

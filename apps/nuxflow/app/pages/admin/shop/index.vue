@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { currencyDecimals, fromMinorUnits, toMinorUnits } from '#shared/lib/money'
-import type { ShopSettings } from '#shared/lib/shop'
+import { ulid } from 'ulid'
+import { MAX_DELIVERY_OPTIONS, type ShopSettings } from '#shared/lib/shop'
 import type { ShopStatus } from '#shared/lib/shop-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -16,9 +17,8 @@ const form = reactive({
   stripeTax: false,
   // Typed as text ("GB, IE, US"); sent as a list.
   countries: 'GB',
-  shippingLabel: 'Standard delivery',
-  shippingRate: 0,
-  freeOver: null as number | null,
+  // Each option's countries are typed as text too; blank means every country above.
+  delivery: [{ id: 'standard', label: 'Standard delivery', countries: '', rate: 0, perKg: 0, freeOver: null as number | null }],
   collectionEnabled: false,
   collectionLabel: 'Collect in person',
   collectionInstructions: '',
@@ -51,9 +51,14 @@ watch(() => data.value?.settings, (s) => {
     pricesIncludeTax: s.pricesIncludeTax,
     stripeTax: s.stripeTax,
     countries: s.shippingCountries.join(', '),
-    shippingLabel: s.shippingLabel,
-    shippingRate: fromMinorUnits(s.shippingRateMinor, s.currency),
-    freeOver: s.freeShippingOverMinor === null ? null : fromMinorUnits(s.freeShippingOverMinor, s.currency),
+    delivery: s.deliveryOptions.map(o => ({
+      id: o.id,
+      label: o.label,
+      countries: o.countries.join(', '),
+      rate: fromMinorUnits(o.rateMinor, s.currency),
+      perKg: fromMinorUnits(o.perKgMinor, s.currency),
+      freeOver: o.freeOverMinor === null ? null : fromMinorUnits(o.freeOverMinor, s.currency),
+    })),
     collectionEnabled: s.collectionEnabled,
     collectionLabel: s.collectionLabel,
     collectionInstructions: s.collectionInstructions,
@@ -85,6 +90,12 @@ const taxMode = computed({
   set: (v: string) => { form.pricesIncludeTax = v === 'inclusive' },
 })
 
+const splitCountries = (text: string) => text.split(/[\s,]+/).map(c => c.trim().toUpperCase()).filter(Boolean)
+
+function addDeliveryOption() {
+  form.delivery.push({ id: ulid().toLowerCase(), label: form.delivery.length ? 'Express' : 'Standard delivery', countries: '', rate: 0, perKg: 0, freeOver: null })
+}
+
 async function setEnabled(enabled: boolean) {
   await run(async () => {
     const result = await $fetch<{ settings: ShopSettings }, string>('/api/v1/shop', { method: 'POST', body: { action: 'settings', enabled } })
@@ -99,10 +110,15 @@ async function saveSettings() {
       currency: form.currency,
       pricesIncludeTax: form.pricesIncludeTax,
       stripeTax: form.stripeTax,
-      shippingCountries: form.countries.split(/[\s,]+/).map(c => c.trim().toUpperCase()).filter(Boolean),
-      shippingLabel: form.shippingLabel,
-      shippingRateMinor: toMinorUnits(Number(form.shippingRate) || 0, form.currency),
-      freeShippingOverMinor: form.freeOver === null || String(form.freeOver) === '' ? null : toMinorUnits(Number(form.freeOver), form.currency),
+      shippingCountries: splitCountries(form.countries),
+      deliveryOptions: form.delivery.map(o => ({
+        id: o.id,
+        label: o.label.trim() || 'Delivery',
+        countries: splitCountries(o.countries),
+        rateMinor: toMinorUnits(Number(o.rate) || 0, form.currency),
+        perKgMinor: toMinorUnits(Number(o.perKg) || 0, form.currency),
+        freeOverMinor: o.freeOver === null || String(o.freeOver) === '' ? null : toMinorUnits(Number(o.freeOver), form.currency),
+      })),
       collectionEnabled: form.collectionEnabled,
       collectionLabel: form.collectionLabel.trim() || 'Collect in person',
       collectionInstructions: form.collectionInstructions.trim(),
@@ -195,11 +211,22 @@ async function saveSettings() {
           <UFormField label="Countries you post to" hint="Two-letter codes, separated by commas, such as GB, IE, FR, US. Leave empty to sell downloads only.">
             <UInput v-model="form.countries" class="w-full uppercase" />
           </UFormField>
-          <div class="grid gap-3 sm:grid-cols-3">
-            <UFormField label="Delivery name" required><UInput v-model="form.shippingLabel" maxlength="100" required class="w-full" /></UFormField>
-            <UFormField :label="`Price per order (${form.currency})`"><UInput v-model.number="form.shippingRate" type="number" min="0" :step="priceStep" class="w-full" /></UFormField>
-            <UFormField :label="`Free from (${form.currency})`" hint="Blank: never free"><UInput v-model.number="form.freeOver" type="number" min="0" :step="priceStep" class="w-full" /></UFormField>
+          <p class="text-sm text-gray-500">
+            Customers pick their country, then one of the options offered there, before paying. Give an option countries to charge differently abroad (such as Standard for GB, International for the rest), and a price per kg to charge by weight (set weights on product variants).
+          </p>
+          <div v-for="(option, i) in form.delivery" :key="option.id" class="space-y-3 rounded-lg border border-gray-200 dark:border-gray-800 p-3">
+            <div class="grid gap-3 sm:grid-cols-2">
+              <UFormField label="Delivery name" required><UInput v-model="option.label" maxlength="100" required class="w-full" /></UFormField>
+              <UFormField label="Countries" hint="Blank: every country above"><UInput v-model="option.countries" placeholder="All" class="w-full uppercase" /></UFormField>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-3">
+              <UFormField :label="`Price per order (${form.currency})`"><UInput v-model.number="option.rate" type="number" min="0" :step="priceStep" class="w-full" /></UFormField>
+              <UFormField :label="`Plus per kg (${form.currency})`" hint="Each started kg"><UInput v-model.number="option.perKg" type="number" min="0" :step="priceStep" class="w-full" /></UFormField>
+              <UFormField :label="`Free from (${form.currency})`" hint="Blank: never free"><UInput v-model.number="option.freeOver" type="number" min="0" :step="priceStep" class="w-full" /></UFormField>
+            </div>
+            <UButton v-if="form.delivery.length > 1" size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" @click="form.delivery.splice(i, 1)">Remove this option</UButton>
           </div>
+          <UButton v-if="form.delivery.length < MAX_DELIVERY_OPTIONS" size="sm" variant="outline" color="neutral" icon="i-lucide-plus" @click="addDeliveryOption">Add a delivery option</UButton>
 
           <h2 class="font-semibold pt-2">Click and collect</h2>
           <USwitch v-model="form.collectionEnabled" label="Let customers collect their order instead of having it posted" />
