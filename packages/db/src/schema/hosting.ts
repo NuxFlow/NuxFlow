@@ -2,6 +2,20 @@ import { sqliteTable, text, integer, real, index, uniqueIndex } from 'drizzle-or
 import { sites } from './sites'
 import { sql } from 'drizzle-orm'
 
+/**
+ * Hosting & platform schema boundary:
+ * Although NuxFlow runs on a single D1 database per instance (with member pools for
+ * physical isolation at scale), keep platform/hosting tables logically decoupled from
+ * CMS tenant tables:
+ * 1. Place new hosting/platform tables in this file rather than CMS schema files (`sites.ts`, `content.ts`, etc.).
+ * 2. Store references to CMS tables (`sites`, `users`) as plain `text` columns with no DB-level
+ *    `.references()` FKs (and avoid naming non-tenant-scoped columns `site_id`), so tenant
+ *    deletes or table-rebuild migrations cannot cascade into billing/platform records.
+ *    (`site_domains` is the existing exception because it is per-site routing metadata that
+ *    legitimately cascades with `sites`.)
+ * 3. Exclude platform/hosting tables from per-site backups (`apps/nuxflow/server/utils/backup.ts`).
+ */
+
 // Hosting plans — what the platform operator sells to a site owner ("Starter: 1 GB
 // storage, 20,000 views a month"). Not to be confused with `membership_tiers`
 // (payments.ts), which a site sells to its own visitors. A site points at a plan through

@@ -21,6 +21,11 @@ const capUsageColor = computed(() => {
 const sitesWithoutStorage = computed(() => (stats.value?.sites ?? []).filter(s => s.storageProvider === 'none'))
 const sitesWithLeftovers = computed(() => (stats.value?.sites ?? []).filter(s => s.storageProvider !== 'none' && s.localFallbackMediaCount > 0))
 
+const CONTROL_PLANE_POOL_HINT_THRESHOLD = 10
+const controlPlaneSiteCount = computed(() => (stats.value?.sites ?? []).filter(s => !s.poolId).length)
+const hasConnectedPools = computed(() => (stats.value?.pools?.length ?? 0) > 1)
+const showPoolRecommendation = computed(() => !hasConnectedPools.value && controlPlaneSiteCount.value >= CONTROL_PLANE_POOL_HINT_THRESHOLD)
+
 function mediaSettingsUrl(domain: string): string {
   const here = import.meta.client ? window.location : null
   const path = '/admin/settings?tab=Media'
@@ -186,6 +191,23 @@ async function downloadExport() {
               </li>
             </ul>
           </div>
+        </template>
+      </UAlert>
+
+      <!-- Pool recommendation when many sites share the control plane D1 -->
+      <UAlert
+        v-if="showPoolRecommendation"
+        class="mt-4"
+        icon="i-lucide-layers"
+        color="info"
+        variant="soft"
+        title="Consider moving customer sites into a member pool"
+      >
+        <template #description>
+          <span class="text-gray-800 dark:text-gray-200">
+            {{ controlPlaneSiteCount }} sites currently share the control plane's D1 database with sign-in and billing. Creating a member pool keeps tenant traffic and database growth separate.
+            <NuxtLink to="/admin/super/pools" class="underline font-medium">Set up a pool</NuxtLink>.
+          </span>
         </template>
       </UAlert>
 
