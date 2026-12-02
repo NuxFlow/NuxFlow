@@ -41,6 +41,8 @@ export interface BasketQuote {
   /** The returns-policy page to agree to, when the shop has one. */
   returnsPath: string | null
   paymentsReady: boolean
+  /** Customers can type a discount code on the payment page. */
+  discountCodes: boolean
   /** Why this basket can't be paid for by card: it's free, or under the payment provider's smallest charge. Null when it can. */
   belowMinimum: string | null
 }
@@ -73,6 +75,8 @@ export interface CustomerOrder {
   paidAt: string | null
   createdAt: string
   subtotal: string
+  /** "Discount (SUMMER10)" and "−£5.00". */
+  discount: { label: string; amount: string } | null
   shipping: string | null
   tax: string | null
   total: string
@@ -117,6 +121,10 @@ export interface AdminOrder {
   createdAt: string
   shippingAddress: ShippingAddress | null
   notes?: string | null
+  /** From Stripe's page, when the shop asks for one. */
+  phone?: string | null
+  /** The code(s) the customer typed, when the order had a discount. */
+  discountCode?: string | null
 }
 
 /** One row of GET /api/v1/orders?view=customers. */

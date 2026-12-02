@@ -54,6 +54,10 @@ export interface ShopSettings {
   collectionLeadMinutes: number
   /** How many days ahead (after today) collection times are offered. */
   collectionDays: number
+  /** Customers can type a discount code on Stripe's payment page. The codes are made in Stripe's dashboard. */
+  discountCodes: boolean
+  /** Stripe's payment page asks for a phone number (it's then required), kept on the order. */
+  askPhone: boolean
   /** Slug of the page with the returns policy, linked from a box to tick before paying. */
   returnsPage: string
   /** Times each download link works, and for how many days after paying. */
@@ -75,6 +79,8 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   collectionInstructions: '',
   collectionLeadMinutes: 60,
   collectionDays: 3,
+  discountCodes: false,
+  askPhone: false,
   returnsPage: '',
   downloadLimit: 5,
   downloadDays: 30,

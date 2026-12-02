@@ -24,6 +24,8 @@ const form = reactive({
   collectionInstructions: '',
   collectionLeadMinutes: 60,
   collectionDays: 3,
+  discountCodes: false,
+  askPhone: false,
   returnsPage: '',
   downloadLimit: 5,
   downloadDays: 30,
@@ -48,6 +50,8 @@ watch(() => data.value?.settings, (s) => {
     collectionInstructions: s.collectionInstructions,
     collectionLeadMinutes: s.collectionLeadMinutes,
     collectionDays: s.collectionDays,
+    discountCodes: s.discountCodes,
+    askPhone: s.askPhone,
     returnsPage: s.returnsPage,
     downloadLimit: s.downloadLimit,
     downloadDays: s.downloadDays,
@@ -86,6 +90,8 @@ async function saveSettings() {
       collectionInstructions: form.collectionInstructions.trim(),
       collectionLeadMinutes: Number(form.collectionLeadMinutes) || 0,
       collectionDays: Number(form.collectionDays) || 0,
+      discountCodes: form.discountCodes,
+      askPhone: form.askPhone,
       returnsPage: form.returnsPage.trim(),
       downloadLimit: Number(form.downloadLimit),
       downloadDays: Number(form.downloadDays),
@@ -185,6 +191,14 @@ async function saveSettings() {
               (holiday hours included). Without opening hours, they choose a day. Collection is free.
             </p>
           </template>
+
+          <h2 class="font-semibold pt-2">At checkout</h2>
+          <UFormField hint="Make the codes in your Stripe dashboard (Product catalogue → Coupons): percentage or amount off, an end date, how many times each can be used, first orders only. Customers type them on Stripe's payment page.">
+            <USwitch v-model="form.discountCodes" label="Accept discount codes" />
+          </UFormField>
+          <UFormField hint="Stripe's payment page asks for one and won't continue without it. You'll see it on the order, which helps couriers and collections.">
+            <USwitch v-model="form.askPhone" label="Ask for a phone number" />
+          </UFormField>
 
           <h2 class="font-semibold pt-2">Returns</h2>
           <UFormField label="Returns policy page" hint="The slug of a page you've written, such as returns. Buyers tick a box to say they've read it. In the UK and EU people buying online can usually cancel within 14 days; this isn't legal advice, so check what applies to you.">
