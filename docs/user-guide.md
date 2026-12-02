@@ -439,7 +439,7 @@ A **Download** variant needs its file: once the product has been saved, use **Up
 ### Buying
 The basket icon in the header opens `/checkout`. The basket is kept in the visitor's browser, so it works without an account. Every time the basket opens, prices and stock are checked again, and anything that can't be bought as it is gets a note.
 
-**Pay securely** sends them to Stripe's checkout, which asks for card details, the delivery address and, with Stripe Tax on, works out the tax. While they pay, the stock for their order is kept for them, about half an hour, so the last one can't be sold twice. If they don't finish, it goes back on sale within a minute or so. If a payment arrives after their stock went back and it's sold out by then, they're refunded in full automatically and emailed to say so.
+**Pay securely** sends them to Stripe's checkout, which asks for card details, the delivery address and, with Stripe Tax on, works out the tax. While they pay, the stock for their order is kept for them, about half an hour, so the last one can't be sold twice. If they press Stripe's back link, it goes back on sale straight away; if they just leave, within a minute or so of the half hour running out. If a payment arrives after their stock went back and it's sold out by then, they're refunded in full automatically and emailed to say so.
 
 Afterwards they get a receipt by email, with a link to their order. That link shows the order and any downloads; no account is needed.
 
