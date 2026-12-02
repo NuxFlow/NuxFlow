@@ -25,6 +25,7 @@ const KIND_LABELS: Record<OrderLineKind, string> = {
 
 const filterItems = [
   { label: 'Sales', value: 'sales' },
+  { label: 'To send', value: 'to-send' },
   { label: 'Everything', value: 'all' },
   { label: 'Paid', value: 'paid' },
   { label: 'Part refunded', value: 'partially_refunded' },
@@ -101,6 +102,11 @@ const columns = [
   { id: 'status', header: 'Status' },
   { id: 'date', header: 'Date' },
 ]
+
+/** Paid, with something to post or hand over. */
+function hasThingsToSend(order: Pick<AdminOrderSummary, 'status'>, lines: { kind: OrderLineKind; isDigital: boolean }[]): boolean {
+  return (order.status === 'paid' || order.status === 'partially_refunded') && lines.some(l => l.kind === 'product' && !l.isDigital)
+}
 
 function itemsSummary(order: AdminOrderSummary): string {
   const first = order.lines[0]
@@ -207,6 +213,14 @@ async function resetDownloads(lineId?: string) {
   }, { key: `reset-dl:${lineId ?? 'all'}`, successTitle: 'Download count reset', errorTitle: 'Couldn\'t reset downloads' })
 }
 
+// ── Sending ───────────────────────────────────────────────────────────────
+
+const needsSending = computed(() => Boolean(detail.value && hasThingsToSend(detail.value.order, detail.value.lines)))
+async function onSendingChanged() {
+  const id = detail.value?.order.id
+  if (id) await Promise.all([loadDetail(id), refresh()])
+}
+
 async function confirmRefund() {
   const o = detail.value?.order
   if (!o) return
@@ -309,6 +323,10 @@ async function confirmRefund() {
         <template #status-cell="{ row }">
           <UBadge :color="STATUS[row.original.status].color" variant="soft" size="sm">{{ STATUS[row.original.status].label }}</UBadge>
           <span v-if="row.original.fulfilment === 'collect' && row.original.collectAt" class="block text-xs text-gray-500">Collect {{ formatCollectAt(row.original.collectAt) }}</span>
+          <template v-if="hasThingsToSend(row.original, row.original.lines)">
+            <span v-if="row.original.fulfilledAt" class="block text-xs text-gray-500">{{ row.original.fulfilment === 'collect' ? 'Collected' : 'Sent' }} {{ formatLocalDate(row.original.fulfilledAt) }}</span>
+            <UBadge v-else color="warning" variant="outline" size="sm" class="mt-1">{{ row.original.fulfilment === 'collect' ? 'To hand over' : 'To send' }}</UBadge>
+          </template>
         </template>
         <template #date-cell="{ row }">
           <span class="text-sm text-gray-500">{{ formatLocalDateTime(row.original.paidAt ?? row.original.createdAt) }}</span>
@@ -349,6 +367,8 @@ async function confirmRefund() {
             <p class="font-medium">Post to</p>
             <p v-for="(part, i) in addressLines" :key="i" class="text-gray-600 dark:text-gray-400">{{ part }}</p>
           </div>
+
+          <AdminOrderSending v-if="needsSending" :order="detail.order" @changed="onSendingChanged" />
 
           <div class="divide-y divide-gray-100 dark:divide-gray-800 border-y border-gray-100 dark:border-gray-800">
             <div v-for="line in detail.lines" :key="line.id" class="flex justify-between gap-3 py-2">

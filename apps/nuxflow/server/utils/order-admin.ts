@@ -1,15 +1,16 @@
 import type { H3Event } from 'h3'
-import { and, desc, eq, inArray, like, or, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, like, or, sql, type SQL } from 'drizzle-orm'
 import { orderLines, orderRefunds, orders } from '@nuxflow/db/schema'
 import { useDb } from './db'
 import { requireSiteId } from './site-context'
 import { applyRefundToRecords } from './booking-webhooks'
 import { getOrderLines, PAID_STATUSES, refundPayment, type OrderLineKind, type OrderRow, type OrderStatus } from './orders'
-import { sendOrderConfirmation } from './shop-checkout'
+import { sendOrderConfirmation, sendOrderSentEmail } from './shop-checkout'
 
 /** Admin → Orders: the list, one order, and refunds from there. */
 
-export type OrderFilter = 'sales' | 'all' | OrderStatus
+/** `to-send`: paid, with something to post or hand over, not yet marked sent or collected. */
+export type OrderFilter = 'sales' | 'all' | 'to-send' | OrderStatus
 
 export interface OrderListQuery {
   filter: OrderFilter
@@ -24,6 +25,13 @@ export async function listOrders(event: H3Event, q: OrderListQuery) {
   const siteId = requireSiteId(event)
   const conditions: (SQL | undefined)[] = [eq(orders.siteId, siteId)]
   if (q.filter === 'sales') conditions.push(inArray(orders.status, [...PAID_STATUSES]))
+  else if (q.filter === 'to-send') {
+    conditions.push(
+      inArray(orders.status, ['paid', 'partially_refunded']),
+      isNull(orders.fulfilledAt),
+      sql`exists (select 1 from ${orderLines} where ${orderLines.orderId} = ${orders.id} and ${orderLines.siteId} = ${siteId} and ${orderLines.kind} = 'product' and ${orderLines.isDigital} = 0)`,
+    )
+  }
   else if (q.filter !== 'all') conditions.push(eq(orders.status, q.filter))
   if (q.kind) {
     conditions.push(sql`exists (select 1 from ${orderLines} where ${orderLines.orderId} = ${orders.id} and ${orderLines.siteId} = ${siteId} and ${orderLines.kind} = ${q.kind})`)
@@ -39,7 +47,7 @@ export async function listOrders(event: H3Event, q: OrderListQuery) {
     db.select({ total: sql<number>`count(*)` }).from(orders).where(where),
   ])
   const lines = rows.length
-    ? await db.select({ orderId: orderLines.orderId, kind: orderLines.kind, name: orderLines.name, quantity: orderLines.quantity })
+    ? await db.select({ orderId: orderLines.orderId, kind: orderLines.kind, name: orderLines.name, quantity: orderLines.quantity, isDigital: orderLines.isDigital })
         .from(orderLines)
         .where(and(eq(orderLines.siteId, siteId), inArray(orderLines.orderId, rows.map(r => r.id))))
         .orderBy(orderLines.sortOrder)
@@ -48,7 +56,7 @@ export async function listOrders(event: H3Event, q: OrderListQuery) {
     total: Number(total),
     orders: rows.map(order => ({
       ...order,
-      lines: lines.filter(l => l.orderId === order.id).map(({ kind, name, quantity }) => ({ kind, name, quantity })),
+      lines: lines.filter(l => l.orderId === order.id).map(({ kind, name, quantity, isDigital }) => ({ kind, name, quantity, isDigital })),
     })),
   }
 }
@@ -161,6 +169,58 @@ export async function resendOrderReceipt(event: H3Event, id: string): Promise<Or
   if (!order.email) validationError('This order has no customer email address.')
   await sendOrderConfirmation(event, order)
   return order
+}
+
+/**
+ * Marks a paid order with something to post (or collect) as sent (or collected), with the
+ * courier's tracking details, and optionally emails the customer that it's on its way.
+ * Marking it again updates the tracking. Returns whether the email went.
+ */
+export async function markOrderFulfilled(
+  event: H3Event,
+  id: string,
+  opts: { trackingNumber?: string | null; trackingUrl?: string | null; notify?: boolean },
+): Promise<{ order: OrderRow; emailed: boolean; emailError?: string }> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const order = await db.query.orders.findFirst({ where: and(eq(orders.id, id), eq(orders.siteId, siteId)) })
+  if (!order) notFound('That order was not found.')
+  if (order.status !== 'paid' && order.status !== 'partially_refunded') conflict('Only a paid order can be marked as sent.')
+  const lines = await getOrderLines(db, siteId, id)
+  if (!lines.some(l => l.kind === 'product' && !l.isDigital)) conflict('This order has nothing to post or collect.')
+  const collect = order.fulfilment === 'collect'
+  const [updated] = await db.update(orders)
+    .set({
+      fulfilledAt: order.fulfilledAt ?? new Date().toISOString(),
+      // Collected orders have no courier.
+      trackingNumber: collect ? null : opts.trackingNumber?.trim() || null,
+      trackingUrl: collect ? null : opts.trackingUrl?.trim() || null,
+      updatedAt: new Date().toISOString(),
+    })
+    .where(and(eq(orders.id, id), eq(orders.siteId, siteId)))
+    .returning()
+  if (!updated) notFound('That order was not found.')
+  if (!opts.notify || collect || !updated.email) return { order: updated, emailed: false }
+  try {
+    await sendOrderSentEmail(event, updated)
+    return { order: updated, emailed: true }
+  }
+  catch (err) {
+    console.error('[orders] "On its way" email failed:', err)
+    return { order: updated, emailed: false, emailError: err instanceof Error ? err.message : 'The email could not be sent.' }
+  }
+}
+
+/** Undoes "Mark as sent/collected", clearing the tracking details. No email. */
+export async function unmarkOrderFulfilled(event: H3Event, id: string): Promise<OrderRow> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const [updated] = await db.update(orders)
+    .set({ fulfilledAt: null, trackingNumber: null, trackingUrl: null, updatedAt: new Date().toISOString() })
+    .where(and(eq(orders.id, id), eq(orders.siteId, siteId)))
+    .returning()
+  if (!updated) notFound('That order was not found.')
+  return updated
 }
 
 /** Customer list aggregated from paid orders on this site. */

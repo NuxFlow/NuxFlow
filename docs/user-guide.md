@@ -450,6 +450,9 @@ Card payments only, as with paid bookings. Stripe needs the `checkout.session.ex
 
 - **Sales** (the default view) shows paid orders, including refunded ones. **Everything** also shows checkouts people started and didn't finish. Unfinished ones are cleared away after 90 days; paid orders are always kept.
 - Search by name, email or order number (`1042` or `#1042`).
+- **To send** shows paid orders with something to post or hand over that you haven't marked yet. Each one has a **To send** (or **To hand over**) badge in the list.
+- **Mark as sent:** open the order, add the courier's tracking number and link if you have them, and press **Mark as sent**. Tick the box to email the customer that it's on its way, with the tracking. Their order page shows when it was sent and links to the tracking too. **Change tracking** fixes a typo; **Undo** puts it back on the To send list. For click and collect, press **Mark as collected** once they've picked it up (no email).
+- **Packing slip** opens a printable page with the order number, the address (or who's collecting) and what to pack, without prices, so it's fine for gifts.
 - Open an order to see what was bought, the total, tax, and any refunds.
 - **Refund** gives back all of what's left, or part of it. A part refund only returns money. A full refund also ends what was bought: the booking is cancelled and its place freed, a class pass stops, or one-time membership access ends.
 - Refunds made anywhere are shown: from here, from cancelling a booking, from **Refund unused sessions**, or in Stripe's dashboard.

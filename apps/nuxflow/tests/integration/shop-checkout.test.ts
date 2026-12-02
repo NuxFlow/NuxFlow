@@ -692,3 +692,60 @@ describe('who sold it, on the receipt', () => {
     await expect(settings({ vatNumber: '<script>' })).rejects.toMatchObject({ statusCode: 422 })
   })
 })
+
+describe('marking orders as sent', () => {
+  const post = (body: Record<string, unknown>) => (ordersPost as Handler)(ev({ userId: adminId, body }))
+  const toSend = async () => ((await (ordersGet as Handler)(ev({ userId: adminId, query: { filter: 'to-send' } }))) as { orders: { id: string }[] }).orders.map(o => o.id)
+
+  async function paidOrder(email: string, variants: Parameters<typeof product>[0] = [{ priceMinor: 2000 }]) {
+    const { variantIds: [v] } = await product(variants)
+    if (variants[0]?.kind === 'digital') await uploadVariantFile(ev({ userId: adminId }), v!, { name: 'zine.pdf', data: new Uint8Array([1]) })
+    const { orderId } = await checkout([{ variantId: v!, quantity: 1 }])
+    await handleOneOffCheckoutCompleted(ev(), paidSession(await getOrder(orderId), { customer_details: { email, name: 'Tam' } }))
+    mockSend.mockClear()
+    return orderId
+  }
+
+  it('lists paid orders with something to post until they are marked sent', async () => {
+    const posted = await paidOrder('tam@example.test')
+    const download = await paidOrder('dee@example.test', [{ priceMinor: 500, kind: 'digital', stock: null }])
+    expect(await toSend()).toContain(posted)
+    expect(await toSend()).not.toContain(download)
+
+    await post({ action: 'mark-sent', id: posted, trackingNumber: 'AB123456789GB', trackingUrl: 'https://track.example.test/AB123', notify: false })
+    expect(await toSend()).not.toContain(posted)
+    expect(sentTo('tam@example.test')).toHaveLength(0)
+    expect(await getOrder(posted)).toMatchObject({ trackingNumber: 'AB123456789GB', trackingUrl: 'https://track.example.test/AB123' })
+
+    await post({ action: 'unmark-sent', id: posted })
+    expect(await getOrder(posted)).toMatchObject({ fulfilledAt: null, trackingNumber: null, trackingUrl: null })
+    expect(await toSend()).toContain(posted)
+  })
+
+  it('tells the customer it is on its way, with the tracking, on their order page too', async () => {
+    const orderId = await paidOrder('ola@example.test')
+    const result = await post({ action: 'mark-sent', id: orderId, trackingNumber: 'RM42', trackingUrl: 'https://track.example.test/RM42', notify: true }) as { emailed: boolean }
+    expect(result.emailed).toBe(true)
+    const email = JSON.stringify(sentTo('ola@example.test'))
+    expect(email).toContain('is on its way')
+    expect(email).toContain('Tracking number: RM42')
+    expect(email).toContain('https://track.example.test/RM42')
+
+    const { order } = await (publicShopGet as Handler)(ev({ query: { order: orderId, token: await orderToken(SITE, orderId) } })) as { order: { fulfilled: Record<string, unknown> } }
+    expect(order.fulfilled).toMatchObject({ kind: 'sent', trackingNumber: 'RM42', trackingUrl: 'https://track.example.test/RM42' })
+  })
+
+  it('refuses a tracking link that isn\'t https, and orders with nothing to post', async () => {
+    const orderId = await paidOrder('pip@example.test')
+    await expect(post({ action: 'mark-sent', id: orderId, trackingUrl: 'javascript:alert(1)' })).rejects.toMatchObject({ statusCode: 422 })
+    await expect(post({ action: 'mark-sent', id: orderId, trackingUrl: 'http://track.example.test/1' })).rejects.toMatchObject({ statusCode: 422 })
+    const download = await paidOrder('kit@example.test', [{ priceMinor: 500, kind: 'digital', stock: null }])
+    await expect(post({ action: 'mark-sent', id: download })).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('refuses an order that isn\'t paid', async () => {
+    const { variantIds: [v] } = await product([{ priceMinor: 2000 }])
+    const { orderId } = await checkout([{ variantId: v!, quantity: 1 }])
+    await expect(post({ action: 'mark-sent', id: orderId })).rejects.toMatchObject({ statusCode: 409 })
+  })
+})
