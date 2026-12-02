@@ -34,7 +34,11 @@ export default defineEventHandler(async (event) => {
       icons.push({ src: siteIcon, sizes: '192x192' }, { src: siteIcon, sizes: '512x512' })
     }
     else {
-      icons.push({ src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' })
+      icons.push(
+        { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
+        { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
+        { src: '/favicon.svg', sizes: 'any', type: 'image/svg+xml' },
+      )
     }
 
     return {

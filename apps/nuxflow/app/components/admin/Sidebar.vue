@@ -150,11 +150,9 @@ const menuUi = {
       class="h-16 flex items-center shrink-0 gap-2 border-b border-default"
       :class="collapsed ? 'px-2' : 'px-4'"
     >
-      <NuxtLink to="/admin" class="flex items-center gap-2.5 flex-1 min-w-0">
-        <div class="w-7 h-7 rounded-lg bg-primary flex items-center justify-center shadow-xs shrink-0">
-          <UIcon name="i-lucide-layers" class="w-4 h-4 text-inverted" />
-        </div>
-        <span v-if="!collapsed" class="font-bold text-highlighted tracking-tight truncate">NuxFlow</span>
+      <NuxtLink to="/admin" class="flex items-center flex-1 min-w-0" aria-label="NuxFlow admin home">
+        <NuxflowLogo v-if="collapsed" variant="mark-small" class="w-7 h-7 shrink-0" />
+        <NuxflowLogo v-else variant="full" class="h-6 w-auto max-w-full" />
       </NuxtLink>
       <button
         type="button"

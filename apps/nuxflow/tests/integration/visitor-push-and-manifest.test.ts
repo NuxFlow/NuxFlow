@@ -75,6 +75,13 @@ describe('Visitor push notifications & iOS manifest', () => {
       theme_color: '#2563eb',
     })
     expect(Array.isArray(manifest.icons)).toBe(true)
+    // No favicon of its own: NuxFlow's PNG icons, which Android and iOS need for "Add to
+    // Home Screen" (an SVG alone isn't enough).
+    const icons = manifest.icons as Array<{ src: string; sizes: string }>
+    expect(icons).toEqual(expect.arrayContaining([
+      expect.objectContaining({ src: '/icon-192.png', sizes: '192x192' }),
+      expect.objectContaining({ src: '/icon-512.png', sizes: '512x512' }),
+    ]))
   })
 
   it('allows anonymous visitors to subscribe, check status, and unsubscribe, and counts them alongside signed-in subscribers', async () => {

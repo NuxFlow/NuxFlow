@@ -1,6 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="6" fill="#030712"/>
-  <polygon points="16,5 28,11 16,17 4,11" fill="#00dc82"/>
-  <polyline points="4,16.5 16,22.5 28,16.5" fill="none" stroke="#00dc82" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
-  <polyline points="4,21.5 16,27.5 28,21.5" fill="none" stroke="#00dc82" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" opacity="0.3"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 68 68"><style>path,polygon{fill:#4F46E5}@media (prefers-color-scheme:dark){polygon{fill:#818CF8}}</style><polygon points="49.38,2.5 66,2.5 59.32,19.5 42.7,19.5"/><polygon points="17.71,25.5 34.34,25.5 27.66,42.5 11.04,42.5"/><polygon points="40.34,25.5 56.96,25.5 50.29,42.5 33.66,42.5"/><polygon points="8.68,48.5 25.3,48.5 18.63,65.5 2,65.5"/></svg>
