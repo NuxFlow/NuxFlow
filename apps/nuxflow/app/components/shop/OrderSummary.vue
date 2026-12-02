@@ -29,7 +29,7 @@ const address = computed(() => {
     <dl class="text-sm space-y-1">
       <div class="flex justify-between"><dt>Subtotal</dt><dd>{{ order.subtotal }}</dd></div>
       <div v-if="order.discount" class="flex justify-between"><dt>{{ order.discount.label }}</dt><dd>{{ order.discount.amount }}</dd></div>
-      <div v-if="order.shipping" class="flex justify-between"><dt>Delivery</dt><dd>{{ order.shipping }}</dd></div>
+      <div v-if="order.shipping" class="flex justify-between"><dt>Delivery<template v-if="order.deliveryMethod"> ({{ order.deliveryMethod }})</template></dt><dd>{{ order.shipping }}</dd></div>
       <div v-if="order.tax" class="flex justify-between"><dt>Tax</dt><dd>{{ order.tax }}</dd></div>
       <div class="flex justify-between font-semibold"><dt>Total</dt><dd>{{ order.total }}</dd></div>
       <div v-if="order.refunded" class="flex justify-between text-gray-500"><dt>Refunded</dt><dd>{{ order.refunded }}</dd></div>
@@ -38,9 +38,18 @@ const address = computed(() => {
       <p class="font-medium">{{ order.collection.label }}: {{ order.collection.when }}</p>
       <p v-if="order.collection.instructions" class="text-gray-600 dark:text-gray-400 whitespace-pre-line">{{ order.collection.instructions }}</p>
     </div>
+    <div v-if="order.note" class="text-sm">
+      <p class="font-medium">Your note</p>
+      <p class="text-gray-600 dark:text-gray-400 whitespace-pre-line">{{ order.note }}</p>
+    </div>
     <div v-if="address.length" class="text-sm">
       <p class="font-medium">Posting to</p>
       <p class="text-gray-600 dark:text-gray-400">{{ address.join(', ') }}</p>
+    </div>
+    <div v-if="order.fulfilled" class="text-sm">
+      <p class="font-medium">{{ order.fulfilled.kind === 'collected' ? 'Collected' : 'Sent' }} {{ order.fulfilled.when }}</p>
+      <p v-if="order.fulfilled.trackingNumber" class="text-gray-600 dark:text-gray-400">Tracking number {{ order.fulfilled.trackingNumber }}</p>
+      <a v-if="order.fulfilled.trackingUrl" :href="order.fulfilled.trackingUrl" target="_blank" rel="noopener noreferrer" class="underline">Track your parcel</a>
     </div>
     <div class="text-xs text-gray-500 space-y-0.5 border-t border-gray-200 dark:border-gray-800 pt-3">
       <p>Sold by {{ order.seller.name }}<template v-if="order.seller.address">, {{ order.seller.address }}</template></p>

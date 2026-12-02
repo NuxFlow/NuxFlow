@@ -18,12 +18,14 @@ export interface PricedLine {
   isDigital: boolean
   /** Null: not tracked. */
   stock: number | null
+  /** Each one's weight, for delivery priced by weight. Null: not given (counts 0). */
+  weightGrams: number | null
   /** Why it can't be bought as asked, in words fit to show; null when it can. */
   problem: string | null
 }
 
 export interface BasketQuote {
-  lines: (Omit<PricedLine, 'stock'> & { unit: string; total: string })[]
+  lines: (Omit<PricedLine, 'stock' | 'weightGrams'> & { unit: string; total: string })[]
   subtotal: string
   shipping: string | null
   subtotalMinor: number
@@ -36,6 +38,16 @@ export interface BasketQuote {
   cannotShip: boolean
   /** The shop posts somewhere (delivery can be chosen for posted goods). */
   canDeliver: boolean
+  /**
+   * Posting this basket: the countries to choose from, the one priced (the customer's choice,
+   * else the shop's first), its options and the chosen one. Null when nothing is posted.
+   */
+  delivery: {
+    countries: string[]
+    country: string
+    options: { id: string; label: string; price: string; priceMinor: number }[]
+    optionId: string | null
+  } | null
   /** Click and collect, when it's on and something in the basket isn't a download. */
   collection: { label: string; instructions: string; days: CollectionDay[] } | null
   /** The returns-policy page to agree to, when the shop has one. */
@@ -47,6 +59,8 @@ export interface BasketQuote {
   downloadConsent: boolean
   /** Why this basket can't be paid for by card: it's free, or under the payment provider's smallest charge. Null when it can. */
   belowMinimum: string | null
+  /** Only free downloads: no card payment, the downloads are emailed straight away. */
+  free: boolean
 }
 
 export type OrderStatus = 'pending' | 'paid' | 'partially_refunded' | 'refunded' | 'expired' | 'cancelled'
@@ -93,6 +107,8 @@ export interface CustomerOrder {
   /** "Discount (SUMMER10)" and "−£5.00". */
   discount: { label: string; amount: string } | null
   shipping: string | null
+  /** The delivery option chosen ("Express"), when the order is posted. */
+  deliveryMethod: string | null
   tax: string | null
   total: string
   refunded: string | null
@@ -101,6 +117,10 @@ export interface CustomerOrder {
   collection: { when: string; label: string; instructions: string } | null
   /** Who sold it and how to reach them, as the receipt gives it. */
   seller: SellerDetails
+  /** What they typed in the note box at checkout. */
+  note: string | null
+  /** Once the team has posted it (or it's been collected): when, and the courier's tracking. */
+  fulfilled: { kind: 'sent' | 'collected'; when: string; trackingNumber: string | null; trackingUrl: string | null } | null
   lines: {
     id: string
     name: string
@@ -133,6 +153,8 @@ export interface AdminOrder {
   /** Click and collect: `collect`, with the chosen time (site time) in `collectAt`. */
   fulfilment: 'delivery' | 'collect'
   collectAt: string | null
+  /** The delivery option chosen and paid for ("Express"). Null: collected, or ordered before options. */
+  deliveryMethod?: string | null
   stripePaymentIntentId: string | null
   paidAt: string | null
   createdAt: string
@@ -140,10 +162,16 @@ export interface AdminOrder {
   notes?: string | null
   /** From Stripe's page, when the shop asks for one. */
   phone?: string | null
+  /** The customer's note from checkout (gift message, delivery instructions). */
+  customerNote?: string | null
   /** The code(s) the customer typed, when the order had a discount. */
   discountCode?: string | null
   /** When a download buyer ticked the consent box. */
   downloadConsentAt?: string | null
+  /** When the team marked it sent, or collected. */
+  fulfilledAt?: string | null
+  trackingNumber?: string | null
+  trackingUrl?: string | null
 }
 
 /** One row of GET /api/v1/orders?view=customers. */
@@ -163,7 +191,28 @@ export interface AdminCustomerList {
 
 /** One row of the orders list, with a summary of what was bought. */
 export interface AdminOrderSummary extends AdminOrder {
-  lines: { kind: OrderLineKind; name: string; quantity: number }[]
+  lines: { kind: OrderLineKind; name: string; quantity: number; isDigital: boolean }[]
+}
+
+/** One currency's takings in Admin → Orders → Summary. Amounts are minor units. */
+export interface AdminSalesTotals {
+  currency: string
+  orders: number
+  grossMinor: number
+  refundedMinor: number
+  /** Gross less refunds. */
+  netMinor: number
+  averageMinor: number
+  /** The same length of time just before, for comparison. */
+  previousNetMinor: number
+  previousOrders: number
+}
+
+/** GET /api/v1/orders?view=summary: takings and best sellers over the last `days` days. */
+export interface AdminSalesSummary {
+  days: number
+  totals: AdminSalesTotals[]
+  bestSellers: { name: string; kind: OrderLineKind; quantity: number; totalMinor: number; currency: string }[]
 }
 
 /** GET /api/v1/orders: one page of orders. */

@@ -422,13 +422,17 @@ A product is a page like any other, so it has the editor, revisions, translation
 
 The product page shows the pictures, price, a choice for each option and whether it's in stock. Stock is checked fresh when the page opens, so a cached page never shows something as available that has sold out.
 
-Two blocks show products on other pages: **Products** (a grid, all products or one collection) and **Product** (one product, large, by its slug). A product with only one variant can go straight into the basket from the Product block.
+Two blocks show products on other pages: **Products** (a grid, all products or one collection) and **Product** (one product, large, by its slug). Turn on **Show search, sorting and pages** in the Products block for a full shop page: visitors can search by name, sort by newest, price or name, and move through pages (the block's **Number of products** is then how many each page shows). A product with only one variant can go straight into the basket from the Product block.
 
 ### Delivery, returns and downloads (Sales → Shop)
 - **Countries you post to:** two-letter codes such as `GB, IE, FR, US`. Leave it empty to sell downloads only. Visitors give their address on Stripe's page.
-- **Delivery:** one option, with a name, a price per order, and optionally free delivery from a basket total. It's only charged when something in the basket is posted.
+- **Delivery options** (up to 10): each has a name, the countries it's offered in (blank means all of them), a price per order, an optional extra **per kg**, and optionally free delivery from a basket total. For example: *Royal Mail* and *Express* for `GB`, and *International* for everywhere else you post to. Every country you post to needs at least one option. Delivery is only charged when something in the basket is posted.
+- **By weight:** set a weight on each product variant. The per-kg price is added for each started kilogram of what's posted (1.2 kg counts as 2), so leave it at 0 if weight doesn't matter.
+- At checkout, customers choose their country and then one of the options for it. Stripe's page then only takes an address in that country, so the price can't change after they've chosen. The option they paid for shows on the order, the packing slip and their receipt.
 - **Accept discount codes:** customers can type a code on Stripe's payment page. You make the codes in your Stripe dashboard (Product catalogue → Coupons, then add a promotion code): a percentage or amount off, an end date, how many times it can be used, or first orders only. The order, the receipt and Admin → Orders show the discount and the code used. A 100%-off code works too: the order goes through with nothing to pay.
 - **Ask for a phone number:** Stripe's payment page asks for one, and won't continue without it. You'll find it on the order in Admin → Orders, for posted and collected orders alike.
+- **Low stock:** admins are told when an order takes a product to the number you set (3 to start with) or fewer, and again when it sells out. Each admin can choose email or not under **Account → Notifications**. Set it to 0 to turn it off.
+- **Let customers add a note:** an optional box on Stripe's payment page for a gift message or delivery instructions (up to 255 characters). You choose its label ("Gift message or delivery note" to start with). The note is shown on the order in Admin → Orders and on the packing slip, and repeated in the customer's receipt and order page.
 - **On receipts:** your seller name, address, VAT number (only if you're VAT registered) and company number (for a limited company). In the UK and EU an order confirmation should say who the seller is and give a postal address. Leave the name and address blank to use the ones in Settings → Business. Either way, these appear only on receipts and customers' order pages, not on your site. Receipts also show the order date, the email and phone from Settings → Business, and a link to your returns policy page. With a VAT number and prices that include tax, the receipt says "Prices include VAT". It isn't a full VAT invoice with the rate for each item.
 - **Returns policy page:** the slug of a page you've written. Buyers have to tick a box to say they've read it before paying. In the UK and EU, people buying online can usually cancel within 14 days; NuxFlow gives you the page and the box, not legal advice.
 - **Downloads:** how many times each download link works and for how many days after paying (5 times and 30 days to start with).
@@ -439,22 +443,32 @@ A **Download** variant needs its file: once the product has been saved, use **Up
 ### Buying
 The basket icon in the header opens `/checkout`. The basket is kept in the visitor's browser, so it works without an account. Every time the basket opens, prices and stock are checked again, and anything that can't be bought as it is gets a note.
 
-**Pay securely** sends them to Stripe's checkout, which asks for card details, the delivery address and, with Stripe Tax on, works out the tax. While they pay, the stock for their order is kept for them, about half an hour, so the last one can't be sold twice. If they don't finish, it goes back on sale within a minute or so. If a payment arrives after their stock went back and it's sold out by then, they're refunded in full automatically and emailed to say so.
+**Pay securely** sends them to Stripe's checkout, which asks for card details, the delivery address and, with Stripe Tax on, works out the tax. While they pay, the stock for their order is kept for them, about half an hour, so the last one can't be sold twice. If they press Stripe's back link, it goes back on sale straight away; if they just leave, within a minute or so of the half hour running out. If a payment arrives after their stock went back and it's sold out by then, they're refunded in full automatically and emailed to say so.
 
 Afterwards they get a receipt by email, with a link to their order. That link shows the order and any downloads; no account is needed.
+
+**Free downloads** (a download priced at 0, such as a guide you give away) need no card. When everything in the basket is a free download, the button reads **Get my download**: the visitor gives their email address, the order is placed at once, and the link to the download is on the next page and in the email. Free downloads show in Admin → Orders like any other order. A free item that has to be posted still goes through Stripe to pay for the postage.
 
 To see all their past orders, customers go to **My orders and bookings** (`/booking/my`, also linked from each order page), enter the email address they ordered with, and get a link that works for 7 days. It lists every paid order on that address, newest first, with a link to each one, alongside any bookings, appointments and class passes.
 
 Card payments only, as with paid bookings. Stripe needs the `checkout.session.expired` and `charge.refunded` webhook events as well as `checkout.session.completed` (see the [Payments Setup Guide](./payments-setup.md)).
 
 ### Orders
-**Sales → Orders** (admins only) lists everything people have paid for on your site in one place: shop orders, paid bookings, class passes, and memberships bought in one go. A shop order shows where to post it and how often each download has been used. Subscriptions aren't orders; they stay under **Memberships**.
+**Sales → Orders** (admins, and editors if you turn on **Editors can handle orders** in Admin → Shop) lists everything people have paid for on your site in one place: shop orders, paid bookings, class passes, and memberships bought in one go. A shop order shows where to post it and how often each download has been used. Subscriptions aren't orders; they stay under **Memberships**.
 
 - **Sales** (the default view) shows paid orders, including refunded ones. **Everything** also shows checkouts people started and didn't finish. Unfinished ones are cleared away after 90 days; paid orders are always kept.
 - Search by name, email or order number (`1042` or `#1042`).
+- **Summary** (top right) shows what was taken in the last 7 days, 30 days, 90 days or 12 months: takings less refunds, the number of orders and the average order, each compared with the same length of time before, plus the ten best sellers. Orders count on the day they were paid.
+- **Download CSV** saves the orders the list is showing (with its filter and search) as a spreadsheet: one row per order, with the items, amounts, discount code, delivery address, tracking and the customer's note. Up to 5,000 orders at a time.
+- **To send** shows paid orders with something to post or hand over that you haven't marked yet. Each one has a **To send** (or **To hand over**) badge in the list.
+- **Mark as sent:** open the order, add the courier's tracking number and link if you have them, and press **Mark as sent**. Tick the box to email the customer that it's on its way, with the tracking. Their order page shows when it was sent and links to the tracking too. **Change tracking** fixes a typo; **Undo** puts it back on the To send list. For click and collect, press **Mark as collected** once they've picked it up (no email).
+- **Packing slip** opens a printable page with the order number, the address (or who's collecting) and what to pack, without prices, so it's fine for gifts.
 - Open an order to see what was bought, the total, tax, and any refunds.
 - **Refund** gives back all of what's left, or part of it. A part refund only returns money. A full refund also ends what was bought: the booking is cancelled and its place freed, a class pass stops, or one-time membership access ends.
+- On a full refund of a shop order with posted goods, tick **Put the items back in stock** when they've come back in a state you can sell again. Leave it off if they kept them, or they came back damaged. A part refund never changes stock, and neither does a refund made in Stripe's dashboard.
 - Refunds made anywhere are shown: from here, from cancelling a booking, from **Refund unused sessions**, or in Stripe's dashboard.
+
+**Editors can handle orders** (Admin → Shop, off to start with) is for whoever packs and posts without being a full admin: editors can then open Orders, see customers' names and addresses, mark orders sent, print packing slips, resend receipts and download the CSV. Refunds and the Summary stay with admins.
 
 Orders hold names and email addresses, so mention them in your privacy policy. Erasing someone's details from an attendee list or a pass leaves their orders, which are your record of the sale.
 

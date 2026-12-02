@@ -2,7 +2,7 @@ import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { and, eq, gt, inArray, isNotNull, lt, sql } from 'drizzle-orm'
 import { contentItems, contentTypes, orderLines, orders, productVariants } from '@nuxflow/db/schema'
-import { basketTotals, DOWNLOAD_CONSENT_TEXT, MAX_BASKET_LINES, MAX_LINE_QUANTITY, variantLabel, type ShopSettings } from '../../shared/lib/shop'
+import { basketTotals, deliveryOptionsFor, deliveryPrice, DOWNLOAD_CONSENT_TEXT, type DeliveryOption, MAX_BASKET_LINES, MAX_LINE_QUANTITY, variantLabel, type ShopSettings } from '../../shared/lib/shop'
 import { chargeTooSmallProblem, formatMoney } from '../../shared/lib/money'
 import { useDb, type Db } from './db'
 import { requireSiteId } from './site-context'
@@ -67,6 +67,7 @@ export async function priceBasket(db: Db, siteId: string, lines: readonly Basket
         options: productVariants.options,
         priceMinor: productVariants.priceMinor,
         stock: productVariants.stock,
+        weightGrams: productVariants.weightGrams,
         kind: productVariants.kind,
         isActive: productVariants.isActive,
         imageUrl: productVariants.imageUrl,
@@ -87,7 +88,7 @@ export async function priceBasket(db: Db, siteId: string, lines: readonly Basket
     const row = rows.find(r => r.variantId === line.variantId)
     const quantity = Math.min(MAX_LINE_QUANTITY, Math.max(1, Math.floor(line.quantity)))
     if (!row || row.status !== 'published' || row.visibility !== 'public' || !row.isActive) {
-      return { variantId: line.variantId, productId: '', title: 'This item', label: '', path: '/', image: null, unitMinor: 0, quantity, isDigital: false, stock: 0, problem: 'This isn\'t on sale any more.' }
+      return { variantId: line.variantId, productId: '', title: 'This item', label: '', path: '/', image: null, unitMinor: 0, quantity, isDigital: false, stock: 0, weightGrams: null, problem: 'This isn\'t on sale any more.' }
     }
     const isDigital = row.kind === 'digital'
     let problem: string | null = null
@@ -105,25 +106,38 @@ export async function priceBasket(db: Db, siteId: string, lines: readonly Basket
       isDigital,
       // Downloads never run out.
       stock: isDigital ? null : row.stock,
+      weightGrams: isDigital ? null : row.weightGrams,
       problem,
     }
   })
 }
 
-function shippingSettings(shop: ShopSettings) {
-  return { shippingRateMinor: shop.shippingRateMinor, freeShippingOverMinor: shop.freeShippingOverMinor }
+/** Where a basket is posted and how: the country asked for (else the shop's first) and the option asked for (else that country's first). */
+export interface DeliveryChoice {
+  country?: string
+  deliveryId?: string
+}
+
+function chooseDelivery(shop: ShopSettings, choice: DeliveryChoice = {}): { country: string | null; options: DeliveryOption[]; option: DeliveryOption | null } {
+  const asked = choice.country?.toUpperCase()
+  const country = asked && shop.shippingCountries.includes(asked) ? asked : (shop.shippingCountries[0] ?? null)
+  const options = country ? deliveryOptionsFor(shop, country) : []
+  const option = options.find(o => o.id === choice.deliveryId) ?? options[0] ?? null
+  return { country, options, option }
 }
 
 /** What the basket page shows: today's prices, problems per line, and the totals before tax. */
-export async function quoteBasket(event: H3Event, lines: readonly BasketRequestLine[]): Promise<BasketQuote> {
+export async function quoteBasket(event: H3Event, lines: readonly BasketRequestLine[], choice: DeliveryChoice = {}): Promise<BasketQuote> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const [shop, site, paymentsReady] = await Promise.all([getShopSettings(event), getSiteInfo(event, siteId), bookingPaymentsReady(event)])
   const locale = site?.locale || 'en'
   const priced = await priceBasket(db, siteId, lines.slice(0, MAX_BASKET_LINES), locale)
   const sellable = priced.filter(l => !l.problem)
-  const totals = basketTotals(sellable, shippingSettings(shop))
+  const delivery = chooseDelivery(shop, choice)
+  const totals = basketTotals(sellable, delivery.option)
   const money = (minor: number) => formatMoney(minor, shop.currency, locale)
+  const free = isFreeDownloads(sellable, priced.length, totals.subtotalMinor)
   return {
     // Without the stock count: visitors are only told how many are left when few are.
     lines: priced.map(({ stock: _stock, ...l }) => ({ ...l, unit: money(l.unitMinor), total: money(l.unitMinor * l.quantity) })),
@@ -136,16 +150,34 @@ export async function quoteBasket(event: H3Event, lines: readonly BasketRequestL
     taxAtCheckout: shop.stripeTax && !shop.pricesIncludeTax,
     cannotShip: totals.needsShipping && shop.shippingCountries.length === 0 && !shop.collectionEnabled,
     canDeliver: shop.shippingCountries.length > 0,
+    delivery: totals.needsShipping && delivery.country
+      ? {
+          countries: shop.shippingCountries,
+          country: delivery.country,
+          options: delivery.options.map((o) => {
+            const priceMinor = deliveryPrice(o, totals.subtotalMinor, totals.weightGrams)
+            return { id: o.id, label: o.label, priceMinor, price: priceMinor ? money(priceMinor) : 'Free' }
+          }),
+          optionId: delivery.option?.id ?? null,
+        }
+      : null,
     collection: totals.needsShipping && shop.collectionEnabled
       ? { label: shop.collectionLabel, instructions: shop.collectionInstructions, days: await collectionChoices(event, shop, locale) }
       : null,
     returnsPath: shop.returnsPage ? publicPathForItem({ slug: shop.returnsPage }, locale) : null,
     paymentsReady,
-    discountCodes: shop.discountCodes,
-    downloadConsent: shop.downloadConsent && sellable.some(l => l.isDigital),
+    discountCodes: shop.discountCodes && !free,
+    // Giving up the right to cancel is about paid-for content.
+    downloadConsent: shop.downloadConsent && !free && sellable.some(l => l.isDigital),
     // Said only about a basket that's otherwise fine (lines with problems aren't counted).
-    belowMinimum: sellable.length > 0 && sellable.length === priced.length ? chargeTooSmallProblem(totals.subtotalMinor + totals.shippingMinor, shop.currency, locale) : null,
+    belowMinimum: !free && sellable.length > 0 && sellable.length === priced.length ? chargeTooSmallProblem(totals.subtotalMinor + totals.shippingMinor, shop.currency, locale) : null,
+    free,
   }
+}
+
+/** A basket of free downloads only (nothing posted, nothing to pay): no card payment needed. */
+function isFreeDownloads(lines: readonly Pick<PricedLine, 'isDigital' | 'problem'>[], allLines: number, subtotalMinor: number): boolean {
+  return lines.length > 0 && lines.length === allLines && subtotalMinor === 0 && lines.every(l => l.isDigital && !l.problem)
 }
 
 // ── Taking stock and giving it back ─────────────────────────────────────────
@@ -205,6 +237,9 @@ export interface ShopCheckoutRequest {
   /** Posted goods: sent, or collected at `collectAt` (one of collectionChoices()). */
   fulfilment?: 'delivery' | 'collect'
   collectAt?: string
+  /** Posted goods: the country they go to and the delivery option (quoteBasket()'s choices). */
+  country?: string
+  deliveryId?: string
 }
 
 /** The days and times this shop's orders can be collected, from now. */
@@ -225,22 +260,40 @@ export async function collectionChoices(event: H3Event, shop: ShopSettings, loca
  * closed and its stock let go first, so they aren't competing with their own basket. If the
  * earlier one was paid after all, its webhook is on the way, and a second order is refused.
  */
-async function replacePreviousCheckout(event: H3Event, previous: { orderId: string; token: string }): Promise<void> {
+/**
+ * Closes this browser's unpaid checkout and gives its stock back: when they start another, or
+ * come back from Stripe without paying (Stripe's "back" link), instead of holding it for the
+ * full half hour. Stripe's page is closed first, so it can't be paid afterwards; if it
+ * already was, nothing changes and `paid` says so. Needs the order's signed token, which only
+ * the browser that started it holds.
+ */
+export async function closeUnpaidCheckout(event: H3Event, previous: { orderId: string; token: string }): Promise<'closed' | 'paid' | 'nothing'> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
-  if (!(await verifyOrderToken(siteId, previous.orderId, previous.token))) return
+  if (!(await verifyOrderToken(siteId, previous.orderId, previous.token))) return 'nothing'
   const order = await db.query.orders.findFirst({ where: and(eq(orders.id, previous.orderId), eq(orders.siteId, siteId)) })
-  if (!order || order.status !== 'pending') return
+  if (!order) return 'nothing'
+  if (order.status === 'paid' || order.status === 'partially_refunded' || order.status === 'refunded') return 'paid'
+  if (order.status !== 'pending') return 'nothing'
   if (order.stripeSessionId) {
     const stripe = await getStripeProvider(event)
     const session = await stripe.getCheckoutSession(order.stripeSessionId).catch(() => null)
-    if (session?.status === 'complete') conflict('Your earlier payment for this basket went through. Check your email for the receipt.', { code: 'already_paid' })
+    if (session?.status === 'complete') return 'paid'
+    // If Stripe can't be asked, the stock goes back anyway: a payment that still lands takes
+    // it again, or is refunded (settleShopOrder).
     if (session?.status === 'open') await stripe.expireCheckoutSession(session.id).catch(() => null)
   }
   const expired = await db.update(orders).set({ status: 'expired', updatedAt: new Date().toISOString() })
     .where(and(eq(orders.id, order.id), eq(orders.siteId, siteId), eq(orders.status, 'pending')))
     .returning({ id: orders.id })
   if (expired.length) await releaseOrderStock(db, siteId, order.id)
+  return expired.length ? 'closed' : 'nothing'
+}
+
+async function replacePreviousCheckout(event: H3Event, previous: { orderId: string; token: string }): Promise<void> {
+  if (await closeUnpaidCheckout(event, previous) === 'paid') {
+    conflict('Your earlier payment for this basket went through. Check your email for the receipt.', { code: 'already_paid' })
+  }
 }
 
 /**
@@ -252,7 +305,6 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const [shop, site] = await Promise.all([getShopSettings(event), getSiteInfo(event, siteId)])
-  if (!(await bookingPaymentsReady(event))) httpError({ status: 503, message: 'Online payments aren\'t available right now.' })
   if (input.previous) await replacePreviousCheckout(event, input.previous)
   const locale = site?.locale || 'en'
 
@@ -263,7 +315,11 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
   const problem = priced.find(l => l.problem)
   if (problem) conflict(`${problem.title}${problem.label ? ` (${problem.label})` : ''}: ${problem.problem}`, { variantId: problem.variantId })
 
-  const delivered = basketTotals(priced, shippingSettings(shop))
+  const delivery = chooseDelivery(shop, { country: input.country, deliveryId: input.deliveryId })
+  const delivered = basketTotals(priced, delivery.option)
+  const free = isFreeDownloads(priced, priced.length, delivered.subtotalMinor)
+  if (free && !input.email) validationError('Please give your email address, so we can send your download.')
+  if (!free && !(await bookingPaymentsReady(event))) httpError({ status: 503, message: 'Online payments aren\'t available right now.' })
   // Click and collect: free, with a time that's still on offer now (the basket page may be old).
   const collecting = delivered.needsShipping && input.fulfilment === 'collect'
   if (collecting) {
@@ -274,11 +330,17 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
   else if (delivered.needsShipping && !shop.shippingCountries.length) {
     conflict(shop.collectionEnabled ? 'Please choose a time to collect your order.' : 'This shop isn\'t posting anything at the moment.')
   }
+  else if (delivered.needsShipping) {
+    // The basket page may be older than a settings change: say so rather than charge another price.
+    if (input.country && input.country.toUpperCase() !== delivery.country) conflict('This shop doesn\'t post to that country. Please choose another.', { code: 'delivery_changed' })
+    if (input.deliveryId && input.deliveryId !== delivery.option?.id) conflict('That delivery option isn\'t available any more. Please choose another.', { code: 'delivery_changed' })
+    if (!delivery.option) conflict('This shop isn\'t posting to that country at the moment.')
+  }
   const totals = collecting ? { ...delivered, shippingMinor: 0 } : delivered
   if (shop.returnsPage && !input.acceptedTerms) validationError('Please confirm you\'ve read the returns policy.')
-  const needsDownloadConsent = shop.downloadConsent && priced.some(l => l.isDigital)
+  const needsDownloadConsent = shop.downloadConsent && !free && priced.some(l => l.isDigital)
   if (needsDownloadConsent && !input.acceptedDownloadTerms) validationError('Please tick the box about your download to carry on.')
-  const tooSmall = chargeTooSmallProblem(totals.subtotalMinor + totals.shippingMinor, shop.currency, locale)
+  const tooSmall = free ? null : chargeTooSmallProblem(totals.subtotalMinor + totals.shippingMinor, shop.currency, locale)
   if (tooSmall) conflict(tooSmall, { code: 'below_minimum' })
 
   const now = new Date()
@@ -307,6 +369,11 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
     await db.update(orders).set({ fulfilment: 'collect', collectAt: input.collectAt!, updatedAt: new Date().toISOString() })
       .where(and(eq(orders.id, order.id), eq(orders.siteId, siteId)))
   }
+  else if (delivered.needsShipping && delivery.option) {
+    // Who packs it needs to know whether it was paid to go express.
+    await db.update(orders).set({ deliveryMethod: delivery.option.label, updatedAt: new Date().toISOString() })
+      .where(and(eq(orders.id, order.id), eq(orders.siteId, siteId)))
+  }
 
   const lines = await getOrderLines(db, siteId, order.id)
   for (const line of lines) {
@@ -320,6 +387,11 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
 
   const origin = bookingOrigin(event)
   const token = await orderToken(siteId, order.id)
+  const successUrl = `${origin}/checkout/thanks?${new URLSearchParams({ order: order.id, token })}`
+  if (free) {
+    await completeFreeOrder(event, order.id)
+    return { url: successUrl, orderId: order.id, token }
+  }
   try {
     const stripe = await getStripeProvider(event)
     const session = await stripe.createOrderCheckout({
@@ -330,15 +402,18 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
         return { name: l.title, description: l.label || undefined, image: image && /^https:\/\//.test(image) ? image : undefined, unitMinor: l.unitMinor, quantity: l.quantity }
       }),
       // Collected orders aren't posted, so Stripe asks for no address.
-      shipping: totals.needsShipping && !collecting ? { countries: shop.shippingCountries, label: shop.shippingLabel, amountMinor: totals.shippingMinor } : null,
+      // Only the country priced here: Stripe can't change the price if another address is typed.
+      shipping: totals.needsShipping && !collecting && delivery.country && delivery.option ? { countries: [delivery.country], label: delivery.option.label, amountMinor: totals.shippingMinor } : null,
       automaticTax: shop.stripeTax,
       pricesIncludeTax: shop.pricesIncludeTax,
-      successUrl: `${origin}/checkout/thanks?${new URLSearchParams({ order: order.id, token })}`,
-      cancelUrl: `${origin}/checkout`,
+      successUrl,
+      // The basket page closes this checkout and gives its stock back (closeUnpaidCheckout).
+      cancelUrl: `${origin}/checkout?back=1`,
       metadata: { nuxflowKind: 'order', siteId, orderId: order.id },
       expiresInMinutes: CHECKOUT_MINUTES,
       allowPromotionCodes: shop.discountCodes,
       collectPhone: shop.askPhone,
+      noteLabel: shop.askNote ? shop.noteLabel : undefined,
     })
     if (!session.url) throw new Error('Stripe returned no checkout address')
     await db.update(orders).set({ stripeSessionId: session.id, updatedAt: new Date().toISOString() }).where(and(eq(orders.id, order.id), eq(orders.siteId, siteId)))
@@ -360,6 +435,7 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
 // ── After Stripe ────────────────────────────────────────────────────────────
 
 interface StripeShopSession extends StripeCheckoutSession {
+  custom_fields?: { key: string; text?: { value?: string | null } | null }[] | null
   shipping_details?: { name?: string | null; phone?: string | null; address?: StripeAddress | null } | null
   collected_information?: { shipping_details?: { name?: string | null; address?: StripeAddress | null } | null } | null
 }
@@ -404,8 +480,9 @@ export async function settleShopOrder(event: H3Event, session: StripeShopSession
   const shippingAddress = shippingFrom(session)
   const phone = (session.customer_details?.phone || shippingAddress?.phone || '').slice(0, 40) || null
   const discountCode = order.discountMinor > 0 ? await promotionCodesFor(event, session.id) : null
+  const customerNote = session.custom_fields?.find(f => f.key === 'note')?.text?.value?.trim().slice(0, 255) || null
   await db.update(orders)
-    .set({ email, shippingAddress, phone, discountCode, holdExpiresAt: null, updatedAt: new Date().toISOString() })
+    .set({ email, shippingAddress, phone, discountCode, customerNote, holdExpiresAt: null, updatedAt: new Date().toISOString() })
     .where(and(eq(orders.id, order.id), eq(orders.siteId, siteId)))
 
   const lines = await getOrderLines(db, siteId, order.id)
@@ -416,25 +493,51 @@ export async function settleShopOrder(event: H3Event, session: StripeShopSession
       break
     }
   }
-  const paid = { ...order, email, phone, discountCode }
+  const paid = { ...order, email, phone, discountCode, customerNote }
   if (short) {
     await refundUnfulfillable(event, paid)
     return
   }
 
-  await sendOrderConfirmation(event, paid).catch(err => console.error('[shop] Order email failed:', err))
-  notifyShopTeam(event, `New order #${order.number}`, `${order.name || email || 'Someone'} paid ${formatMoney(order.totalMinor, order.currency)}.`)
+  await afterOrderPaid(event, paid, lines)
+}
+
+/** A shop order is paid (or a free one placed): the receipt, the team, plugins, stock. */
+async function afterOrderPaid(event: H3Event, order: OrderRow, lines: OrderLineRow[]): Promise<void> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  await sendOrderConfirmation(event, order).catch(err => console.error('[shop] Order email failed:', err))
+  notifyShopTeam(event, `New order #${order.number}`, order.totalMinor
+    ? `${order.name || order.email || 'Someone'} paid ${formatMoney(order.totalMinor, order.currency)}.`
+    : `${order.email || 'Someone'} took a free download.`)
+  await warnLowStock(event, db, siteId, lines).catch(err => console.error('[shop] Low-stock check failed:', err))
   queuePluginHook(event, siteId, 'order.paid', {
     orderId: order.id,
     number: order.number,
     kind: 'shop',
-    email,
+    email: order.email,
     name: order.name,
     currency: order.currency,
     totalMinor: order.totalMinor,
     lineCount: lines.length,
   })
   await purgeSoldOut(event, db, siteId, lines)
+}
+
+/**
+ * A basket of free downloads, placed without Stripe: the order is complete at once
+ * (provider `free`, nothing charged, nothing to refund) and the receipt carries the links.
+ */
+async function completeFreeOrder(event: H3Event, orderId: string): Promise<void> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const now = new Date().toISOString()
+  const [order] = await db.update(orders)
+    .set({ status: 'paid', paidAt: now, provider: 'free', totalMinor: 0, holdExpiresAt: null, updatedAt: now })
+    .where(and(eq(orders.id, orderId), eq(orders.siteId, siteId), eq(orders.status, 'pending')))
+    .returning()
+  if (!order) return
+  await afterOrderPaid(event, order, await getOrderLines(db, siteId, orderId))
 }
 
 /**
@@ -488,6 +591,36 @@ async function refundUnfulfillable(event: H3Event, order: OrderRow): Promise<voi
   notifyShopTeam(event, `Order #${order.number} refunded`, 'It was paid after its stock had gone, so the customer was refunded automatically.')
 }
 
+/**
+ * After a paid order: tells the team about each variant this order took to the shop's
+ * low-stock level (as it crosses it) or sold out, naming the product and what's left.
+ */
+async function warnLowStock(event: H3Event, db: Db, siteId: string, lines: OrderLineRow[]): Promise<void> {
+  const shop = await getShopSettings(event)
+  if (shop.lowStockAt <= 0) return
+  const taken = lines.filter(l => !l.isDigital && l.refId && l.stockTaken > 0)
+  if (!taken.length) return
+  const variants = await db.select({ id: productVariants.id, stock: productVariants.stock, productId: productVariants.contentItemId })
+    .from(productVariants)
+    .where(and(eq(productVariants.siteId, siteId), inArray(productVariants.id, taken.map(l => l.refId!))))
+  for (const line of taken) {
+    const v = variants.find(x => x.id === line.refId)
+    if (!v || v.stock === null || v.stock > shop.lowStockAt) continue
+    // Once as it falls to the level, and again when it sells out.
+    const crossed = v.stock + line.stockTaken > shop.lowStockAt
+    if (!crossed && v.stock !== 0) continue
+    const what = `${line.name}${line.description ? ` (${line.description})` : ''}`
+    waitUntil(event, notifySiteRole(event, {
+      siteId,
+      minRole: 'admin',
+      type: 'shop.low_stock',
+      title: v.stock === 0 ? `${what} has sold out` : `${what} is running low`,
+      body: v.stock === 0 ? 'None left. Add more stock in the product\'s editor to sell it again.' : `${v.stock} left.`,
+      pushUrl: `/admin/content/${v.productId}`,
+    }).catch(err => console.error('[shop] Low-stock notification failed:', err)))
+  }
+}
+
 /** A product that just sold out: its cached page still says it's available. */
 async function purgeSoldOut(event: H3Event, db: Db, siteId: string, lines: OrderLineRow[]): Promise<void> {
   const ids = lines.filter(l => l.stockTaken > 0 && l.refId).map(l => l.refId!)
@@ -498,6 +631,26 @@ async function purgeSoldOut(event: H3Event, db: Db, siteId: string, lines: Order
   const items = await db.select({ slug: contentItems.slug }).from(contentItems)
     .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, [...new Set(out.map(o => o.productId))])))
   await purgeContentCache(event, { published: true, slugs: items.map(i => i.slug) }).catch(err => console.error('[shop] Cache purge failed:', err))
+}
+
+/**
+ * A refunded order's posted goods go back on sale (the owner ticked "Put back in stock"):
+ * every line's stock returns, and the products' cached pages forget "sold out". Returns how
+ * many items went back. Safe twice: a line's stock is only given back once.
+ */
+export async function restockOrder(event: H3Event, orderId: string): Promise<number> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const lines = await db.query.orderLines.findMany({ where: and(eq(orderLines.orderId, orderId), eq(orderLines.siteId, siteId), gt(orderLines.stockTaken, 0)) })
+  if (!lines.length) return 0
+  await releaseOrderStock(db, siteId, orderId, { paidToo: true })
+  const productIds = [...new Set(lines.map(l => l.productId).filter((id): id is string => Boolean(id)))]
+  if (productIds.length) {
+    const items = await db.select({ slug: contentItems.slug }).from(contentItems)
+      .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, productIds)))
+    await purgeContentCache(event, { published: true, slugs: items.map(i => i.slug) }).catch(err => console.error('[shop] Cache purge failed:', err))
+  }
+  return lines.reduce((sum, l) => sum + l.stockTaken, 0)
 }
 
 /** A shop checkout closed unpaid: its stock goes back. */
@@ -623,15 +776,18 @@ export async function sendOrderConfirmation(event: H3Event, order: OrderRow): Pr
   const fresh = await db.query.orders.findFirst({ where: and(eq(orders.id, order.id), eq(orders.siteId, order.siteId)) }) ?? order
   const address = fresh.shippingAddress
   const paragraphs = [
-    'Thank you. Your payment has gone through, and this is your receipt.',
+    fresh.provider === 'free'
+      ? 'Thank you. Here is your order, with your download below.'
+      : 'Thank you. Your payment has gone through, and this is your receipt.',
     ...(fresh.paidAt ? [`Order date: ${formatOrderDate(fresh.paidAt, locale, site?.timezone)}`] : []),
     ...lines.map(l => `${l.quantity} × ${l.name}${l.description ? ` (${l.description})` : ''}: ${money(l.totalMinor)}`),
     ...(fresh.discountMinor ? [`${discountLabel(fresh.discountCode)}: −${money(fresh.discountMinor)}`] : []),
-    ...(fresh.shippingMinor ? [`Delivery: ${money(fresh.shippingMinor)}`] : []),
+    ...(fresh.shippingMinor ? [`Delivery${fresh.deliveryMethod ? ` (${fresh.deliveryMethod})` : ''}: ${money(fresh.shippingMinor)}`] : []),
     ...(fresh.taxMinor ? [`Tax: ${money(fresh.taxMinor)}`] : []),
-    `Total paid: ${money(fresh.totalMinor)}`,
+    fresh.provider === 'free' ? 'Total: free' : `Total paid: ${money(fresh.totalMinor)}`,
     ...(address ? [`Posting to: ${[address.name, address.line1, address.line2, address.city, address.state, address.postalCode, address.country].filter(Boolean).join(', ')}`] : []),
     ...(fresh.fulfilment === 'collect' && fresh.collectAt ? await collectionLines(event, fresh.collectAt, locale) : []),
+    ...(fresh.customerNote ? [`Your note: ${fresh.customerNote}`] : []),
   ]
   const hasDownloads = lines.some(l => l.isDigital)
   // The rules ask for the buyer's agreement to be confirmed in writing, so it's in the receipt.
@@ -695,6 +851,36 @@ export async function customerOrderList(event: H3Event, email: string): Promise<
 }
 
 /**
+ * "Your order is on its way": sent when the team marks a posted order as sent and ticks the
+ * box. Lists what was posted (downloads are already theirs) and the tracking details.
+ */
+export async function sendOrderSentEmail(event: H3Event, order: OrderRow): Promise<void> {
+  if (!order.email) return
+  const db = useDb(event)
+  const site = await getSiteInfo(event, order.siteId)
+  const lines = (await getOrderLines(db, order.siteId, order.id)).filter(l => l.kind === 'product' && !l.isDigital)
+  const paragraphs = [
+    'Good news: your order is on its way.',
+    ...lines.map(l => `${l.quantity} × ${l.name}${l.description ? ` (${l.description})` : ''}`),
+    ...(order.trackingNumber ? [`Tracking number: ${order.trackingNumber}`] : []),
+    ...(order.trackingUrl ? [`Track your parcel: ${order.trackingUrl}`] : []),
+  ]
+  const address = order.shippingAddress
+  if (address) paragraphs.push(`Posted to: ${[address.name, address.line1, address.line2, address.city, address.state, address.postalCode, address.country].filter(Boolean).join(', ')}`)
+  await sendTemplatedEmail(event, {
+    to: order.email,
+    subject: `Order #${order.number} is on its way`,
+    category: 'shop_order',
+    template: {
+      preheader: `Your order from ${site?.name ?? 'us'} has been sent.`,
+      heading: `Order #${order.number} is on its way`,
+      paragraphs,
+      action: { label: 'View your order', url: await orderLink(event, order) },
+    },
+  })
+}
+
+/**
  * What the signed order link shows its customer: the order, where it's going, and a download
  * link for each digital line once paid. Null for a wrong token or an unknown order.
  */
@@ -717,6 +903,7 @@ export async function customerOrderView(event: H3Event, orderId: string, token: 
     subtotal: money(order.subtotalMinor),
     discount: order.discountMinor ? { label: discountLabel(order.discountCode), amount: `−${money(order.discountMinor)}` } : null,
     shipping: order.shippingMinor ? money(order.shippingMinor) : null,
+    deliveryMethod: order.fulfilment === 'collect' ? null : order.deliveryMethod,
     tax: order.taxMinor ? money(order.taxMinor) : null,
     total: money(order.totalMinor),
     refunded: order.refundedMinor ? money(order.refundedMinor) : null,
@@ -726,6 +913,15 @@ export async function customerOrderView(event: H3Event, orderId: string, token: 
       ? { when: formatCollectAt(order.collectAt, locale), label: shop.collectionLabel, instructions: shop.collectionInstructions }
       : null,
     seller: await sellerDetails(event, shop, site?.name, locale),
+    note: order.customerNote,
+    fulfilled: order.fulfilledAt
+      ? {
+          kind: order.fulfilment === 'collect' ? 'collected' : 'sent',
+          when: formatOrderDate(order.fulfilledAt, locale, site?.timezone),
+          trackingNumber: order.trackingNumber,
+          trackingUrl: order.trackingUrl,
+        }
+      : null,
     lines: await Promise.all(lines.map(async l => ({
       id: l.id,
       name: l.name,

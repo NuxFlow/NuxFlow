@@ -4,7 +4,7 @@ import { ulid } from 'ulid'
 import { z } from 'zod'
 import { contentTypes, taxonomies, taxonomyContentTypes, contentItems, siteSettings } from '@nuxflow/db/schema'
 import { CURRENCY_RE } from '../../shared/lib/money'
-import { DEFAULT_SHOP_SETTINGS, type ShopSettings } from '../../shared/lib/shop'
+import { DEFAULT_SHOP_SETTINGS, deliveryOptionsProblem, legacyDeliveryOption, MAX_DELIVERY_OPTIONS, type ShopSettings } from '../../shared/lib/shop'
 import { useDb, type Db } from './db'
 import { requireSiteId } from './site-context'
 import { batchSaveSettings, resolveBooleanSetting, resolveSetting, settingToBoolean } from './settings'
@@ -26,9 +26,14 @@ export const shopConfigSchema = z.object({
   pricesIncludeTax: z.boolean(),
   stripeTax: z.boolean(),
   shippingCountries: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'Use two-letter country codes, such as GB')).max(250),
-  shippingLabel: z.string().trim().min(1).max(100),
-  shippingRateMinor: z.number().int().min(0).max(10_000_000),
-  freeShippingOverMinor: z.number().int().min(0).max(100_000_000).nullable(),
+  deliveryOptions: z.array(z.object({
+    id: z.string().regex(/^[\w-]{1,40}$/),
+    label: z.string().trim().min(1).max(100),
+    countries: z.array(z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'Use two-letter country codes, such as GB')).max(250),
+    rateMinor: z.number().int().min(0).max(10_000_000),
+    perKgMinor: z.number().int().min(0).max(10_000_000),
+    freeOverMinor: z.number().int().min(0).max(100_000_000).nullable(),
+  })).max(MAX_DELIVERY_OPTIONS),
   collectionEnabled: z.boolean(),
   collectionLabel: z.string().trim().min(1).max(100),
   collectionInstructions: z.string().trim().max(500),
@@ -36,6 +41,10 @@ export const shopConfigSchema = z.object({
   collectionDays: z.number().int().min(0).max(14),
   discountCodes: z.boolean(),
   askPhone: z.boolean(),
+  askNote: z.boolean(),
+  lowStockAt: z.number().int().min(0).max(100_000),
+  editorsHandleOrders: z.boolean(),
+  noteLabel: z.string().trim().min(1).max(50),
   receiptName: z.string().trim().max(200),
   receiptAddress: z.string().trim().max(500),
   vatNumber: z.string().trim().max(30).regex(/^[a-z0-9 .-]*$/i, 'Use letters, numbers and spaces, such as GB 123 4567 89'),
@@ -56,6 +65,12 @@ export function parseShopConfig(value: unknown): ShopConfig {
   for (const [key, field] of Object.entries(shopConfigSchema.shape)) {
     const parsed = field.safeParse((value as Record<string, unknown>)[key])
     if (parsed.success) (out as Record<string, unknown>)[key] = parsed.data
+  }
+  // Saved before delivery options: its one flat price becomes the one option.
+  const stored = value as Record<string, unknown>
+  if (stored.deliveryOptions === undefined) {
+    const legacy = legacyDeliveryOption(stored)
+    if (legacy) out.deliveryOptions = [legacy]
   }
   return out
 }
@@ -142,7 +157,10 @@ export async function saveShopSettings(event: H3Event, input: { enabled?: boolea
   if (input.config) {
     // Merged with what's stored, so a form that sends some fields keeps the rest.
     const current = parseShopConfig(await resolveSetting(event, SHOP_CONFIG_KEY))
-    entries.push([SHOP_CONFIG_KEY, { ...current, ...Object.fromEntries(Object.entries(input.config).filter(([, v]) => v !== undefined)) }])
+    const next = { ...current, ...Object.fromEntries(Object.entries(input.config).filter(([, v]) => v !== undefined)) }
+    const problem = deliveryOptionsProblem(next)
+    if (problem) validationError(problem)
+    entries.push([SHOP_CONFIG_KEY, next])
   }
   if (entries.length) {
     await batchSaveSettings(event, entries)

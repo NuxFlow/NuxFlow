@@ -70,7 +70,8 @@ export function stripeMinimumMinor(currency: string): number {
  * (nothing to charge) or under the smallest charge.
  */
 export function chargeTooSmallProblem(totalMinor: number, currency: string, locale?: string): string | null {
-  if (totalMinor <= 0) return 'Free items can\'t be ordered online yet. Please contact the shop.'
+  // Free downloads skip the card payment (see startShopCheckout); free posted goods can't.
+  if (totalMinor <= 0) return 'Free items that need posting or collecting can\'t be ordered online. Please contact the shop.'
   const min = stripeMinimumMinor(currency)
   if (totalMinor >= min) return null
   return `The smallest order we can take by card is ${formatMoney(min, currency, locale)}. Please add something else to your basket.`

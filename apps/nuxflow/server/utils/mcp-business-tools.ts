@@ -51,7 +51,7 @@ const bookingsArgs = z.object({
 const appointmentsArgs = z.object({ when: z.enum(['upcoming', 'past']).default('upcoming') })
 
 const ordersArgs = z.object({
-  filter: z.enum(['sales', 'all', 'pending', 'paid', 'partially_refunded', 'refunded', 'expired', 'cancelled']).default('sales'),
+  filter: z.enum(['sales', 'all', 'to-send', 'pending', 'paid', 'partially_refunded', 'refunded', 'expired', 'cancelled']).default('sales'),
   kind: z.enum(['product', 'booking', 'pass', 'tier', 'appointment']).optional(),
   search: z.string().trim().max(200).optional(),
   ...pageArgs,
@@ -108,7 +108,7 @@ export const MCP_BUSINESS_TOOLS: Record<string, McpToolDefinition> = {
     inputSchema: {
       type: 'object',
       properties: {
-        filter: { type: 'string', enum: ['sales', 'all', 'pending', 'paid', 'partially_refunded', 'refunded', 'expired', 'cancelled'], description: 'sales (default) = paid, including part-refunded and refunded' },
+        filter: { type: 'string', enum: ['sales', 'all', 'to-send', 'pending', 'paid', 'partially_refunded', 'refunded', 'expired', 'cancelled'], description: 'sales (default) = paid, including part-refunded and refunded; to-send = paid with something to post or collect, not yet marked sent' },
         kind: { type: 'string', enum: ['product', 'booking', 'pass', 'tier'] },
         search: { type: 'string', description: 'Part of a name or email address, or an order number' },
         ...PAGE_PROPERTIES,
@@ -255,6 +255,7 @@ async function listOrdersTool(args: unknown, ctx: McpToolContext): Promise<McpTo
       refunded: o.refundedMinor ? money(o.refundedMinor, o.currency) : undefined,
       fulfilment: o.fulfilment,
       collectAt: o.collectAt ?? undefined,
+      fulfilledAt: o.fulfilledAt ?? undefined,
       lines: o.lines,
       paidAt: o.paidAt,
       createdAt: o.createdAt,
@@ -279,14 +280,19 @@ async function getOrder(args: unknown, ctx: McpToolContext): Promise<McpToolResu
     discount: order.discountMinor ? money(order.discountMinor, c) : undefined,
     discountCode: order.discountCode ?? undefined,
     phone: order.phone ?? undefined,
+    customerNote: order.customerNote ?? undefined,
     downloadConsentAt: order.downloadConsentAt ?? undefined,
     shipping: money(order.shippingMinor, c),
+    deliveryMethod: order.deliveryMethod ?? undefined,
     tax: money(order.taxMinor, c),
     total: money(order.totalMinor, c),
     refunded: money(order.refundedMinor, c),
     refundedInStripeDashboard: refundedElsewhereMinor ? money(refundedElsewhereMinor, c) : undefined,
     fulfilment: order.fulfilment,
     collectAt: order.collectAt ?? undefined,
+    fulfilledAt: order.fulfilledAt ?? undefined,
+    trackingNumber: order.trackingNumber ?? undefined,
+    trackingUrl: order.trackingUrl ?? undefined,
     shippingAddress: order.shippingAddress ?? undefined,
     paidAt: order.paidAt,
     createdAt: order.createdAt,

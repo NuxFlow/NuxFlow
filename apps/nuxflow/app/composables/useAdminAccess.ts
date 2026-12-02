@@ -13,6 +13,8 @@ export interface AdminAccess {
   hostingPlatform?: boolean
   /** The site's shop is on (Admin → Shop) — shows Products. */
   shop?: boolean
+  /** May open Admin → Orders (admins, or editors when the shop lets them). */
+  orders?: boolean
   /** The public demo deployment — some features are switched off. */
   demo?: boolean
   /** Whether AI features are enabled and configured for this site. */

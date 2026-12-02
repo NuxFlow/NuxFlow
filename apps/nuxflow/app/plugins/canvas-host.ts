@@ -71,6 +71,16 @@ export default defineNuxtPlugin((nuxtApp) => {
         throw new Error(getErrorMessage(e, 'Could not load products'), { cause: e })
       }
     },
+    async listProductPage({ limit, collection, page, sort, search }) {
+      try {
+        const data = await publicFetch<{ products?: CanvasProductCard[]; total?: number }>('/api/public/shop', { query: { limit, collection, page, sort, search: search || undefined } })
+        return { products: data.products ?? [], total: data.total ?? 0 }
+      }
+      catch (e: unknown) {
+        if ((e as { statusCode?: number } | null)?.statusCode === 404) return { products: [], total: 0 }
+        throw new Error(getErrorMessage(e, 'Could not load products'), { cause: e })
+      }
+    },
     addToBasket(product) {
       if (!product.variantId) return
       nuxtApp.runWithContext(() => useCart().add({

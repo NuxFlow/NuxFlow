@@ -47,6 +47,39 @@ watch(collectDay, (day) => {
   if (!day?.times.includes(collectTime.value)) collectTime.value = day?.times[0] ?? ''
 })
 
+// Posting: the country (prices can differ by country) and the delivery option. Stripe then
+// only takes an address in that country, so the price can't change after paying.
+const country = ref('')
+const deliveryId = ref('')
+watch(quote, (q) => {
+  if (!q?.delivery) return
+  country.value = q.delivery.country
+  deliveryId.value = q.delivery.optionId ?? ''
+})
+const countryNames = computed(() => {
+  let names: Intl.DisplayNames | null = null
+  try {
+    names = new Intl.DisplayNames([site.value?.locale || 'en'], { type: 'region' })
+  }
+  catch {
+    // Older browsers: the codes themselves.
+  }
+  return (quote.value?.delivery?.countries ?? [])
+    .map(code => ({ value: code, label: names?.of(code) ?? code }))
+    .sort((a, b) => a.label.localeCompare(b.label))
+})
+const deliveryItems = computed(() => (quote.value?.delivery?.options ?? []).map(o => ({ value: o.id, label: `${o.label} (${o.price})` })))
+const choosingDelivery = computed(() => Boolean(quote.value?.delivery && !collecting.value && (quote.value.delivery.countries.length > 1 || quote.value.delivery.options.length > 1)))
+function chooseCountry(value: string) {
+  country.value = value
+  load()
+}
+function chooseDelivery(value: string) {
+  deliveryId.value = value
+  load()
+}
+const deliveryBody = () => (country.value ? { country: country.value, deliveryId: deliveryId.value || undefined } : {})
+
 const lines = () => cart.items.value.map(i => ({ variantId: i.variantId, quantity: i.quantity }))
 const quoted = (variantId: string) => quote.value?.lines.find(l => l.variantId === variantId)
 
@@ -58,15 +91,37 @@ async function load() {
   }
   try {
     // Not useAdminAction(): a visitor page, with its messages shown inline.
-    quote.value = await $fetch<BasketQuote, string>('/api/public/shop', { method: 'POST', body: { action: 'quote', lines: lines() } })
+    quote.value = await $fetch<BasketQuote, string>('/api/public/shop', { method: 'POST', body: { action: 'quote', lines: lines(), ...deliveryBody() } })
   }
   catch (e: unknown) {
     loadError.value = getErrorMessage(e, 'We couldn\'t load your basket. Please try again.')
   }
 }
 
-watch(() => cart.loaded.value, (ready) => {
-  if (ready) load()
+// Back from Stripe's page without paying (its back link brings them here with ?back=1): close
+// that checkout so what's in it goes back on sale now rather than in half an hour.
+const route = useRoute()
+async function closeReturnedCheckout() {
+  if (!import.meta.client || !route.query.back) return
+  const previous = previousCheckout()
+  if (!previous) return
+  try {
+    const { result } = await $fetch<{ result: 'closed' | 'paid' | 'nothing' }, string>('/api/public/shop', { method: 'POST', body: { action: 'close', ...previous } })
+    if (result === 'paid') {
+      await navigateTo({ path: '/checkout/thanks', query: { order: previous.orderId, token: previous.token } })
+      return
+    }
+    if (result === 'closed') sessionStorage.removeItem(PREVIOUS_KEY)
+  }
+  catch {
+    // The stock waits for the checkout's own time limit instead.
+  }
+}
+
+watch(() => cart.loaded.value, async (ready) => {
+  if (!ready) return
+  await closeReturnedCheckout()
+  await load()
 }, { immediate: true })
 
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -82,9 +137,9 @@ function remove(variantId: string) {
 }
 
 const problems = computed(() => quote.value?.lines.filter(l => l.problem) ?? [])
-const canPay = computed(() => Boolean(quote.value && quote.value.paymentsReady && !quote.value.cannotShip && !problems.value.length && !quote.value.belowMinimum
+const canPay = computed(() => Boolean(quote.value && (quote.value.paymentsReady || quote.value.free) && !quote.value.cannotShip && !problems.value.length && !quote.value.belowMinimum
   && quote.value.lines.length && (!quote.value.returnsPath || acceptedTerms.value) && (!quote.value.downloadConsent || acceptedDownloadTerms.value)
-  && (!collecting.value || collectAt.value)))
+  && (!collecting.value || collectAt.value) && (!quote.value.free || email.value)))
 
 async function pay() {
   payError.value = ''
@@ -96,7 +151,7 @@ async function pay() {
       method: 'POST',
       body: {
         action: 'checkout', lines: lines(), email: email.value || undefined, acceptedTerms: acceptedTerms.value, acceptedDownloadTerms: acceptedDownloadTerms.value, previous: previousCheckout(), turnstileToken: turnstileToken.value || undefined,
-        ...(collecting.value ? { fulfilment: 'collect', collectAt: collectAt.value } : {}),
+        ...(collecting.value ? { fulfilment: 'collect', collectAt: collectAt.value } : deliveryBody()),
       },
     })
     try {
@@ -177,8 +232,23 @@ async function pay() {
           </template>
         </fieldset>
 
+        <fieldset v-if="choosingDelivery && quote?.delivery" class="space-y-3 rounded-xl border border-gray-200 dark:border-gray-800 p-4">
+          <legend class="px-1 text-sm font-semibold">Delivery</legend>
+          <UFormField v-if="quote.delivery.countries.length > 1" label="Country">
+            <USelect :model-value="country" :items="countryNames" class="w-64" @update:model-value="chooseCountry(String($event))" />
+          </UFormField>
+          <URadioGroup
+            v-if="deliveryItems.length > 1"
+            :model-value="deliveryId"
+            :items="deliveryItems"
+            aria-label="Delivery option"
+            @update:model-value="chooseDelivery(String($event))"
+          />
+          <p v-else-if="deliveryItems.length === 1" class="text-sm">{{ deliveryItems[0]!.label }}</p>
+        </fieldset>
+
         <form class="space-y-4" @submit.prevent="pay">
-          <UFormField label="Email for your receipt" hint="Optional: you can also give it on the payment page">
+          <UFormField :label="quote?.free ? 'Email for your download' : 'Email for your receipt'" :hint="quote?.free ? 'We\'ll email you the link' : 'Optional: you can also give it on the payment page'" :required="quote?.free">
             <UInput v-model="email" type="email" maxlength="254" autocomplete="email" class="w-full" />
           </UFormField>
           <UCheckbox v-if="quote?.downloadConsent" v-model="acceptedDownloadTerms" :label="DOWNLOAD_CONSENT_TEXT" />
@@ -188,17 +258,19 @@ async function pay() {
             </template>
           </UCheckbox>
           <NuxtTurnstile v-if="site?.turnstileSiteKey" ref="turnstileWidget" v-model="turnstileToken" :site-key="site.turnstileSiteKey" />
-          <UAlert v-if="quote && !quote.paymentsReady" color="warning" variant="soft" icon="i-lucide-credit-card" description="This shop can't take payments at the moment. Please try again later." />
+          <UAlert v-if="quote && !quote.paymentsReady && !quote.free" color="warning" variant="soft" icon="i-lucide-credit-card" description="This shop can't take payments at the moment. Please try again later." />
           <UAlert v-else-if="quote?.cannotShip" color="warning" variant="soft" icon="i-lucide-truck" description="This shop isn't posting anything at the moment." />
           <UAlert v-else-if="quote?.belowMinimum" color="warning" variant="soft" icon="i-lucide-coins" :description="quote.belowMinimum" />
           <UAlert v-else-if="problems.length" color="warning" variant="soft" icon="i-lucide-triangle-alert" description="Some things in your basket can't be bought as they are. Change or remove them to carry on." />
           <UAlert v-if="payError" color="error" variant="soft" icon="i-lucide-circle-alert" :description="payError" />
           <div class="flex flex-wrap items-center justify-between gap-3">
             <UButton to="/" variant="ghost" color="neutral">Keep shopping</UButton>
-            <UButton type="submit" size="lg" icon="i-lucide-lock" :loading="paying" :disabled="!canPay">Pay securely</UButton>
+            <UButton v-if="quote?.free" type="submit" size="lg" icon="i-lucide-download" :loading="paying" :disabled="!canPay">Get my download</UButton>
+            <UButton v-else type="submit" size="lg" icon="i-lucide-lock" :loading="paying" :disabled="!canPay">Pay securely</UButton>
           </div>
           <p class="text-xs text-gray-500">
-            You'll pay on Stripe's secure page{{ quote?.shipping && !collecting ? ' and give your delivery address there' : '' }}.
+            <template v-if="quote?.free">It's free: no card needed.</template>
+            <template v-else>You'll pay on Stripe's secure page{{ quote?.shipping && !collecting ? ' and give your delivery address there' : '' }}.</template>
             <template v-if="site?.cookieBanner?.policyUrl">
               See our
               <NuxtLink v-if="!site.cookieBanner.policyUrl.startsWith('https://')" :to="site.cookieBanner.policyUrl" class="underline">privacy policy</NuxtLink>

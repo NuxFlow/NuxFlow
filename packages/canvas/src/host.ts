@@ -137,6 +137,17 @@ export interface CanvasProductsQuery {
   collection?: string
   /** Particular products, by slug, in this order. */
   slugs?: string[]
+  /** Page number, from 1, of `limit` products each. */
+  page?: number
+  sort?: 'newest' | 'price-asc' | 'price-desc' | 'name'
+  /** Words in a product's name or summary. */
+  search?: string
+}
+
+/** One page of products, with how many match in all. */
+export interface CanvasProductPage {
+  products: CanvasProductCard[]
+  total: number
 }
 
 export interface CanvasPostsQuery {
@@ -224,6 +235,8 @@ export interface CanvasHost {
   listClassPasses?(): Promise<{ passes: CanvasClassPass[]; canBuy: boolean }>
   /** Products on sale; an empty list where the site has no shop. */
   listProducts?(query: CanvasProductsQuery): Promise<CanvasProductCard[]>
+  /** Like listProducts, with the total for paging (the Products block's search, sort and pages). */
+  listProductPage?(query: CanvasProductsQuery): Promise<CanvasProductPage>
   /** Puts a one-variant product in the visitor's basket. */
   addToBasket?(product: CanvasProductCard): void
   /** Choices for a field with a `source` (forms, content types, taxonomies, products, tiers, pages…), for the editor. */
