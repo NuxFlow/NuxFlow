@@ -48,6 +48,11 @@ export const orders = sqliteTable('orders', {
   holdExpiresAt: text('hold_expires_at'),
   // Where to post it, as Stripe Checkout collected it. Null for anything with nothing to post.
   shippingAddress: text('shipping_address', { mode: 'json' }).$type<{ name?: string | null; phone?: string | null; line1?: string | null; line2?: string | null; city?: string | null; state?: string | null; postalCode?: string | null; country?: string | null }>(),
+  // The customer's phone number, when the shop asks for one at checkout (shop.config askPhone),
+  // for posted and collected orders alike. A posted order's address carries it too.
+  phone: text('phone'),
+  // The discount code(s) the customer typed on Stripe's page (codes are made in Stripe), comma-separated.
+  discountCode: text('discount_code'),
   // When the customer ticked "I've read the returns policy".
   termsAcceptedAt: text('terms_accepted_at'),
   // Click and collect: 'collect' with the chosen time (site time, "YYYY-MM-DDTHH:MM", or a

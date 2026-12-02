@@ -152,7 +152,8 @@ async function openOrder(order: AdminOrderSummary) {
 
 const addressLines = computed(() => {
   const a = detail.value?.order.shippingAddress
-  return a ? [a.name, a.line1, a.line2, a.city, a.state, a.postalCode, a.country, a.phone].filter((p): p is string => Boolean(p)) : []
+  const phone = a?.phone && a.phone !== detail.value?.order.phone ? a.phone : null
+  return a ? [a.name, a.line1, a.line2, a.city, a.state, a.postalCode, a.country, phone].filter((p): p is string => Boolean(p)) : []
 })
 
 const refundLeft = computed(() => detail.value ? detail.value.order.totalMinor - detail.value.order.refundedMinor : 0)
@@ -335,6 +336,7 @@ async function confirmRefund() {
           <div>
             <p class="font-medium">{{ detail.order.name || 'No name given' }}</p>
             <p class="text-sm text-gray-500">{{ detail.order.email || 'No email' }}</p>
+            <p v-if="detail.order.phone" class="text-sm text-gray-500">{{ detail.order.phone }}</p>
           </div>
 
           <div v-if="detail.order.fulfilment === 'collect' && detail.order.collectAt" class="text-sm">
@@ -371,7 +373,7 @@ async function confirmRefund() {
           </div>
 
           <dl class="text-sm space-y-1">
-            <div v-if="detail.order.discountMinor" class="flex justify-between"><dt class="text-gray-500">Discount</dt><dd>−{{ money(detail.order.discountMinor, detail.order.currency) }}</dd></div>
+            <div v-if="detail.order.discountMinor" class="flex justify-between"><dt class="text-gray-500">Discount<template v-if="detail.order.discountCode"> ({{ detail.order.discountCode }})</template></dt><dd>−{{ money(detail.order.discountMinor, detail.order.currency) }}</dd></div>
             <div v-if="detail.order.shippingMinor" class="flex justify-between"><dt class="text-gray-500">Shipping</dt><dd>{{ money(detail.order.shippingMinor, detail.order.currency) }}</dd></div>
             <div v-if="detail.order.taxMinor" class="flex justify-between"><dt class="text-gray-500">Tax</dt><dd>{{ money(detail.order.taxMinor, detail.order.currency) }}</dd></div>
             <div class="flex justify-between font-semibold"><dt>Total</dt><dd>{{ money(detail.order.totalMinor, detail.order.currency) }}</dd></div>

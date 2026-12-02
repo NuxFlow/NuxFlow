@@ -33,7 +33,7 @@ vi.mock('../../server/utils/embeddings', () => ({
 
 const { mockSend, stripe } = vi.hoisted(() => ({
   mockSend: vi.fn().mockResolvedValue({ messageId: 'm-1' }),
-  stripe: { createOrderCheckout: vi.fn(), refundPayment: vi.fn(), getCheckoutSession: vi.fn(), expireCheckoutSession: vi.fn() },
+  stripe: { createOrderCheckout: vi.fn(), refundPayment: vi.fn(), getCheckoutSession: vi.fn(), expireCheckoutSession: vi.fn(), getCheckoutPromotionCodes: vi.fn() },
 }))
 vi.mock('../../server/utils/email', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -163,6 +163,7 @@ beforeEach(() => {
   stripe.refundPayment.mockImplementation(async () => ({ id: `re_${++seq}` }))
   stripe.getCheckoutSession.mockReset().mockResolvedValue({ id: 'cs', status: 'open' })
   stripe.expireCheckoutSession.mockReset().mockResolvedValue({})
+  stripe.getCheckoutPromotionCodes.mockReset().mockResolvedValue([])
 })
 
 describe('the basket', () => {
@@ -543,5 +544,66 @@ describe('audit fixes', () => {
     }
     const { customers } = await (ordersGet as Handler)(ev({ userId: adminId, query: { view: 'customers', search: 'two-currencies' } })) as { customers: { email: string; currency: string; totalMinor: number }[] }
     expect(customers.map(c => [c.email, c.currency, c.totalMinor]).sort()).toEqual([[email, 'GBP', 1000], [email, 'USD', 1000]])
+  })
+})
+
+describe('discount codes and phone numbers', () => {
+  const settings = (config: Record<string, unknown>) => (shopPost as Handler)(ev({ userId: adminId, body: { action: 'settings', config } }))
+  afterAll(() => settings({ discountCodes: false, askPhone: false }))
+
+  it('leaves both off until the shop owner turns them on', async () => {
+    const { variantIds: [v] } = await product([{ priceMinor: 2000 }])
+    await checkout([{ variantId: v!, quantity: 1 }])
+    expect(stripe.createOrderCheckout.mock.calls[0]![0]).toMatchObject({ allowPromotionCodes: false, collectPhone: false })
+    const q = await (publicShopPost as Handler)(ev({ body: { action: 'quote', lines: [{ variantId: v!, quantity: 1 }] } })) as { discountCodes: boolean }
+    expect(q.discountCodes).toBe(false)
+  })
+
+  it('lets customers type a code and asks for a phone number, then keeps both on the order and the receipt', async () => {
+    await settings({ discountCodes: true, askPhone: true })
+    const { variantIds: [v] } = await product([{ priceMinor: 2000, stock: 4 }])
+    const q = await (publicShopPost as Handler)(ev({ body: { action: 'quote', lines: [{ variantId: v!, quantity: 1 }] } })) as { discountCodes: boolean }
+    expect(q.discountCodes).toBe(true)
+    const { orderId } = await checkout([{ variantId: v!, quantity: 1 }])
+    expect(stripe.createOrderCheckout.mock.calls[0]![0]).toMatchObject({ allowPromotionCodes: true, collectPhone: true })
+
+    stripe.getCheckoutPromotionCodes.mockResolvedValue(['SUMMER10'])
+    const order = await getOrder(orderId)
+    await handleOneOffCheckoutCompleted(ev(), paidSession(order, {
+      amount_total: 1800 + order.shippingMinor,
+      total_details: { amount_tax: 0, amount_shipping: order.shippingMinor, amount_discount: 200 },
+      customer_details: { email: 'saver@example.test', name: 'Sam Saver', phone: '+44 7700 900123' },
+    }))
+    const paid = await getOrder(orderId)
+    expect(paid).toMatchObject({ status: 'paid', discountMinor: 200, discountCode: 'SUMMER10', phone: '+44 7700 900123' })
+    expect(JSON.stringify(sentTo('saver@example.test'))).toContain('Discount (SUMMER10)')
+
+    const { order: view } = await (publicShopGet as Handler)(ev({ query: { order: orderId, token: await orderToken(SITE, orderId) } })) as { order: { discount: { label: string; amount: string } | null } }
+    expect(view.discount).toEqual({ label: 'Discount (SUMMER10)', amount: '−£2.00' })
+  })
+
+  it('keeps the order even when the code can\'t be read back from Stripe', async () => {
+    const { variantIds: [v] } = await product([{ priceMinor: 2000 }])
+    const { orderId } = await checkout([{ variantId: v!, quantity: 1 }])
+    stripe.getCheckoutPromotionCodes.mockRejectedValue(new Error('Stripe is down'))
+    const order = await getOrder(orderId)
+    await handleOneOffCheckoutCompleted(ev(), paidSession(order, { total_details: { amount_tax: 0, amount_shipping: order.shippingMinor, amount_discount: 500 } }))
+    expect(await getOrder(orderId)).toMatchObject({ status: 'paid', discountMinor: 500, discountCode: null })
+  })
+
+  it('completes a 100%-off order, where Stripe takes no payment', async () => {
+    const { variantIds: [v] } = await product([{ priceMinor: 2000, stock: 2 }])
+    const { orderId } = await checkout([{ variantId: v!, quantity: 1 }])
+    const order = await getOrder(orderId)
+    await handleOneOffCheckoutCompleted(ev(), paidSession(order, {
+      payment_status: 'no_payment_required',
+      payment_intent: null,
+      amount_total: 0,
+      total_details: { amount_tax: 0, amount_shipping: 0, amount_discount: order.totalMinor },
+      customer_details: { email: 'lucky@example.test', name: 'Lucky' },
+    }))
+    expect(await getOrder(orderId)).toMatchObject({ status: 'paid', totalMinor: 0, stripePaymentIntentId: null })
+    expect(await stockOf(v!)).toBe(1)
+    expect(sentTo('lucky@example.test')).toHaveLength(1)
   })
 })

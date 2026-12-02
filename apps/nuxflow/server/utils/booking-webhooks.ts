@@ -146,7 +146,8 @@ export async function handleOneOffCheckoutCompleted(event: H3Event, session: Str
   const metadata = session.metadata ?? {}
   if (metadata.nuxflowKind === 'order') {
     assertWebhookSiteMatch(event, metadata.siteId)
-    if (session.payment_status === 'paid') await settleShopOrder(event, session)
+    // A 100%-off discount code: Stripe completes the checkout with nothing to pay.
+    if (session.payment_status === 'paid' || session.payment_status === 'no_payment_required') await settleShopOrder(event, session)
     else console.warn(`[shop-webhook] Checkout ${session.id} completed unpaid (${session.payment_status})`)
     return true
   }

@@ -140,6 +140,7 @@ export async function quoteBasket(event: H3Event, lines: readonly BasketRequestL
       : null,
     returnsPath: shop.returnsPage ? publicPathForItem({ slug: shop.returnsPage }, locale) : null,
     paymentsReady,
+    discountCodes: shop.discountCodes,
     // Said only about a basket that's otherwise fine (lines with problems aren't counted).
     belowMinimum: sellable.length > 0 && sellable.length === priced.length ? chargeTooSmallProblem(totals.subtotalMinor + totals.shippingMinor, shop.currency, locale) : null,
   }
@@ -329,6 +330,8 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
       cancelUrl: `${origin}/checkout`,
       metadata: { nuxflowKind: 'order', siteId, orderId: order.id },
       expiresInMinutes: CHECKOUT_MINUTES,
+      allowPromotionCodes: shop.discountCodes,
+      collectPhone: shop.askPhone,
     })
     if (!session.url) throw new Error('Stripe returned no checkout address')
     await db.update(orders).set({ stripeSessionId: session.id, updatedAt: new Date().toISOString() }).where(and(eq(orders.id, order.id), eq(orders.siteId, siteId)))
@@ -391,8 +394,11 @@ export async function settleShopOrder(event: H3Event, session: StripeShopSession
   if (!newlyPaid) return
 
   const email = order.email || (session.customer_details?.email ? normalizeEmail(session.customer_details.email) : '')
+  const shippingAddress = shippingFrom(session)
+  const phone = (session.customer_details?.phone || shippingAddress?.phone || '').slice(0, 40) || null
+  const discountCode = order.discountMinor > 0 ? await promotionCodesFor(event, session.id) : null
   await db.update(orders)
-    .set({ email, shippingAddress: shippingFrom(session), holdExpiresAt: null, updatedAt: new Date().toISOString() })
+    .set({ email, shippingAddress, phone, discountCode, holdExpiresAt: null, updatedAt: new Date().toISOString() })
     .where(and(eq(orders.id, order.id), eq(orders.siteId, siteId)))
 
   const lines = await getOrderLines(db, siteId, order.id)
@@ -403,7 +409,7 @@ export async function settleShopOrder(event: H3Event, session: StripeShopSession
       break
     }
   }
-  const paid = { ...order, email }
+  const paid = { ...order, email, phone, discountCode }
   if (short) {
     await refundUnfulfillable(event, paid)
     return
@@ -424,6 +430,22 @@ export async function settleShopOrder(event: H3Event, session: StripeShopSession
   await purgeSoldOut(event, db, siteId, lines)
 }
 
+/**
+ * Which discount code(s) the customer typed, for the order and the receipt. Best effort: the
+ * amount is already recorded from the session, so a failure here only loses the name.
+ */
+async function promotionCodesFor(event: H3Event, sessionId: string): Promise<string | null> {
+  try {
+    const stripe = await getStripeProvider(event)
+    const codes = await stripe.getCheckoutPromotionCodes(sessionId)
+    return codes.length ? codes.join(', ').slice(0, 200) : null
+  }
+  catch (err) {
+    console.error('[shop] Reading the discount code failed:', err)
+    return null
+  }
+}
+
 /** Paid after its stock had gone back, and it's gone: every line goes back to stock, the money back to them. */
 async function refundUnfulfillable(event: H3Event, order: OrderRow): Promise<void> {
   const db = useDb(event)
@@ -433,6 +455,12 @@ async function refundUnfulfillable(event: H3Event, order: OrderRow): Promise<voi
   if (order.stripePaymentIntentId) {
     await refundPayment(event, { paymentIntentId: order.stripePaymentIntentId, idempotencyKey: `order-nostock-${order.id}`, reason: 'Sold out before the payment arrived' })
   }
+  else {
+    // Nothing was charged (a 100%-off code), so there's no refund to move the status on:
+    // the order is closed here, and a redelivered webhook can't mark it paid again.
+    await db.update(orders).set({ status: 'refunded', updatedAt: new Date().toISOString() })
+      .where(and(eq(orders.id, order.id), eq(orders.siteId, siteId)))
+  }
   if (order.email) {
     await sendTemplatedEmail(event, {
       to: order.email,
@@ -440,10 +468,13 @@ async function refundUnfulfillable(event: H3Event, order: OrderRow): Promise<voi
       category: 'shop_order',
       template: {
         heading: 'Sorry, it sold out',
-        paragraphs: [
-          'Your payment reached us after the last one had gone, so we couldn\'t send your order.',
-          `We've refunded the full ${formatMoney(order.totalMinor, order.currency)} to the card you paid with. It usually shows within 5 to 10 working days.`,
-        ],
+        paragraphs: order.totalMinor > 0 && order.stripePaymentIntentId
+          ? [
+              'Your payment reached us after the last one had gone, so we couldn\'t send your order.',
+              `We've refunded the full ${formatMoney(order.totalMinor, order.currency)} to the card you paid with. It usually shows within 5 to 10 working days.`,
+            ]
+          // A 100%-off code: nothing was taken, so there's nothing to give back.
+          : ['Your order reached us after the last one had gone, so we couldn\'t send it. You haven\'t been charged.'],
       },
     }).catch(err => console.error('[shop] Refund email failed:', err))
   }
@@ -518,6 +549,11 @@ function notifyShopTeam(event: H3Event, title: string, body: string): void {
   }).catch(err => console.error('[shop] Team notification failed:', err)))
 }
 
+/** "Discount (SUMMER10)", or "Discount" when the code isn't known. */
+function discountLabel(code: string | null): string {
+  return code ? `Discount (${code})` : 'Discount'
+}
+
 /** The receipt's lines about collecting: when, and the shop's own instructions. */
 async function collectionLines(event: H3Event, collectAt: string, locale: string): Promise<string[]> {
   const shop = await getShopSettings(event)
@@ -540,6 +576,7 @@ export async function sendOrderConfirmation(event: H3Event, order: OrderRow): Pr
   const paragraphs = [
     'Thank you. Your payment has gone through, and this is your receipt.',
     ...lines.map(l => `${l.quantity} × ${l.name}${l.description ? ` (${l.description})` : ''}: ${money(l.totalMinor)}`),
+    ...(fresh.discountMinor ? [`${discountLabel(fresh.discountCode)}: −${money(fresh.discountMinor)}`] : []),
     ...(fresh.shippingMinor ? [`Delivery: ${money(fresh.shippingMinor)}`] : []),
     ...(fresh.taxMinor ? [`Tax: ${money(fresh.taxMinor)}`] : []),
     `Total paid: ${money(fresh.totalMinor)}`,
@@ -582,6 +619,7 @@ export async function customerOrderView(event: H3Event, orderId: string, token: 
     paidAt: order.paidAt,
     createdAt: order.createdAt,
     subtotal: money(order.subtotalMinor),
+    discount: order.discountMinor ? { label: discountLabel(order.discountCode), amount: `−${money(order.discountMinor)}` } : null,
     shipping: order.shippingMinor ? money(order.shippingMinor) : null,
     tax: order.taxMinor ? money(order.taxMinor) : null,
     total: money(order.totalMinor),

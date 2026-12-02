@@ -427,6 +427,8 @@ Two blocks show products on other pages: **Products** (a grid, all products or o
 ### Delivery, returns and downloads (Sales → Shop)
 - **Countries you post to:** two-letter codes such as `GB, IE, FR, US`. Leave it empty to sell downloads only. Visitors give their address on Stripe's page.
 - **Delivery:** one option, with a name, a price per order, and optionally free delivery from a basket total. It's only charged when something in the basket is posted.
+- **Accept discount codes:** customers can type a code on Stripe's payment page. You make the codes in your Stripe dashboard (Product catalogue → Coupons, then add a promotion code): a percentage or amount off, an end date, how many times it can be used, or first orders only. The order, the receipt and Admin → Orders show the discount and the code used. A 100%-off code works too: the order goes through with nothing to pay.
+- **Ask for a phone number:** Stripe's payment page asks for one, and won't continue without it. You'll find it on the order in Admin → Orders, for posted and collected orders alike.
 - **Returns policy page:** the slug of a page you've written. Buyers have to tick a box to say they've read it before paying. In the UK and EU, people buying online can usually cancel within 14 days; NuxFlow gives you the page and the box, not legal advice.
 - **Downloads:** how many times each download link works and for how many days after paying (5 times and 30 days to start with).
 

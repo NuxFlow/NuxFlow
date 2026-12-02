@@ -277,6 +277,8 @@ async function getOrder(args: unknown, ctx: McpToolContext): Promise<McpToolResu
     email: order.email,
     subtotal: money(order.subtotalMinor, c),
     discount: order.discountMinor ? money(order.discountMinor, c) : undefined,
+    discountCode: order.discountCode ?? undefined,
+    phone: order.phone ?? undefined,
     shipping: money(order.shippingMinor, c),
     tax: money(order.taxMinor, c),
     total: money(order.totalMinor, c),

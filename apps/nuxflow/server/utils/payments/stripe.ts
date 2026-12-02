@@ -220,6 +220,10 @@ export class StripeProvider implements PaymentProvider {
     cancelUrl: string
     metadata: Record<string, string>
     expiresInMinutes: number
+    /** Customers can type a promotion code made in Stripe's dashboard. */
+    allowPromotionCodes?: boolean
+    /** Ask for a phone number (Stripe then requires one). */
+    collectPhone?: boolean
   }) {
     const currency = opts.currency.toLowerCase()
     const taxBehavior = opts.pricesIncludeTax ? 'inclusive' as const : 'exclusive' as const
@@ -246,6 +250,8 @@ export class StripeProvider implements PaymentProvider {
       expires_at: Math.floor(Date.now() / 1000) + opts.expiresInMinutes * 60,
       automatic_tax: { enabled: opts.automaticTax },
     }
+    if (opts.allowPromotionCodes) params.allow_promotion_codes = true
+    if (opts.collectPhone) params.phone_number_collection = { enabled: true }
     if (opts.customerEmail) params.customer_email = opts.customerEmail
     if (opts.shipping) {
       params.shipping_address_collection = { allowed_countries: opts.shipping.countries as Stripe.Checkout.SessionCreateParams.ShippingAddressCollection.AllowedCountry[] }
@@ -265,6 +271,14 @@ export class StripeProvider implements PaymentProvider {
 
   async getCheckoutSession(sessionId: string) {
     return this.client.checkout.sessions.retrieve(sessionId)
+  }
+
+  /** The promotion codes a customer typed on a checkout, as they typed them (e.g. SUMMER10). */
+  async getCheckoutPromotionCodes(sessionId: string): Promise<string[]> {
+    const session = await this.client.checkout.sessions.retrieve(sessionId, { expand: ['discounts.promotion_code'] })
+    return (session.discounts ?? [])
+      .map(d => (d.promotion_code && typeof d.promotion_code === 'object' ? d.promotion_code.code : null))
+      .filter((c): c is string => Boolean(c))
   }
 
   async expireCheckoutSession(sessionId: string) {

@@ -149,6 +149,7 @@ async function pay() {
         <div v-if="quote" class="space-y-2 text-sm">
           <div class="flex justify-between"><span>Subtotal</span><span>{{ quote.subtotal }}</span></div>
           <div v-if="quote.shipping && !collecting" class="flex justify-between"><span>Delivery</span><span>{{ quote.shipping }}</span></div>
+          <p v-if="quote.discountCodes" class="text-gray-500">Have a discount code? You can enter it on the payment page.</p>
           <p class="text-gray-500">{{ quote.taxAtCheckout ? 'Tax is added at the next step.' : quote.pricesIncludeTax ? 'Prices include tax.' : 'Prices don\'t include tax.' }}</p>
         </div>
 
