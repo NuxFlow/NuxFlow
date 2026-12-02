@@ -178,6 +178,27 @@ export interface AdminOrderSummary extends AdminOrder {
   lines: { kind: OrderLineKind; name: string; quantity: number; isDigital: boolean }[]
 }
 
+/** One currency's takings in Admin → Orders → Summary. Amounts are minor units. */
+export interface AdminSalesTotals {
+  currency: string
+  orders: number
+  grossMinor: number
+  refundedMinor: number
+  /** Gross less refunds. */
+  netMinor: number
+  averageMinor: number
+  /** The same length of time just before, for comparison. */
+  previousNetMinor: number
+  previousOrders: number
+}
+
+/** GET /api/v1/orders?view=summary: takings and best sellers over the last `days` days. */
+export interface AdminSalesSummary {
+  days: number
+  totals: AdminSalesTotals[]
+  bestSellers: { name: string; kind: OrderLineKind; quantity: number; totalMinor: number; currency: string }[]
+}
+
 /** GET /api/v1/orders: one page of orders. */
 export interface AdminOrderList {
   orders: AdminOrderSummary[]

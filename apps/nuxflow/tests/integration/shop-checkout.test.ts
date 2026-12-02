@@ -920,3 +920,27 @@ describe('free downloads', () => {
     expect(stripe.createOrderCheckout).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('sales summary', () => {
+  it('totals what was paid, less refunds, with the best sellers first', async () => {
+    const { variantIds: [mug] } = await product([{ priceMinor: 1000, stock: null }])
+    const { variantIds: [print] } = await product([{ priceMinor: 3000, stock: null }])
+    const before = await (ordersGet as Handler)(ev({ userId: adminId, query: { view: 'summary', days: '7' } })) as { totals: { currency: string; orders: number; netMinor: number }[] }
+    const gbpBefore = before.totals.find(t => t.currency === 'GBP') ?? { orders: 0, netMinor: 0 }
+
+    for (const [v, q] of [[mug, 5], [print, 1]] as const) {
+      const { orderId } = await checkout([{ variantId: v!, quantity: q }])
+      const o = await getOrder(orderId)
+      await handleOneOffCheckoutCompleted(ev(), paidSession(o, { amount_total: o.totalMinor }))
+    }
+    const after = await (ordersGet as Handler)(ev({ userId: adminId, query: { view: 'summary', days: '7' } })) as { totals: { currency: string; orders: number; netMinor: number }[]; bestSellers: { name: string; quantity: number }[] }
+    const gbp = after.totals.find(t => t.currency === 'GBP')!
+    expect(gbp.orders - gbpBefore.orders).toBe(2)
+    expect(gbp.netMinor - gbpBefore.netMinor).toBe(5000 + 3000 + 395)
+    expect(after.bestSellers.length).toBeGreaterThan(0)
+  })
+
+  it('only takes the lengths of time on offer', async () => {
+    await expect((ordersGet as Handler)(ev({ userId: adminId, query: { view: 'summary', days: '3' } }))).rejects.toMatchObject({ statusCode: 422 })
+  })
+})

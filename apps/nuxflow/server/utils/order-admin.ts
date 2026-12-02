@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3'
-import { and, desc, eq, inArray, isNull, like, or, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNull, like, lt, or, sql, type SQL } from 'drizzle-orm'
+import type { AdminSalesSummary } from '../../shared/lib/shop-types'
 import { orderLines, orderRefunds, orders } from '@nuxflow/db/schema'
 import { useDb } from './db'
 import { IN_LIST_CHUNK } from './db-helpers'
@@ -229,6 +230,67 @@ export async function unmarkOrderFulfilled(event: H3Event, id: string): Promise<
     .returning()
   if (!updated) notFound('That order was not found.')
   return updated
+}
+
+/**
+ * Admin → Orders → Summary: what was taken over the last `days` days (by when it was paid),
+ * per currency, net of refunds, against the same length of time before; and what sold most.
+ */
+export async function salesSummary(event: H3Event, days: number, now = new Date()): Promise<AdminSalesSummary> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const since = new Date(now.getTime() - days * 86_400_000).toISOString()
+  const before = new Date(now.getTime() - 2 * days * 86_400_000).toISOString()
+  const paid = inArray(orders.status, [...PAID_STATUSES])
+  const period = (from: string, to: string) => db.select({
+    currency: orders.currency,
+    orders: sql<number>`count(*)`,
+    grossMinor: sql<number>`coalesce(sum(${orders.totalMinor}), 0)`,
+    refundedMinor: sql<number>`coalesce(sum(${orders.refundedMinor}), 0)`,
+  })
+    .from(orders)
+    .where(and(eq(orders.siteId, siteId), paid, gte(orders.paidAt, from), lt(orders.paidAt, to)))
+    .groupBy(orders.currency)
+  const [current, previous, sellers] = await Promise.all([
+    period(since, now.toISOString()),
+    period(before, since),
+    db.select({
+      name: orderLines.name,
+      kind: orderLines.kind,
+      currency: orders.currency,
+      quantity: sql<number>`sum(${orderLines.quantity})`,
+      totalMinor: sql<number>`sum(${orderLines.totalMinor})`,
+    })
+      .from(orderLines)
+      .innerJoin(orders, and(eq(orders.id, orderLines.orderId), eq(orders.siteId, siteId)))
+      .where(and(eq(orderLines.siteId, siteId), paid, gte(orders.paidAt, since), lt(orders.paidAt, now.toISOString())))
+      .groupBy(orderLines.kind, orderLines.refId, orderLines.name, orders.currency)
+      .orderBy(sql`sum(${orderLines.quantity}) desc`, sql`sum(${orderLines.totalMinor}) desc`)
+      .limit(10),
+  ])
+  const currencies = [...new Set([...current, ...previous].map(r => r.currency))]
+  const totals = currencies.map((currency) => {
+    const c = current.find(r => r.currency === currency)
+    const p = previous.find(r => r.currency === currency)
+    const count = Number(c?.orders ?? 0)
+    const gross = Number(c?.grossMinor ?? 0)
+    const refunded = Number(c?.refundedMinor ?? 0)
+    return {
+      currency,
+      orders: count,
+      grossMinor: gross,
+      refundedMinor: refunded,
+      netMinor: gross - refunded,
+      averageMinor: count ? Math.round(gross / count) : 0,
+      previousNetMinor: Number(p?.grossMinor ?? 0) - Number(p?.refundedMinor ?? 0),
+      previousOrders: Number(p?.orders ?? 0),
+    }
+  }).sort((a, b) => b.orders - a.orders)
+  return {
+    days,
+    totals,
+    bestSellers: sellers.map(s => ({ ...s, quantity: Number(s.quantity), totalMinor: Number(s.totalMinor) })),
+  }
 }
 
 /** The most orders one CSV export holds. */
