@@ -65,8 +65,30 @@ async function load() {
   }
 }
 
-watch(() => cart.loaded.value, (ready) => {
-  if (ready) load()
+// Back from Stripe's page without paying (its back link brings them here with ?back=1): close
+// that checkout so what's in it goes back on sale now rather than in half an hour.
+const route = useRoute()
+async function closeReturnedCheckout() {
+  if (!import.meta.client || !route.query.back) return
+  const previous = previousCheckout()
+  if (!previous) return
+  try {
+    const { result } = await $fetch<{ result: 'closed' | 'paid' | 'nothing' }, string>('/api/public/shop', { method: 'POST', body: { action: 'close', ...previous } })
+    if (result === 'paid') {
+      await navigateTo({ path: '/checkout/thanks', query: { order: previous.orderId, token: previous.token } })
+      return
+    }
+    if (result === 'closed') sessionStorage.removeItem(PREVIOUS_KEY)
+  }
+  catch {
+    // The stock waits for the checkout's own time limit instead.
+  }
+}
+
+watch(() => cart.loaded.value, async (ready) => {
+  if (!ready) return
+  await closeReturnedCheckout()
+  await load()
 }, { immediate: true })
 
 let timer: ReturnType<typeof setTimeout> | undefined
