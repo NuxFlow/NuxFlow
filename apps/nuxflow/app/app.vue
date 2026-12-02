@@ -43,9 +43,17 @@ useHead({
     // Arabic, Hebrew, Persian and Urdu read right to left.
     dir: computed(() => (RTL_LANGUAGES.has(pageLocale.value.split('-')[0]!) && !isAdminRoute.value ? 'rtl' : undefined)),
   },
+  // A site's own favicon (Settings → Appearance), else NuxFlow's (public/): only one set,
+  // so a browser never picks NuxFlow's over the site's.
   link: computed(() => {
     const url = siteInfo.value?.faviconUrl
-    if (!url) return []
+    if (!url) {
+      return [
+        { rel: 'icon', href: '/favicon.ico', sizes: '32x32' },
+        { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' },
+        { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' },
+      ]
+    }
     const type = url.endsWith('.svg') ? 'image/svg+xml'
       : url.endsWith('.ico') ? 'image/x-icon'
       : 'image/png'

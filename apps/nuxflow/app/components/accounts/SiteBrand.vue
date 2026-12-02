@@ -17,6 +17,8 @@ defineProps<{ site: SiteBranding | null; fallbackIcon?: string; heading: string;
       class="mx-auto mb-4 h-12 max-w-[200px] object-contain"
       referrerpolicy="no-referrer"
     >
+    <!-- No site: the accounts origin or NuxFlow's own sign-in, so NuxFlow's own mark. -->
+    <NuxflowLogo v-else-if="!site && !fallbackIcon" variant="mark" class="mx-auto h-12 w-auto mb-4" />
     <div
       v-else
       class="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-primary-500 mb-4 shadow-lg shadow-primary-500/30"

@@ -103,9 +103,7 @@ async function complete() {
   <div class="space-y-8">
     <!-- Logo + Title -->
     <div class="text-center">
-      <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-primary-500 mb-4">
-        <UIcon name="i-lucide-layers" class="w-6 h-6 text-white" />
-      </div>
+      <NuxflowLogo variant="mark" class="mx-auto h-12 w-auto mb-4" />
       <h1 class="text-2xl font-bold text-gray-900 dark:text-white">Welcome to NuxFlow</h1>
       <p class="mt-1 text-sm text-gray-500">Let's get your site ready in a few steps</p>
     </div>
