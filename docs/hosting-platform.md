@@ -48,6 +48,8 @@ With hosting platform mode enabled, customers can sign up, pay, and receive a si
 5. In Stripe, configure the **Customer portal** (allow card updates, cancelling, and switching between your plans). In **Billing → Revenue recovery → Retries**: if all retries fail, **Pause the subscription**, and when the invoice that caused the pause is paid, **Resume the subscription**.
 6. In **Super Admin → Plans**, give each public plan a monthly and/or yearly price, optional free trial days, and tick **Offer on the sign-up page**.
 
+> **Tip — keep the control plane D1 clean:** If you are running a hosting business, create a member pool early (e.g. `pnpm pool:create main --from <wrangler-config>`) and set **Sign-ups get their site in** on your public plans so customer sites live in their own D1 database, separate from sign-in and billing. See [Keeping customer sites apart from sign-in and billing](./pools.md#keeping-customer-sites-apart-from-sign-in-and-billing).
+
 **Sign-up guards** (under **Super Admin → Platform → Customer sign-up**):
 - **Accept new sign-ups:** Pause new customer sign-ups without affecting existing sites or billing.
 - **Terms of service link:** Requires customers to tick agreement before Stripe Checkout (recorded in checkout metadata).
