@@ -28,7 +28,7 @@ const email = ref('')
 const phone = ref('')
 const note = ref('')
 const website = ref('')
-const turnstileToken = ref('')
+const { token: turnstileToken, widget: turnstileWidget, reset: resetTurnstile } = useTurnstileWidget()
 const sending = ref(false)
 const errorMessage = ref('')
 const result = ref<'pending' | 'confirmed' | null>(null)
@@ -143,6 +143,7 @@ async function submit() {
   }
   finally {
     sending.value = false
+    resetTurnstile()
   }
 }
 </script>
@@ -237,7 +238,7 @@ async function submit() {
             <label :for="`${uid}-website`">Website</label>
             <input :id="`${uid}-website`" v-model="website" type="text" name="website" tabindex="-1" autocomplete="off">
           </div>
-          <NuxtTurnstile v-if="site?.turnstileSiteKey" v-model="turnstileToken" :site-key="site.turnstileSiteKey" />
+          <NuxtTurnstile v-if="site?.turnstileSiteKey" ref="turnstileWidget" v-model="turnstileToken" :site-key="site.turnstileSiteKey" />
           <p v-if="paid && !free.service.canPayByCard" class="text-sm text-amber-700 dark:text-amber-400">Online payment isn't available right now, so this can't be booked here.</p>
           <p v-if="errorMessage" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ errorMessage }}</p>
           <UButton type="submit" :loading="sending" :disabled="paid && !free.service.canPayByCard">

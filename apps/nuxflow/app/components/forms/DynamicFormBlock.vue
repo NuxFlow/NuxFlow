@@ -119,7 +119,7 @@ function next() {
 const { data: _siteData } = usePublicSite()
 const turnstileSiteKey = computed(() => _siteData.value?.turnstileSiteKey ?? '')
 const hasTurnstile = computed(() => Boolean(turnstileSiteKey.value))
-const turnstileToken = ref('')
+const { token: turnstileToken, widget: turnstileWidget, reset: resetTurnstile } = useTurnstileWidget()
 
 const containerStyle = computed(() => {
   return {
@@ -133,7 +133,7 @@ function resetForm() {
   const next: Record<string, unknown> = {}
   for (const f of fields.value) next[f.name] = defaultValueFor(f)
   values.value = next
-  turnstileToken.value = ''
+  resetTurnstile()
   stepIndex.value = 0
   stepError.value = ''
 }
@@ -188,6 +188,7 @@ async function submit() {
     toast.add({ title: msg, color: 'error' })
   } finally {
     loading.value = false
+    resetTurnstile()
   }
 }
 </script>
@@ -243,7 +244,7 @@ async function submit() {
 
         <p v-if="stepError" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ stepError }}</p>
 
-        <NuxtTurnstile v-if="hasTurnstile && isLastStep" v-model="turnstileToken" :site-key="turnstileSiteKey" />
+        <NuxtTurnstile v-if="hasTurnstile && isLastStep" ref="turnstileWidget" v-model="turnstileToken" :site-key="turnstileSiteKey" />
 
         <div class="flex gap-3">
           <UButton v-if="stepIndex > 0" type="button" variant="outline" color="neutral" icon="i-lucide-arrow-left" @click="goTo(stepIndex - 1)">

@@ -23,7 +23,7 @@ import { checkContentDates, contentDateFields } from './content-dates'
 import { contentPageFields } from './content-seo-fields'
 import { checkFieldValues, fieldDefsForType } from './content-type-fields'
 import { defaultProductInput, loadProduct, planProductSave, productInputSchema } from './products'
-import { deleteShopFiles } from './shop-downloads'
+import { activeDownloadsProblem, deleteShopFiles } from './shop-downloads'
 import { makePageVideosPrivate } from './stream'
 import { assertDemoAllowsContent } from './demo-mode'
 import { inlineImageProblem } from './inline-images'
@@ -894,6 +894,8 @@ async function deleteContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (await hasPaidUpcomingBookings(ctx.db, ctx.siteId, id)) {
     return textResult('Error: This event has paid bookings still to come. Cancel its dates from the attendee list first, so people get their money back.')
   }
+  const downloadsProblem = await activeDownloadsProblem(ctx.event, { productId: id }, 'delete it')
+  if (downloadsProblem) return textResult(`Error: ${downloadsProblem}`)
 
   const [termIds, existingProduct] = await Promise.all([
     getContentTermIds(ctx.db, id),

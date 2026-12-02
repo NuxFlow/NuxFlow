@@ -199,12 +199,14 @@ export async function listOrderCustomers(event: H3Event, search?: string) {
     lastOrderAt: string
   }>()
   for (const r of rows) {
-    const key = r.email.trim().toLowerCase()
+    // Per currency too: a shop that changed currency can't add pence to cents.
+    const email = r.email.trim().toLowerCase()
+    const key = `${email}|${r.currency}`
     const when = r.paidAt ?? r.createdAt
     const net = Math.max(0, r.totalMinor - r.refundedMinor)
     const existing = byEmail.get(key)
     if (!existing) {
-      byEmail.set(key, { email: key, name: r.name, orderCount: 1, totalMinor: net, currency: r.currency, lastOrderAt: when })
+      byEmail.set(key, { email, name: r.name, orderCount: 1, totalMinor: net, currency: r.currency, lastOrderAt: when })
     } else {
       existing.orderCount++
       existing.totalMinor += net

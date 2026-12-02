@@ -41,6 +41,8 @@ export interface BasketQuote {
   /** The returns-policy page to agree to, when the shop has one. */
   returnsPath: string | null
   paymentsReady: boolean
+  /** Why this basket can't be paid for by card: it's free, or under the payment provider's smallest charge. Null when it can. */
+  belowMinimum: string | null
 }
 
 export type OrderStatus = 'pending' | 'paid' | 'partially_refunded' | 'refunded' | 'expired' | 'cancelled'

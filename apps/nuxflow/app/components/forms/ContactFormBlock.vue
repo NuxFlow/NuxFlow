@@ -34,6 +34,7 @@ const form = reactive({
   consent: false,
   turnstileToken: '',
 })
+const turnstileWidget = ref<{ reset: () => void } | null>(null)
 
 const loading = ref(false)
 const submitted = ref(false)
@@ -74,6 +75,9 @@ async function submit() {
     toast.add({ title: msg, color: 'error' })
   } finally {
     loading.value = false
+    // A token works once: the next attempt needs a fresh one.
+    form.turnstileToken = ''
+    turnstileWidget.value?.reset()
   }
 }
 </script>
@@ -114,7 +118,7 @@ async function submit() {
           <UTextarea v-model="form.message" placeholder="Your message…" :rows="5" class="w-full" required />
         </UFormField>
 
-        <NuxtTurnstile v-if="hasTurnstile" v-model="form.turnstileToken" :site-key="turnstileSiteKey" />
+        <NuxtTurnstile v-if="hasTurnstile" ref="turnstileWidget" v-model="form.turnstileToken" :site-key="turnstileSiteKey" />
 
         <label v-if="requireConsent" class="flex items-start gap-2 text-xs cursor-pointer opacity-90">
           <input v-model="form.consent" type="checkbox" class="mt-0.5 rounded" required>

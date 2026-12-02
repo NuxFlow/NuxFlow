@@ -23,7 +23,7 @@ const email = ref('')
 const name = ref('')
 // Honeypot — hidden from people and screen readers; see subscribe.post.ts.
 const website = ref('')
-const turnstileToken = ref('')
+const { token: turnstileToken, widget: turnstileWidget, reset: resetTurnstile } = useTurnstileWidget()
 const loading = ref(false)
 const errorMessage = ref('')
 const result = ref<{ status: 'pending' | 'subscribed'; reward: SignupReward | null } | null>(null)
@@ -53,6 +53,7 @@ async function submit() {
   }
   finally {
     loading.value = false
+    resetTurnstile()
   }
 }
 
@@ -114,7 +115,7 @@ function rememberSubscribed() {
         <label :for="`${uid}-website`">Website</label>
         <input :id="`${uid}-website`" v-model="website" type="text" name="website" tabindex="-1" autocomplete="off">
       </div>
-      <NuxtTurnstile v-if="turnstileSiteKey" v-model="turnstileToken" :site-key="turnstileSiteKey" />
+      <NuxtTurnstile v-if="turnstileSiteKey" ref="turnstileWidget" v-model="turnstileToken" :site-key="turnstileSiteKey" />
       <p v-if="errorMessage" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ errorMessage }}</p>
       <p v-if="settings.consentText || site?.cookieBanner?.policyUrl" class="text-xs opacity-70">
         {{ settings.consentText }}

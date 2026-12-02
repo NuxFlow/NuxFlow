@@ -5,7 +5,7 @@ import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { getContentItemOrThrow } from '../../../utils/content-queries'
 import { contentItems, productVariants } from '@nuxflow/db/schema'
 import { and, eq, isNotNull } from 'drizzle-orm'
-import { deleteShopFiles } from '../../../utils/shop-downloads'
+import { activeDownloadsProblem, deleteShopFiles } from '../../../utils/shop-downloads'
 import { scopedById } from '../../../utils/db-helpers'
 import { purgeContentCache } from '../../../utils/edge-cache'
 import { getContentTermIds, getTermRefsWithAncestors } from '../../../utils/taxonomy'
@@ -33,6 +33,9 @@ export default defineEventHandler(async (event) => {
   if (await hasPaidUpcomingBookings(db, siteId, id)) {
     throw conflict('This event has paid bookings still to come. Cancel its dates from the attendee list first, so people get their money back.')
   }
+  // A product's downloads are served from its files, which go with it.
+  const downloadsProblem = await activeDownloadsProblem(event, { productId: id }, 'delete it')
+  if (downloadsProblem) throw conflict(downloadsProblem, { code: 'active_downloads' })
   const termRefs = await getTermRefsWithAncestors(db, siteId, await getContentTermIds(db, id))
   // Its translations are versions of this page and go with it (left behind, each was served
   // at its own raw slug, like /about-es, with nothing linking it to the deleted original).
