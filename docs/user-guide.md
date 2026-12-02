@@ -450,7 +450,7 @@ Afterwards they get a receipt by email, with a link to their order. That link sh
 Card payments only, as with paid bookings. Stripe needs the `checkout.session.expired` and `charge.refunded` webhook events as well as `checkout.session.completed` (see the [Payments Setup Guide](./payments-setup.md)).
 
 ### Orders
-**Sales → Orders** (admins only) lists everything people have paid for on your site in one place: shop orders, paid bookings, class passes, and memberships bought in one go. A shop order shows where to post it and how often each download has been used. Subscriptions aren't orders; they stay under **Memberships**.
+**Sales → Orders** (admins, and editors if you turn on **Editors can handle orders** in Admin → Shop) lists everything people have paid for on your site in one place: shop orders, paid bookings, class passes, and memberships bought in one go. A shop order shows where to post it and how often each download has been used. Subscriptions aren't orders; they stay under **Memberships**.
 
 - **Sales** (the default view) shows paid orders, including refunded ones. **Everything** also shows checkouts people started and didn't finish. Unfinished ones are cleared away after 90 days; paid orders are always kept.
 - Search by name, email or order number (`1042` or `#1042`).
@@ -462,6 +462,8 @@ Card payments only, as with paid bookings. Stripe needs the `checkout.session.ex
 - Open an order to see what was bought, the total, tax, and any refunds.
 - **Refund** gives back all of what's left, or part of it. A part refund only returns money. A full refund also ends what was bought: the booking is cancelled and its place freed, a class pass stops, or one-time membership access ends.
 - Refunds made anywhere are shown: from here, from cancelling a booking, from **Refund unused sessions**, or in Stripe's dashboard.
+
+**Editors can handle orders** (Admin → Shop, off to start with) is for whoever packs and posts without being a full admin: editors can then open Orders, see customers' names and addresses, mark orders sent, print packing slips, resend receipts and download the CSV. Refunds and the Summary stay with admins.
 
 Orders hold names and email addresses, so mention them in your privacy policy. Erasing someone's details from an attendee list or a pass leaves their orders, which are your record of the sale.
 

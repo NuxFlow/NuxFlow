@@ -58,6 +58,8 @@ export interface ShopSettings {
   discountCodes: boolean
   /** Stripe's payment page asks for a phone number (it's then required), kept on the order. */
   askPhone: boolean
+  /** Editors can open Admin → Orders: mark orders sent, print packing slips, resend receipts, export. Refunds and the sales summary stay with admins. */
+  editorsHandleOrders: boolean
   /** Tell the team when a variant's tracked stock falls to this many or fewer. 0: never. */
   lowStockAt: number
   /** Stripe's payment page has an optional note box (a gift message, delivery instructions), kept on the order. */
@@ -102,6 +104,7 @@ export const DEFAULT_SHOP_SETTINGS: ShopSettings = {
   askPhone: false,
   askNote: false,
   lowStockAt: 3,
+  editorsHandleOrders: false,
   noteLabel: 'Gift message or delivery note',
   receiptName: '',
   receiptAddress: '',

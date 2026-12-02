@@ -28,6 +28,7 @@ const form = reactive({
   askPhone: false,
   askNote: false,
   lowStockAt: 3,
+  editorsHandleOrders: false,
   noteLabel: 'Gift message or delivery note',
   receiptName: '',
   receiptAddress: '',
@@ -62,6 +63,7 @@ watch(() => data.value?.settings, (s) => {
     askPhone: s.askPhone,
     askNote: s.askNote,
     lowStockAt: s.lowStockAt,
+    editorsHandleOrders: s.editorsHandleOrders,
     noteLabel: s.noteLabel,
     receiptName: s.receiptName,
     receiptAddress: s.receiptAddress,
@@ -110,6 +112,7 @@ async function saveSettings() {
       askPhone: form.askPhone,
       askNote: form.askNote,
       lowStockAt: Math.max(0, Math.round(Number(form.lowStockAt) || 0)),
+      editorsHandleOrders: form.editorsHandleOrders,
       noteLabel: form.noteLabel.trim() || 'Gift message or delivery note',
       receiptName: form.receiptName.trim(),
       receiptAddress: form.receiptAddress.trim(),
@@ -231,6 +234,11 @@ async function saveSettings() {
           <h2 class="font-semibold pt-2">Stock</h2>
           <UFormField label="Tell me when stock falls to" hint="Admins get a notification (and an email, unless they've turned it off in their account) when an order takes a product to this many or fewer, and when it sells out. 0 turns it off.">
             <UInput v-model.number="form.lowStockAt" type="number" min="0" max="100000" class="w-32" />
+          </UFormField>
+
+          <h2 class="font-semibold pt-2">Orders</h2>
+          <UFormField hint="For whoever packs and posts. Editors can then open Orders, see customers' names and addresses, mark orders sent, print packing slips, resend receipts and download the CSV. Refunds and the sales summary stay with admins.">
+            <USwitch v-model="form.editorsHandleOrders" label="Editors can handle orders" />
           </UFormField>
 
           <h2 class="font-semibold pt-2">On receipts</h2>
