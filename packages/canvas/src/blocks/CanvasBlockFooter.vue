@@ -128,7 +128,13 @@ const wrapperStyle = computed(() => {
       <div class="footer-bottom">
         <div class="copyright">{{ displayCopyright }}</div>
         <div class="attribution">
-          <UIcon name="i-lucide-zap" mode="svg" class="attribution-icon" />
+          <!-- The NuxFlow mark (small version, docs/brand/nuxflow-mark-small.svg). -->
+          <svg class="attribution-icon" viewBox="0 0 64 64" fill="currentColor" aria-hidden="true">
+            <polygon points="47.38,0.5 64,0.5 57.32,17.5 40.7,17.5" />
+            <polygon points="15.71,23.5 32.34,23.5 25.66,40.5 9.04,40.5" />
+            <polygon points="38.34,23.5 54.96,23.5 48.29,40.5 31.66,40.5" />
+            <polygon points="6.68,46.5 23.3,46.5 16.63,63.5 0,63.5" />
+          </svg>
           Built on NuxFlow CMS
         </div>
       </div>
@@ -265,7 +271,8 @@ const wrapperStyle = computed(() => {
 .attribution-icon {
   width: 0.75rem;
   height: 0.75rem;
-  color: #00dc82;
+  /* NuxFlow indigo, mid shade so it reads on light and dark footers alike. */
+  color: #6366f1;
 }
 
 @media (min-width: 768px) {
