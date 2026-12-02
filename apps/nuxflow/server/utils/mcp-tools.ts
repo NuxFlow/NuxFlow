@@ -12,7 +12,7 @@ import { hasPaidUpcomingBookings, reconcileBookings } from './event-rsvp'
 import { scopedById } from './db-helpers'
 import { writeAuditLog } from './audit'
 import { semanticSearch, upsertContentEmbedding, deleteContentEmbedding } from './embeddings'
-import { searchIndex } from './search'
+import { searchIndex, syncSearchIndex } from './search'
 import { purgeContentCache } from './edge-cache'
 import { waitUntil } from './cf-env'
 import { itemPublicPath } from './public-page'
@@ -22,7 +22,10 @@ import { queueContentPublishedPush } from './push-content'
 import { checkContentDates, contentDateFields } from './content-dates'
 import { contentPageFields } from './content-seo-fields'
 import { checkFieldValues, fieldDefsForType } from './content-type-fields'
-import { defaultProductInput, planProductSave, productInputSchema } from './products'
+import { defaultProductInput, loadProduct, planProductSave, productInputSchema } from './products'
+import { deleteShopFiles } from './shop-downloads'
+import { makePageVideosPrivate } from './stream'
+import { assertDemoAllowsContent } from './demo-mode'
 import { inlineImageProblem } from './inline-images'
 import { getSiteInfo } from './site-info'
 import { PAGE_PASSWORD_MAX_LENGTH, resolvePageSettings, settingsForEditor } from './page-password'
@@ -481,6 +484,9 @@ async function listContent(args: unknown, ctx: McpToolContext): Promise<McpToolR
 }
 
 async function listContentTypes(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  if (!apiKeyRoleAtLeast(ctx.apiKeyRole, 'author')) {
+    return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to list content types.`)
+  }
   const parsed = listContentTypesArgsSchema.safeParse(args ?? {})
   if (!parsed.success) {
     return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
@@ -575,6 +581,24 @@ async function syncAfterContentWrite(
       })
     : deleteContentEmbedding(ctx.event, itemId))
   const item = after ?? before!
+  if (after) {
+    await syncSearchIndex(ctx.db, {
+      id: after.id,
+      siteId: ctx.siteId,
+      title: after.title,
+      content: after.content,
+      excerpt: after.excerpt,
+      seoDescription: after.seoDescription,
+      status: after.status,
+      visibility: after.visibility,
+    })
+    await makePageVideosPrivate(
+      ctx.event,
+      ctx.siteId,
+      { content: after.content, visibility: after.visibility },
+      apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor') ? undefined : { onlyUploadedBy: ctx.apiKeyUserId },
+    )
+  }
   queueContentHook(ctx.event, ctx.siteId, before, after, item)
   if (before && after) waitUntil(ctx.event, notifyReviewChange(ctx.event, ctx.siteId, before, after, ctx.apiKeyUserId))
   queueContentPublishedPush(ctx.event, ctx.siteId, before, after, item)
@@ -592,7 +616,10 @@ function buildSettingsPatch(
     else next.featuredImage = input.featuredImage
   }
   if (input.access !== undefined) next.access = input.access
-  if (input.tierIds !== undefined) next.tierIds = input.tierIds
+  if (input.tierIds !== undefined) {
+    delete next.tierIds
+    if (input.tierIds.length > 0) next.access = `tier:${input.tierIds[0]}`
+  }
   return next
 }
 
@@ -610,6 +637,7 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to publish content.`)
   }
   const contentVal = parsed.data.content ?? ''
+  assertDemoAllowsContent(ctx.event, contentVal)
   const typeSlug = parsed.data.type || 'page'
 
   const type = await getContentTypeBySlug(ctx.db, ctx.siteId, typeSlug)
@@ -734,7 +762,10 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     if (slugProblem) return textResult(`Error: ${slugProblem}.`)
     updates.slug = parsedUpdate.data.slug
   }
-  if (parsedUpdate.data.content !== undefined) updates.content = parsedUpdate.data.content
+  if (parsedUpdate.data.content !== undefined) {
+    assertDemoAllowsContent(ctx.event, parsedUpdate.data.content)
+    updates.content = parsedUpdate.data.content
+  }
   if (parsedUpdate.data.status !== undefined) {
     if (!AUTHOR_SETTABLE_STATUSES.has(parsedUpdate.data.status) && !apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
       return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to publish, schedule, or archive content.`)
@@ -791,10 +822,17 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     if (value !== undefined) Object.assign(updates, { [key]: value })
   }
 
-  // Product options/variants update
-  const productPlan = parsedUpdate.data.product
-    ? await planProductSave(ctx.event, ctx.db, ctx.siteId, id, parsedUpdate.data.product)
-    : null
+  // Product options/variants update (only on non-translation product items)
+  let productPlan: Awaited<ReturnType<typeof planProductSave>> | null = null
+  if (parsedUpdate.data.product && !existing.sourceItemId) {
+    const itemType = await ctx.db.query.contentTypes.findFirst({
+      where: and(eq(contentTypes.id, existing.typeId), eq(contentTypes.siteId, ctx.siteId)),
+      columns: { slug: true },
+    })
+    if (itemType?.slug === 'product') {
+      productPlan = await planProductSave(ctx.event, ctx.db, ctx.siteId, id, parsedUpdate.data.product)
+    }
+  }
 
   const updateStmt = ctx.db.update(contentItems)
     .set(updates)
@@ -849,13 +887,24 @@ async function deleteContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     return textResult(`Error: Role "${ctx.apiKeyRole}" may only update its own draft or in-review content.`)
   }
 
+  if (existing.slug === 'home' && !existing.sourceItemId) {
+    return textResult('Error: Cannot delete the homepage.')
+  }
+
   if (await hasPaidUpcomingBookings(ctx.db, ctx.siteId, id)) {
     return textResult('Error: This event has paid bookings still to come. Cancel its dates from the attendee list first, so people get their money back.')
   }
 
-  const termIds = await getContentTermIds(ctx.db, id)
+  const [termIds, existingProduct] = await Promise.all([
+    getContentTermIds(ctx.db, id),
+    loadProduct(ctx.db, ctx.siteId, id),
+  ])
+  const downloadKeys = existingProduct.variants.map(v => v.fileKey).filter((k): k is string => Boolean(k))
+  await ctx.db.delete(contentItems)
+    .where(and(eq(contentItems.siteId, ctx.siteId), eq(contentItems.sourceItemId, id)))
   await ctx.db.delete(contentItems)
     .where(scopedById(contentItems.id, id, contentItems.siteId, ctx.siteId))
+  if (downloadKeys.length) await deleteShopFiles(ctx.event, downloadKeys)
 
   await writeAuditLog(ctx.event, ctx.apiKeyUserId, {
     action: 'delete',
@@ -870,6 +919,7 @@ async function deleteContent(args: unknown, ctx: McpToolContext): Promise<McpToo
 }
 
 async function getSiteSettings(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  if (!apiKeyRoleAtLeast(ctx.apiKeyRole, 'admin')) return textResult('Error: Only an API key belonging to an admin can read site settings.')
   const parsed = getSiteSettingsArgsSchema.safeParse(args ?? {})
   if (!parsed.success) return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
   const rows = await readAssistantSettings(ctx.event, ctx.siteId)

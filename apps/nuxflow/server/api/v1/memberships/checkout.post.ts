@@ -1,7 +1,7 @@
 import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { subscriptions } from '@nuxflow/db/schema'
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { useDb } from '../../../utils/db'
 import { assertSameHostReturnUrl } from '../../../utils/validate'
@@ -67,10 +67,25 @@ export default defineEventHandler(async (event) => {
       eq(subscriptions.siteId, siteId),
       eq(subscriptions.userId, userId),
       inArray(subscriptions.status, ['active', 'trialing']),
+      or(isNull(subscriptions.currentPeriodEnd), sql`datetime(${subscriptions.currentPeriodEnd}) > datetime('now')`),
     ),
   })
-  if (existingActiveSub && existingActiveSub.tierId !== tier.id) {
+  const existingIsFree = existingActiveSub
+    ? existingActiveSub.providerSubscriptionId.startsWith('free_') && !existingActiveSub.providerSubscriptionId.startsWith('free_once_')
+    : false
+  const existingIsOneTime = existingActiveSub
+    ? existingActiveSub.providerSubscriptionId.startsWith('free_once_')
+    : false
+  // Block duplicate recurring paid subscriptions, but allow upgrading from a free or
+  // one-time membership (free rows are cancelled cleanly; one-time memberships have no
+  // recurring billing portal to change plan in).
+  if (existingActiveSub && existingActiveSub.tierId !== tier.id && !existingIsFree && !existingIsOneTime) {
     throw conflict('You already have an active membership subscription. Manage or cancel it from your account page before subscribing to a different plan.')
+  }
+  if (existingActiveSub && existingActiveSub.tierId !== tier.id && existingIsFree && tier.price === 0) {
+    await db.update(subscriptions)
+      .set({ status: 'cancelled', cancelledAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
+      .where(and(eq(subscriptions.id, existingActiveSub.id), eq(subscriptions.siteId, siteId)))
   }
 
   // If the tier is free (price = 0), activate the subscription locally immediately.

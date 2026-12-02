@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import type { BatchItem } from 'drizzle-orm/batch'
-import { contentRevisions, contentItems, taxonomyTerms } from '@nuxflow/db/schema'
+import { contentRevisions, contentItems, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
 import { useDb } from '../../../../../../utils/db'
 import { requireRole } from '../../../../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../../../../utils/audit'
@@ -13,6 +13,7 @@ import { purgeContentCache } from '../../../../../../utils/edge-cache'
 import { itemPublicPath } from '../../../../../../utils/public-page'
 import { waitUntil } from '../../../../../../utils/cf-env'
 import { upsertContentEmbedding } from '../../../../../../utils/embeddings'
+import { makePageVideosPrivate } from '../../../../../../utils/stream'
 import { indexablePathsForItems, submitToIndexNow } from '../../../../../../utils/indexnow'
 import { queueContentHook } from '../../../../../../utils/plugin-hooks'
 import { requireSiteId } from '../../../../../../utils/site-context'
@@ -80,9 +81,10 @@ export default defineEventHandler(async (event) => {
       if (snap.termIds.length === 0) {
         restoredTermIds = []
       } else {
-        // Only re-attach terms that still exist (deleted terms are skipped gracefully).
+        // Only re-attach terms that still exist on this site (deleted terms are skipped gracefully).
         const validRows = await db.select({ id: taxonomyTerms.id })
           .from(taxonomyTerms)
+          .innerJoin(taxonomies, and(eq(taxonomies.id, taxonomyTerms.taxonomyId), eq(taxonomies.siteId, siteId)))
           .where(inArray(taxonomyTerms.id, snap.termIds))
         restoredTermIds = validRows.map(r => r.id)
       }
@@ -151,7 +153,7 @@ export default defineEventHandler(async (event) => {
         .then(paths => submitToIndexNow(db, siteId, paths))
         .catch(err => console.error('[indexnow] Revision restore notification failed:', err)))
     }
-    if (revision.title !== existing.title || nextExcerpt !== existing.excerpt || nextSeoDescription !== existing.seoDescription) {
+    if (nextVisibility !== existing.visibility || revision.title !== existing.title || nextExcerpt !== existing.excerpt || nextSeoDescription !== existing.seoDescription) {
       waitUntil(event, upsertContentEmbedding(event, {
         contentItemId: id,
         siteId,
@@ -163,6 +165,7 @@ export default defineEventHandler(async (event) => {
       }))
     }
   }
+  await makePageVideosPrivate(event, siteId, { content: revision.content, visibility: nextVisibility })
 
   const state = { status: existing.status, visibility: nextVisibility }
   queueContentHook(event, siteId, { status: existing.status, visibility: existing.visibility }, state, {

@@ -332,6 +332,56 @@ describe('LemonSqueezy webhooks', () => {
     expect(sub!.status).toBe('active')
     expect(sub!.tierId).toBe(lsTierId)
   })
+
+  it('keeps access active with cancelAtPeriodEnd and uses ends_at when subscription_cancelled has a future ends_at', async () => {
+    const lsSubId = 'ls_sub_001'
+    const futureEnd = new Date(Date.now() + 7 * 86_400_000).toISOString()
+    mockLsVerify.mockResolvedValueOnce(true)
+    mockLsGetSubscription.mockResolvedValueOnce({
+      id: lsSubId,
+      attributes: {
+        status: 'cancelled',
+        customer_id: 999,
+        variant_id: 42,
+        renews_at: null,
+        ends_at: futureEnd,
+      },
+    })
+
+    const rawBody = JSON.stringify({
+      meta: {
+        event_name: 'subscription_cancelled',
+        custom_data: { user_id: userId, site_id: SITE },
+      },
+      data: {
+        id: lsSubId,
+        attributes: {
+          status: 'cancelled',
+          customer_id: 999,
+          variant_id: 42,
+          renews_at: null,
+          ends_at: futureEnd,
+        },
+      },
+    })
+
+    const result = await (handler as HandlerFn)(
+      mkEvent('lemonsqueezy', rawBody, { 'x-signature': 'valid' }),
+    ) as { received: boolean }
+    expect(result.received).toBe(true)
+
+    const db = getCurrentTestDb()
+    const sub = await db.query.subscriptions.findFirst({
+      where: and(
+        eq(subscriptions.providerSubscriptionId, lsSubId),
+        eq(subscriptions.provider, 'lemonsqueezy'),
+      ),
+    })
+    expect(sub).toBeDefined()
+    expect(sub!.status).toBe('active')
+    expect(sub!.cancelAtPeriodEnd).toBe(true)
+    expect(sub!.currentPeriodEnd).toBe(futureEnd)
+  })
 })
 
 // ── Paddle webhooks ───────────────────────────────────────────────────────────

@@ -223,10 +223,16 @@ export function toPublicProduct(itemId: string, loaded: { product: ProductRow | 
 
 /** Live stock for a product page (which is cached whole), without saying how many are left unless few are. */
 export async function liveStock(db: Db, siteId: string, itemId: string): Promise<{ id: string; state: StockState; message: string }[]> {
-  const variants = await db.query.productVariants.findMany({
-    where: and(eq(productVariants.contentItemId, itemId), eq(productVariants.siteId, siteId), eq(productVariants.isActive, true)),
-    columns: { id: true, stock: true, kind: true },
-  })
+  const variants = await db.select({ id: productVariants.id, stock: productVariants.stock, kind: productVariants.kind })
+    .from(productVariants)
+    .innerJoin(contentItems, and(eq(contentItems.id, productVariants.contentItemId), eq(contentItems.siteId, siteId)))
+    .where(and(
+      eq(productVariants.contentItemId, itemId),
+      eq(productVariants.siteId, siteId),
+      eq(productVariants.isActive, true),
+      eq(contentItems.status, 'published'),
+      eq(contentItems.visibility, 'public'),
+    ))
   return variants.map(v => ({ id: v.id, state: v.kind === 'digital' ? 'in_stock' : stockState(v.stock), message: stockMessage(v.stock, v.kind) }))
 }
 

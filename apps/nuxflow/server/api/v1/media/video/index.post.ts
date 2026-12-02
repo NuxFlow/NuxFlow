@@ -1,6 +1,6 @@
 import { defineEventHandler } from 'h3'
 import { useDb } from '../../../../utils/db'
-import { requireRole } from '../../../../utils/permissions'
+import { requireRole, roleAtLeast } from '../../../../utils/permissions'
 import { videoAssets } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import { buildAuditLogInsert, batchWithAudit } from '../../../../utils/audit'
@@ -20,7 +20,7 @@ const bodySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'author')
+  const { userId, role } = await requireRole(event, 'author')
   const siteId = requireSiteId(event)
 
   const body = await parseBody(event, bodySchema)
@@ -35,6 +35,9 @@ export default defineEventHandler(async (event) => {
     where: and(eq(videoAssets.siteId, siteId), eq(videoAssets.cloudflareStreamId, uid)),
   })
   if (existing) {
+    if (!roleAtLeast(role, 'editor') && existing.uploadedBy !== userId) {
+      forbidden('Only an editor can update someone else\'s video')
+    }
     const existingAccount = await streamAccountFor(event, existing.streamAccount)
     if (!existingAccount) streamNotConfigured()
     const details = await getStreamVideo(existingAccount, uid)

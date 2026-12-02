@@ -2,7 +2,7 @@ import { defineEventHandler, getRouterParam } from 'h3'
 import { desc, eq, sql } from 'drizzle-orm'
 import { contentRevisions, users, type RevisionKind } from '@nuxflow/db/schema'
 import { useDb } from '../../../../utils/db'
-import { requireAuth } from '../../../../utils/permissions'
+import { requireAuth, roleAtLeast } from '../../../../utils/permissions'
 import { getContentItemOrThrow } from '../../../../utils/content-queries'
 import { requireSiteId } from '../../../../utils/site-context'
 import type { RevisionSummary } from '../../../../../shared/lib/editor-types'
@@ -11,7 +11,8 @@ import type { RevisionSummary } from '../../../../../shared/lib/editor-types'
 const MAX_REVISIONS_RETURNED = 50
 
 export default defineEventHandler(async (event) => {
-  await requireAuth(event)
+  const { role } = await requireAuth(event)
+  const includeEmail = roleAtLeast(role, 'admin')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const id = getRouterParam(event, 'id')!
@@ -45,7 +46,7 @@ export default defineEventHandler(async (event) => {
     createdAt: r.createdAt,
     authorId: r.authorId,
     authorName: r.authorName ?? null,
-    authorEmail: r.authorEmail ?? null,
+    authorEmail: includeEmail ? (r.authorEmail ?? null) : null,
   }))
 
   return { revisions }

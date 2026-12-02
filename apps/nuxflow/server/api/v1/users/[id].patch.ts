@@ -2,14 +2,16 @@ import { defineEventHandler, getRouterParam } from 'h3'
 import { requireSiteId } from '../../../utils/site-context'
 import { z } from 'zod'
 import { useDb } from '../../../utils/db'
-import { userSiteRoles, siteInvitations } from '@nuxflow/db/schema'
+import { apiKeys, userSiteRoles, siteInvitations, users } from '@nuxflow/db/schema'
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { ASSIGNABLE_ROLES } from '@nuxflow/db/roles'
-import { requireRole, getUserSiteRole, assertNotSelfTarget, assertTargetNotSuperAdmin } from '../../../utils/permissions'
+import { ASSIGNABLE_ROLES, SELF_SERVE_ROLES, type Role } from '@nuxflow/db/roles'
+import { requireRole, getUserSiteRole, assertNotSelfTarget, assertTargetNotSuperAdmin, allowedApiKeyScopesForRole } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { clearCachedRole } from '../../../utils/role-cache'
 import { alertRoleChanged } from '../../../utils/security-alerts'
 import { assertWithinPlan, limitForRole } from '../../../utils/hosting-plans'
+import { isUnclaimedAccount, sendSetPasswordEmail } from '../../../utils/user-provisioning'
+import { pendingInvitationInsert } from '../../../utils/invitations'
 
 const bodySchema = z.object({
   role: z.enum(ASSIGNABLE_ROLES).optional(),
@@ -60,10 +62,53 @@ export default defineEventHandler(async (event) => {
     // Moving someone between member and team uses up a place in the other limit.
     if (limitForRole(existing.role) !== limitForRole(body.role)) await assertWithinPlan(event, limitForRole(body.role))
 
+    // Promoting an unclaimed self-serve account (e.g. someone who pre-registered via
+    // public registration with an unverified email) must not grant staff access directly;
+    // issue a pending invitation so only the mailbox owner can claim the role.
+    const isSelfServe = (SELF_SERVE_ROLES as readonly string[]).includes(existing.role)
+    const isTargetStaff = !(SELF_SERVE_ROLES as readonly string[]).includes(body.role)
+    if (isSelfServe && isTargetStaff) {
+      const targetUser = await db.query.users.findFirst({ where: eq(users.id, targetId), columns: { email: true, emailVerified: true } })
+      if (targetUser && await isUnclaimedAccount(db, targetId, Boolean(targetUser.emailVerified))) {
+        await batchWithAudit(db, [
+          pendingInvitationInsert(db, { siteId, userId: targetId, role: body.role, invitedBy: userId }),
+        ], buildAuditLogInsert(event, userId, {
+          action: 'invite',
+          resource: 'user_invitation',
+          resourceId: targetId,
+          before: { role: existing.role },
+          after: { role: body.role, pending: true },
+        }))
+        await sendSetPasswordEmail(event, targetUser.email.toLowerCase(), siteId)
+        return { success: true, pendingInvitation: true }
+      }
+    }
+
     const roleUpdate = db
       .update(userSiteRoles)
       .set({ role: body.role })
       .where(and(eq(userSiteRoles.userId, targetId), eq(userSiteRoles.siteId, siteId)))
+
+    const allowedScopes = new Set(allowedApiKeyScopesForRole(body.role as Role))
+    const keyWrites = []
+    if (allowedScopes.size === 0) {
+      keyWrites.push(db.delete(apiKeys).where(and(eq(apiKeys.userId, targetId), eq(apiKeys.siteId, siteId))))
+    } else {
+      const existingKeys = await db.query.apiKeys.findMany({
+        where: and(eq(apiKeys.userId, targetId), eq(apiKeys.siteId, siteId)),
+        columns: { id: true, scopes: true },
+      })
+      for (const k of existingKeys) {
+        const filtered = (k.scopes ?? []).filter(s => allowedScopes.has(s as never))
+        if (filtered.length !== (k.scopes ?? []).length) {
+          keyWrites.push(
+            filtered.length === 0
+              ? db.delete(apiKeys).where(and(eq(apiKeys.id, k.id), eq(apiKeys.siteId, siteId)))
+              : db.update(apiKeys).set({ scopes: filtered }).where(and(eq(apiKeys.id, k.id), eq(apiKeys.siteId, siteId))),
+          )
+        }
+      }
+    }
 
     const auditInsert = buildAuditLogInsert(event, userId, {
       action: 'update',
@@ -72,7 +117,7 @@ export default defineEventHandler(async (event) => {
       before: { role: existing.role },
       after: { role: body.role },
     })
-    await batchWithAudit(db, [roleUpdate], auditInsert)
+    await batchWithAudit(db, [roleUpdate, ...keyWrites], auditInsert)
     clearCachedRole(targetId, siteId)
     if (existing.role !== body.role) alertRoleChanged(event, targetId, existing.role, body.role)
   }

@@ -6,6 +6,7 @@ import type { Db } from './db'
 import { getCachedRole, setCachedRole } from './role-cache'
 import { hasStrongAuth, isStaff2faRequired } from './two-factor-policy'
 import { isTeamRole, roleAtLeast, type Role } from '@nuxflow/db/roles'
+import { requireControlPlane } from './control-plane'
 
 export { isTeamRole, roleAtLeast, type Role }
 
@@ -154,7 +155,10 @@ export async function requireRoleOrApiKey(event: H3Event, minimum: Role, scope: 
 
   if (!hasApiKeyScope(event, scope)) throw forbidden(`This API key doesn't have the ${scope} permission`)
   const role = event.context.apiKeyRole
-  if (!role || !roleAtLeast(role, minimum)) throw forbidden()
+  if (!role || !isTeamRole(role) || !roleAtLeast(role, minimum)) throw forbidden()
+  if (await isStaff2faRequired(event, role) && !(await hasStrongAuth(useDb(event), apiKeyUserId))) {
+    throw forbidden('This site requires two-step sign-in or a passkey for staff. Set one up in your account settings.', { code: 'STAFF_2FA_REQUIRED' })
+  }
   return { userId: apiKeyUserId, role }
 }
 
@@ -230,11 +234,15 @@ export async function isSuperAdminOnSite(db: Db, userId: string, siteId: string 
  * explicitly holds super_admin (normally the primary site created by the first install).
  */
 export async function requireSuperAdmin(event: H3Event): Promise<{ userId: string }> {
+  requireControlPlane(event)
   const session = await requireSession(event)
   const db = useDb(event)
 
   if (!(await isSuperAdminOnSite(db, session.user.id, event.context.siteId ?? undefined))) {
     throw forbidden('Super admin required')
+  }
+  if (await isStaff2faRequired(event, 'super_admin') && !(await hasStrongAuth(db, session.user.id))) {
+    throw forbidden('This site requires two-step sign-in or a passkey for staff. Set one up in your account settings.', { code: 'STAFF_2FA_REQUIRED' })
   }
   return { userId: session.user.id }
 }

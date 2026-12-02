@@ -1,6 +1,6 @@
 import { defineEventHandler, getRouterParam } from 'h3'
 import { requireSiteId } from '../../../../utils/site-context'
-import { useReplicaDb } from '../../../../utils/db'
+import { useDb, useReplicaDb } from '../../../../utils/db'
 import { requireRole } from '../../../../utils/permissions'
 import { getContentItemOrThrow } from '../../../../utils/content-queries'
 import { checkContentAccess } from '../../../../utils/content-access'
@@ -20,7 +20,9 @@ export default defineEventHandler(async (event) => {
   // global, so a role on another site counts for nothing here.)
   const canModerate = await requireRole(event, 'editor').then(() => true, () => false)
 
-  const item = await getContentItemOrThrow(db, siteId, itemId, 'Content item not found', {
+  // Read the item's gate fields from the primary DB so replica lag cannot briefly expose
+  // comments on a newly gated or unpublished page.
+  const item = await getContentItemOrThrow(useDb(event), siteId, itemId, 'Content item not found', {
     status: true, visibility: true, settings: true, sourceItemId: true,
   })
 

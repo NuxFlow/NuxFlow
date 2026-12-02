@@ -38,6 +38,7 @@ export function useUserSession() {
     if (onSiteDomain) await $fetch('/api/v1/auth/sign-out', { method: 'POST' })
     else await useAuthClient().signOut()
     user.value = null
+    useAdminAccessState().value = undefined
   }
 
   /** Signs out, then leaves for the sign-in page (or the home page under central sign-in, where a site has none). */

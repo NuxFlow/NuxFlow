@@ -10,6 +10,7 @@ import { getContentItemOrThrow } from '../../../../utils/content-queries'
 import { getCommentByIdOrThrow } from '../../../../utils/resource-queries'
 import { buildAuditLogInsert, batchWithAudit } from '../../../../utils/audit'
 import { getUserSiteRole, roleAtLeast, type Role } from '../../../../utils/permissions'
+import { hasStrongAuth, isStaff2faRequired } from '../../../../utils/two-factor-policy'
 import { checkContentAccess } from '../../../../utils/content-access'
 import { waitUntil } from '../../../../utils/cf-env'
 import { moderateText } from '../../../../utils/moderation'
@@ -88,8 +89,12 @@ export default defineEventHandler(async (event) => {
   }
   // Only people who can read the page may join its discussion — same members/tier gate as
   // the page itself (and the comments list, content/[id]/comments.get.ts).
-  const isStaff = Boolean(roleRow && roleAtLeast(roleRow.role as Role, 'author'))
-  if (!isStaff && await checkContentAccess(event, { id: item.id, sourceItemId: item.sourceItemId, visibility: item.visibility, settings: item.settings as Record<string, unknown> | null }, siteId)) {
+  const staffRole = roleRow && roleAtLeast(roleRow.role as Role, 'author') ? (roleRow.role as Role) : null
+  const isStaff = Boolean(
+    staffRole
+    && (!(await isStaff2faRequired(event, staffRole)) || (session?.user?.id && await hasStrongAuth(db, session.user.id))),
+  )
+  if (item.visibility === 'private' || (!isStaff && await checkContentAccess(event, { id: item.id, sourceItemId: item.sourceItemId, visibility: item.visibility, settings: item.settings as Record<string, unknown> | null }, siteId))) {
     throw forbidden('Comments are not open on this item')
   }
 

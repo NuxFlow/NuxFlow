@@ -17,7 +17,9 @@ const props = defineProps<{
   video: VideoAsset | null
   saving: boolean
   deleting: boolean
+  canEdit?: boolean
 }>()
+const editable = computed(() => props.canEdit !== false)
 
 const emit = defineEmits<{
   save: []
@@ -132,14 +134,14 @@ async function removeCaption(lang: string) {
         </div>
 
         <UFormField label="Video Title">
-          <UInput v-model="editTitle" placeholder="Enter a descriptive title..." class="w-full" />
+          <UInput v-model="editTitle" :disabled="!editable" placeholder="Enter a descriptive title..." class="w-full" />
         </UFormField>
 
         <UFormField label="Custom thumbnail" help="Optional poster image shown in the library. Leave blank for Stream's default frame.">
           <div class="flex gap-2">
-            <UInput v-model="editThumbnailUrl" placeholder="https://… or choose from Media Library" class="flex-1" />
-            <UButton size="sm" variant="outline" icon="i-lucide-image" @click="showThumbPicker = true">Library</UButton>
-            <UButton v-if="editThumbnailUrl" size="sm" variant="ghost" color="neutral" icon="i-lucide-x" aria-label="Clear thumbnail" @click="editThumbnailUrl = ''" />
+            <UInput v-model="editThumbnailUrl" :disabled="!editable" placeholder="https://… or choose from Media Library" class="flex-1" />
+            <UButton v-if="editable" size="sm" variant="outline" icon="i-lucide-image" @click="showThumbPicker = true">Library</UButton>
+            <UButton v-if="editable && editThumbnailUrl" size="sm" variant="ghost" color="neutral" icon="i-lucide-x" aria-label="Clear thumbnail" @click="editThumbnailUrl = ''" />
           </div>
         </UFormField>
 
@@ -147,14 +149,14 @@ async function removeCaption(lang: string) {
           label="Private video"
           help="Plays only on this site's own pages, for visitors who can see that page — a copied or forwarded link won't play. Videos on password-protected and members-only pages are made private automatically."
         >
-          <USwitch v-model="editPrivate" />
+          <USwitch v-model="editPrivate" :disabled="!editable" />
         </UFormField>
 
         <!-- Captions (WebVTT) -->
         <div v-if="video?.status === 'ready'" class="pt-3 border-t border-gray-100 dark:border-gray-800 space-y-2">
           <div class="flex items-center justify-between">
             <span class="text-sm font-medium text-gray-900 dark:text-white">Captions (.vtt)</span>
-            <div class="flex items-center gap-1.5">
+            <div v-if="editable" class="flex items-center gap-1.5">
               <UInput v-model="captionLang" size="xs" class="w-16" placeholder="en" aria-label="Caption language code" title="BCP-47 language code (e.g. en, es, fr)" />
               <UButton size="xs" variant="outline" icon="i-lucide-subtitles" :loading="uploadingCaption" @click="captionInput?.click()">
                 Upload .vtt
@@ -171,6 +173,7 @@ async function removeCaption(lang: string) {
                 <span class="text-gray-400 ml-1">({{ track.language }})</span>
               </span>
               <UButton
+                v-if="editable"
                 size="xs"
                 variant="ghost"
                 color="error"
@@ -187,6 +190,7 @@ async function removeCaption(lang: string) {
     <template #footer>
       <div class="flex justify-between w-full">
         <UButton
+          v-if="editable"
           color="error"
           variant="ghost"
           icon="i-lucide-trash-2"
@@ -195,9 +199,10 @@ async function removeCaption(lang: string) {
         >
           Delete Permanently
         </UButton>
+        <div v-else />
         <div class="flex gap-2">
-          <UButton variant="ghost" @click="open = false">Cancel</UButton>
-          <UButton :loading="saving" color="primary" @click="emit('save')">Save changes</UButton>
+          <UButton variant="ghost" @click="open = false">{{ editable ? 'Cancel' : 'Close' }}</UButton>
+          <UButton v-if="editable" :loading="saving" color="primary" @click="emit('save')">Save changes</UButton>
         </div>
       </div>
     </template>

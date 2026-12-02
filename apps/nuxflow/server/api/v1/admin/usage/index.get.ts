@@ -1,6 +1,7 @@
 import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { requireSuperAdmin } from '../../../../utils/permissions'
+import { requireControlPlane } from '../../../../utils/control-plane'
 import { requireHostingPlatform } from '../../../../utils/hosting-platform'
 import { parseQuery } from '../../../../utils/validate'
 import { monthlyUsageEverywhere } from '../../../../utils/usage-report'
@@ -16,6 +17,7 @@ const querySchema = z.object({
  * (utils/usage-report.ts). Pools that can't be reached are named in `unreachablePools`.
  */
 export default defineEventHandler(async (event) => {
+  requireControlPlane(event)
   await requireSuperAdmin(event)
   await requireHostingPlatform(event)
   const { month = utcDay().slice(0, 7) } = parseQuery(event, querySchema)

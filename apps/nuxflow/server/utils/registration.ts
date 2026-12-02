@@ -9,6 +9,8 @@ import { eventForSite } from './site-info'
 import { getOrCreateBetterAuth } from './better-auth'
 import { assertWithinPlan } from './hosting-plans'
 import { recordMemberJoined } from './member-joined'
+import { findSiteForAccounts, joinSiteAsMember } from './accounts-sites'
+import { isAccountsHost } from './accounts-origin'
 
 /** A site's own "Allow public registration" setting (Settings → General). */
 export async function isPublicRegistrationOpen(event: H3Event, siteId: string): Promise<boolean> {
@@ -30,6 +32,27 @@ export async function registerAccountForSite(
   siteId: string,
   input: { name: string; email: string; password: string },
 ): Promise<void> {
+  if (isAccountsHost(event)) {
+    const found = await findSiteForAccounts(event, siteId, null)
+    if (found?.poolId) {
+      if (!found.site.allowRegistration) {
+        throw forbidden('Public registration is not enabled for this site')
+      }
+      const userId = await createPasswordAccount(event, input, `/login?${new URLSearchParams({ verified: '1', site: siteId })}`)
+      if (!userId) return
+      await joinSiteAsMember(event, found, {
+        id: userId,
+        name: input.name,
+        email: input.email.toLowerCase(),
+        emailVerified: false,
+        image: null,
+        twoFactorEnabled: false,
+        hasPasskey: false,
+      })
+      return
+    }
+  }
+
   if (!(await isPublicRegistrationOpen(event, siteId))) {
     throw forbidden('Public registration is not enabled for this site')
   }

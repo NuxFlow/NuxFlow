@@ -34,6 +34,10 @@ export default defineEventHandler(async (event) => {
     throw notFound('No active subscription found')
   }
 
+  const oneTime = sub.providerSubscriptionId.startsWith('free_once_')
+  if (oneTime) {
+    throw badRequest('One-time memberships cannot be cancelled here')
+  }
   const isFree = sub.providerSubscriptionId.startsWith('free_')
 
   if (isFree) {

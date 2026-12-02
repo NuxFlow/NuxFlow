@@ -1,12 +1,13 @@
 import { defineEventHandler, getRouterParam } from 'h3'
-import { and, asc, desc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq, gt } from 'drizzle-orm'
 import { hostingSubscriptions, sessions, users, userSiteRoles } from '@nuxflow/db/schema'
 import { useDb } from '../../../../../utils/db'
 import { requireSuperAdmin } from '../../../../../utils/permissions'
+import { getAuthSession } from '../../../../../utils/auth'
 import { findSite } from '../../../../../utils/pool-sites'
 import { issueSiteAuthCode, siteOriginForDomain } from '../../../../../utils/site-auth'
 import { writeAuditLog } from '../../../../../utils/audit'
-import { forbidden, notFound } from '../../../../../utils/response'
+import { forbidden, notFound, unauthorized } from '../../../../../utils/response'
 
 /**
  * Mints a single-use, 60-second sign-in link for a super admin to open a customer site's
@@ -61,12 +62,25 @@ export default defineEventHandler(async (event) => {
 
   // Bind the impersonated site session to the operator's real `sessions` row so FK constraints
   // hold and signing out of the operator's session immediately revokes the impersonation too.
-  const operatorSession = await db.query.sessions.findFirst({
-    where: eq(sessions.userId, actorUserId),
+  const now = new Date().toISOString()
+  const activeSession = await getAuthSession(event).catch(() => null)
+  const sessionObj = activeSession?.session as { id?: string; parentSessionId?: string } | undefined
+  const candidateId = sessionObj?.parentSessionId ?? sessionObj?.id
+  const matchedSession = candidateId
+    ? await db.query.sessions.findFirst({
+        where: and(eq(sessions.id, candidateId), eq(sessions.userId, actorUserId), gt(sessions.expiresAt, now)),
+        columns: { id: true },
+      })
+    : null
+  const operatorSession = matchedSession ?? await db.query.sessions.findFirst({
+    where: and(eq(sessions.userId, actorUserId), gt(sessions.expiresAt, now)),
     orderBy: [desc(sessions.createdAt)],
     columns: { id: true },
   })
-  const parentSessionId = operatorSession?.id ?? `impersonate:${actorUserId}`
+  if (!operatorSession) {
+    throw unauthorized('No active operator session found to bind impersonation')
+  }
+  const parentSessionId = operatorSession.id
 
   const redirectUri = `impersonate:${site.domain}`
   const code = await issueSiteAuthCode(event, {

@@ -37,9 +37,9 @@ const HEX_COLOR = /^#[0-9a-f]{3,8}$/i
  * or custom code, which is the whole point of signing in somewhere else. Null for an
  * unknown or suspended site.
  */
-async function localSiteBranding(event: H3Event, siteId: string): Promise<SiteBranding | null> {
+async function localSiteBranding(event: H3Event, siteId: string, opts?: { allowSuspended?: boolean }): Promise<SiteBranding | null> {
   const site = await getSiteInfo(event, siteId)
-  if (!site || site.status === 'suspended' || !isServedCopy(site.moveState)) return null
+  if (!site || (!opts?.allowSuspended && site.status === 'suspended') || !isServedCopy(site.moveState)) return null
   const rows = await useDb(event).query.siteSettings.findMany({
     where: and(eq(siteSettings.siteId, siteId), inArray(siteSettings.key, ['appearance.logo_url', 'theme.primary_color', 'auth.allow_public_registration'])),
     columns: { key: true, value: true },
@@ -69,7 +69,8 @@ async function localSiteBranding(event: H3Event, siteId: string): Promise<SiteBr
  * reached.
  */
 export async function findSiteForAccounts(event: H3Event, siteId: string, userId: string | null): Promise<AccountsSite | null> {
-  const local = await localSiteBranding(event, siteId)
+  const isSuper = userId ? await hasSuperAdminRole(useDb(event), userId) : false
+  const local = await localSiteBranding(event, siteId, { allowSuspended: isSuper })
   if (local) {
     const role = userId ? (await getUserSiteRole(useDb(event), userId, siteId))?.role ?? null : null
     return { site: local, role, poolId: null }

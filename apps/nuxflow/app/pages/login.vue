@@ -76,6 +76,7 @@ function carry(path: string): string {
   const params = new URLSearchParams()
   if (siteId.value) params.set('site', siteId.value)
   if (isAccountsHost && typeof route.query.next === 'string') params.set('next', route.query.next)
+  if (!isAccountsHost && typeof route.query.redirect === 'string') params.set('redirect', route.query.redirect)
   const qs = params.toString()
   return qs ? `${path}?${qs}` : path
 }

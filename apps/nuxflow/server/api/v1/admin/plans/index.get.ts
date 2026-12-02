@@ -3,6 +3,7 @@ import { and, asc, count, isNotNull, isNull, or, inArray } from 'drizzle-orm'
 import { hostingPlans, sites } from '@nuxflow/db/schema'
 import { useDb } from '../../../../utils/db'
 import { requireSuperAdmin } from '../../../../utils/permissions'
+import { requireControlPlane } from '../../../../utils/control-plane'
 import { requireHostingPlatform } from '../../../../utils/hosting-platform'
 import { callPool, poolBindings } from '../../../../utils/pools'
 import type { AdminHostingPlan } from '../../../../../shared/lib/super-admin-types'
@@ -13,6 +14,7 @@ import type { AdminHostingPlan } from '../../../../../shared/lib/super-admin-typ
  * answer is named in `unreachablePools`, so the page can say the counts are short.
  */
 export default defineEventHandler(async (event) => {
+  requireControlPlane(event)
   await requireSuperAdmin(event)
   await requireHostingPlatform(event)
   const db = useDb(event)

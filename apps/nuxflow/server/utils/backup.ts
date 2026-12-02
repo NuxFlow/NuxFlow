@@ -20,6 +20,7 @@ import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './backup-rest
 import { restoreSite, restoreSettings } from './backup-restore/restore-site'
 import { restoreTaxonomies, restoreTaxonomyContentTypes } from './backup-restore/restore-taxonomies'
 import { restoreContent } from './backup-restore/restore-content'
+import { makePageVideosPrivate } from './stream'
 import { restoreMenus } from './backup-restore/restore-menus'
 import { restoreForms } from './backup-restore/restore-forms'
 import { restoreThemes } from './backup-restore/restore-themes'
@@ -67,6 +68,11 @@ export async function applyBackup(
 
   const termIdBySlugPath = await restoreTaxonomies(db, siteId, backup, opts, result)
   const written = await restoreContent(db, siteId, backup, opts, result, termIdBySlugPath)
+  for (const item of backup.content ?? []) {
+    if (written.has(item.slug) && item.visibility !== 'public') {
+      await makePageVideosPrivate(event, siteId, { content: item.content, visibility: item.visibility })
+    }
+  }
   // After content: that's where a backup's custom content types get created.
   await restoreTaxonomyContentTypes(db, siteId, backup, opts)
 

@@ -1,5 +1,6 @@
 import type { H3Event } from 'h3'
 import { sql } from 'drizzle-orm'
+import { useDb } from './db'
 import { getClientIp } from './client-ip'
 import { httpError } from './response'
 

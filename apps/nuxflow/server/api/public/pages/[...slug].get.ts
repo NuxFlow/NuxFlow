@@ -64,7 +64,8 @@ export default defineEventHandler(async (event) => {
     return { ...response, robots: 'noindex,nofollow' }
   }
 
-  const page = await findPublishedPage(db, siteId, actualSlug, requestedLocale)
+  const primaryDb = useDb(event)
+  const page = await findPublishedPage(primaryDb, siteId, actualSlug, requestedLocale)
 
   if (!page) {
     const referer = getHeader(event, 'referer')
@@ -72,7 +73,26 @@ export default defineEventHandler(async (event) => {
     throw notFound()
   }
 
-  const gate = await checkContentAccess(event, { id: page.id, sourceItemId: page.sourceItemId, visibility: page.visibility, settings: page.settings as Record<string, unknown> | null }, siteId)
+  // If this is a translation whose source item is more restrictive (e.g. legacy rows
+  // before source-to-translation sync), enforce the source item's gate as well.
+  let gateTarget = { id: page.id, sourceItemId: page.sourceItemId, visibility: page.visibility, settings: page.settings as Record<string, unknown> | null }
+  if (page.sourceItemId) {
+    const sourceGate = await primaryDb.query.contentItems.findFirst({
+      where: and(eq(contentItems.id, page.sourceItemId), eq(contentItems.siteId, siteId)),
+      columns: { visibility: true, settings: true },
+    })
+    if (sourceGate && sourceGate.visibility !== 'public' && page.visibility === 'public') {
+      gateTarget = { id: page.id, sourceItemId: page.sourceItemId, visibility: sourceGate.visibility, settings: sourceGate.settings as Record<string, unknown> | null }
+    }
+  }
+
+  const gate = await checkContentAccess(event, gateTarget, siteId)
+  // Private pages are never accessible via the public API — return 404 without leaking existence.
+  if (gate?.blocked && gate.reason === 'private') {
+    setHeader(event, 'Cache-Control', 'private, no-store')
+    setHeader(event, 'X-Robots-Tag', 'noindex, nofollow')
+    throw notFound()
+  }
   // Password-protected page (client gallery): 401 with just enough to render the password
   // form — never the content. Never cached or indexed.
   if (gate?.blocked && gate.reason === 'password') {
@@ -81,6 +101,8 @@ export default defineEventHandler(async (event) => {
     throw unauthorized('This page is password protected', { passwordRequired: true, title: page.title })
   }
   if (gate?.blocked) {
+    setHeader(event, 'Cache-Control', 'private, no-store')
+    setHeader(event, 'X-Robots-Tag', 'noindex, nofollow')
     // While the site has paused new memberships, say so on the paywall rather than
     // offering a Subscribe button that the checkout would then refuse.
     const paused = await resolveBooleanSetting(event, 'payments.signups_disabled')
@@ -96,18 +118,18 @@ export default defineEventHandler(async (event) => {
   // requester's session/subscription, not just the URL), so they must never be shared via
   // the edge cache — gating is always evaluated fresh above, on every request, before the
   // cache is ever consulted. Only genuinely public pages are eligible for the edge cache below.
-  const isGated = page.visibility === 'members' || page.visibility === 'password'
+  const isGated = gateTarget.visibility === 'members' || gateTarget.visibility === 'password'
   if (isGated) {
     setHeader(event, 'Cache-Control', 'private, no-store')
-    if (page.visibility === 'password') {
+    if (gateTarget.visibility === 'password') {
       setHeader(event, 'X-Robots-Tag', 'noindex, nofollow')
-      return { ...(await assemblePageResponse(db, page, siteId)), robots: 'noindex,nofollow' }
+      return { ...(await assemblePageResponse(primaryDb, page, siteId)), robots: 'noindex,nofollow' }
     }
-    return assemblePageResponse(db, page, siteId)
+    return assemblePageResponse(primaryDb, page, siteId)
   }
 
   setHeader(event, 'Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400')
-  return withEdgeCache(event, 3600, () => assemblePageResponse(db, page, siteId))
+  return withEdgeCache(event, 3600, () => assemblePageResponse(primaryDb, page, siteId))
 })
 
 async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string): Promise<PublicPage> {
@@ -117,7 +139,8 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
   // Video blocks: each Stream video marked private or public (the block fetches a signed
   // link for a private one), and every public video described for VideoObject structured
   // data. Both depend only on the stored content and library, so they're fine to edge-cache.
-  const hasVideo = hasVideoBlocks(page.content)
+  const expandedContent = await resolveGlobalBlocks(db, siteId, page.content)
+  const hasVideo = hasVideoBlocks(expandedContent)
   const sourceId = page.sourceItemId || page.id
   const [type, authorUser, sourcePageResolved, siblings, site, seo, ownTerms, content, videos, commentSettings] = await Promise.all([
     page.typeId
@@ -134,12 +157,14 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
       : Promise.resolve(null),
     // Scoped to this site and to published items: this feeds the public language switcher,
     // so it must never reveal the slug of another tenant's item or of an unpublished one.
+    // A public translation must also never inherit metadata from a gated/private source.
     page.sourceItemId
       ? db.query.contentItems.findFirst({
           where: and(
             eq(contentItems.id, page.sourceItemId),
             eq(contentItems.siteId, siteId),
             eq(contentItems.status, 'published'),
+            ...(page.visibility === 'public' ? [eq(contentItems.visibility, 'public')] : []),
           ),
           columns: { locale: true, slug: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRsvpEnabled: true, eventRecurrence: true, eventPrice: true, eventCurrency: true, fields: true, settings: true, ogImage: true },
         })
@@ -155,13 +180,11 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { locale: true, timezone: true } }),
     getSeoSettings(db, siteId),
     getPublicItemTerms(db, siteId, page.id),
-    (hasVideo ? markPrivateVideos(db, siteId, page.content) : Promise.resolve(page.content))
-      // Expand any synced global blocks first so their galleries & images get full enrichment.
-      .then(c => resolveGlobalBlocks(db, siteId, c))
+    (hasVideo ? markPrivateVideos(db, siteId, expandedContent) : Promise.resolve(expandedContent))
       // Gallery blocks with "Show camera details" get each photo's EXIF line (never stored).
       .then(c => addGalleryCameraDetails(db, siteId, c)),
     hasVideo
-      ? describePageVideos(db, siteId, page.content, {
+      ? describePageVideos(db, siteId, expandedContent, {
           title: page.title,
           description: page.seoDescription || page.excerpt,
           publishedAt: page.publishedAt,

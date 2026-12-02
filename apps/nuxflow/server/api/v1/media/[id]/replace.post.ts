@@ -2,7 +2,7 @@ import { defineEventHandler, getHeader, getRouterParam, readFormData } from 'h3'
 import { ulid } from 'ulid'
 import { media } from '@nuxflow/db/schema'
 import { useDb } from '../../../../utils/db'
-import { requireRole, roleAtLeast } from '../../../../utils/permissions'
+import { requireRole } from '../../../../utils/permissions'
 import { getMediaByIdOrThrow } from '../../../../utils/resource-queries'
 import { requireSiteId } from '../../../../utils/site-context'
 import { scopedById } from '../../../../utils/db-helpers'
@@ -22,7 +22,7 @@ import { extractVariantFiles, uploadMediaVariants } from '../../../../utils/medi
 import { isSiteStorageKey } from '../../../../utils/media-providers/storage-delete'
 
 export default defineEventHandler(async (event) => {
-  const { userId, role } = await requireRole(event, 'author')
+  const { userId } = await requireRole(event, 'editor')
   const siteId = requireSiteId(event)
   const id = getRouterParam(event, 'id')!
   const db = useDb(event)
@@ -33,9 +33,6 @@ export default defineEventHandler(async (event) => {
   }
 
   const existing = await getMediaByIdOrThrow(db, siteId, id)
-  if (!roleAtLeast(role, 'editor') && existing.uploadedBy !== userId) {
-    forbidden('Only an editor can replace files someone else uploaded')
-  }
 
   let provider = await getActiveProvider(event)
   const formData = await readFormData(event)

@@ -32,9 +32,14 @@ export async function getAuthSession(event: H3Event) {
   // because getting there means building (or rebuilding, every 5 minutes per isolate) the
   // whole Better Auth instance: several D1 reads plus its setup, which every anonymous
   // server render paid through app/middleware/01.session.global.ts's session check.
-  if (!hasBetterAuthSessionCookie(event)) return null
-  const auth = await getOrCreateBetterAuth(event)
-  return auth.api.getSession({ headers: event.headers })
+  if (hasBetterAuthSessionCookie(event)) {
+    const auth = await getOrCreateBetterAuth(event)
+    const session = await auth.api.getSession({ headers: event.headers })
+    if (session) return session
+  }
+  // Same-origin operator impersonation sets the host-only site-session cookie without a
+  // Better Auth cookie; fall back to it when present.
+  return getSiteSession(event)
 }
 
 // Better Auth's session cookie: `better-auth.session_token`, with a `__Secure-` prefix on

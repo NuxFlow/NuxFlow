@@ -25,8 +25,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   // Members (public sign-up, memberships) aren't the site's team: the admin API refuses
   // them everywhere, so send them to their own account page rather than a broken admin.
-  if (!isTeamRole(access.role) && !access.isSuperAdmin) {
+  if (access.role === 'member' && !access.isSuperAdmin) {
     return navigateTo('/account', { external: true })
+  }
+  // Signed-in users with no role on this site get the forbidden ("no access to this site") screen.
+  if (!isTeamRole(access.role) && !access.isSuperAdmin) {
+    return navigateTo('/admin/forbidden')
   }
 
   const rule = findNavRule(to.path)

@@ -85,13 +85,12 @@ export async function priceBasket(db: Db, siteId: string, lines: readonly Basket
   return lines.map((line) => {
     const row = rows.find(r => r.variantId === line.variantId)
     const quantity = Math.min(MAX_LINE_QUANTITY, Math.max(1, Math.floor(line.quantity)))
-    if (!row) {
+    if (!row || row.status !== 'published' || row.visibility !== 'public' || !row.isActive) {
       return { variantId: line.variantId, productId: '', title: 'This item', label: '', path: '/', image: null, unitMinor: 0, quantity, isDigital: false, stock: 0, problem: 'This isn\'t on sale any more.' }
     }
     const isDigital = row.kind === 'digital'
     let problem: string | null = null
-    if (row.status !== 'published' || row.visibility !== 'public' || !row.isActive) problem = 'This isn\'t on sale any more.'
-    else if (isDigital && !row.fileKey) problem = 'This download isn\'t ready yet.'
+    if (isDigital && !row.fileKey) problem = 'This download isn\'t ready yet.'
     else if (!isDigital && row.stock !== null && row.stock < quantity) problem = row.stock <= 0 ? 'Sold out.' : `Only ${row.stock} left.`
     return {
       variantId: row.variantId,

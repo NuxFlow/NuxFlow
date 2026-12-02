@@ -18,6 +18,9 @@ export default defineEventHandler(async (event) => {
     .where(and(eq(canvasTemplates.id, id), eq(canvasTemplates.siteId, siteId)))
     .limit(1)
   if (!existing) throw notFound('Template not found')
+  if (existing.kind === 'global' && !roleAtLeast(role, 'editor')) {
+    forbidden('Only an editor can delete global synced blocks')
+  }
   if (!roleAtLeast(role, 'editor') && existing.createdBy !== userId) {
     forbidden('Only an editor can delete templates created by someone else')
   }

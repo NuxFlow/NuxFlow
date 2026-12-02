@@ -31,6 +31,7 @@ export default defineEventHandler(async (event) => {
   const body = await parseBody(event, bodySchema)
 
   const message = await getEmailMessageOrThrow(db, siteId, id)
+  if (message.contentItemId) notFound('Message not found')
   if (body.assignedToUserId) {
     await assertValidAssignee(db, siteId, body.assignedToUserId)
   }

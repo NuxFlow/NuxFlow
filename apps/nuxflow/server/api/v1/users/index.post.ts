@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
     const since = emailLogTimestamp()
     // In a member pool the control plane sends it and reports back (user-provisioning.ts).
     const emailDelivery = await sendSetPasswordEmail(event, body.email.toLowerCase(), siteId)
-      ?? await lastEmailOutcome(event, siteId, body.email, since)
+      ?? await lastEmailOutcome(event, siteId, body.email.toLowerCase(), since)
     return created(event, { id: newUserId, name: body.name, email: body.email, role: body.role, pending: true, emailDelivery })
   }
 
@@ -110,6 +110,6 @@ export default defineEventHandler(async (event) => {
     }).catch(err => console.error('[invite] Email delivery failed:', err))
   }
 
-  const emailDelivery = sentElsewhere ?? await lastEmailOutcome(event, siteId, body.email, since)
+  const emailDelivery = sentElsewhere ?? await lastEmailOutcome(event, siteId, body.email.toLowerCase(), since)
   return created(event, { id: newUserId, name: body.name, email: body.email, role: body.role, emailDelivery })
 })

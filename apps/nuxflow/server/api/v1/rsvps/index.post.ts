@@ -11,6 +11,7 @@ import { purgeContentCache } from '../../../utils/edge-cache'
 import { addRsvpByOrganiser, cancelEventDate, getRsvpEvent, slotOf } from '../../../utils/event-rsvp'
 import { sendTemplatedEmail } from '../../../utils/email-template'
 import { siteNotificationEmail } from '../../../utils/notify'
+import { rateLimit } from '../../../utils/rate-limit'
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
 
@@ -63,6 +64,7 @@ export default defineEventHandler(async (event) => {
   }
 
   if (body.action === 'email-attendees') {
+    await rateLimit(event, { limit: 10, windowMs: 60 * 60_000, keyPrefix: 'event-email-attendees' })
     const statuses: ('confirmed' | 'waitlist')[] = body.includeWaitlist ? ['confirmed', 'waitlist'] : ['confirmed']
     const rows = await db.select({ email: eventRsvps.email })
       .from(eventRsvps)

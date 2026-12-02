@@ -1,8 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { H3Event } from 'h3'
-import { rateLimit } from '../../server/utils/rate-limit'
 
 // --- mocks set up before any module import ---
+
+const { mockGet } = vi.hoisted(() => ({ mockGet: vi.fn() }))
+
+vi.mock('../../server/utils/db', () => ({
+  useDb: () => ({ get: mockGet }),
+}))
 
 ;(globalThis as Record<string, unknown>).createError = (opts: { statusCode?: number; message?: string; data?: unknown }) => {
   const err = new Error(opts.message ?? 'Error') as Error & { statusCode: number; data: unknown }
@@ -12,12 +17,7 @@ import { rateLimit } from '../../server/utils/rate-limit'
 }
 ;(globalThis as Record<string, unknown>).getHeader = (_: unknown, __: string): string | null => null
 
-// rate-limit.ts now does a single atomic `db.get(sql\`INSERT ... ON CONFLICT ... RETURNING\`)`
-// call instead of a separate read-then-write — mock just that one entry point.
-// NOTE: useDb in rate-limit.ts is a Nuxt auto-import (not an explicit named import),
-// so we must set it on globalThis rather than using vi.mock.
-const mockGet = vi.fn()
-;(globalThis as Record<string, unknown>).useDb = () => ({ get: mockGet })
+const { rateLimit } = await import('../../server/utils/rate-limit')
 
 function mkEvent(ip = '127.0.0.1') {
   return {

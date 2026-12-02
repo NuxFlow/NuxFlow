@@ -4,6 +4,7 @@
 // your data, deleting the account. Nothing here is specific to one site.
 import type { AccountSiteListing } from '#shared/lib/accounts-types'
 import type { HostingSignupInfo } from '#shared/lib/hosting-types'
+import { isTeamRole, type Role } from '@nuxflow/db/roles'
 
 const { user } = useUserSession()
 const { signOutAndLeave } = useUserSession()
@@ -19,7 +20,7 @@ const { data: hosting } = await useFetch<Pick<HostingSignupInfo, 'enabled'>>('/a
 })
 
 function siteLink(site: AccountSiteListing): string {
-  const staff = !['member', 'viewer'].includes(site.role)
+  const staff = isTeamRole(site.role as Role)
   // Through the site's own sign-in handoff, so it lands signed in.
   return `${site.origin}/_nuxflow/auth/start?${new URLSearchParams({ return_to: staff ? '/admin' : '/account' })}`
 }

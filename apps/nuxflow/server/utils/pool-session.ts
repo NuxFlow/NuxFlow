@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, ne, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { sessions, userSiteRoles, users } from '@nuxflow/db/schema'
+import { passkeys, sessions, userSiteRoles, users } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
 import { getPoolId } from './control-plane'
 import { POOL_PROTOCOL } from './pool-admin'
@@ -84,17 +84,49 @@ export async function signInThroughControlPlane(event: H3Event, input: { code: s
   // a real role once the control plane says the address is verified — on the control
   // plane that happens as the password reset completes; here, at the next sign-in.
   if (grant.user.emailVerified) {
-    for (const siteId of await activatePendingInvitations(db, grant.user.id)) clearCachedRole(grant.user.id, siteId)
+    for (const siteId of await activatePendingInvitations(db, grant.user.id, grant.user.credentialUpdatedAt)) clearCachedRole(grant.user.id, siteId)
   }
   remember(grant.parentSessionId, true)
   return { userId: grant.user.id, parentSessionId: grant.parentSessionId }
 }
 
+async function syncPoolPasskeyStandIn(db: Db, userId: string, hasPasskey: boolean): Promise<void> {
+  const standInId = `pool-standin:${userId}`
+  if (hasPasskey) {
+    await db.insert(passkeys).values({
+      id: standInId,
+      name: 'Passkey',
+      publicKey: 'pool-standin',
+      userId,
+      credentialID: standInId,
+      counter: 0,
+      deviceType: 'singleDevice',
+      backedUp: false,
+    }).onConflictDoNothing()
+  } else {
+    await db.delete(passkeys).where(eq(passkeys.id, standInId))
+  }
+}
+
 /** This pool's copy of a person, refreshed from the control plane on every sign-in. */
 export async function upsertUserCopy(db: Db, user: PoolSignInUser): Promise<void> {
-  const fields = { name: user.name, email: user.email.toLowerCase(), emailVerified: user.emailVerified, image: user.image }
+  const email = user.email.toLowerCase()
+  const stale = await db.select({ id: users.id }).from(users).where(and(eq(users.email, email), ne(users.id, user.id))).limit(1)
+  if (stale[0]) {
+    await db.update(users).set({ email: `stale+${stale[0].id}@pool.invalid` }).where(eq(users.id, stale[0].id))
+  }
+  const fields = {
+    name: user.name,
+    email,
+    emailVerified: user.emailVerified,
+    image: user.image,
+    ...(user.twoFactorEnabled !== undefined ? { twoFactorEnabled: Boolean(user.twoFactorEnabled) } : {}),
+  }
   await db.insert(users).values({ id: user.id, ...fields })
     .onConflictDoUpdate({ target: users.id, set: { ...fields, updatedAt: sql`(datetime('now'))` } })
+  if (user.hasPasskey !== undefined) {
+    await syncPoolPasskeyStandIn(db, user.id, user.hasPasskey)
+  }
 }
 
 /**
@@ -152,6 +184,19 @@ export async function parentSessionAlive(event: H3Event, input: { parentSessionI
     remember(input.parentSessionId, false)
     await useDb(event).delete(sessions).where(eq(sessions.id, input.parentSessionId))
     return false
+  }
+  const db = useDb(event)
+  if (status.platformSuperAdmin === false) {
+    const removed = await db.delete(userSiteRoles)
+      .where(and(eq(userSiteRoles.userId, input.userId), eq(userSiteRoles.role, 'super_admin')))
+      .returning({ siteId: userSiteRoles.siteId })
+    for (const r of removed) clearCachedRole(input.userId, r.siteId)
+  }
+  if (status.twoFactorEnabled !== undefined) {
+    await db.update(users).set({ twoFactorEnabled: Boolean(status.twoFactorEnabled) }).where(eq(users.id, input.userId))
+  }
+  if (status.hasPasskey !== undefined) {
+    await syncPoolPasskeyStandIn(db, input.userId, status.hasPasskey)
   }
   remember(input.parentSessionId, true)
   return true

@@ -8,21 +8,17 @@ interface Profile { name: string; email: string; emailVerified?: boolean; image:
 const { data, refresh } = await useFetch<{ profile: Profile }>('/api/v1/account', { server: false, key: 'account-profile' })
 const { fetchSession } = useUserSession()
 const { run, isRunning } = useAdminAction()
-const { can } = useSiteRole()
 const { onSiteDomain, isAccountsHost, accountsLink } = useAccounts()
-// The media library belongs to a site: on the accounts origin a photo is a link.
-const canPickMedia = computed(() => !isAccountsHost && can('author'))
+// The media library belongs to a site: on the accounts origin a photo is a link, and
+// /api/v1/users/me does not exist on the accounts host.
+const siteRole = isAccountsHost ? null : useSiteRole()
+const canPickMedia = computed(() => !isAccountsHost && !onSiteDomain && Boolean(siteRole?.can('author')))
 
 const verificationSent = ref(false)
 async function resendVerification() {
-  const email = profile.value?.email
-  if (!email) return
+  if (!profile.value?.email) return
   await run(async () => {
-    const res = await createNuxflowAuthClient().sendVerificationEmail({
-      email,
-      callbackURL: window.location.pathname,
-    })
-    if (res?.error) throw new Error(res.error.message || 'Could not send verification email')
+    await $fetch('/api/v1/account/resend-verification', { method: 'POST' })
     verificationSent.value = true
   }, { successTitle: 'Verification email sent', errorTitle: "Couldn't send verification email", key: 'verify' })
 }
@@ -56,7 +52,8 @@ const profile = computed(() => data.value?.profile ?? null)
     <template #header>
       <div class="flex items-center justify-between">
         <p class="text-sm font-semibold text-gray-900 dark:text-white">Profile</p>
-        <UButton v-if="!editing && profile" size="xs" variant="ghost" icon="i-lucide-pencil" @click="startEditing">Edit</UButton>
+        <UButton v-if="!editing && profile && !onSiteDomain" size="xs" variant="ghost" icon="i-lucide-pencil" @click="startEditing">Edit</UButton>
+        <UButton v-else-if="profile && onSiteDomain" size="xs" variant="ghost" icon="i-lucide-external-link" :to="accountsLink('/account')" external>Edit on account page</UButton>
       </div>
     </template>
 

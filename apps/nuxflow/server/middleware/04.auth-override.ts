@@ -31,6 +31,9 @@ const AUTH_RATE_LIMITS: Record<string, { limit: number; windowMs: number }> = {
   '/api/auth/two-factor/enable': { limit: 10, windowMs: 10 * 60_000 },
   '/api/auth/two-factor/disable': { limit: 10, windowMs: 10 * 60_000 },
   '/api/auth/two-factor/generate-backup-codes': { limit: 10, windowMs: 10 * 60_000 },
+  '/api/auth/two-factor/get-totp-uri': { limit: 10, windowMs: 10 * 60_000 },
+  '/api/auth/change-password': { limit: 10, windowMs: 15 * 60_000 },
+  '/api/auth/change-email': { limit: 3, windowMs: 15 * 60_000 },
 }
 
 // Intercepts all /api/auth/** requests BEFORE route handlers run.

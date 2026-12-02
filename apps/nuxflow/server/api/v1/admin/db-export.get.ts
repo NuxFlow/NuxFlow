@@ -1,5 +1,6 @@
 import { sendStream, defineEventHandler, setHeader } from 'h3'
 import { requireSuperAdmin } from '../../../utils/permissions'
+import { requireControlPlane } from '../../../utils/control-plane'
 import { prepareD1Dump, streamD1TableData } from '../../../utils/d1-export'
 import { writeAuditLog } from '../../../utils/audit'
 import { notifySiteRole } from '../../../utils/notify'
@@ -12,6 +13,7 @@ import { utcDay } from '../../../utils/utc-day'
 // every other tenant's rows. See server/utils/d1-export.ts for how the dump itself
 // is built and why (wrangler d1 export is CLI-only, unreachable from a live Worker).
 export default defineEventHandler(async (event) => {
+  requireControlPlane(event)
   const { userId } = await requireSuperAdmin(event)
 
   // Schema introspection is small and bounded regardless of database size, so it's

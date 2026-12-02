@@ -65,6 +65,30 @@ describe('Media detail panel extras', () => {
     })
   })
 
+  it('omits another uploader email for non-admin callers while including it for admins', async () => {
+    const db = getCurrentTestDb()
+    const secondAuthorId = await seedUser(db, { name: 'Grace Hopper', email: 'grace@media-polish.test' })
+    const adminId = await seedUser(db, { name: 'Admin User', email: 'admin@media-polish.test' })
+    await seedRole(db, secondAuthorId, SITE, 'author')
+    await seedRole(db, adminId, SITE, 'admin')
+
+    const otherAuthorEv = createMockEvent({
+      siteId: SITE,
+      session: { user: { id: secondAuthorId, name: 'Grace Hopper', email: 'grace@media-polish.test' } },
+      params: { id: mediaId },
+    }) as unknown as H3Event
+    const resAsAuthor = await (getMediaHandler as HandlerFn)(otherAuthorEv) as { uploader: Record<string, unknown> }
+    expect(resAsAuthor.uploader).toEqual({ id: authorId, name: 'Ada Lovelace' })
+
+    const adminEv = createMockEvent({
+      siteId: SITE,
+      session: { user: { id: adminId, name: 'Admin User', email: 'admin@media-polish.test' } },
+      params: { id: mediaId },
+    }) as unknown as H3Event
+    const resAsAdmin = await (getMediaHandler as HandlerFn)(adminEv) as { uploader: Record<string, unknown> }
+    expect(resAsAdmin.uploader).toEqual({ id: authorId, name: 'Ada Lovelace', email: 'ada@media-polish.test' })
+  })
+
   it('updates originalName on PATCH /api/v1/media/:id', async () => {
     await (patchMediaHandler as HandlerFn)(mkEvent({
       params: { id: mediaId },

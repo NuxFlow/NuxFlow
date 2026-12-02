@@ -3,6 +3,7 @@ import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole, seedContentType, seedContentItem, seedTier, seedSubscription } from '../helpers/seed'
+import { tierCovers } from '../../shared/lib/membership-types'
 import handler from '../../server/api/public/pages/[...slug].get'
 
 vi.mock('../../server/utils/db', () => ({
@@ -112,10 +113,14 @@ describe('Public pages API — content gating', () => {
     expect(result).toMatchObject({ slug: membersSlug })
   })
 
-  it('throws 402 for private content (never accessible via public API)', async () => {
+  it('throws 404 with private/noindex headers for private content (never accessible via public API)', async () => {
+    const event = mkEvent(privateSlug)
     await expect(
-      (handler as HandlerFn)(mkEvent(privateSlug)),
-    ).rejects.toMatchObject({ statusCode: 402 })
+      (handler as HandlerFn)(event),
+    ).rejects.toMatchObject({ statusCode: 404 })
+    const headers = (event as unknown as { _responseHeaders: Record<string, string> })._responseHeaders
+    expect(headers['Cache-Control']).toBe('private, no-store')
+    expect(headers['X-Robots-Tag']).toBe('noindex, nofollow')
   })
 
   it('includes available tiers in the 402 response data', async () => {
@@ -183,5 +188,58 @@ describe('Public pages API — who gets past a members gate', () => {
       const names = (err as { data: { tiers: { name: string }[] } }).data.tiers.map(t => t.name)
       expect(names).not.toContain('Retired')
     }
+  })
+
+  it('tierCovers blocks equal-price distinct tiers and prevents one_time tiers from unlocking other tiers', () => {
+    expect(tierCovers({ id: 't1', price: 2000, interval: 'month' }, { id: 't2', price: 2000, interval: 'month' })).toBe(false)
+    expect(tierCovers({ id: 't1', price: 2000, interval: 'month' }, { id: 't1', price: 2000, interval: 'month' })).toBe(true)
+    expect(tierCovers({ id: 'once', price: 5000, interval: 'one_time' }, { id: 't2', price: 500, interval: 'month' })).toBe(false)
+    expect(tierCovers({ id: 'once', price: 5000, interval: 'one_time' }, { id: 'once', price: 5000, interval: 'one_time' })).toBe(true)
+  })
+
+  it('includes requiredTier and private/noindex headers on 402 paywall for logged-out visitors', async () => {
+    const event = mkEvent(tieredSlug, null)
+    try {
+      await (handler as HandlerFn)(event)
+      expect.fail('Expected 402')
+    }
+    catch (err) {
+      const e = err as { statusCode: number; data: { requiredTier: string | null } }
+      expect(e.statusCode).toBe(402)
+      expect(e.data.requiredTier).toBe(tierId)
+    }
+    const headers = (event as unknown as { _responseHeaders: Record<string, string> })._responseHeaders
+    expect(headers['Cache-Control']).toBe('private, no-store')
+    expect(headers['X-Robots-Tag']).toBe('noindex, nofollow')
+  })
+
+  it('grants access when user has an active subscription alongside a newer cancelled one', async () => {
+    const db = getCurrentTestDb()
+    const multiSubUser = await seedUser(db, { email: 'multisub@pages.test' })
+    await seedSubscription(db, SITE, multiSubUser, tierId, { status: 'active' })
+    await seedSubscription(db, SITE, multiSubUser, tierId, { status: 'cancelled' })
+    await expect((handler as HandlerFn)(mkEvent(membersSlug, as(multiSubUser)))).resolves.toMatchObject({ slug: membersSlug })
+  })
+
+  it('enforces source item members gate on a translated page', async () => {
+    const db = getCurrentTestDb()
+    const sourceId = await seedContentItem(db, SITE, typeId, {
+      slug: 'gated-src-en',
+      title: 'Gated Source',
+      visibility: 'members',
+      settings: { access: 'members' },
+      locale: 'en',
+    })
+    await seedContentItem(db, SITE, typeId, {
+      slug: 'gated-src-fr',
+      title: 'Gated Translation',
+      visibility: 'public',
+      locale: 'fr',
+      sourceItemId: sourceId,
+    })
+    await expect((handler as HandlerFn)(mkEvent('gated-src-fr', null))).rejects.toMatchObject({
+      statusCode: 402,
+      data: expect.objectContaining({ gated: true }),
+    })
   })
 })

@@ -125,7 +125,7 @@ const statCards = computed(() => [
             </p>
           </div>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
+        <div v-if="can('editor')" class="flex items-center gap-2 shrink-0">
           <UButton
             :to="`/admin/content/${homepage.id}`"
             size="xs"

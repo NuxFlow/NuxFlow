@@ -1,6 +1,6 @@
 import type { H3Event } from 'h3'
-import { and, eq, gt, sql } from 'drizzle-orm'
-import { sessions, siteDirectory, sites, users } from '@nuxflow/db/schema'
+import { and, desc, eq, gt, sql } from 'drizzle-orm'
+import { accounts, passkeys, sessions, siteDirectory, sites, users } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
 import { emailLogTimestamp, lastEmailOutcome, type EmailDeliveryOutcome } from './email'
 import { findOrCreateLocalAccount, sendLocalSetPasswordEmail, type AccountProvisioningStatus } from './user-provisioning'
@@ -28,6 +28,10 @@ export interface PoolSignInUser {
   email: string
   emailVerified: boolean
   image: string | null
+  twoFactorEnabled?: boolean
+  hasPasskey?: boolean
+  /** Timestamp of the last credential password update (null if no password account). */
+  credentialUpdatedAt?: string | null
 }
 
 export interface PoolSignInGrant {
@@ -44,10 +48,30 @@ async function isPlatformSuperAdmin(db: Db, userId: string): Promise<boolean> {
 }
 
 async function liveSession(db: Db, sessionId: string, userId: string) {
-  const [row] = await db.select({ expiresAt: sessions.expiresAt }).from(sessions)
-    .where(and(eq(sessions.id, sessionId), eq(sessions.userId, userId), gt(sessions.expiresAt, new Date().toISOString())))
+  const now = new Date().toISOString()
+  const [row] = await db.select({ expiresAt: sessions.expiresAt, userId: sessions.userId }).from(sessions)
+    .where(and(eq(sessions.id, sessionId), gt(sessions.expiresAt, now)))
     .limit(1)
-  return row ?? null
+  if (!row) return null
+  if (row.userId === userId) return row
+  // Operator impersonation binds the customer's site session to the super-admin's session.
+  return (await isPlatformSuperAdmin(db, row.userId)) ? row : null
+}
+
+async function userStrongAuthFlags(db: Db, userId: string): Promise<{ twoFactorEnabled: boolean; hasPasskey: boolean; credentialUpdatedAt: string | null }> {
+  const [userRow, pkRow, credRow] = await Promise.all([
+    db.select({ twoFactorEnabled: users.twoFactorEnabled }).from(users).where(eq(users.id, userId)).limit(1),
+    db.select({ id: passkeys.id }).from(passkeys).where(eq(passkeys.userId, userId)).limit(1),
+    db.select({ updatedAt: accounts.updatedAt }).from(accounts)
+      .where(and(eq(accounts.userId, userId), eq(accounts.providerId, 'credential')))
+      .orderBy(desc(accounts.updatedAt))
+      .limit(1),
+  ])
+  return {
+    twoFactorEnabled: Boolean(userRow[0]?.twoFactorEnabled),
+    hasPasskey: Boolean(pkRow[0]),
+    credentialUpdatedAt: credRow[0]?.updatedAt ? String(credRow[0].updatedAt) : null,
+  }
 }
 
 export async function redeemSignInCode(db: Db, input: {
@@ -67,8 +91,9 @@ export async function redeemSignInCode(db: Db, input: {
   const [user] = await db.select({ id: users.id, name: users.name, email: users.email, emailVerified: users.emailVerified, image: users.image })
     .from(users).where(eq(users.id, grant.userId)).limit(1)
   if (!user) return null
+  const flags = await userStrongAuthFlags(db, user.id)
   return {
-    user: { ...user, image: user.image ?? null },
+    user: { ...user, image: user.image ?? null, ...flags },
     parentSessionId: grant.parentSessionId,
     parentExpiresAt: String(parent.expiresAt),
     platformSuperAdmin: await isPlatformSuperAdmin(db, user.id),
@@ -79,6 +104,8 @@ export interface SessionStatus {
   alive: boolean
   expiresAt: string | null
   platformSuperAdmin: boolean
+  twoFactorEnabled?: boolean
+  hasPasskey?: boolean
 }
 
 /**
@@ -92,10 +119,14 @@ export async function sessionStatus(db: Db, input: { protocol: number; parentSes
   let expiresAt = String(parent.expiresAt)
   if (input.extendTo && input.extendTo > expiresAt) {
     await db.update(sessions).set({ expiresAt: input.extendTo, updatedAt: sql`(datetime('now'))` })
-      .where(and(eq(sessions.id, input.parentSessionId), eq(sessions.userId, input.userId)))
+      .where(eq(sessions.id, input.parentSessionId))
     expiresAt = input.extendTo
   }
-  return { alive: true, expiresAt, platformSuperAdmin: await isPlatformSuperAdmin(db, input.userId) }
+  const [platformSuperAdmin, flags] = await Promise.all([
+    isPlatformSuperAdmin(db, input.userId),
+    userStrongAuthFlags(db, input.userId),
+  ])
+  return { alive: true, expiresAt, platformSuperAdmin, twoFactorEnabled: flags.twoFactorEnabled, hasPasskey: flags.hasPasskey }
 }
 
 // ── Inviting people to a pool's site (user-provisioning.ts) ───────────────────────────
@@ -117,7 +148,8 @@ export async function provisionAccount(event: H3Event, input: { protocol: number
   const [user] = await db.select({ id: users.id, name: users.name, email: users.email, emailVerified: users.emailVerified, image: users.image })
     .from(users).where(eq(users.id, userId)).limit(1)
   if (!user) throw new Error('The account wasn\'t found after creating it.')
-  return { user: { ...user, image: user.image ?? null }, status }
+  const flags = await userStrongAuthFlags(db, user.id)
+  return { user: { ...user, image: user.image ?? null, ...flags }, status }
 }
 
 /**

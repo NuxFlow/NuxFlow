@@ -14,6 +14,7 @@ import { IN_LIST_CHUNK } from '../../../../utils/db-helpers'
 import { chunk } from '../../../../../shared/lib/array'
 import { requireSiteId } from '../../../../utils/site-context'
 import { argon2Hash } from '../../../../utils/argon2'
+import { makePageVideosPrivate } from '../../../../utils/stream'
 
 const commentSchema = z.object({
   id: z.string().min(1).max(64),
@@ -154,9 +155,15 @@ export default defineEventHandler(async (event) => {
     const settings: Record<string, unknown> = {}
     let visibility: 'public' | 'members' | 'password' = item.visibility ?? 'public'
     if (item.socialImage) settings.socialImage = item.socialImage
-    if (visibility === 'password' && item.password) {
-      settings.access = 'password'
-      settings.passwordHash = await argon2Hash(item.password)
+    if (visibility === 'password') {
+      if (item.password) {
+        settings.access = 'password'
+        settings.passwordHash = await argon2Hash(item.password)
+      } else {
+        // Fail closed rather than exposing a password-protected item as public.
+        visibility = 'members'
+        settings.access = 'members'
+      }
     } else if (visibility === 'members') {
       settings.access = 'members'
     } else {
@@ -166,6 +173,7 @@ export default defineEventHandler(async (event) => {
     const scheduledAt = item.status === 'scheduled' ? item.publishedAt : null
     const publishedAt = item.status === 'published' ? item.publishedAt : null
 
+    const contentVal = htmlToTipTap(item.content)
     await db.insert(contentItems).values({
       id: itemId,
       siteId,
@@ -175,7 +183,7 @@ export default defineEventHandler(async (event) => {
       title: item.title || '(Untitled)',
       status: item.status,
       visibility,
-      content: htmlToTipTap(item.content),
+      content: contentVal,
       excerpt: item.excerpt || null,
       ogImage: item.ogImage,
       seoTitle: item.seoTitle || null,
@@ -189,6 +197,7 @@ export default defineEventHandler(async (event) => {
       scheduledAt,
     })
     existingSlugs.add(item.slug)
+    await makePageVideosPrivate(event, siteId, { content: contentVal, visibility })
 
     const termIds = [...new Set(item.termIds)].filter(id => validTermIds.has(id))
     if (termIds.length > 0) {

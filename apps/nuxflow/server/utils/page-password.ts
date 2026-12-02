@@ -4,6 +4,7 @@ import type { H3Event } from 'h3'
 import { argon2Hash, argon2Verify } from './argon2'
 import { constantTimeEqualHex, hmacSha256Hex } from './webhook-crypto'
 import { getUserSiteRole, hasSuperAdminRole, roleAtLeast, type Role } from './permissions'
+import { hasStrongAuth, isStaff2faRequired } from './two-factor-policy'
 import { useDb } from './db'
 import { httpError } from './response'
 
@@ -135,6 +136,12 @@ export async function isSiteStaff(event: H3Event, siteId: string): Promise<boole
   if (!userId) return false
   const db = useDb(event)
   const row = await getUserSiteRole(db, userId, siteId)
-  if (row && roleAtLeast(row.role as Role, 'author')) return true
-  return hasSuperAdminRole(db, userId)
+  const effectiveRole: Role | null = (row && roleAtLeast(row.role as Role, 'author'))
+    ? (row.role as Role)
+    : (await hasSuperAdminRole(db, userId)) ? 'super_admin' : null
+  if (!effectiveRole) return false
+  if (await isStaff2faRequired(event, effectiveRole) && !(await hasStrongAuth(db, userId))) {
+    return false
+  }
+  return true
 }

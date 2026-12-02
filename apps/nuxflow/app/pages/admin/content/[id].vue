@@ -217,7 +217,7 @@ watch(item, (val) => {
   form.schemaType = String((val.settings as Record<string, unknown> | null)?.schemaType ?? '')
   form.excerpt = val.excerpt ?? ''
   form.ogImage = val.ogImage ?? ''
-  form.access = (val.settings as Record<string, unknown> | null)?.access as string ?? 'public'
+  form.access = (val.settings as Record<string, unknown> | null)?.access as string ?? ((val as { visibility?: string }).visibility === 'private' ? 'private' : 'public')
   form.hasPassword = Boolean((val.settings as Record<string, unknown> | null)?.hasPassword)
   form.pagePassword = ''
   form.allowComments = val.allowComments ?? null
@@ -341,12 +341,10 @@ function onTranslated(newId: string) {
 }
 
 // False when the server says this user can't change this item (an author opening someone
-// else's item, or their own item after it was published) — autosave is paused and a
-// notice is shown rather than letting every save fail.
-const canEdit = computed(() => isNew.value || item.value?.canEdit !== false)
-// What this person's role offers: authors write drafts; translating, restoring revisions and
-// client/booking panels are editor+ (the server checks the same).
+// else's item, or their own item after it was published, or a viewer) — autosave is paused
+// and a notice is shown rather than letting every save fail.
 const siteRole = useSiteRole()
+const canEdit = computed(() => (isNew.value ? siteRole.can('author') : item.value?.canEdit !== false))
 
 // AI suggestions: while one is on the canvas waiting for Keep/Discard nothing is saved —
 // autosave used to publish a generated draft on a live page before anyone had looked at
@@ -392,6 +390,7 @@ let autoSaveTimer: ReturnType<typeof setTimeout>
 // waits 10 s), and cleared by every successful save.
 const dirty = ref(false)
 watch(form, () => {
+  if (!canEdit.value) return
   if (isNew.value) {
     if (form.title || !isEmptyBody(form.content)) dirty.value = true
     return // don't auto-save before first explicit save
@@ -399,7 +398,6 @@ watch(form, () => {
   if (!formSeeded) return  // don't auto-save while initial data is still loading
   dirty.value = true
   if (aiReviewing.value) return
-  if (!canEdit.value) return
   if (versionConflict.value) return
   // Never autosave an empty body over stored content (an editor switch, or a slip): only an
   // explicit Save can do that.
@@ -589,6 +587,7 @@ async function makeHomepage() {
 
 // A draft isn't on the site yet: open it through a preview link instead of a 404.
 async function openPreview() {
+  if (!canEdit.value) return
   const tab = window.open('about:blank', '_blank')
   await runAction(async () => {
     await save()
@@ -656,7 +655,7 @@ onUnmounted(() => {
       variant="subtle"
       icon="i-lucide-lock"
       title="Read-only"
-      description="Authors can only edit their own drafts and items in review. Ask an editor to make changes to this item."
+      :description="siteRole.can('author') ? 'Authors can only edit their own drafts and items in review. Ask an editor to make changes to this item.' : 'You have view-only access on this site.'"
     />
     <!-- Top bar -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -728,7 +727,7 @@ onUnmounted(() => {
           Revisions
         </UButton>
         <UButton
-          v-if="!isNew"
+          v-if="!isNew && canEdit"
           variant="outline"
           size="sm"
           icon="i-lucide-link"
@@ -758,7 +757,7 @@ onUnmounted(() => {
           View
         </UButton>
         <UButton
-          v-else-if="!isNew"
+          v-else-if="!isNew && canEdit"
           variant="outline"
           size="sm"
           icon="i-lucide-eye"
@@ -867,6 +866,7 @@ onUnmounted(() => {
           :public-path="item?.slug === form.slug ? item?.publicPath : undefined"
           :content-id="isNew ? undefined : id"
           :body-html="bodyHtml"
+          :disabled="!canEdit"
           @update:model-value="v => {
             form.seoTitle = v.seoTitle ?? ''
             form.seoDescription = v.seoDescription ?? ''
@@ -892,10 +892,11 @@ onUnmounted(() => {
             </div>
             <USwitch
               :model-value="form.allowComments ?? true"
+              :disabled="!canEdit"
               @update:model-value="form.allowComments = $event"
             />
           </div>
-          <div v-if="form.allowComments !== null" class="mt-2">
+          <div v-if="form.allowComments !== null && canEdit" class="mt-2">
             <UButton variant="ghost" size="xs" class="text-gray-400" @click="form.allowComments = null">
               Reset to type default
             </UButton>
@@ -961,6 +962,7 @@ onUnmounted(() => {
                 v-model="form.excerpt"
                 placeholder="Brief summary shown in listings and RSS…"
                 :rows="3"
+                :disabled="!canEdit"
                 class="text-sm w-full"
               />
             </UFormField>
@@ -969,9 +971,10 @@ onUnmounted(() => {
                 <UInput
                   v-model="form.ogImage"
                   placeholder="https://…"
+                  :disabled="!canEdit"
                   class="text-sm flex-1"
                 />
-                <UButton variant="outline" size="sm" icon="i-lucide-image" aria-label="Choose featured image" @click="showImagePicker = true" />
+                <UButton v-if="canEdit" variant="outline" size="sm" icon="i-lucide-image" aria-label="Choose featured image" @click="showImagePicker = true" />
               </div>
               <img
                 v-if="form.ogImage"
@@ -998,6 +1001,7 @@ onUnmounted(() => {
         <EditorRevisionHistory
           v-if="showRevisions && !isNew"
           :content-id="id"
+          :can-edit="canEdit"
           @restored="onRevisionRestored"
         />
       </div>
@@ -1009,7 +1013,7 @@ onUnmounted(() => {
       these buttons and one save status. The negative offsets cancel <main>'s padding.
     -->
     <div
-      v-if="isNarrowScreen"
+      v-if="isNarrowScreen && canEdit"
       class="sticky -bottom-4 md:-bottom-6 z-20 -mx-4 -mb-4 md:-mx-6 md:-mb-6 flex items-center justify-between gap-3 px-4 py-2 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800"
       data-testid="editor-save-bar"
     >
@@ -1018,7 +1022,7 @@ onUnmounted(() => {
         <UButton variant="outline" size="sm" :loading="saving" @click="save()">
           {{ form.status === 'draft' ? 'Save draft' : 'Save' }}
         </UButton>
-        <UButton size="sm" :loading="saving" @click="publish()">
+        <UButton v-if="siteRole.can('editor')" size="sm" :loading="saving" @click="publish()">
           {{ form.status === 'scheduled' ? 'Schedule' : 'Publish' }}
         </UButton>
       </div>

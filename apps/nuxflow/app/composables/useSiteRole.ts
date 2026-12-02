@@ -1,4 +1,4 @@
-import type { Role } from '~/utils/admin-nav'
+import { isTeamRole, roleAtLeast, type Role } from '~/utils/admin-nav'
 
 /**
  * The signed-in person's role on this site, for hiding buttons they can't use (the server's
@@ -9,7 +9,7 @@ export function useSiteRole() {
   const state = useAdminAccessState()
   if (state.value === undefined && import.meta.client) void fetchAdminAccess()
   const role = computed<Role | null>(() => state.value?.role ?? null)
-  /** True when the role is at least `min`. A super admin passes every check. */
-  const can = (min: Role) => Boolean(state.value?.isSuperAdmin) || roleAtLeast(role.value, min)
+  /** True when the role is a team role at least `min`. A super admin passes every check. */
+  const can = (min: Role) => Boolean(state.value?.isSuperAdmin) || (isTeamRole(role.value) && roleAtLeast(role.value, min))
   return { role, can }
 }

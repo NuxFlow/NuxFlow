@@ -15,6 +15,7 @@ import type { Db } from '../db'
 import { checkPlanLimit, limitForRole } from '../hosting-plans'
 import { noteLimit } from './plan-limits'
 import { findOrCreateUserAccount, sendSetPasswordEmail } from '../user-provisioning'
+import { clearCachedRole } from '../role-cache'
 import { RESTORABLE_ROLES } from './types'
 import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 
@@ -37,10 +38,11 @@ export async function restoreUsers(
     where: eq(userSiteRoles.siteId, siteId),
     with: { user: { columns: { email: true } } },
   })
-  const roleByEmail = new Map<string, { role: string }>()
+  const roleByEmail = new Map<string, { userId: string; role: string }>()
   for (const r of existingRoleRows) {
-    if (r.user) roleByEmail.set(r.user.email.toLowerCase(), { role: r.role })
+    if (r.user) roleByEmail.set(r.user.email.toLowerCase(), { userId: r.userId, role: r.role })
   }
+  let adminCount = existingRoleRows.filter(r => r.role === 'admin' || r.role === 'super_admin').length
 
   for (const backupUser of backup.users) {
     // Second, redundant check on top of parseBackupJson()'s schema: applyBackup() is
@@ -53,9 +55,12 @@ export async function restoreUsers(
     }
 
     const email = backupUser.email.toLowerCase()
-    // Someone not on the site yet takes a place in the plan's team or member limit —
-    // checked before an account is created or an email sent.
-    if (!roleByEmail.has(email) && !(await checkPlanLimit(db, siteId, limitForRole(backupUser.role))).allowed) {
+    const existingEntry = roleByEmail.get(email)
+    // Someone not on the site yet, or upgrading between member and team, takes a place
+    // in the plan's team or member limit — checked before an account is created or email sent.
+    const needsLimitCheck = !existingEntry
+      || (opts.conflictMode === 'overwrite' && existingEntry.role !== 'super_admin' && limitForRole(existingEntry.role) !== limitForRole(backupUser.role))
+    if (needsLimitCheck && !(await checkPlanLimit(db, siteId, limitForRole(backupUser.role))).allowed) {
       noteLimit(result, limitForRole(backupUser.role))
       result.users.skipped++
       continue
@@ -84,22 +89,29 @@ export async function restoreUsers(
 
     const existingRole = roleByEmail.get(email)
     if (existingRole) {
-      if (opts.conflictMode === 'overwrite' && existingRole.role !== 'super_admin') {
+      const isSelfDemotion = Boolean(opts.authorId && targetUserId === opts.authorId && existingRole.role !== backupUser.role)
+      const wouldDropLastAdmin = existingRole.role === 'admin' && backupUser.role !== 'admin' && adminCount <= 1
+      if (opts.conflictMode === 'overwrite' && existingRole.role !== 'super_admin' && !isSelfDemotion && !wouldDropLastAdmin) {
         await db.update(userSiteRoles).set({ role: backupUser.role })
           .where(and(eq(userSiteRoles.userId, targetUserId), eq(userSiteRoles.siteId, siteId)))
+        clearCachedRole(targetUserId, siteId)
+        if (existingRole.role === 'admin' && backupUser.role !== 'admin') adminCount--
+        else if (existingRole.role !== 'admin' && backupUser.role === 'admin') adminCount++
         result.users.updated++
-        roleByEmail.set(email, { role: backupUser.role })
+        roleByEmail.set(email, { userId: targetUserId, role: backupUser.role })
       } else {
         result.users.skipped++
       }
     } else {
       await db.insert(userSiteRoles).values({ id: ulid(), userId: targetUserId, siteId, role: backupUser.role })
+      clearCachedRole(targetUserId, siteId)
+      if (backupUser.role === 'admin') adminCount++
       result.users.created++
       // Handles a duplicate email within the same backup.json (hand-edited — a real
       // export can't produce one): the second entry now sees the role the first entry
       // just created instead of trying to insert a second row for the same
       // (userId, siteId) pair.
-      roleByEmail.set(email, { role: backupUser.role })
+      roleByEmail.set(email, { userId: targetUserId, role: backupUser.role })
     }
 
     if (status === 'new') await sendSetPasswordEmail(event, email, siteId)

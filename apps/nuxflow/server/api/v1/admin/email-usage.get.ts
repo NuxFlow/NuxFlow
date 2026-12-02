@@ -3,6 +3,7 @@ import { useRuntimeConfig } from 'nitropack/runtime'
 import { z } from 'zod'
 import { useDb } from '../../../utils/db'
 import { requireSuperAdmin } from '../../../utils/permissions'
+import { requireControlPlane } from '../../../utils/control-plane'
 import { parseQuery } from '../../../utils/validate'
 import { parsePagination } from '../../../utils/pagination'
 import { getEmailBinding } from '../../../utils/cf-env'
@@ -24,6 +25,7 @@ const querySchema = z.object({
  * Outbound email across every site — control plane plus any connected member pools.
  */
 export default defineEventHandler(async (event) => {
+  requireControlPlane(event)
   await requireSuperAdmin(event)
   const db = useDb(event)
   const query = parseQuery(event, querySchema)

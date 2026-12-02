@@ -19,6 +19,7 @@ export default defineEventHandler(async (event) => {
   const index = Number(getRouterParam(event, 'index'))
 
   const message = await getEmailMessageOrThrow(db, siteId, id)
+  if (message.contentItemId) notFound('Message not found')
   const attachment = Number.isInteger(index) ? message.attachments?.[index] : undefined
   if (!attachment?.key) notFound('Attachment not found')
 

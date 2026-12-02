@@ -67,9 +67,14 @@ const canCancel = computed(() =>
   && !subscription.value.cancelledAt,
 )
 
-// Plans on sale, offered when there's no membership. A site with none shows no Membership card.
+// Plans on sale, offered when there's no membership, a cancelled one, or an upgrade from free/one-time.
 const { data: publicTiers } = await useFetch<{ tiers: TierSummary[]; signupsDisabled: boolean }>('/api/public/memberships', { server: false })
 const tiersOnSale = computed(() => publicTiers.value?.signupsDisabled ? [] : (publicTiers.value?.tiers ?? []))
+const isActiveSub = computed(() => Boolean(subscription.value && tier.value && subscription.value.status !== 'cancelled'))
+const upgradeTiers = computed(() => {
+  if (!isActiveSub.value || !(subscription.value?.isFree || subscription.value?.oneTime)) return []
+  return tiersOnSale.value.filter(t => t.id !== tier.value?.id)
+})
 const showMembershipCard = computed(() => Boolean(subscription.value) || tiersOnSale.value.length > 0)
 
 async function manageBilling() {
@@ -118,7 +123,7 @@ async function cancelSubscription() {
         </div>
       </template>
 
-      <div v-if="subscription && tier" class="space-y-4">
+      <div v-if="isActiveSub && subscription && tier" class="space-y-4">
         <div class="flex items-start justify-between">
           <div>
             <p class="font-medium text-gray-900 dark:text-white">{{ tier.name }}</p>
@@ -175,7 +180,7 @@ async function cancelSubscription() {
           real providers now have one; free-tier rows (isFree) have no real billing behind
           them to manage. -->
           <UButton
-            v-if="!subscription.isFree && !subscription.oneTime"
+            v-if="!subscription.isFree && !subscription.oneTime && subscription.status !== 'cancelled'"
             variant="outline"
             icon="i-lucide-credit-card"
             :loading="managingBilling"
@@ -196,14 +201,32 @@ async function cancelSubscription() {
             Cancel subscription
           </UButton>
         </div>
+
+        <template v-if="upgradeTiers.length">
+          <USeparator />
+          <Paywall
+            :tiers="upgradeTiers"
+            heading="Switch or upgrade plan"
+            subheading="Choose another plan to upgrade your membership."
+          />
+        </template>
       </div>
 
-      <Paywall
-        v-else
-        :tiers="tiersOnSale"
-        heading="No membership yet"
-        subheading="Choose a plan to unlock members-only pages."
-      />
+      <div v-else class="space-y-4">
+        <UAlert
+          v-if="subscription?.status === 'cancelled'"
+          icon="i-lucide-info"
+          color="neutral"
+          variant="soft"
+          title="Previous membership cancelled"
+          :description="subscription.cancelledAt ? `Your${tier ? ` ${tier.name}` : ''} membership was cancelled on ${formatDate(subscription.cancelledAt)}.` : 'Your previous membership has ended.'"
+        />
+        <Paywall
+          :tiers="tiersOnSale"
+          :heading="subscription?.status === 'cancelled' ? 'Resubscribe' : 'No membership yet'"
+          subheading="Choose a plan to unlock members-only pages."
+        />
+      </div>
     </UCard>
 
     <!-- Cancel confirmation modal -->

@@ -2,7 +2,7 @@ import type { H3Event } from 'h3'
 import { z } from 'zod'
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { chatChunks, chatConversations, chatMessages, emailMessages, mailboxes, sites, type ChatSource } from '@nuxflow/db/schema'
+import { chatChunks, chatConversations, chatMessages, contentItems, emailMessages, mailboxes, sites, type ChatSource } from '@nuxflow/db/schema'
 import { addressLine, BUSINESS_DAYS, dayName, formatSlots, openStatus, siteClock, statusText, upcomingExceptions, type BusinessInfo } from '@nuxflow/canvas/business'
 import { useDb, type Db } from './db'
 import { resolveSetting } from './settings'
@@ -148,10 +148,23 @@ export async function findPassages(event: H3Event, siteId: string, question: str
     const result = await index.query(values, { topK: TOP_K, namespace: chatNamespace(siteId) })
     const ids = result.matches.filter(m => m.score >= MIN_PASSAGE_SCORE).map(m => m.id)
     if (!ids.length) return []
-    const rows = await useDb(event).select({ id: chatChunks.id, kind: chatChunks.sourceKind, sourceId: chatChunks.sourceId, title: chatChunks.title, path: chatChunks.path, text: chatChunks.text })
+    const rows = await useDb(event).select({
+      id: chatChunks.id,
+      kind: chatChunks.sourceKind,
+      sourceId: chatChunks.sourceId,
+      title: chatChunks.title,
+      path: chatChunks.path,
+      text: chatChunks.text,
+      contentStatus: contentItems.status,
+      contentVisibility: contentItems.visibility,
+    })
       .from(chatChunks)
+      .leftJoin(contentItems, and(eq(chatChunks.sourceId, contentItems.id), eq(chatChunks.siteId, contentItems.siteId)))
       .where(and(eq(chatChunks.siteId, siteId), inArray(chatChunks.id, ids)))
-    const byId = new Map(rows.map(r => [r.id, r]))
+    // Live-filter content passages so a page moved to members/password/private/draft
+    // disappears from chatbot answers immediately rather than waiting for the 5-min cron.
+    const visible = rows.filter(r => r.kind !== 'content' || (r.contentStatus === 'published' && r.contentVisibility === 'public'))
+    const byId = new Map(visible.map(r => [r.id, r]))
     // Vectorize's order (most similar first); a vector whose row is gone is skipped.
     return ids.flatMap((id) => {
       const r = byId.get(id)

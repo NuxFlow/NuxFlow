@@ -11,10 +11,11 @@ import { customDomainTarget, SAAS_TOKEN_KEY, SAAS_ZONE_KEY } from '../../../../u
 import { getAiDailyCap, platformAiCreditsToday } from '../../../../utils/ai-allowance'
 import { ANALYTICS_TOKEN_KEY } from '../../../../utils/analytics'
 import { getAnalyticsEngine } from '../../../../utils/cf-env'
-import { getPlatformSetting, getPoolId } from '../../../../utils/control-plane'
+import { getPlatformSetting, getPoolId, requireControlPlane } from '../../../../utils/control-plane'
 
 /** Super Admin → Platform: the hosting switch, and what selling sites still needs. */
 export default defineEventHandler(async (event) => {
+  requireControlPlane(event)
   await requireSuperAdmin(event)
   const primary = await getPrimarySite(event)
   const primaryEvent = primary ? eventForSite(event, primary.id) : null

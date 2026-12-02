@@ -7,7 +7,7 @@ import { eventForSite } from './site-info'
 import { notifications, notificationPreferences, sites, users, userSiteRoles } from '@nuxflow/db/schema'
 import { and, eq, inArray } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { roleAtLeast, type Role } from './permissions'
+import { isTeamRole, roleAtLeast, type Role } from './permissions'
 import { ROLES } from '@nuxflow/db/roles'
 import { resolveStringSetting } from './settings'
 
@@ -192,7 +192,7 @@ export async function notifySiteRole(
   event: H3Event,
   opts: Omit<NotifyOptions, 'userId'> & { minRole: Role; excludeUserId?: string },
 ): Promise<number> {
-  const allowed = ROLES.filter(r => roleAtLeast(r, opts.minRole))
+  const allowed = ROLES.filter(r => (opts.minRole === 'member' ? roleAtLeast(r, opts.minRole) : (isTeamRole(r) && roleAtLeast(r, opts.minRole))))
   const rows = await useDb(event).query.userSiteRoles.findMany({
     where: and(eq(userSiteRoles.siteId, opts.siteId), inArray(userSiteRoles.role, allowed)),
     columns: { userId: true },

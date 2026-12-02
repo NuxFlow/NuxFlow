@@ -28,6 +28,7 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
 
   const message = await getEmailMessageOrThrow(db, siteId, id)
+  if (message.contentItemId) notFound('Message not found')
   const [thread, site] = await Promise.all([
     db.query.emailMessages.findMany({
       where: and(eq(emailMessages.siteId, siteId), eq(emailMessages.threadId, message.threadId)),

@@ -286,7 +286,7 @@ onUnmounted(() => {
         <ClientOnly>
           <NuxtLink
             v-if="loggedIn || site?.allowPublicRegistration"
-            :to="loggedIn ? '/account' : '/login'"
+            :to="loggedIn ? '/account' : `/login?redirect=${encodeURIComponent(route.fullPath === '/' ? '/account' : route.fullPath)}`"
             class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition-colors"
           >
             <UIcon :name="loggedIn ? 'i-lucide-user' : 'i-lucide-log-in'" class="w-3.5 h-3.5" />
@@ -338,7 +338,7 @@ onUnmounted(() => {
         <ClientOnly>
           <NuxtLink
             v-if="loggedIn || site?.allowPublicRegistration"
-            :to="loggedIn ? '/account' : '/login'"
+            :to="loggedIn ? '/account' : `/login?redirect=${encodeURIComponent(route.fullPath === '/' ? '/account' : route.fullPath)}`"
             class="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
           >
             <UIcon :name="loggedIn ? 'i-lucide-user' : 'i-lucide-log-in'" class="w-4 h-4" />
