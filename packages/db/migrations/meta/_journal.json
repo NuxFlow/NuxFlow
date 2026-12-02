@@ -50,6 +50,13 @@
       "when": 1796245204383,
       "tag": "0006_gigantic_clint_barton",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796246452723,
+      "tag": "0007_wakeful_the_twelve",
+      "breakpoints": true
     }
   ]
 }

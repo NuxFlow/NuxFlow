@@ -338,6 +338,7 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
       expiresInMinutes: CHECKOUT_MINUTES,
       allowPromotionCodes: shop.discountCodes,
       collectPhone: shop.askPhone,
+      noteLabel: shop.askNote ? shop.noteLabel : undefined,
     })
     if (!session.url) throw new Error('Stripe returned no checkout address')
     await db.update(orders).set({ stripeSessionId: session.id, updatedAt: new Date().toISOString() }).where(and(eq(orders.id, order.id), eq(orders.siteId, siteId)))
@@ -359,6 +360,7 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
 // ── After Stripe ────────────────────────────────────────────────────────────
 
 interface StripeShopSession extends StripeCheckoutSession {
+  custom_fields?: { key: string; text?: { value?: string | null } | null }[] | null
   shipping_details?: { name?: string | null; phone?: string | null; address?: StripeAddress | null } | null
   collected_information?: { shipping_details?: { name?: string | null; address?: StripeAddress | null } | null } | null
 }
@@ -403,8 +405,9 @@ export async function settleShopOrder(event: H3Event, session: StripeShopSession
   const shippingAddress = shippingFrom(session)
   const phone = (session.customer_details?.phone || shippingAddress?.phone || '').slice(0, 40) || null
   const discountCode = order.discountMinor > 0 ? await promotionCodesFor(event, session.id) : null
+  const customerNote = session.custom_fields?.find(f => f.key === 'note')?.text?.value?.trim().slice(0, 255) || null
   await db.update(orders)
-    .set({ email, shippingAddress, phone, discountCode, holdExpiresAt: null, updatedAt: new Date().toISOString() })
+    .set({ email, shippingAddress, phone, discountCode, customerNote, holdExpiresAt: null, updatedAt: new Date().toISOString() })
     .where(and(eq(orders.id, order.id), eq(orders.siteId, siteId)))
 
   const lines = await getOrderLines(db, siteId, order.id)
@@ -415,7 +418,7 @@ export async function settleShopOrder(event: H3Event, session: StripeShopSession
       break
     }
   }
-  const paid = { ...order, email, phone, discountCode }
+  const paid = { ...order, email, phone, discountCode, customerNote }
   if (short) {
     await refundUnfulfillable(event, paid)
     return
@@ -631,6 +634,7 @@ export async function sendOrderConfirmation(event: H3Event, order: OrderRow): Pr
     `Total paid: ${money(fresh.totalMinor)}`,
     ...(address ? [`Posting to: ${[address.name, address.line1, address.line2, address.city, address.state, address.postalCode, address.country].filter(Boolean).join(', ')}`] : []),
     ...(fresh.fulfilment === 'collect' && fresh.collectAt ? await collectionLines(event, fresh.collectAt, locale) : []),
+    ...(fresh.customerNote ? [`Your note: ${fresh.customerNote}`] : []),
   ]
   const hasDownloads = lines.some(l => l.isDigital)
   // The rules ask for the buyer's agreement to be confirmed in writing, so it's in the receipt.
@@ -717,6 +721,7 @@ export async function customerOrderView(event: H3Event, orderId: string, token: 
       ? { when: formatCollectAt(order.collectAt, locale), label: shop.collectionLabel, instructions: shop.collectionInstructions }
       : null,
     seller: await sellerDetails(event, shop, site?.name, locale),
+    note: order.customerNote,
     fulfilled: order.fulfilledAt
       ? {
           kind: order.fulfilment === 'collect' ? 'collected' : 'sent',

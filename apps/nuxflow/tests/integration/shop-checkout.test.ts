@@ -749,3 +749,35 @@ describe('marking orders as sent', () => {
     await expect(post({ action: 'mark-sent', id: orderId })).rejects.toMatchObject({ statusCode: 409 })
   })
 })
+
+describe('a note from the customer', () => {
+  const settings = (config: Record<string, unknown>) => (shopPost as Handler)(ev({ userId: adminId, body: { action: 'settings', config } }))
+  afterAll(() => settings({ askNote: false }))
+
+  it('adds an optional note box to Stripe only when the shop asks', async () => {
+    const { variantIds: [v] } = await product([{ priceMinor: 2000 }])
+    await checkout([{ variantId: v!, quantity: 1 }])
+    expect(stripe.createOrderCheckout.mock.calls.at(-1)![0]).toMatchObject({ noteLabel: undefined })
+    await settings({ askNote: true, noteLabel: 'Gift message' })
+    await checkout([{ variantId: v!, quantity: 1 }])
+    expect(stripe.createOrderCheckout.mock.calls.at(-1)![0]).toMatchObject({ noteLabel: 'Gift message' })
+  })
+
+  it('keeps the note on the order, the receipt and the customer page', async () => {
+    await settings({ askNote: true })
+    const { variantIds: [v] } = await product([{ priceMinor: 2000 }])
+    const { orderId } = await checkout([{ variantId: v!, quantity: 1 }])
+    await handleOneOffCheckoutCompleted(ev(), paidSession(await getOrder(orderId), {
+      customer_details: { email: 'noa@example.test', name: 'Noa' },
+      custom_fields: [{ key: 'note', text: { value: '  Happy birthday, Gran!  ' } }],
+    }))
+    expect((await getOrder(orderId)).customerNote).toBe('Happy birthday, Gran!')
+    expect(JSON.stringify(sentTo('noa@example.test'))).toContain('Your note: Happy birthday, Gran!')
+    const { order } = await (publicShopGet as Handler)(ev({ query: { order: orderId, token: await orderToken(SITE, orderId) } })) as { order: { note: string | null } }
+    expect(order.note).toBe('Happy birthday, Gran!')
+  })
+
+  it('refuses a label longer than Stripe allows', async () => {
+    await expect(settings({ noteLabel: 'x'.repeat(51) })).rejects.toMatchObject({ statusCode: 422 })
+  })
+})
