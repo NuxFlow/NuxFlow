@@ -37,6 +37,7 @@ export const shopConfigSchema = z.object({
   discountCodes: z.boolean(),
   askPhone: z.boolean(),
   askNote: z.boolean(),
+  lowStockAt: z.number().int().min(0).max(100_000),
   noteLabel: z.string().trim().min(1).max(50),
   receiptName: z.string().trim().max(200),
   receiptAddress: z.string().trim().max(500),

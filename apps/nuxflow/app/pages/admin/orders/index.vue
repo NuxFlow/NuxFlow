@@ -94,6 +94,14 @@ watch(page, () => refresh())
 
 const money = (minor: number, currency: string) => formatMoney(minor, currency)
 
+/** The list as it's filtered now, as a spreadsheet. */
+const csvUrl = computed(() => `/api/v1/orders?${new URLSearchParams({
+  format: 'csv',
+  filter: filter.value,
+  ...(kind.value === 'any' ? {} : { kind: kind.value }),
+  ...(search.value ? { search: search.value } : {}),
+})}`)
+
 const columns = [
   { id: 'number', header: 'Order' },
   { id: 'customer', header: 'Customer' },
@@ -301,6 +309,7 @@ async function confirmRefund() {
           <UInput v-model="search" placeholder="Name, email or order number" aria-label="Search orders" class="w-64" />
           <UButton type="submit" variant="outline" color="neutral">Search</UButton>
         </form>
+        <UButton :href="csvUrl" external download variant="outline" color="neutral" icon="i-lucide-download" class="ml-auto">Download CSV</UButton>
       </div>
 
       <p v-if="data && data.orders.length === 0" class="text-sm text-gray-500 dark:text-gray-400 py-8 text-center">No orders here yet.</p>

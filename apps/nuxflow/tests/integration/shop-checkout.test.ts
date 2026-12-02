@@ -9,7 +9,7 @@ import type { H3Event } from 'h3'
 import type * as SettingsModule from '../../server/utils/settings'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { orderLines, orders, productVariants } from '@nuxflow/db/schema'
+import { notifications, orderLines, orders, productVariants } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedRole, seedSetting, seedSite, seedUser } from '../helpers/seed'
@@ -779,5 +779,52 @@ describe('a note from the customer', () => {
 
   it('refuses a label longer than Stripe allows', async () => {
     await expect(settings({ noteLabel: 'x'.repeat(51) })).rejects.toMatchObject({ statusCode: 422 })
+  })
+})
+
+describe('low stock and the CSV export', () => {
+  const lowStockNotes = () => db().select().from(notifications).where(and(eq(notifications.type, 'shop.low_stock'), eq(notifications.userId, adminId)))
+
+  async function buy(variantId: string, quantity: number, email = 'lowe@example.test') {
+    const { orderId } = await checkout([{ variantId, quantity }])
+    await handleOneOffCheckoutCompleted(ev(), paidSession(await getOrder(orderId), { customer_details: { email, name: 'Lowe' } }))
+    return orderId
+  }
+
+  it('tells admins once when an order takes a product to the low-stock level, and when it sells out', async () => {
+    const before = (await lowStockNotes()).length
+    const { variantIds: [v] } = await product([{ priceMinor: 1500, stock: 6 }])
+    await buy(v!, 2)
+    expect(await lowStockNotes()).toHaveLength(before)
+    await buy(v!, 1)
+    await vi.waitFor(async () => expect(await lowStockNotes()).toHaveLength(before + 1))
+    expect((await lowStockNotes()).at(-1)!.title).toMatch(/is running low/)
+    await buy(v!, 1)
+    expect(await lowStockNotes()).toHaveLength(before + 1)
+    await buy(v!, 2)
+    await vi.waitFor(async () => expect(await lowStockNotes()).toHaveLength(before + 2))
+    expect((await lowStockNotes()).at(-1)!.title).toMatch(/has sold out/)
+  })
+
+  it('exports the orders the list shows as a CSV, with amounts as decimals', async () => {
+    const { variantIds: [v] } = await product([{ priceMinor: 1250, stock: 10 }])
+    const orderId = await buy(v!, 2, 'csv-buyer@example.test')
+    const csv = await (ordersGet as Handler)(ev({ userId: adminId, query: { format: 'csv', search: 'csv-buyer' } })) as string
+    const [header, row, ...rest] = csv.trim().split('\r\n')
+    expect(rest).toHaveLength(0)
+    expect(header).toContain('order,status,paid_at')
+    const order = await getOrder(orderId)
+    expect(row).toContain(`"${order.number}","paid"`)
+    expect(row).toContain('"2 x Thing')
+    expect(row).toContain('"25.00"')
+    expect(row).toContain('"1 High St"')
+  })
+
+  it('neutralises spreadsheet formulas in what customers typed', async () => {
+    const { variantIds: [v] } = await product([{ priceMinor: 1250, stock: 10 }])
+    const { orderId } = await checkout([{ variantId: v!, quantity: 1 }])
+    await handleOneOffCheckoutCompleted(ev(), paidSession(await getOrder(orderId), { customer_details: { email: 'formula@example.test', name: '=HYPERLINK("x")' } }))
+    const csv = await (ordersGet as Handler)(ev({ userId: adminId, query: { format: 'csv', search: 'formula@' } })) as string
+    expect(csv).toContain(`"'=HYPERLINK(""x"")"`)
   })
 })
