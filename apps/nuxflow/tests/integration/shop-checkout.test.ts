@@ -692,3 +692,38 @@ describe('who sold it, on the receipt', () => {
     await expect(settings({ vatNumber: '<script>' })).rejects.toMatchObject({ statusCode: 422 })
   })
 })
+
+describe('the product list: pages, sorting and search', () => {
+  type Page = { products: { title: string; price: string }[]; total: number; page: number; perPage: number }
+  const list = (query: Record<string, string>) => (publicShopGet as Handler)(ev({ query })) as Promise<Page>
+  const amount = (label: string) => Number(label.replace(/[^0-9.]/g, ''))
+
+  it('pages through every product with the total', async () => {
+    await product([{ priceMinor: 100 }])
+    await product([{ priceMinor: 200 }])
+    const first = await list({ limit: '2', page: '1' })
+    const second = await list({ limit: '2', page: '2' })
+    expect(first.products).toHaveLength(2)
+    expect(first.total).toBeGreaterThanOrEqual(2)
+    expect(second.page).toBe(2)
+    expect(second.products.map(p => p.title)).not.toContain(first.products[0]!.title)
+  })
+
+  it('sorts by price both ways', async () => {
+    const up = await list({ limit: '48', sort: 'price-asc' })
+    const prices = up.products.map(p => amount(p.price))
+    expect(prices).toEqual([...prices].sort((a, b) => a - b))
+    const down = await list({ limit: '48', sort: 'price-desc' })
+    const prices2 = down.products.map(p => amount(p.price))
+    expect(prices2).toEqual([...prices2].sort((a, b) => b - a))
+  })
+
+  it('finds products by name', async () => {
+    const { id } = await product([{ priceMinor: 4200 }])
+    await (patchContent as Handler)(ev({ userId: adminId, params: { id }, body: { title: 'Wildflower honey jar', expectedVersion: 1 } }))
+    const found = await list({ search: 'wildflower honey' })
+    expect(found.products.map(p => p.title)).toEqual(['Wildflower honey jar'])
+    expect(found.total).toBe(1)
+    expect((await list({ search: 'no-such-thing-at-all' })).total).toBe(0)
+  })
+})

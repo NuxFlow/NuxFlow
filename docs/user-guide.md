@@ -422,7 +422,7 @@ A product is a page like any other, so it has the editor, revisions, translation
 
 The product page shows the pictures, price, a choice for each option and whether it's in stock. Stock is checked fresh when the page opens, so a cached page never shows something as available that has sold out.
 
-Two blocks show products on other pages: **Products** (a grid, all products or one collection) and **Product** (one product, large, by its slug). A product with only one variant can go straight into the basket from the Product block.
+Two blocks show products on other pages: **Products** (a grid, all products or one collection) and **Product** (one product, large, by its slug). Turn on **Show search, sorting and pages** in the Products block for a full shop page: visitors can search by name, sort by newest, price or name, and move through pages (the block's **Number of products** is then how many each page shows). A product with only one variant can go straight into the basket from the Product block.
 
 ### Delivery, returns and downloads (Sales → Shop)
 - **Countries you post to:** two-letter codes such as `GB, IE, FR, US`. Leave it empty to sell downloads only. Visitors give their address on Stripe's page.

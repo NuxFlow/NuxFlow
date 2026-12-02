@@ -36,7 +36,7 @@ export type { BusinessContext } from './utils/business-context'
 export { blockIdKey } from './utils/block-context'
 export { canvasHostKey, useCanvasHost } from './host'
 export { useBlockData } from './composables/useBlockData'
-export type { CanvasHost, CanvasTemplateRecord, CanvasLoadedData, CanvasLoadOptions, CanvasClassPass, CanvasProductCard, CanvasProductsQuery, CanvasPostItem, CanvasPostFilter, CanvasGalleryPicks, CanvasGalleryPicksSave, CanvasGoogleReviews, CanvasAvailability, CanvasEventItem, CanvasEventList, CanvasEventsQuery, CanvasPostsQuery, CanvasPageRequest, CanvasSiteStyles } from './host'
+export type { CanvasHost, CanvasTemplateRecord, CanvasLoadedData, CanvasLoadOptions, CanvasClassPass, CanvasProductCard, CanvasProductPage, CanvasProductsQuery, CanvasPostItem, CanvasPostFilter, CanvasGalleryPicks, CanvasGalleryPicksSave, CanvasGoogleReviews, CanvasAvailability, CanvasEventItem, CanvasEventList, CanvasEventsQuery, CanvasPostsQuery, CanvasPageRequest, CanvasSiteStyles } from './host'
 
 // Vue components
 //
