@@ -123,6 +123,7 @@ export async function quoteBasket(event: H3Event, lines: readonly BasketRequestL
   const sellable = priced.filter(l => !l.problem)
   const totals = basketTotals(sellable, shippingSettings(shop))
   const money = (minor: number) => formatMoney(minor, shop.currency, locale)
+  const free = isFreeDownloads(sellable, priced.length, totals.subtotalMinor)
   return {
     // Without the stock count: visitors are only told how many are left when few are.
     lines: priced.map(({ stock: _stock, ...l }) => ({ ...l, unit: money(l.unitMinor), total: money(l.unitMinor * l.quantity) })),
@@ -140,11 +141,18 @@ export async function quoteBasket(event: H3Event, lines: readonly BasketRequestL
       : null,
     returnsPath: shop.returnsPage ? publicPathForItem({ slug: shop.returnsPage }, locale) : null,
     paymentsReady,
-    discountCodes: shop.discountCodes,
-    downloadConsent: shop.downloadConsent && sellable.some(l => l.isDigital),
+    discountCodes: shop.discountCodes && !free,
+    // Giving up the right to cancel is about paid-for content.
+    downloadConsent: shop.downloadConsent && !free && sellable.some(l => l.isDigital),
     // Said only about a basket that's otherwise fine (lines with problems aren't counted).
-    belowMinimum: sellable.length > 0 && sellable.length === priced.length ? chargeTooSmallProblem(totals.subtotalMinor + totals.shippingMinor, shop.currency, locale) : null,
+    belowMinimum: !free && sellable.length > 0 && sellable.length === priced.length ? chargeTooSmallProblem(totals.subtotalMinor + totals.shippingMinor, shop.currency, locale) : null,
+    free,
   }
+}
+
+/** A basket of free downloads only (nothing posted, nothing to pay): no card payment needed. */
+function isFreeDownloads(lines: readonly Pick<PricedLine, 'isDigital' | 'problem'>[], allLines: number, subtotalMinor: number): boolean {
+  return lines.length > 0 && lines.length === allLines && subtotalMinor === 0 && lines.every(l => l.isDigital && !l.problem)
 }
 
 // ── Taking stock and giving it back ─────────────────────────────────────────
@@ -251,7 +259,6 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const [shop, site] = await Promise.all([getShopSettings(event), getSiteInfo(event, siteId)])
-  if (!(await bookingPaymentsReady(event))) httpError({ status: 503, message: 'Online payments aren\'t available right now.' })
   if (input.previous) await replacePreviousCheckout(event, input.previous)
   const locale = site?.locale || 'en'
 
@@ -263,6 +270,9 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
   if (problem) conflict(`${problem.title}${problem.label ? ` (${problem.label})` : ''}: ${problem.problem}`, { variantId: problem.variantId })
 
   const delivered = basketTotals(priced, shippingSettings(shop))
+  const free = isFreeDownloads(priced, priced.length, delivered.subtotalMinor)
+  if (free && !input.email) validationError('Please give your email address, so we can send your download.')
+  if (!free && !(await bookingPaymentsReady(event))) httpError({ status: 503, message: 'Online payments aren\'t available right now.' })
   // Click and collect: free, with a time that's still on offer now (the basket page may be old).
   const collecting = delivered.needsShipping && input.fulfilment === 'collect'
   if (collecting) {
@@ -275,9 +285,9 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
   }
   const totals = collecting ? { ...delivered, shippingMinor: 0 } : delivered
   if (shop.returnsPage && !input.acceptedTerms) validationError('Please confirm you\'ve read the returns policy.')
-  const needsDownloadConsent = shop.downloadConsent && priced.some(l => l.isDigital)
+  const needsDownloadConsent = shop.downloadConsent && !free && priced.some(l => l.isDigital)
   if (needsDownloadConsent && !input.acceptedDownloadTerms) validationError('Please tick the box about your download to carry on.')
-  const tooSmall = chargeTooSmallProblem(totals.subtotalMinor + totals.shippingMinor, shop.currency, locale)
+  const tooSmall = free ? null : chargeTooSmallProblem(totals.subtotalMinor + totals.shippingMinor, shop.currency, locale)
   if (tooSmall) conflict(tooSmall, { code: 'below_minimum' })
 
   const now = new Date()
@@ -319,6 +329,11 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
 
   const origin = bookingOrigin(event)
   const token = await orderToken(siteId, order.id)
+  const successUrl = `${origin}/checkout/thanks?${new URLSearchParams({ order: order.id, token })}`
+  if (free) {
+    await completeFreeOrder(event, order.id)
+    return { url: successUrl, orderId: order.id, token }
+  }
   try {
     const stripe = await getStripeProvider(event)
     const session = await stripe.createOrderCheckout({
@@ -332,7 +347,7 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
       shipping: totals.needsShipping && !collecting ? { countries: shop.shippingCountries, label: shop.shippingLabel, amountMinor: totals.shippingMinor } : null,
       automaticTax: shop.stripeTax,
       pricesIncludeTax: shop.pricesIncludeTax,
-      successUrl: `${origin}/checkout/thanks?${new URLSearchParams({ order: order.id, token })}`,
+      successUrl,
       cancelUrl: `${origin}/checkout`,
       metadata: { nuxflowKind: 'order', siteId, orderId: order.id },
       expiresInMinutes: CHECKOUT_MINUTES,
@@ -424,20 +439,45 @@ export async function settleShopOrder(event: H3Event, session: StripeShopSession
     return
   }
 
-  await sendOrderConfirmation(event, paid).catch(err => console.error('[shop] Order email failed:', err))
-  notifyShopTeam(event, `New order #${order.number}`, `${order.name || email || 'Someone'} paid ${formatMoney(order.totalMinor, order.currency)}.`)
+  await afterOrderPaid(event, paid, lines)
+}
+
+/** A shop order is paid (or a free one placed): the receipt, the team, plugins, stock. */
+async function afterOrderPaid(event: H3Event, order: OrderRow, lines: OrderLineRow[]): Promise<void> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  await sendOrderConfirmation(event, order).catch(err => console.error('[shop] Order email failed:', err))
+  notifyShopTeam(event, `New order #${order.number}`, order.totalMinor
+    ? `${order.name || order.email || 'Someone'} paid ${formatMoney(order.totalMinor, order.currency)}.`
+    : `${order.email || 'Someone'} took a free download.`)
   await warnLowStock(event, db, siteId, lines).catch(err => console.error('[shop] Low-stock check failed:', err))
   queuePluginHook(event, siteId, 'order.paid', {
     orderId: order.id,
     number: order.number,
     kind: 'shop',
-    email,
+    email: order.email,
     name: order.name,
     currency: order.currency,
     totalMinor: order.totalMinor,
     lineCount: lines.length,
   })
   await purgeSoldOut(event, db, siteId, lines)
+}
+
+/**
+ * A basket of free downloads, placed without Stripe: the order is complete at once
+ * (provider `free`, nothing charged, nothing to refund) and the receipt carries the links.
+ */
+async function completeFreeOrder(event: H3Event, orderId: string): Promise<void> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const now = new Date().toISOString()
+  const [order] = await db.update(orders)
+    .set({ status: 'paid', paidAt: now, provider: 'free', totalMinor: 0, holdExpiresAt: null, updatedAt: now })
+    .where(and(eq(orders.id, orderId), eq(orders.siteId, siteId), eq(orders.status, 'pending')))
+    .returning()
+  if (!order) return
+  await afterOrderPaid(event, order, await getOrderLines(db, siteId, orderId))
 }
 
 /**
@@ -656,13 +696,15 @@ export async function sendOrderConfirmation(event: H3Event, order: OrderRow): Pr
   const fresh = await db.query.orders.findFirst({ where: and(eq(orders.id, order.id), eq(orders.siteId, order.siteId)) }) ?? order
   const address = fresh.shippingAddress
   const paragraphs = [
-    'Thank you. Your payment has gone through, and this is your receipt.',
+    fresh.provider === 'free'
+      ? 'Thank you. Here is your order, with your download below.'
+      : 'Thank you. Your payment has gone through, and this is your receipt.',
     ...(fresh.paidAt ? [`Order date: ${formatOrderDate(fresh.paidAt, locale, site?.timezone)}`] : []),
     ...lines.map(l => `${l.quantity} × ${l.name}${l.description ? ` (${l.description})` : ''}: ${money(l.totalMinor)}`),
     ...(fresh.discountMinor ? [`${discountLabel(fresh.discountCode)}: −${money(fresh.discountMinor)}`] : []),
     ...(fresh.shippingMinor ? [`Delivery: ${money(fresh.shippingMinor)}`] : []),
     ...(fresh.taxMinor ? [`Tax: ${money(fresh.taxMinor)}`] : []),
-    `Total paid: ${money(fresh.totalMinor)}`,
+    fresh.provider === 'free' ? 'Total: free' : `Total paid: ${money(fresh.totalMinor)}`,
     ...(address ? [`Posting to: ${[address.name, address.line1, address.line2, address.city, address.state, address.postalCode, address.country].filter(Boolean).join(', ')}`] : []),
     ...(fresh.fulfilment === 'collect' && fresh.collectAt ? await collectionLines(event, fresh.collectAt, locale) : []),
     ...(fresh.customerNote ? [`Your note: ${fresh.customerNote}`] : []),

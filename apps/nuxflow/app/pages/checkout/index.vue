@@ -82,9 +82,9 @@ function remove(variantId: string) {
 }
 
 const problems = computed(() => quote.value?.lines.filter(l => l.problem) ?? [])
-const canPay = computed(() => Boolean(quote.value && quote.value.paymentsReady && !quote.value.cannotShip && !problems.value.length && !quote.value.belowMinimum
+const canPay = computed(() => Boolean(quote.value && (quote.value.paymentsReady || quote.value.free) && !quote.value.cannotShip && !problems.value.length && !quote.value.belowMinimum
   && quote.value.lines.length && (!quote.value.returnsPath || acceptedTerms.value) && (!quote.value.downloadConsent || acceptedDownloadTerms.value)
-  && (!collecting.value || collectAt.value)))
+  && (!collecting.value || collectAt.value) && (!quote.value.free || email.value)))
 
 async function pay() {
   payError.value = ''
@@ -178,7 +178,7 @@ async function pay() {
         </fieldset>
 
         <form class="space-y-4" @submit.prevent="pay">
-          <UFormField label="Email for your receipt" hint="Optional: you can also give it on the payment page">
+          <UFormField :label="quote?.free ? 'Email for your download' : 'Email for your receipt'" :hint="quote?.free ? 'We\'ll email you the link' : 'Optional: you can also give it on the payment page'" :required="quote?.free">
             <UInput v-model="email" type="email" maxlength="254" autocomplete="email" class="w-full" />
           </UFormField>
           <UCheckbox v-if="quote?.downloadConsent" v-model="acceptedDownloadTerms" :label="DOWNLOAD_CONSENT_TEXT" />
@@ -188,17 +188,19 @@ async function pay() {
             </template>
           </UCheckbox>
           <NuxtTurnstile v-if="site?.turnstileSiteKey" ref="turnstileWidget" v-model="turnstileToken" :site-key="site.turnstileSiteKey" />
-          <UAlert v-if="quote && !quote.paymentsReady" color="warning" variant="soft" icon="i-lucide-credit-card" description="This shop can't take payments at the moment. Please try again later." />
+          <UAlert v-if="quote && !quote.paymentsReady && !quote.free" color="warning" variant="soft" icon="i-lucide-credit-card" description="This shop can't take payments at the moment. Please try again later." />
           <UAlert v-else-if="quote?.cannotShip" color="warning" variant="soft" icon="i-lucide-truck" description="This shop isn't posting anything at the moment." />
           <UAlert v-else-if="quote?.belowMinimum" color="warning" variant="soft" icon="i-lucide-coins" :description="quote.belowMinimum" />
           <UAlert v-else-if="problems.length" color="warning" variant="soft" icon="i-lucide-triangle-alert" description="Some things in your basket can't be bought as they are. Change or remove them to carry on." />
           <UAlert v-if="payError" color="error" variant="soft" icon="i-lucide-circle-alert" :description="payError" />
           <div class="flex flex-wrap items-center justify-between gap-3">
             <UButton to="/" variant="ghost" color="neutral">Keep shopping</UButton>
-            <UButton type="submit" size="lg" icon="i-lucide-lock" :loading="paying" :disabled="!canPay">Pay securely</UButton>
+            <UButton v-if="quote?.free" type="submit" size="lg" icon="i-lucide-download" :loading="paying" :disabled="!canPay">Get my download</UButton>
+            <UButton v-else type="submit" size="lg" icon="i-lucide-lock" :loading="paying" :disabled="!canPay">Pay securely</UButton>
           </div>
           <p class="text-xs text-gray-500">
-            You'll pay on Stripe's secure page{{ quote?.shipping && !collecting ? ' and give your delivery address there' : '' }}.
+            <template v-if="quote?.free">It's free: no card needed.</template>
+            <template v-else>You'll pay on Stripe's secure page{{ quote?.shipping && !collecting ? ' and give your delivery address there' : '' }}.</template>
             <template v-if="site?.cookieBanner?.policyUrl">
               See our
               <NuxtLink v-if="!site.cookieBanner.policyUrl.startsWith('https://')" :to="site.cookieBanner.policyUrl" class="underline">privacy policy</NuxtLink>
