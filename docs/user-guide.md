@@ -371,7 +371,7 @@ No account is needed. A pass belongs to the email address it was bought with. To
 - **Add for someone** records a pass sold in person. No money is taken, and they're emailed how to use it.
 - **Refund unused sessions** gives money back for what's left, at its share of the price paid, and stops the pass.
 
-Visitors can see their bookings and passes at `/booking/my`: they enter their email and get a link that works for 7 days.
+Visitors can see their bookings and passes (and any shop orders) at `/booking/my`: they enter their email and get a link that works for 7 days.
 
 Pass holders are personal data your site holds. They, and the attendee lists, aren't in site backups yet (the passes you sell are), and Stripe's tax features aren't switched on, so check what you need to charge. Mention both lists in your privacy policy.
 
@@ -442,6 +442,8 @@ The basket icon in the header opens `/checkout`. The basket is kept in the visit
 **Pay securely** sends them to Stripe's checkout, which asks for card details, the delivery address and, with Stripe Tax on, works out the tax. While they pay, the stock for their order is kept for them, about half an hour, so the last one can't be sold twice. If they don't finish, it goes back on sale within a minute or so. If a payment arrives after their stock went back and it's sold out by then, they're refunded in full automatically and emailed to say so.
 
 Afterwards they get a receipt by email, with a link to their order. That link shows the order and any downloads; no account is needed.
+
+To see all their past orders, customers go to **My orders and bookings** (`/booking/my`, also linked from each order page), enter the email address they ordered with, and get a link that works for 7 days. It lists every paid order on that address, newest first, with a link to each one, alongside any bookings, appointments and class passes.
 
 Card payments only, as with paid bookings. Stripe needs the `checkout.session.expired` and `charge.refunded` webhook events as well as `checkout.session.completed` (see the [Payments Setup Guide](./payments-setup.md)).
 

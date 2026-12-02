@@ -112,6 +112,6 @@ async function buy() {
     </form>
 
     <p v-if="error" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ error }}</p>
-    <NuxtLink to="/booking/my" class="inline-block text-sm underline opacity-80">My bookings and passes</NuxtLink>
+    <NuxtLink to="/booking/my" class="inline-block text-sm underline opacity-80">My orders and bookings</NuxtLink>
   </div>
 </template>

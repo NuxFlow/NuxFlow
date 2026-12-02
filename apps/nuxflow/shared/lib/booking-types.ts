@@ -153,6 +153,18 @@ export interface MyBookings {
     expiresAt: string | null
     status: 'active' | 'refunded'
   }[]
+  /** Paid orders (shop, bookings, passes…), newest first, each with its signed order link. */
+  orders: {
+    id: string
+    number: number
+    /** "2 December 2026". */
+    date: string
+    /** "2 × Mug and 1 more". */
+    items: string
+    total: string
+    status: 'paid' | 'partially_refunded' | 'refunded'
+    url: string
+  }[]
 }
 
 // ── Staff lists ─────────────────────────────────────────────────────────────

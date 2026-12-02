@@ -219,7 +219,7 @@ async function submit() {
       <p v-if="paid" class="text-xs opacity-70">
         <NuxtLink v-if="state.canUsePass" to="/booking/passes" class="underline">Buy a class pass</NuxtLink>
         <template v-if="state.canUsePass"> · </template>
-        <NuxtLink to="/booking/my" class="underline">My bookings and passes</NuxtLink>
+        <NuxtLink to="/booking/my" class="underline">My orders and bookings</NuxtLink>
       </p>
     </form>
   </div>
