@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { MAX_REMINDER_HOURS } from '#shared/lib/booking-reminders'
 import type { SiteSettingsResponse } from '#shared/lib/site-settings-types'
 import { WEEKDAYS, emptyWeek, parseAppointmentSettings, type BlockedTime, type DayOff, type TimeRange, type Weekday } from '#shared/lib/appointments'
 
@@ -20,6 +21,8 @@ const days = reactive(Object.fromEntries(WEEKDAYS.map(d => [d, { open: false, sl
 const daysOff = ref<Array<Required<DayOff>>>([])
 const blockedTimes = ref<Array<Required<BlockedTime>>>([])
 const maxPerDay = ref(0)
+const reminderHours = ref(24)
+const secondReminderHours = ref(0)
 
 watch(() => data.value?.settings[KEY], (value) => {
   const s = parseAppointmentSettings(value)
@@ -31,6 +34,8 @@ watch(() => data.value?.settings[KEY], (value) => {
   daysOff.value = s.daysOff.map(d => ({ from: d.from, to: d.to, note: d.note ?? '' }))
   blockedTimes.value = s.blockedTimes.map(b => ({ date: b.date, start: b.start, end: b.end, note: b.note ?? '' }))
   maxPerDay.value = s.maxPerDay
+  reminderHours.value = s.reminderHours
+  secondReminderHours.value = s.secondReminderHours
 }, { immediate: true })
 
 function copyToWeekdays() {
@@ -58,6 +63,8 @@ async function save() {
       .filter(b => b.date && b.start && b.end)
       .map(b => ({ date: b.date, start: b.start, end: b.end, ...(b.note.trim() ? { note: b.note.trim() } : {}) })),
     maxPerDay: Math.max(0, Math.min(50, Math.round(Number(maxPerDay.value) || 0))),
+    reminderHours: Math.max(0, Math.round(Number(reminderHours.value) || 0)),
+    secondReminderHours: Math.max(0, Math.round(Number(secondReminderHours.value) || 0)),
   }
   await run(async () => {
     await $fetch<Record<string, unknown>>('/api/v1/settings', { method: 'PATCH', body: { settings: { [KEY]: body } } })
@@ -107,6 +114,19 @@ async function save() {
         <UInput id="appointments-max-per-day" v-model.number="maxPerDay" type="number" :min="0" :max="50" size="sm" class="w-20" />
         <span class="text-sm">appointments a day</span>
         <span class="w-full text-xs text-gray-500">Every service together, booked online. 0 means no limit. Bookings you add yourself can go over it.</span>
+      </div>
+
+      <div class="mt-4 space-y-2 border-t border-gray-100 pt-4 dark:border-gray-800">
+        <p class="text-sm font-medium">Reminder emails</p>
+        <div class="flex flex-wrap items-center gap-3">
+          <label for="appointments-reminder" class="text-sm">First reminder</label>
+          <UInput id="appointments-reminder" v-model.number="reminderHours" type="number" :min="0" :max="MAX_REMINDER_HOURS" size="sm" class="w-20" />
+          <span class="text-sm">hours before</span>
+          <label for="appointments-second-reminder" class="text-sm sm:ml-4">Second reminder</label>
+          <UInput id="appointments-second-reminder" v-model.number="secondReminderHours" type="number" :min="0" :max="MAX_REMINDER_HOURS" size="sm" class="w-20" />
+          <span class="text-sm">hours before</span>
+        </div>
+        <p class="text-xs text-gray-500">0 means no reminder. The second must be closer to the start than the first (for example 24 and 2). Reminders go out within the hour, and aren't sent to someone who booked only shortly before.</p>
       </div>
     </UCard>
 

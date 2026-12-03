@@ -44,7 +44,7 @@ const { data: item, error: loadError, refresh } = await useAsyncData(
     eventRsvpEnabled?: boolean | null; eventRsvpCapacity?: number | null; eventRsvpClosesAt?: string | null
     eventRecurrence?: EventRecurrence | null; eventPrice?: number | null; eventCurrency?: string | null
     eventCancelHours?: number | null; eventPassesAllowed?: boolean | null
-    eventRsvpCloseHours?: number | null; eventStatus?: 'scheduled' | 'postponed' | 'cancelled' | null
+    eventRsvpCloseHours?: number | null; eventReminderHours?: number | null; eventSecondReminderHours?: number | null; eventStatus?: 'scheduled' | 'postponed' | 'cancelled' | null
     fields?: CustomFieldValues | null
     canEdit?: boolean
     version?: number
@@ -109,6 +109,8 @@ const form = reactive({
   eventCancelHours: null as number | null,
   eventPassesAllowed: true,
   eventRsvpCloseHours: null as number | null,
+  eventReminderHours: null as number | null,
+  eventSecondReminderHours: null as number | null,
   eventStatus: 'scheduled' as 'scheduled' | 'postponed' | 'cancelled',
   fields: {} as CustomFieldValues,
   intakeFormId: '',
@@ -238,6 +240,8 @@ watch(item, (val) => {
   form.eventCancelHours = val.eventCancelHours ?? null
   form.eventPassesAllowed = val.eventPassesAllowed ?? true
   form.eventRsvpCloseHours = val.eventRsvpCloseHours ?? null
+  form.eventReminderHours = val.eventReminderHours ?? null
+  form.eventSecondReminderHours = val.eventSecondReminderHours ?? null
   form.eventStatus = val.eventStatus ?? 'scheduled'
   form.fields = { ...(val.fields ?? {}) }
   form.intakeFormId = String((val.settings as Record<string, unknown> | null)?.intakeFormId ?? '')
@@ -505,6 +509,9 @@ async function save(overrideStatus?: string, opts?: { autosave?: boolean }) {
       // Unset means yes, so a post saved for the first time since this existed isn't a change.
       eventPassesAllowed: form.eventPassesAllowed ? null : false,
       eventRsvpCloseHours: form.eventRsvpCloseHours || null,
+      // 0 means "no reminder", so not `||`.
+      eventReminderHours: form.eventReminderHours ?? null,
+      eventSecondReminderHours: form.eventSecondReminderHours || null,
       // Stored as null when going ahead, so saving an older event isn't a change.
       eventStatus: form.eventStatus === 'scheduled' ? null : form.eventStatus,
       // Only sent when the type has fields, so other types' saves stay exactly as before.
@@ -949,6 +956,8 @@ onUnmounted(() => {
           v-model:event-cancel-hours="form.eventCancelHours"
           v-model:event-passes-allowed="form.eventPassesAllowed"
           v-model:event-rsvp-close-hours="form.eventRsvpCloseHours"
+          v-model:event-reminder-hours="form.eventReminderHours"
+          v-model:event-second-reminder-hours="form.eventSecondReminderHours"
           v-model:event-status="form.eventStatus"
           v-model:intake-form-id="form.intakeFormId"
           :time-zone="siteTimeZone"

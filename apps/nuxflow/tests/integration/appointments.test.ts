@@ -276,6 +276,31 @@ describe('appointments', () => {
     expect(subjects()).not.toContain('Reminder: Late')
   })
 
+  it('times reminders by the site’s settings: none first, a second one close to the start', async () => {
+    const where = and(eq(siteSettings.siteId, SITE), eq(siteSettings.key, 'appointments.settings'))
+    const [stored] = await db().select({ value: siteSettings.value }).from(siteSettings).where(where)
+    await db().update(siteSettings).set({ value: { ...(stored!.value as object), reminderHours: 0, secondReminderHours: 3 } }).where(where)
+    try {
+      const add = async (hours: number, name: string) => {
+        const start = new Date(Date.now() + hours * 3_600_000)
+        await db().insert(appointments).values({
+          id: `appt-${++seq}`, siteId: SITE, contentItemId: 'x', blockId: 'free', serviceName: name, email: `${name.toLowerCase()}@visitors.test`, name,
+          startsAt: start.toISOString(), endsAt: new Date(start.getTime() + 3_600_000).toISOString(), blockedUntil: new Date(start.getTime() + 3_600_000).toISOString(),
+          status: 'confirmed', confirmedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+        })
+      }
+      await add(10, 'Later') // inside the old day-before window: no first reminder now
+      await add(2, 'Close') // inside the 3-hour second reminder
+      expect(await sendAppointmentReminders()).toEqual({ reminded: 1 })
+      expect(subjects()).toContain('Reminder: Close')
+      expect(subjects()).not.toContain('Reminder: Later')
+      expect(await sendAppointmentReminders()).toEqual({ reminded: 0 })
+    }
+    finally {
+      await db().update(siteSettings).set({ value: stored!.value }).where(where)
+    }
+  })
+
   it('holds an unconfirmed free booking for 15 minutes', async () => {
     const answer = await book('free', at(11, '09:00'))
     const row = await rowOf(answer.id)

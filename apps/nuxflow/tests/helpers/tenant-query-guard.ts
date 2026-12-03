@@ -152,8 +152,8 @@ export const ALLOWLIST: AllowlistEntry[] = [
   // ── Scheduled jobs that run once for the whole installation ──────────────────────
   {
     file: 'server/scheduled/appointment-reminders.ts',
-    tables: ['appointments', 'sites'],
-    reason: 'dueReminders(): the hourly day-before reminders for confirmed appointments on every open site.',
+    tables: ['appointments', 'sites', 'site_settings'],
+    reason: 'dueReminders(): the hourly reminders for confirmed appointments on every open site, timed by each site’s own settings.',
   },
   {
     file: 'server/scheduled/appointment-busy-sync.ts',
@@ -174,8 +174,8 @@ export const ALLOWLIST: AllowlistEntry[] = [
   },
   {
     file: 'server/scheduled/event-bookings.ts',
-    tables: ['event_rsvps', 'sites'],
-    reason: 'Hourly job across every site: places whose time has run out, and day-before reminders.',
+    tables: ['event_rsvps', 'sites', 'content_items'],
+    reason: 'Hourly job across every site: places whose time has run out, and reminders timed by each booking’s own event.',
   },
   {
     file: 'server/scheduled/publish-scheduled.ts',

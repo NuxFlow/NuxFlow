@@ -951,6 +951,46 @@ describe('reminders', () => {
     expect(sentTo(late)).toHaveLength(0)
   })
 
+  it('follows the event’s own timing: a first reminder two days out, then a second close to the start', async () => {
+    const id = await seedClass({ eventPrice: null })
+    await db().update(contentItems).set({ eventStartAt: new Date(Date.now() + 40 * 3_600_000).toISOString(), eventEndAt: null, eventReminderHours: 48, eventSecondReminderHours: 2 }).where(eq(contentItems.id, id))
+    const a = email('a')
+    await book(id, { email: a })
+    await confirm(await row(id, a))
+    await db().update(eventRsvps).set({ confirmedAt: new Date(Date.now() - 5 * 86_400_000).toISOString() }).where(eq(eventRsvps.contentItemId, id))
+    mockSend.mockClear()
+
+    await sweepEventBookings()
+    expect(sentTo(a)).toHaveLength(1)
+    expect(lastSubject(a)).toContain('Reminder')
+    expect((await row(id, a)).secondReminderSentAt).toBeNull()
+
+    // Nothing more until it's within two hours.
+    mockSend.mockClear()
+    await sweepEventBookings()
+    expect(sentTo(a)).toHaveLength(0)
+
+    await db().update(eventRsvps).set({ startsAt: new Date(Date.now() + 90 * 60_000).toISOString() }).where(eq(eventRsvps.contentItemId, id))
+    await sweepEventBookings()
+    expect(sentTo(a)).toHaveLength(1)
+    expect((await row(id, a)).secondReminderSentAt).not.toBeNull()
+    mockSend.mockClear()
+    await sweepEventBookings()
+    expect(sentTo(a)).toHaveLength(0)
+  })
+
+  it('sends nothing when the event has reminders switched off', async () => {
+    const id = await seedClass({ eventPrice: null })
+    await db().update(contentItems).set({ eventStartAt: new Date(Date.now() + 12 * 3_600_000).toISOString(), eventEndAt: null, eventReminderHours: 0 }).where(eq(contentItems.id, id))
+    const a = email('a')
+    await book(id, { email: a })
+    await confirm(await row(id, a))
+    await db().update(eventRsvps).set({ confirmedAt: new Date(Date.now() - 3 * 86_400_000).toISOString() }).where(eq(eventRsvps.contentItemId, id))
+    mockSend.mockClear()
+    await sweepEventBookings()
+    expect(sentTo(a)).toHaveLength(0)
+  })
+
   it('leaves dates further off for later', async () => {
     const id = await seedClass({ eventPrice: null })
     const a = email('a')

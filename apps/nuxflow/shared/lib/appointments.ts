@@ -1,5 +1,5 @@
 /**
- * One-to-one appointments: the rules, import-free (server, admin and tests share them).
+ * One-to-one appointments: the rules, with no server imports (server, admin and tests share them).
  *
  * - **Settings** (`appointments.settings`, Settings → Appointments): when the practitioner
  *   takes appointments — the site's opening hours (Settings → Business, holiday hours
@@ -12,6 +12,8 @@
  * Wall-clock ↔ UTC conversion is passed in (`toUtc`), so this file stays free of imports and
  * the caller uses `zonedToUtc` from @nuxflow/canvas/events.
  */
+
+import { reminderTiming } from './booking-reminders'
 
 export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
 export type Weekday = typeof WEEKDAYS[number]
@@ -51,6 +53,9 @@ export interface AppointmentSettings {
   blockedTimes: BlockedTime[]
   /** Most appointments booked online on one day, every service together (0 = no limit). */
   maxPerDay: number
+  /** Reminder emails (shared/lib/booking-reminders.ts): hours before, 0 = none. */
+  reminderHours: number
+  secondReminderHours: number
 }
 
 export interface AppointmentService {
@@ -128,6 +133,7 @@ export function parseAppointmentSettings(value: unknown): AppointmentSettings {
     daysOff,
     blockedTimes,
     maxPerDay: clampInt(v.maxPerDay, 0, 50, 0),
+    ...(({ first, second }) => ({ reminderHours: first, secondReminderHours: second }))(reminderTiming(v.reminderHours, v.secondReminderHours)),
   }
 }
 

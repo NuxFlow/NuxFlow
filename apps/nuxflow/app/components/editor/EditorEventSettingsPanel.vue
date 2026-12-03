@@ -4,6 +4,7 @@ import type { AdminFormsResponse } from '#shared/lib/form-types'
 // content/[id].vue for consistency with its other already-extracted sidebar sections
 // (PublishControls, SeoPanel, TermPicker, RevisionHistory, MediaPicker, TranslateModal).
 import { describeRecurrence, type EventRecurrence } from '@nuxflow/canvas/events'
+import { MAX_REMINDER_HOURS, reminderHoursText, reminderTiming } from '#shared/lib/booking-reminders'
 
 const eventStartAt = defineModel<string>('eventStartAt', { required: true })
 const eventEndAt = defineModel<string>('eventEndAt', { required: true })
@@ -20,6 +21,9 @@ const eventCancelHours = defineModel<number | null>('eventCancelHours', { requir
 const eventPassesAllowed = defineModel<boolean>('eventPassesAllowed', { required: true })
 // Bookings close this many hours before each date; null = when it starts.
 const eventRsvpCloseHours = defineModel<number | null>('eventRsvpCloseHours', { required: true })
+// Reminder emails, hours before each date: null first = 24, 0 = none; null second = none.
+const eventReminderHours = defineModel<number | null>('eventReminderHours', { required: true })
+const eventSecondReminderHours = defineModel<number | null>('eventSecondReminderHours', { required: true })
 // Going ahead, postponed or cancelled: shown on the page, in listings and to Google.
 const eventStatus = defineModel<'scheduled' | 'postponed' | 'cancelled'>('eventStatus', { required: true })
 const STATUS_OPTIONS = [
@@ -171,6 +175,30 @@ const closeHoursText = computed({
   },
 })
 
+const reminderText = computed({
+  get: () => (eventReminderHours.value == null ? '' : String(eventReminderHours.value)),
+  set: (value: string | number) => {
+    const n = Number(value)
+    eventReminderHours.value = String(value).trim() === '' || !Number.isInteger(n) || n < 0 ? null : Math.min(n, MAX_REMINDER_HOURS)
+  },
+})
+
+const secondReminderText = computed({
+  get: () => (eventSecondReminderHours.value ? String(eventSecondReminderHours.value) : ''),
+  set: (value: string | number) => {
+    const n = Number(value)
+    eventSecondReminderHours.value = String(value).trim() === '' || !Number.isInteger(n) || n <= 0 ? null : Math.min(n, MAX_REMINDER_HOURS)
+  },
+})
+
+// What will actually be sent, in words, and whether the second is the wrong way round.
+const reminderSummary = computed(() => {
+  const t = reminderTiming(eventReminderHours.value, eventSecondReminderHours.value)
+  const parts = [t.first, t.second].filter(h => h > 0).map(h => `${reminderHoursText(h)} before`)
+  return parts.length ? `Reminder emails: ${parts.join(' and ')}.` : 'No reminder emails.'
+})
+const secondReminderProblem = computed(() => Boolean(eventSecondReminderHours.value) && reminderTiming(eventReminderHours.value, eventSecondReminderHours.value).second === 0)
+
 const capacityText = computed({
   get: () => (eventRsvpCapacity.value == null ? '' : String(eventRsvpCapacity.value)),
   set: (value: string | number) => {
@@ -306,6 +334,15 @@ const capacityText = computed({
             <UInput v-model="closeHoursText" type="number" min="0" max="720" placeholder="When it starts" class="text-sm" />
           </UFormField>
           <p class="text-xs text-gray-400">When it's full, people join a waitlist and move up if someone cancels.</p>
+          <div class="grid grid-cols-2 gap-2">
+            <UFormField label="Reminder (hours before)" hint="0: none" class="text-xs">
+              <UInput v-model="reminderText" type="number" min="0" :max="MAX_REMINDER_HOURS" placeholder="24" class="text-sm" data-testid="event-reminder-hours" />
+            </UFormField>
+            <UFormField label="Second reminder" hint="Optional" class="text-xs" :error="secondReminderProblem ? 'Must be fewer hours than the first' : undefined">
+              <UInput v-model="secondReminderText" type="number" min="0" :max="MAX_REMINDER_HOURS" placeholder="None" class="text-sm" data-testid="event-second-reminder-hours" />
+            </UFormField>
+          </div>
+          <p class="text-xs text-gray-400">{{ reminderSummary }}</p>
           <UFormField
             v-if="formOptions.length > 1"
             label="Form to fill in when booking"
