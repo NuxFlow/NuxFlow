@@ -47,6 +47,7 @@ import {
   type TimeRange,
 } from '../../shared/lib/appointments'
 import type { AdminAppointmentList, AppointmentFreeTimes, AppointmentLinkResult, BookingAnswer, PublicService } from '../../shared/lib/booking-types'
+import { findBlock, type StoredBlock } from '@nuxflow/canvas/tree'
 
 export type { AppointmentLinkResult, BookingAnswer, PublicService }
 
@@ -177,23 +178,9 @@ export async function rotateStaffCalendarLink(event: H3Event, siteId: string): P
 
 // ── The service on a page ───────────────────────────────────────────────────
 
-interface CanvasBlockLike { id?: string; type?: string; props?: Record<string, unknown>; children?: Record<string, unknown> }
-
 /** An Appointment block by id, anywhere in a page's blocks (columns included). */
-export function findAppointmentBlock(content: unknown, blockId: string): CanvasBlockLike | null {
-  const walk = (list: unknown): CanvasBlockLike | null => {
-    if (!Array.isArray(list)) return null
-    for (const b of list as CanvasBlockLike[]) {
-      if (!b || typeof b !== 'object') continue
-      if (b.id === blockId && b.type === APPOINTMENT_BLOCK) return b
-      for (const kids of Object.values(b.children ?? {})) {
-        const found = walk(kids)
-        if (found) return found
-      }
-    }
-    return null
-  }
-  return walk((content as { blocks?: unknown } | null)?.blocks)
+export function findAppointmentBlock(content: unknown, blockId: string): StoredBlock | null {
+  return findBlock(content, blockId, APPOINTMENT_BLOCK)
 }
 
 export interface ServiceContext {

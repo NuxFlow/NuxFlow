@@ -3,7 +3,7 @@ import { and, asc, desc, eq, inArray, isNull, like, ne, sql, type SQL } from 'dr
 import { ulid } from 'ulid'
 import { contentItems, forms, formSubmissions, media, menus, redirects } from '@nuxflow/db/schema'
 import { batchWithAudit, buildAuditLogInsert, writeAuditLog } from './audit'
-import { scopedById } from './db-helpers'
+import { scopedById, containsText, likeContains } from './db-helpers'
 import { getActiveProvider } from './media-providers/index'
 import { deleteStoredMedia } from './media-providers/storage-delete'
 import { findMediaUsage, isMediaInUse } from './media-usage'
@@ -279,16 +279,12 @@ export const MCP_SITE_TOOLS: Record<string, McpToolDefinition> = {
 
 // ── Media ─────────────────────────────────────────────────────────────────────
 
-function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, c => `\\${c}`)
-}
-
 async function listMedia(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
   const p = parseToolArgs(listMediaArgs, args)
   if ('error' in p) return p.error
   const { query, kind, folder, missingAltText } = p.data
   const conditions: SQL[] = [eq(media.siteId, ctx.siteId)]
-  if (query) conditions.push(sql`${media.originalName} LIKE ${`%${escapeLike(query)}%`} ESCAPE '\\'`)
+  if (query) conditions.push(likeContains(media.originalName, query))
   if (kind) conditions.push(kind === 'pdf' ? eq(media.mimeType, MEDIA_KINDS.pdf) : like(media.mimeType, MEDIA_KINDS[kind]))
   if (folder) conditions.push(folder === 'none' ? isNull(media.folderId) : eq(media.folderId, folder))
   if (missingAltText) {
@@ -538,10 +534,8 @@ async function listRedirects(args: unknown, ctx: McpToolContext): Promise<McpToo
   const p = parseToolArgs(listRedirectsArgs, args)
   if ('error' in p) return p.error
   const conditions: SQL[] = [eq(redirects.siteId, ctx.siteId)]
-  if (p.data.query) {
-    const pattern = `%${escapeLike(p.data.query)}%`
-    conditions.push(sql`(${redirects.from} LIKE ${pattern} ESCAPE '\\' OR ${redirects.to} LIKE ${pattern} ESCAPE '\\')`)
-  }
+  const search = containsText([redirects.from, redirects.to], p.data.query)
+  if (search) conditions.push(search)
   const rows = await ctx.db.query.redirects.findMany({
     where: and(...conditions),
     orderBy: [desc(redirects.createdAt), desc(redirects.id)],

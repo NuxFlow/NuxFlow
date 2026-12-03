@@ -4,10 +4,11 @@ import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
 import { parseQuery } from '../../../utils/validate'
 import { comments, contentItems, users } from '@nuxflow/db/schema'
-import { and, eq, desc, or, sql } from 'drizzle-orm'
+import { and, eq, desc, sql } from 'drizzle-orm'
 import { parsePagination } from '../../../utils/pagination'
 import { requireSiteId } from '../../../utils/site-context'
 import type { AdminComment } from '../../../../shared/lib/comment-types'
+import { containsText } from '../../../utils/db-helpers'
 
 const querySchema = z.object({
   status: z.enum(['all', 'pending', 'approved', 'spam', 'trash']).default('pending'),
@@ -30,15 +31,7 @@ export default defineEventHandler(async (event) => {
     conditions.push(eq(comments.status, status))
   }
   if (query.q) {
-    // %, _ and \ typed in are matched literally (escaped), not as LIKE wildcards.
-    const pattern = `%${query.q.replace(/[\\%_]/g, ch => `\\${ch}`)}%`
-    conditions.push(or(
-      sql`${comments.body} LIKE ${pattern} ESCAPE '\\'`,
-      sql`${comments.guestName} LIKE ${pattern} ESCAPE '\\'`,
-      sql`${comments.guestEmail} LIKE ${pattern} ESCAPE '\\'`,
-      sql`${users.name} LIKE ${pattern} ESCAPE '\\'`,
-      sql`${users.email} LIKE ${pattern} ESCAPE '\\'`,
-    )!)
+    conditions.push(containsText([comments.body, comments.guestName, comments.guestEmail, users.name, users.email], query.q)!)
   }
 
   const rows = await db

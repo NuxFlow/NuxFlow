@@ -1,12 +1,12 @@
 import type { H3Event } from 'h3'
-import { and, desc, eq, gte, inArray, isNull, like, lt, or, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
 import type { AdminSalesSummary } from '../../shared/lib/shop-types'
 import { orderLines, orderRefunds, orders } from '@nuxflow/db/schema'
 import { useDb } from './db'
 import { requireRole } from './permissions'
 import { getShopSettings } from './shop'
 import { roleAtLeast, type Role } from '@nuxflow/db/roles'
-import { IN_LIST_CHUNK } from './db-helpers'
+import { IN_LIST_CHUNK, containsText } from './db-helpers'
 import { chunk } from '../../shared/lib/array'
 import { csvCell } from '../../shared/lib/csv'
 import { currencyDecimals, fromMinorUnits } from '../../shared/lib/money'
@@ -61,10 +61,10 @@ export async function listOrders(event: H3Event, q: OrderListQuery) {
   if (q.kind) {
     conditions.push(sql`exists (select 1 from ${orderLines} where ${orderLines.orderId} = ${orders.id} and ${orderLines.siteId} = ${siteId} and ${orderLines.kind} = ${q.kind})`)
   }
-  const term = q.search?.replace(/[%_]/g, '').trim()
+  const term = q.search?.trim()
   if (term) {
     const asNumber = /^#?\d+$/.test(term) ? Number(term.replace('#', '')) : null
-    conditions.push(or(like(orders.email, `%${term}%`), like(orders.name, `%${term}%`), asNumber !== null ? eq(orders.number, asNumber) : undefined))
+    conditions.push(or(containsText([orders.email, orders.name], term), asNumber !== null ? eq(orders.number, asNumber) : undefined))
   }
   const where = and(...conditions)
   const [rows, [{ total } = { total: 0 }]] = await Promise.all([
@@ -352,15 +352,12 @@ export async function ordersCsv(event: H3Event, q: Omit<OrderListQuery, 'limit' 
 export async function listOrderCustomers(event: H3Event, search?: string) {
   const db = useDb(event)
   const siteId = requireSiteId(event)
-  const term = search?.replace(/[%_]/g, '').trim()
   const conditions: (SQL | undefined)[] = [
     eq(orders.siteId, siteId),
     inArray(orders.status, [...PAID_STATUSES]),
     sql`${orders.email} != ''`,
   ]
-  if (term) {
-    conditions.push(or(like(orders.email, `%${term}%`), like(orders.name, `%${term}%`)))
-  }
+  conditions.push(containsText([orders.email, orders.name], search))
   const rows = await db.select({
     email: orders.email,
     name: orders.name,

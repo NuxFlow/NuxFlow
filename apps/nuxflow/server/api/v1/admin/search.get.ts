@@ -1,6 +1,6 @@
 import { defineEventHandler } from 'h3'
 import { z } from 'zod'
-import { and, desc, eq, or, sql } from 'drizzle-orm'
+import { and, desc, eq } from 'drizzle-orm'
 import {
   contentItems,
   contentTypes,
@@ -19,14 +19,11 @@ import { requireSiteId } from '../../../utils/site-context'
 import { rateLimit } from '../../../utils/rate-limit'
 import { parseQuery } from '../../../utils/validate'
 import type { AdminSearchItem, AdminSearchResponse } from '../../../../shared/lib/admin-search-types'
+import { containsText } from '../../../utils/db-helpers'
 
 const querySchema = z.object({
   q: z.string().max(100).optional(),
 })
-
-function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, ch => `\\${ch}`)
-}
 
 /**
  * Admin global search / command palette endpoint.
@@ -45,7 +42,6 @@ export default defineEventHandler(async (event): Promise<AdminSearchResponse> =>
   }
 
   const db = useDb(event)
-  const pattern = `%${escapeLike(q)}%`
   const canEditor = roleAtLeast(role, 'editor')
   const canAdmin = roleAtLeast(role, 'admin')
   const isSuper = await isSuperAdminOnSite(db, userId, siteId)
@@ -72,10 +68,7 @@ export default defineEventHandler(async (event): Promise<AdminSearchResponse> =>
       .innerJoin(contentTypes, eq(contentTypes.id, contentItems.typeId))
       .where(and(
         eq(contentItems.siteId, siteId),
-        or(
-          sql`${contentItems.title} LIKE ${pattern} ESCAPE '\\'`,
-          sql`${contentItems.slug} LIKE ${pattern} ESCAPE '\\'`,
-        ),
+        containsText([contentItems.title, contentItems.slug], q),
       ))
       .orderBy(desc(contentItems.updatedAt))
       .limit(8),
@@ -91,11 +84,7 @@ export default defineEventHandler(async (event): Promise<AdminSearchResponse> =>
       .from(media)
       .where(and(
         eq(media.siteId, siteId),
-        or(
-          sql`${media.originalName} LIKE ${pattern} ESCAPE '\\'`,
-          sql`${media.filename} LIKE ${pattern} ESCAPE '\\'`,
-          sql`${media.altText} LIKE ${pattern} ESCAPE '\\'`,
-        ),
+        containsText([media.originalName, media.filename, media.altText], q),
       ))
       .orderBy(desc(media.createdAt))
       .limit(5),
@@ -111,10 +100,7 @@ export default defineEventHandler(async (event): Promise<AdminSearchResponse> =>
           .from(forms)
           .where(and(
             eq(forms.siteId, siteId),
-            or(
-              sql`${forms.name} LIKE ${pattern} ESCAPE '\\'`,
-              sql`${forms.slug} LIKE ${pattern} ESCAPE '\\'`,
-            ),
+            containsText([forms.name, forms.slug], q),
           ))
           .orderBy(desc(forms.updatedAt))
           .limit(5)
@@ -132,10 +118,7 @@ export default defineEventHandler(async (event): Promise<AdminSearchResponse> =>
           .innerJoin(taxonomies, eq(taxonomies.id, taxonomyTerms.taxonomyId))
           .where(and(
             eq(taxonomies.siteId, siteId),
-            or(
-              sql`${taxonomyTerms.name} LIKE ${pattern} ESCAPE '\\'`,
-              sql`${taxonomyTerms.slug} LIKE ${pattern} ESCAPE '\\'`,
-            ),
+            containsText([taxonomyTerms.name, taxonomyTerms.slug], q),
           ))
           .limit(5)
       : Promise.resolve([]),
@@ -150,10 +133,7 @@ export default defineEventHandler(async (event): Promise<AdminSearchResponse> =>
           .from(menus)
           .where(and(
             eq(menus.siteId, siteId),
-            or(
-              sql`${menus.name} LIKE ${pattern} ESCAPE '\\'`,
-              sql`${menus.location} LIKE ${pattern} ESCAPE '\\'`,
-            ),
+            containsText([menus.name, menus.location], q),
           ))
           .orderBy(desc(menus.updatedAt))
           .limit(5)
@@ -171,10 +151,7 @@ export default defineEventHandler(async (event): Promise<AdminSearchResponse> =>
           .innerJoin(users, eq(users.id, userSiteRoles.userId))
           .where(and(
             eq(userSiteRoles.siteId, siteId),
-            or(
-              sql`${users.name} LIKE ${pattern} ESCAPE '\\'`,
-              sql`${users.email} LIKE ${pattern} ESCAPE '\\'`,
-            ),
+            containsText([users.name, users.email], q),
           ))
           .limit(5)
       : Promise.resolve([]),
@@ -188,10 +165,7 @@ export default defineEventHandler(async (event): Promise<AdminSearchResponse> =>
           status: sites.status,
         })
           .from(sites)
-          .where(or(
-            sql`${sites.name} LIKE ${pattern} ESCAPE '\\'`,
-            sql`${sites.domain} LIKE ${pattern} ESCAPE '\\'`,
-          ))
+          .where(containsText([sites.name, sites.domain], q))
           .limit(5)
       : Promise.resolve([]),
   ])

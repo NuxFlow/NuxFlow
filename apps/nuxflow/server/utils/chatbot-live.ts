@@ -10,6 +10,7 @@ import { liveStock, loadProduct, toPublicProduct } from './products'
 import { APPOINTMENT_BLOCK, listFreeTimes, type ServiceContext } from './appointments'
 import { parseService } from '../../shared/lib/appointments'
 import type { ChatbotSettings } from '../../shared/lib/chatbot'
+import { blocksOfType, type StoredBlock } from '@nuxflow/canvas/tree'
 
 /**
  * Details the chatbot reads at the moment it answers, so it never quotes a stale price,
@@ -123,20 +124,8 @@ async function productFacts(event: H3Event, db: Db, siteId: string, site: LiveSi
   return lines.length ? `PRODUCTS (live price and stock)\n${lines.join('\n')}` : ''
 }
 
-interface BlockLike { id?: string; type?: string; props?: Record<string, unknown>; children?: Record<string, unknown> }
-
-function appointmentBlocks(content: unknown): BlockLike[] {
-  const out: BlockLike[] = []
-  const walk = (list: unknown) => {
-    if (!Array.isArray(list)) return
-    for (const b of list as BlockLike[]) {
-      if (!b || typeof b !== 'object') continue
-      if (b.type === APPOINTMENT_BLOCK && b.id) out.push(b)
-      for (const kids of Object.values(b.children ?? {})) walk(kids)
-    }
-  }
-  walk((content as { blocks?: unknown } | null)?.blocks)
-  return out
+function appointmentBlocks(content: unknown): StoredBlock[] {
+  return blocksOfType(content, APPOINTMENT_BLOCK).filter(b => b.id)
 }
 
 /** The next free times of each appointment service on the pages found. */

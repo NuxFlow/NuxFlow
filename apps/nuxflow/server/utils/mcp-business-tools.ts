@@ -1,9 +1,9 @@
 import { purgeCommentedPage } from './comment-cache'
 import { z } from 'zod'
-import { and, asc, desc, eq, inArray, isNotNull, like, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNotNull, or, sql, type SQL } from 'drizzle-orm'
 import { comments, contentItems, emailMessages, eventRsvps, mailboxes, productVariants, products, users } from '@nuxflow/db/schema'
 import { batchWithAudit, buildAuditLogInsert } from './audit'
-import { scopedById } from './db-helpers'
+import { scopedById, containsText, likeContains } from './db-helpers'
 import { getRsvpEvent, rsvpCounts } from './event-rsvp'
 import { listAppointments } from './appointments'
 import { getOrderDetail, listOrders } from './order-admin'
@@ -314,8 +314,8 @@ async function listInbox(args: unknown, ctx: McpToolContext): Promise<McpToolRes
   if (p.data.folder === 'inbox') conditions.push(inArray(emailMessages.status, ['new', 'read']))
   else conditions.push(eq(emailMessages.status, p.data.folder))
   if (p.data.category) conditions.push(eq(emailMessages.category, p.data.category))
-  const q = p.data.query?.replace(/[%_]/g, '')
-  if (q) conditions.push(or(like(emailMessages.subject, `%${q}%`), like(emailMessages.fromAddress, `%${q}%`), like(emailMessages.fromName, `%${q}%`))!)
+  const search = containsText([emailMessages.subject, emailMessages.fromAddress, emailMessages.fromName], p.data.query)
+  if (search) conditions.push(search)
   const rows = await ctx.db.select({
     id: emailMessages.id,
     mailbox: mailboxes.name,
@@ -437,11 +437,11 @@ async function listProducts(args: unknown, ctx: McpToolContext): Promise<McpTool
   if ('error' in p) return p.error
   const shop = await getShopSettings(ctx.event)
   const conditions: SQL[] = [eq(products.siteId, ctx.siteId)]
-  const q = p.data.query?.replace(/[%_]/g, '')
+  const q = p.data.query?.trim()
   if (q) {
     conditions.push(or(
-      like(contentItems.title, `%${q}%`),
-      sql`exists (select 1 from ${productVariants} where ${productVariants.contentItemId} = ${products.contentItemId} and ${productVariants.siteId} = ${ctx.siteId} and ${productVariants.sku} like ${`%${q}%`})`,
+      likeContains(contentItems.title, q),
+      sql`exists (select 1 from ${productVariants} where ${productVariants.contentItemId} = ${products.contentItemId} and ${productVariants.siteId} = ${ctx.siteId} and ${likeContains(productVariants.sku, q)})`,
     )!)
   }
   if (p.data.lowStock !== undefined) {

@@ -2,6 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { media } from '@nuxflow/db/schema'
 import type { Db } from './db'
 import type { ExifData } from './exif'
+import { blocksOfType } from '@nuxflow/canvas/tree'
 
 /**
  * Camera details for Gallery blocks with "Show camera details" on. EXIF is read once, at
@@ -33,14 +34,8 @@ export function cameraLine(exif: ExifData | null | undefined): string {
   return parts.join(' · ')
 }
 
-function galleriesIn(blocks: unknown, out: BlockLike[] = []): BlockLike[] {
-  if (!Array.isArray(blocks)) return out
-  for (const b of blocks as BlockLike[]) {
-    if (!b || typeof b !== 'object') continue
-    if (b.type === 'canvas-gallery' && b.props?.showCameraDetails === true) out.push(b)
-    for (const slot of Object.values(b.children ?? {})) galleriesIn(slot, out)
-  }
-  return out
+function galleriesIn(blocks: unknown): BlockLike[] {
+  return blocksOfType(blocks, 'canvas-gallery').filter(b => b.props?.showCameraDetails === true) as BlockLike[]
 }
 
 function imagesOf(block: BlockLike): Array<{ url?: unknown } & Record<string, unknown>> {

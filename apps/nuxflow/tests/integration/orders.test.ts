@@ -334,6 +334,15 @@ describe('the Orders page', () => {
     expect(found.orders.map(o => o.id)).toEqual([pending.id])
   })
 
+  it('searches for _ and % literally, not as wildcards', async () => {
+    const a = (await startBooking()).order
+    const b = (await startBooking()).order
+    await db().update(orders).set({ email: 'jo_bloggs@orders.test' }).where(eq(orders.id, a.id))
+    await db().update(orders).set({ email: 'joXbloggs@orders.test' }).where(eq(orders.id, b.id))
+    const found = await (ordersGet as Handler)(ev({ userId: adminId, query: { filter: 'all', search: 'jo_b' } })) as { orders: Order[] }
+    expect(found.orders.map(o => o.id)).toEqual([a.id])
+  })
+
   it('is for admins, and only shows this site\'s orders', async () => {
     await expect((ordersGet as Handler)(ev({ userId: editorId }))).rejects.toMatchObject({ statusCode: 403 })
     const { order } = await startBooking()

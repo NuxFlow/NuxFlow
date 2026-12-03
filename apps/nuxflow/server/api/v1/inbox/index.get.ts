@@ -6,9 +6,10 @@ import { parseQuery } from '../../../utils/validate'
 import { parsePagination } from '../../../utils/pagination'
 import { countUnreadInbox, inInboxCondition, listInboxTeamMembers } from '../../../utils/inbox'
 import { emailLog, emailMessages, mailboxes, users } from '@nuxflow/db/schema'
-import { and, desc, eq, inArray, isNull, like, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { requireSiteId } from '../../../utils/site-context'
 import type { InboxListResponse } from '../../../../shared/lib/inbox-types'
+import { containsText } from '../../../utils/db-helpers'
 
 const querySchema = z.object({
   // Lightweight sub-queries share the /api/v1/inbox address to stay within Nitro's TS2589 route ceiling.
@@ -38,11 +39,8 @@ export default defineEventHandler(async (event) => {
     const { limit, offset, page } = parsePagination(query, 25, 100)
     const conds = [eq(emailLog.siteId, siteId)]
     if (query.status !== 'all') conds.push(eq(emailLog.status, query.status))
-    const q = query.q?.trim().replace(/[%_]/g, '')
-    if (q) {
-      const term = `%${q}%`
-      conds.push(or(like(emailLog.toAddress, term), like(emailLog.subject, term), like(emailLog.category, term), like(emailLog.error, term))!)
-    }
+    const search = containsText([emailLog.toAddress, emailLog.subject, emailLog.category, emailLog.error], query.q)
+    if (search) conds.push(search)
     const where = and(...conds)
     const [logs, [total]] = await Promise.all([
       db.select({
@@ -95,18 +93,15 @@ export default defineEventHandler(async (event) => {
   if (query.category) conditions.push(eq(emailMessages.category, query.category))
   if (query.assignedTo === 'unassigned') conditions.push(isNull(emailMessages.assignedToUserId))
   else if (query.assignedTo) conditions.push(eq(emailMessages.assignedToUserId, query.assignedTo))
-  const q = query.q?.trim().replace(/[%_]/g, '')
-  if (q) {
-    const term = `%${q}%`
-    conditions.push(or(
-      like(emailMessages.subject, term),
-      like(emailMessages.fromAddress, term),
-      like(emailMessages.fromName, term),
-      like(emailMessages.toAddress, term),
-      like(emailMessages.snippet, term),
-      like(emailMessages.textBody, term),
-    )!)
-  }
+  const search = containsText([
+    emailMessages.subject,
+    emailMessages.fromAddress,
+    emailMessages.fromName,
+    emailMessages.toAddress,
+    emailMessages.snippet,
+    emailMessages.textBody,
+  ], query.q)
+  if (search) conditions.push(search)
 
   const where = and(...conditions)
   const [rows, [total], unread] = await Promise.all([

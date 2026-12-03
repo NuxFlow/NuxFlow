@@ -1,7 +1,8 @@
-import { and, desc, eq, gte, like, or, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, sql } from 'drizzle-orm'
 import { emailLog, sites } from '@nuxflow/db/schema'
 import type { Db } from './db'
 import type { EmailFailure, EmailLogEntry, SiteEmailUsage } from '../../shared/lib/super-admin-types'
+import { containsText } from './db-helpers'
 
 export interface LocalEmailUsageQuery {
   status?: 'all' | 'sent' | 'failed'
@@ -33,16 +34,8 @@ export async function queryLocalEmailUsage(db: Db, query: LocalEmailUsageQuery):
   const logConditions = [gte(emailLog.createdAt, since30)]
   if (status !== 'all') logConditions.push(eq(emailLog.status, status))
   if (query.siteId) logConditions.push(eq(emailLog.siteId, query.siteId))
-  const q = query.q?.trim().replace(/[%_]/g, '')
-  if (q) {
-    const term = `%${q}%`
-    logConditions.push(or(
-      like(emailLog.toAddress, term),
-      like(emailLog.subject, term),
-      like(emailLog.category, term),
-      like(emailLog.error, term),
-    )!)
-  }
+  const search = containsText([emailLog.toAddress, emailLog.subject, emailLog.category, emailLog.error], query.q)
+  if (search) logConditions.push(search)
   const logWhere = and(...logConditions)
 
   const [perSite, recentFailures, logs, [totalRow]] = await Promise.all([

@@ -6,8 +6,9 @@ import { requireAuth } from '../../../utils/permissions'
 import { parsePagination } from '../../../utils/pagination'
 import { paginate, countRows } from '@nuxflow/db/queries'
 import { media } from '@nuxflow/db/schema'
-import { and, asc, eq, isNull, desc, like, or, sql, type SQL } from 'drizzle-orm'
+import { and, asc, eq, isNull, desc, like, sql, type SQL } from 'drizzle-orm'
 import { requireSiteId } from '../../../utils/site-context'
+import { containsText } from '../../../utils/db-helpers'
 
 const querySchema = z.object({
   // 'null' or '' lists the files outside any folder; absent lists everything.
@@ -34,13 +35,7 @@ export default defineEventHandler(async (event) => {
 
   const conditions: (SQL | undefined)[] = [eq(media.siteId, siteId), folderFilter]
   if (query.q) {
-    // %, _ and \ typed in are matched literally (escaped), not as LIKE wildcards.
-    const pattern = `%${query.q.replace(/[\\%_]/g, ch => `\\${ch}`)}%`
-    conditions.push(or(
-      sql`${media.originalName} LIKE ${pattern} ESCAPE '\\'`,
-      sql`${media.altText} LIKE ${pattern} ESCAPE '\\'`,
-      sql`${media.caption} LIKE ${pattern} ESCAPE '\\'`,
-    ))
+    conditions.push(containsText([media.originalName, media.altText, media.caption], query.q))
   }
   if (query.kind === 'document') {
     conditions.push(sql`${media.mimeType} NOT LIKE 'image/%' AND ${media.mimeType} NOT LIKE 'video/%' AND ${media.mimeType} NOT LIKE 'audio/%'`)
