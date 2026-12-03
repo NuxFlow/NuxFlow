@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { and, eq, inArray } from 'drizzle-orm'
-import { accounts, contentItems, hostingPlans, hostingSubscriptions, notifications, sites, siteSettings, userSiteRoles, users } from '@nuxflow/db/schema'
+import { accounts, contentItems, emailLog, hostingPlans, hostingSubscriptions, notifications, sites, siteSettings, userSiteRoles, users } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole, seedSetting } from '../helpers/seed'
@@ -66,6 +66,7 @@ const fakeProvider = {
   cancelSubscriptionNow: vi.fn(async (id: string) => {
     stripe.cancelledNow.push(id)
   }),
+  resolvePromotionCode: vi.fn(async (code: string) => (code === 'SPRING' ? { id: 'promo_spring', code: 'SPRING', percentOff: 20 } : null)),
   constructWebhookEvent: vi.fn(async (_body: string, sig: string) => {
     if (sig !== 'good') throw new Error('bad signature')
     return stripe.nextEvent
@@ -92,6 +93,9 @@ const { default: mySubs } = await import('../../server/api/accounts/hosting/subs
 const { default: portal } = await import('../../server/api/accounts/hosting/billing-portal.post')
 const { default: webhook } = await import('../../server/api/accounts/hosting/stripe-webhook.post')
 const { default: register } = await import('../../server/api/accounts/hosting/register.post')
+const { default: restart } = await import('../../server/api/accounts/hosting/restart.post')
+const { default: promo } = await import('../../server/api/accounts/hosting/promo.get')
+const { default: deleteMySite } = await import('../../server/api/accounts/hosting/sites/[id].delete')
 const { deleteSiteCompletely } = await import('../../server/utils/site-deletion')
 const { assertSharedSenderAllowed, hostingSenderDomain } = await import('../../server/utils/email')
 
@@ -466,5 +470,170 @@ describe('billing portal and deletion', () => {
     await deleteSiteCompletely(onPrimary({ session: operator() }), siteId, operatorId)
     expect(stripe.cancelledNow).toEqual(['sub_1'])
     expect((await db.query.hostingSubscriptions.findFirst({ where: eq(hostingSubscriptions.id, id) }))).toMatchObject({ status: 'canceled' })
+  })
+})
+
+/** Sends `event` to the webhook as if Stripe had (signature checked by the fake). */
+async function stripeSends(event: unknown) {
+  stripe.nextEvent = event
+  return (webhook as Handler)(onAccounts({ method: 'POST', rawBody: '{}', headers: { 'host': 'accounts.platform.test', 'stripe-signature': 'good' } }))
+}
+
+async function emailsTo(to: string) {
+  return (await getCurrentTestDb().select({ subject: emailLog.subject, category: emailLog.category }).from(emailLog).where(eq(emailLog.toAddress, to)))
+}
+
+describe('the webhook: reminders and failed payments', () => {
+  it('frees the address when a sign-up checkout expires unpaid', async () => {
+    const db = getCurrentTestDb()
+    await makePlan()
+    const { id } = await signUp('expiring')
+    const res = await stripeSends({ type: 'checkout.session.expired', data: { object: { metadata: { nuxflowHosting: '1', hostingSubscriptionId: id } } } })
+    expect(res).toEqual({ received: true, expired: true })
+    expect((await db.query.hostingSubscriptions.findFirst({ where: eq(hostingSubscriptions.id, id) }))?.status).toBe('incomplete_expired')
+    // Someone else can now take the address.
+    expect(await (subdomain as Handler)(onAccounts({ session: { user: { id: otherId, name: 'O', email: 'other@hb.test' } }, query: { name: 'expiring' } })))
+      .toMatchObject({ available: true })
+  })
+
+  it('emails the owner three days before a trial ends', async () => {
+    const plan = await makePlan()
+    const { id } = await signUp('trialcafe')
+    const sub = subFor(id, plan.stripePriceMonthlyId!, 'trialing')
+    await stripeSays(sub)
+    await stripeSends({ type: 'customer.subscription.trial_will_end', data: { object: { ...sub, trial_end: 1_900_000_000 } } })
+    expect((await emailsTo('cara@hb.test')).some(e => e.subject.startsWith('Your free trial for The Corner Café ends') && e.category === 'billing')).toBe(true)
+  })
+
+  it('asks the owner to confirm a payment their bank is holding (3D Secure)', async () => {
+    const plan = await makePlan()
+    const { id } = await signUp('scacafe')
+    await stripeSays(subFor(id, plan.stripePriceMonthlyId!, 'active'))
+    const res = await stripeSends({
+      type: 'invoice.payment_action_required',
+      data: { object: { hosted_invoice_url: 'https://invoice.stripe.test/1', parent: { subscription_details: { subscription: 'sub_1', metadata: { nuxflowHosting: '1' } } } } },
+    })
+    expect(res).toEqual({ received: true })
+    expect((await emailsTo('cara@hb.test')).some(e => e.subject === 'Action required: confirm payment for The Corner Café')).toBe(true)
+  })
+
+  it('tells the owner and the operator once when a renewal payment fails, however often Stripe retries', async () => {
+    const db = getCurrentTestDb()
+    const plan = await makePlan()
+    const { id } = await signUp('failcafe')
+    await stripeSays(subFor(id, plan.stripePriceMonthlyId!, 'active'))
+    stripe.subs.set('sub_1', subFor(id, plan.stripePriceMonthlyId!, 'past_due'))
+    const failed = {
+      type: 'invoice.payment_failed',
+      data: { object: { hosted_invoice_url: 'https://invoice.stripe.test/2', subscription: 'sub_1', metadata: { nuxflowHosting: '1' } } },
+    }
+    const before = (await emailsTo('cara@hb.test')).filter(e => e.subject === 'Payment problem for The Corner Café').length
+    expect(await stripeSends(failed)).toEqual({ received: true, status: 'past_due' })
+    await stripeSends(failed) // Stripe's next retry
+    await stripeSays(subFor(id, plan.stripePriceMonthlyId!, 'past_due')) // and the subscription update
+
+    const problems = (await emailsTo('cara@hb.test')).filter(e => e.subject === 'Payment problem for The Corner Café')
+    expect(problems.length - before).toBe(1)
+    expect(await db.select().from(notifications).where(and(eq(notifications.type, 'system.hosting'), eq(notifications.title, 'Payment failing: The Corner Café')))).toHaveLength(1)
+  })
+
+  it('ignores an invoice for a subscription that is not a hosting one', async () => {
+    const res = await stripeSends({
+      type: 'invoice.payment_action_required',
+      data: { object: { subscription: 'sub_member', metadata: { userId: 'x' } } },
+    })
+    expect(res).toEqual({ received: true, ignored: true })
+  })
+})
+
+describe('restarting an ended site', () => {
+  async function endedSite() {
+    const db = getCurrentTestDb()
+    const plan = await makePlan()
+    const { id } = await signUp('restartcafe')
+    await stripeSays(subFor(id, plan.stripePriceMonthlyId!, 'active'))
+    await stripeSays(subFor(id, plan.stripePriceMonthlyId!, 'canceled'), 'customer.subscription.deleted')
+    const row = (await db.query.hostingSubscriptions.findFirst({ where: eq(hostingSubscriptions.id, id) }))!
+    return { id, plan, siteId: row.hostedSiteId! }
+  }
+
+  it("starts a fresh checkout for the same site, tagged so the webhook reopens it", async () => {
+    const { id, plan } = await endedSite()
+    const res = await (restart as Handler)(onAccounts({ method: 'POST', session: customer(), body: { id } }))
+    expect(res).toEqual({ url: 'https://checkout.stripe.test/pay', id })
+    expect(stripe.lastCheckout).toMatchObject({
+      priceId: plan.stripePriceMonthlyId,
+      flexibleBilling: true,
+      metadata: { nuxflowHosting: '1', hostingSubscriptionId: id, restarted: '1' },
+    })
+  })
+
+  it('applies a valid promotion code and refuses an unknown one', async () => {
+    const { id } = await endedSite()
+    await (restart as Handler)(onAccounts({ method: 'POST', session: customer(), body: { id, promoCode: 'SPRING' } }))
+    expect(fakeProvider.createCheckoutSession).toHaveBeenLastCalledWith(expect.objectContaining({ promotionCodeId: 'promo_spring' }))
+    await expect((restart as Handler)(onAccounts({ method: 'POST', session: customer(), body: { id, promoCode: 'NOPE' } })))
+      .rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it("refuses someone else's subscription, an active one, a suspended site and a banned account", async () => {
+    const db = getCurrentTestDb()
+    const { id, siteId } = await endedSite()
+    await expect((restart as Handler)(onAccounts({ method: 'POST', session: { user: { id: otherId, name: 'O', email: 'other@hb.test' } }, body: { id } })))
+      .rejects.toMatchObject({ statusCode: 404 })
+
+    await db.update(sites).set({ status: 'suspended' }).where(eq(sites.id, siteId))
+    await expect((restart as Handler)(onAccounts({ method: 'POST', session: customer(), body: { id } }))).rejects.toMatchObject({ statusCode: 403 })
+    await db.update(sites).set({ status: 'maintenance' }).where(eq(sites.id, siteId))
+
+    await db.update(hostingSubscriptions).set({ status: 'active', pausedForNonPayment: false }).where(eq(hostingSubscriptions.id, id))
+    await expect((restart as Handler)(onAccounts({ method: 'POST', session: customer(), body: { id } }))).rejects.toMatchObject({ statusCode: 422 })
+    await db.update(hostingSubscriptions).set({ status: 'canceled', pausedForNonPayment: true }).where(eq(hostingSubscriptions.id, id))
+
+    await db.update(users).set({ banned: true }).where(eq(users.id, customerId))
+    try {
+      await expect((restart as Handler)(onAccounts({ method: 'POST', session: customer(), body: { id } }))).rejects.toMatchObject({ statusCode: 403 })
+    }
+    finally {
+      await db.update(users).set({ banned: false }).where(eq(users.id, customerId))
+    }
+  })
+})
+
+describe('promotion codes', () => {
+  it('looks a code up in Stripe, 404s an unknown one, and 400s while codes are switched off', async () => {
+    expect(await (promo as Handler)(onAccounts({ query: { code: 'SPRING' } }))).toMatchObject({ id: 'promo_spring' })
+    await expect((promo as Handler)(onAccounts({ query: { code: 'NOPE' } }))).rejects.toMatchObject({ statusCode: 404 })
+
+    const db = getCurrentTestDb()
+    await seedSetting(db, PRIMARY, 'platform.hosting_allow_promo_codes', false)
+    clearHostingSignupOptionsCache()
+    try {
+      await expect((promo as Handler)(onAccounts({ query: { code: 'SPRING' } }))).rejects.toMatchObject({ statusCode: 400 })
+    }
+    finally {
+      await db.delete(siteSettings).where(eq(siteSettings.key, 'platform.hosting_allow_promo_codes'))
+      clearHostingSignupOptionsCache()
+    }
+  })
+})
+
+describe('customers deleting their own site', () => {
+  it('needs the exact domain typed, only works for the owner, then deletes the site and ends billing', async () => {
+    const db = getCurrentTestDb()
+    const plan = await makePlan()
+    const { id } = await signUp('byecafe')
+    await stripeSays(subFor(id, plan.stripePriceMonthlyId!, 'active'))
+    const siteId = (await db.query.hostingSubscriptions.findFirst({ where: eq(hostingSubscriptions.id, id) }))!.hostedSiteId!
+
+    await expect((deleteMySite as Handler)(onAccounts({ method: 'DELETE', session: { user: { id: otherId, name: 'O', email: 'other@hb.test' } }, params: { id }, body: { confirmDomain: 'byecafe.sites.test' } })))
+      .rejects.toMatchObject({ statusCode: 404 })
+    await expect((deleteMySite as Handler)(onAccounts({ method: 'DELETE', session: customer(), params: { id }, body: { confirmDomain: 'byecafe.sites.tes' } })))
+      .rejects.toMatchObject({ statusCode: 422 })
+    expect(await db.query.sites.findFirst({ where: eq(sites.id, siteId) })).toBeTruthy()
+
+    await (deleteMySite as Handler)(onAccounts({ method: 'DELETE', session: customer(), params: { id }, body: { confirmDomain: 'ByeCafe.sites.test' } }))
+    expect(await db.query.sites.findFirst({ where: eq(sites.id, siteId) })).toBeUndefined()
+    expect(stripe.cancelledNow).toEqual(['sub_1'])
   })
 })
