@@ -8,7 +8,7 @@ import { getShopSettings } from './shop'
 import { roleAtLeast, type Role } from '@nuxflow/db/roles'
 import { IN_LIST_CHUNK } from './db-helpers'
 import { chunk } from '../../shared/lib/array'
-import { csvField } from './mailing-list'
+import { csvCell } from '../../shared/lib/csv'
 import { currencyDecimals, fromMinorUnits } from '../../shared/lib/money'
 import { requireSiteId } from './site-context'
 import { applyRefundToRecords } from './booking-webhooks'
@@ -343,7 +343,7 @@ export async function ordersCsv(event: H3Event, q: Omit<OrderListQuery, 'limit' 
       amount(o.taxMinor, o.currency), amount(o.totalMinor, o.currency), amount(o.refundedMinor, o.currency),
       o.fulfilment, o.deliveryMethod, o.collectAt, a?.name, a?.line1, a?.line2, a?.city, a?.state, a?.postalCode, a?.country,
       o.fulfilledAt, o.trackingNumber, o.trackingUrl, o.customerNote,
-    ].map(v => csvField(v ?? null)).join(',')
+    ].map(v => csvCell(v ?? null)).join(',')
   })
   return { csv: `${header.join(',')}\r\n${body.map(l => `${l}\r\n`).join('')}`, rows: rows.length }
 }

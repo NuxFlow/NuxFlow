@@ -3,7 +3,6 @@ import {
   displayValue,
   replyAddress,
   signatureImageUrl,
-  sanitizeCsvCell,
   submissionColumns,
   submissionFiles,
   submissionPreview,
@@ -63,14 +62,19 @@ describe('displayValue / submissionPreview', () => {
 })
 
 describe('CSV export', () => {
-  it('neutralizes spreadsheet formulas', () => {
-    expect(sanitizeCsvCell('=HYPERLINK("x")')).toBe(JSON.stringify('\'=HYPERLINK("x")'))
-    expect(sanitizeCsvCell('plain')).toBe('"plain"')
-  })
-
   it('writes labelled headers, status and every column', () => {
     const csv = submissionsToCsv([{ key: 'name', label: 'Name' }], [sub({ name: 'Ann' }, 'read')])
-    expect(csv).toBe('"Submitted at","Status","Name"\n"2026-10-20T10:00:00.000Z","read","Ann"')
+    expect(csv).toBe('"Submitted at","Status","Name"\r\n"2026-10-20T10:00:00.000Z","read","Ann"\r\n')
+  })
+
+  it('quotes answers with quotes and line breaks the way spreadsheets read them', () => {
+    const csv = submissionsToCsv([{ key: 'm', label: 'Message' }], [sub({ m: 'He said "hi"\nBye' })])
+    expect(csv.split('\r\n')[1]).toBe('"2026-10-20T10:00:00.000Z","new","He said ""hi""\nBye"')
+  })
+
+  it('neutralizes spreadsheet formulas in answers', () => {
+    const csv = submissionsToCsv([{ key: 'm', label: 'M' }], [sub({ m: '=HYPERLINK("x")' })])
+    expect(csv).toContain('"\'=HYPERLINK(""x"")"')
   })
 })
 

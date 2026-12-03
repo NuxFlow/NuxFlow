@@ -8,7 +8,7 @@ import { requireSiteId } from '../../utils/site-context'
 import { parseQuery } from '../../utils/validate'
 import { parsePagination } from '../../utils/pagination'
 import { lookupSubjectByEmail } from '../../utils/gdpr-dsar'
-import { csvField } from '../../utils/mailing-list'
+import { csvCell } from '../../../shared/lib/csv'
 import { badRequest } from '../../utils/response'
 
 const querySchema = z.object({
@@ -41,12 +41,12 @@ export default defineEventHandler(async (event) => {
 
       const header = ['id', 'created_at', 'analytics', 'marketing', 'policy_version', 'consent_id'].join(',')
       const lines = rows.map(r => [
-        csvField(r.id),
-        csvField(r.createdAt),
-        csvField(r.analytics ? 'true' : 'false'),
-        csvField(r.marketing ? 'true' : 'false'),
-        csvField(r.policyVersion),
-        csvField(r.consentId),
+        csvCell(r.id),
+        csvCell(r.createdAt),
+        csvCell(r.analytics ? 'true' : 'false'),
+        csvCell(r.marketing ? 'true' : 'false'),
+        csvCell(r.policyVersion),
+        csvCell(r.consentId),
       ].join(','))
       setResponseHeader(event, 'Content-Type', 'text/csv; charset=utf-8')
       setResponseHeader(event, 'Content-Disposition', `attachment; filename="consent-logs-${new Date().toISOString().slice(0, 10)}.csv"`)

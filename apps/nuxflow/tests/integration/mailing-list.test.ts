@@ -41,7 +41,8 @@ const { default: deleteRoute } = await import('../../server/api/v1/mailing-list/
 const { default: patchRoute } = await import('../../server/api/v1/mailing-list/[id]/index.patch')
 const { default: resendRoute } = await import('../../server/api/v1/mailing-list/[id]/resend.post')
 const { default: siteRoute } = await import('../../server/api/public/site.get')
-const { subscriberToken, csvField, syncSubscriberToBrevo } = await import('../../server/utils/mailing-list')
+const { subscriberToken, syncSubscriberToBrevo } = await import('../../server/utils/mailing-list')
+const { csvCell } = await import('../../shared/lib/csv')
 const { flushUsage, pendingUsage, resetUsageBuffer } = await import('../../server/utils/usage')
 
 // No email provider: list mail can't be sent here, so double opt-in can't be switched on.
@@ -362,10 +363,10 @@ describe('Brevo sync', () => {
   })
 })
 
-describe('csvField', () => {
+describe('csvCell', () => {
   it('quotes and neutralises', () => {
-    expect(csvField('a"b')).toBe('"a""b"')
-    expect(csvField('+1 555')).toBe('"\'+1 555"')
-    expect(csvField(null)).toBe('""')
+    expect(csvCell('a"b')).toBe('"a""b"')
+    expect(csvCell('+1 555')).toBe('"\'+1 555"')
+    expect(csvCell(null)).toBe('""')
   })
 })

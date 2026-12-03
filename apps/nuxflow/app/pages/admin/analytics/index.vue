@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AnalyticsFilters, AnalyticsResponse } from '#shared/lib/analytics-types'
+import { toCsv } from '#shared/lib/csv'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Analytics' })
@@ -70,31 +71,22 @@ const activeFilterChips = computed(() =>
 )
 
 // ── CSV Export ───────────────────────────────────────────────────────────────
-function csvCell(val: string | number): string {
-  const s = String(val)
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-
 function exportCsv() {
   const r = report.value
   if (!r) return
-  const lines: string[] = ['section,key,detail,views']
-  for (const d of r.series) lines.push(['daily', d.day, r.timeZone, d.views].map(csvCell).join(','))
-  for (const p of r.pages) lines.push(['page', p.path, '', p.views].map(csvCell).join(','))
-  for (const p of r.entryPages) lines.push(['entry_page', p.path, '', p.views].map(csvCell).join(','))
-  for (const ref of r.referrers) lines.push(['referrer', ref.host || 'Direct', '', ref.views].map(csvCell).join(','))
-  for (const c of r.countries) lines.push(['country', c.code, countryName(c.code), c.views].map(csvCell).join(','))
-  for (const b of r.browsers) lines.push(['browser', b.browser, '', b.views].map(csvCell).join(','))
-  for (const d of r.devices) lines.push(['device', d.device, '', d.views].map(csvCell).join(','))
-  for (const u of r.campaigns) lines.push(['utm_campaign', u.campaign || '(none)', `${u.source} / ${u.medium}`, u.views].map(csvCell).join(','))
-
-  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `analytics-${r.days}d-${new Date().toISOString().slice(0, 10)}.csv`
-  a.click()
-  URL.revokeObjectURL(url)
+  // Paths, referrers and campaign names come from visitors: toCsv() neutralises formulas.
+  const csv = toCsv([
+    ['section', 'key', 'detail', 'views'],
+    ...r.series.map(d => ['daily', d.day, r.timeZone, d.views]),
+    ...r.pages.map(p => ['page', p.path, '', p.views]),
+    ...r.entryPages.map(p => ['entry_page', p.path, '', p.views]),
+    ...r.referrers.map(ref => ['referrer', ref.host || 'Direct', '', ref.views]),
+    ...r.countries.map(c => ['country', c.code, countryName(c.code), c.views]),
+    ...r.browsers.map(b => ['browser', b.browser, '', b.views]),
+    ...r.devices.map(d => ['device', d.device, '', d.views]),
+    ...r.campaigns.map(u => ['utm_campaign', u.campaign || '(none)', `${u.source} / ${u.medium}`, u.views]),
+  ])
+  downloadText(`analytics-${r.days}d-${new Date().toISOString().slice(0, 10)}.csv`, csv, CSV_MIME)
 }
 
 const change = computed(() => {

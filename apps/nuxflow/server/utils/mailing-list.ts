@@ -386,10 +386,3 @@ export async function subscriberCounts(event: H3Event, siteId: string): Promise<
   return counts
 }
 
-/** One CSV field: quoted, quotes doubled, and a leading formula character neutralised. */
-export function csvField(value: string | null | undefined): string {
-  let v = value ?? ''
-  // Spreadsheet apps run a cell starting with = + - @ as a formula (CSV injection).
-  if (/^[=+\-@\t\r]/.test(v)) v = `'${v}`
-  return `"${v.replace(/"/g, '""')}"`
-}

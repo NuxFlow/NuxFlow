@@ -7,6 +7,7 @@ import { requireRole } from '../../../utils/permissions'
 import { requireSiteId } from '../../../utils/site-context'
 import { writeAuditLog } from '../../../utils/audit'
 import type { AdminClassPass } from '../../../../shared/lib/membership-types'
+import { csvCell } from '../../../../shared/lib/csv'
 import type { ClassPassHolding } from '../../../../shared/lib/booking-types'
 
 const querySchema = z.object({
@@ -16,12 +17,6 @@ const querySchema = z.object({
   /** When set, returns the booking usage history for one pass holding. */
   holdingId: z.string().trim().min(1).max(64).optional(),
 })
-
-function csvCell(value: unknown): string {
-  let s = value == null ? '' : String(value)
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`
-  return `"${s.replace(/"/g, '""')}"`
-}
 
 // Admin → Class passes: what's on sale, and who holds what. The holders are personal data.
 export default defineEventHandler(async (event) => {

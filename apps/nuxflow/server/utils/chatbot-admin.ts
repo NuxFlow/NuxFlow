@@ -9,6 +9,7 @@ import {
   CHAT_DOCUMENT_LIMITS, CHAT_DOCUMENT_TYPES, chatDocumentExtension,
   type ChatConversationSummary, type ChatInsightItem, type ChatInsightsResponse, type ChatKnowledgeEntry, type ChatKnowledgeKind, type ChatTranscriptMessage,
 } from '../../shared/lib/chatbot'
+import { csvCell } from '../../shared/lib/csv'
 
 /** Admin → Chatbot: knowledge entries, documents, transcripts and Insights (server/utils/chatbot.ts has the rest). */
 
@@ -74,13 +75,6 @@ export async function saveKnowledge(db: Db, siteId: string, input: KnowledgeInpu
 export async function deleteKnowledge(db: Db, siteId: string, id: string): Promise<void> {
   const [row] = await db.delete(chatKnowledge).where(and(eq(chatKnowledge.id, id), eq(chatKnowledge.siteId, siteId))).returning({ id: chatKnowledge.id })
   if (!row) notFound('That entry no longer exists')
-}
-
-/** Escapes a single CSV field and neutralizes spreadsheet formula prefixes (=, +, -, @, tab, CR). */
-function csvCell(value: string | number | null | undefined): string {
-  let text = value === null || value === undefined ? '' : String(value)
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }
 
 /** Recent visitor conversations, newest first (tests from the admin's "Try it" left out). */
