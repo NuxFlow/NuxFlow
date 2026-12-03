@@ -5,7 +5,7 @@ import { mailingListSubscribers } from '@nuxflow/db/schema'
 import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
 import { writeAuditLog } from '../../../utils/audit'
-import { csvField } from '../../../utils/mailing-list'
+import { csvCell } from '../../../../shared/lib/csv'
 import { requireSiteId } from '../../../utils/site-context'
 import { utcDay } from '../../../utils/utc-day'
 
@@ -50,7 +50,7 @@ export default defineEventHandler(async (event) => {
         if (rows.length === 0) break
         const chunk = rows.map(r => [
           r.email, r.name, r.status, r.source, r.createdAt, r.confirmedAt, r.unsubscribedAt, r.consentText,
-        ].map(csvField).join(',')).join('\r\n')
+        ].map(csvCell).join(',')).join('\r\n')
         await writer.write(encoder.encode(`${chunk}\r\n`))
         if (rows.length < PAGE) break
         after = rows[rows.length - 1]!.id

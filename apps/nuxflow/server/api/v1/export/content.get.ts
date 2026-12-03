@@ -10,6 +10,7 @@ import { requireSiteId } from '../../../utils/site-context'
 import { writeAuditLog } from '../../../utils/audit'
 import { pageToMarkdown } from '../../../utils/markdown'
 import { waitUntil } from '../../../utils/cf-env'
+import { csvCell } from '../../../../shared/lib/csv'
 
 const EXPORT_CHUNK_SIZE = 500
 const EXPORT_MAX_ITEMS = 20_000
@@ -207,11 +208,3 @@ function sanitizePathSegment(raw: string): string {
   return cleaned && cleaned !== '.' && cleaned !== '..' ? cleaned : 'item'
 }
 
-// RFC 4180 quoting (embedded quotes are doubled, not backslash-escaped), plus a leading
-// apostrophe on values a spreadsheet would otherwise evaluate as a formula — titles are
-// author-controlled, and this file is opened by admins in Excel/Sheets.
-function csvCell(value: unknown): string {
-  let s = value == null ? '' : String(value)
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`
-  return `"${s.replace(/"/g, '""')}"`
-}

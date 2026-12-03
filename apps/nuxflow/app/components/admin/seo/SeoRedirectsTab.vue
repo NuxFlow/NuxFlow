@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AdminRedirect, NotFoundEntry, RedirectImportResult, RedirectStatusCode } from '#shared/lib/seo-types'
+import { toCsv } from '#shared/lib/csv'
 const { run, isRunning, toast } = useAdminAction()
 const { confirm } = useConfirm()
 
@@ -101,18 +102,7 @@ async function deleteRedirect(r: AdminRedirect) {
 function exportCsv() {
   const all = redirectData.value?.redirects ?? []
   if (!all.length) return
-  const esc = (v: string | number) => {
-    const s = String(v)
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-  }
-  const lines = ['from,to,status', ...all.map(r => [esc(r.from), esc(r.to), esc(r.statusCode)].join(','))]
-  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = 'redirects.csv'
-  a.click()
-  URL.revokeObjectURL(url)
+  downloadText('redirects.csv', toCsv([['from', 'to', 'status'], ...all.map(r => [r.from, r.to, r.statusCode])]), CSV_MIME)
 }
 
 function makeRedirectFrom404(entry: NotFoundEntry) {

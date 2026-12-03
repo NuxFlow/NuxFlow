@@ -7,7 +7,7 @@ import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
 import { requireSiteId } from '../../../utils/site-context'
 import { writeAuditLog } from '../../../utils/audit'
-import { csvField } from '../../../utils/mailing-list'
+import { csvCell } from '../../../../shared/lib/csv'
 import { getRsvpEvent, rsvpCounts, slotOf } from '../../../utils/event-rsvp'
 import { bookingsOverview } from '../../../utils/event-bookings-overview'
 import type { AdminRsvpList } from '../../../../shared/lib/booking-types'
@@ -48,7 +48,7 @@ export default defineEventHandler(async (event) => {
     setHeader(event, 'Content-Type', 'text/csv; charset=utf-8')
     setHeader(event, 'Content-Disposition', `attachment; filename="attendees-${item.slug.replace(/[^a-z0-9-]/gi, '-')}${date ? `-${date}` : ''}.csv"`)
     setHeader(event, 'Cache-Control', 'no-store')
-    const lines = rsvps.map(r => [r.name, r.email, String(r.seats), r.status, r.occurrenceDate, r.paymentMethod, r.paymentStatus, r.amountPaid == null ? null : String(r.amountPaid), r.currency, r.createdAt, r.confirmedAt, r.cancelledAt].map(csvField).join(','))
+    const lines = rsvps.map(r => [r.name, r.email, String(r.seats), r.status, r.occurrenceDate, r.paymentMethod, r.paymentStatus, r.amountPaid == null ? null : String(r.amountPaid), r.currency, r.createdAt, r.confirmedAt, r.cancelledAt].map(csvCell).join(','))
     return `name,email,places,status,date,paid_by,payment,amount,currency,asked_at,confirmed_at,cancelled_at\r\n${lines.join('\r\n')}\r\n`
   }
 

@@ -130,11 +130,7 @@ async function downloadCsv() {
       if (all.length >= res.total || !res.submissions.length) break
     }
     if (!all.length) return
-    const csv = submissionsToCsv(submissionColumns(form.value?.fields, all), all)
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-    a.download = `${form.value?.name ?? 'submissions'}.csv`
-    a.click()
+    downloadText(`${form.value?.name ?? 'submissions'}.csv`, submissionsToCsv(submissionColumns(form.value?.fields, all), all), CSV_MIME)
   }, { errorTitle: "Couldn't export submissions", key: 'export' })
 }
 

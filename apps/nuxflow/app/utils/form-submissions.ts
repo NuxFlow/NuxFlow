@@ -3,6 +3,7 @@
 
 import { SIGNATURE_FILE_NAME, storedFormFiles, type StoredFormFile } from '#shared/lib/form-files'
 import type { FormSubmissionStatus } from '#shared/lib/form-types'
+import { toCsv } from '#shared/lib/csv'
 
 export type SubmissionStatus = FormSubmissionStatus
 
@@ -96,19 +97,14 @@ export function submissionPreview(columns: SubmissionColumn[], sub: InboxSubmiss
   return { title: values[0] ?? '(empty submission)', detail: values.slice(1, 3).join(' · ') }
 }
 
-// Neutralizes CSV/formula injection (OWASP): a submitted value starting with =, +, -, @,
-// tab, or CR can be interpreted as a formula by Excel/Sheets when the export is opened —
-// prefixing with a literal quote forces it to be read as text instead.
-export function sanitizeCsvCell(value: unknown): string {
-  const raw = displayValue(value)
-  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
-  return JSON.stringify(safe)
-}
-
+/**
+ * The submissions as a CSV file. Submitted values are untrusted, so every cell goes through
+ * csvCell() (RFC 4180 quoting + spreadsheet-formula neutralising). This used JSON.stringify,
+ * whose `\"` escapes broke every row with a quote or line break in an answer.
+ */
 export function submissionsToCsv(columns: SubmissionColumn[], submissions: InboxSubmission[]): string {
-  const header = ['Submitted at', 'Status', ...columns.map(c => c.label)].map(sanitizeCsvCell).join(',')
-  const rows = submissions.map(s =>
-    [s.createdAt, s.status, ...columns.map(c => s.data?.[c.key])].map(sanitizeCsvCell).join(','),
-  )
-  return [header, ...rows].join('\n')
+  return toCsv([
+    ['Submitted at', 'Status', ...columns.map(c => c.label)],
+    ...submissions.map(s => [s.createdAt, s.status, ...columns.map(c => displayValue(s.data?.[c.key]))]),
+  ])
 }

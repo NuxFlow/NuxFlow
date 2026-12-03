@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { USAGE_EVENT_METRICS } from '#shared/lib/usage-metrics'
+import { toCsv } from '#shared/lib/csv'
 import type { SiteMonthlyUsage, SiteUsageSeries, UsageReport } from '#shared/lib/super-admin-types'
 import type { UsageMetric } from '#shared/lib/usage-metrics'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -75,9 +76,8 @@ const totals = computed(() => Object.fromEntries(EVENT_METRICS.map(m => [
 
 function exportCsv() {
   const headers = ['Site', 'Domain', 'Pool', 'Plan', 'Peak %', ...METRICS.map(m => m.label)]
-  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
-  const lines = [
-    headers.map(esc).join(','),
+  const csv = toCsv([
+    headers,
     ...rows.value.map(s => [
       s.name,
       s.domain,
@@ -85,15 +85,9 @@ function exportCsv() {
       s.planName ?? '',
       s.maxPct ?? '',
       ...METRICS.map(m => s.usage[m.key] ?? 0),
-    ].map(esc).join(',')),
-  ]
-  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = `nuxflow-usage-${month.value}.csv`
-  a.click()
-  URL.revokeObjectURL(url)
+    ]),
+  ])
+  downloadText(`nuxflow-usage-${month.value}.csv`, csv, CSV_MIME)
 }
 
 function format(value: number | null | undefined, bytes?: boolean): string {

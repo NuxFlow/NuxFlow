@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PickerSummary } from '#shared/lib/editor-types'
+import { toCsv } from '#shared/lib/csv'
 // Client proofing: everyone's favourites from this page's galleries ("Let clients pick
 // favourites" — server/utils/gallery-picks.ts), with their photos' file names to copy into
 // Lightroom or Capture One. Read from /_nuxflow/gallery-picks (not /api; see that route).
@@ -33,12 +34,8 @@ async function copyNames(p: PickerSummary) {
 
 function downloadCsv(p: PickerSummary) {
   // Not useAdminAction(): a file made in the browser, no request.
-  const rows = [['File name', 'Photo link'], ...p.photos.map(ph => [ph.fileName, ph.url])]
-  const csv = rows.map(r => r.map(c => `"${c.replace(/"/g, '""')}"`).join(',')).join('\n')
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
-  a.download = `picks-${p.name.replace(/[^\w-]+/g, '-')}.csv`
-  a.click()
+  const csv = toCsv([['File name', 'Photo link'], ...p.photos.map(ph => [ph.fileName, ph.url])])
+  downloadText(`picks-${p.name.replace(/[^\w-]+/g, '-')}.csv`, csv, CSV_MIME)
 }
 
 async function remove(p: PickerSummary) {
