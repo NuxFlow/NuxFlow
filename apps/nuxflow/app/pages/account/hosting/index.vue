@@ -293,7 +293,7 @@ async function confirmDeleteSite() {
         <template #body>
           <div class="space-y-3 text-sm">
             <p class="text-gray-600 dark:text-gray-300">
-              Transfer <strong>{{ transferTarget?.site?.name }}</strong> ({{ transferTarget?.site?.domain }}) and its billing ownership to another existing account.
+              Transfer <strong>{{ transferTarget?.site?.name }}</strong> ({{ transferTarget?.site?.domain }}) and its billing ownership to another existing account. Their account needs a confirmed email address.
             </p>
             <UFormField label="New owner email">
               <UInput v-model="transferEmail" type="email" placeholder="colleague@example.com" class="w-full" />

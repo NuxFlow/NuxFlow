@@ -1,14 +1,17 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { eq } from 'drizzle-orm'
-import { auditLogs, sessions } from '@nuxflow/db/schema'
+import { auditLogs, sessions, siteSessions } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedRole, seedSite, seedUser } from '../helpers/seed'
 import dbStatsHandler from '../../server/api/v1/admin/db-stats.get'
 import emailUsageHandler from '../../server/api/v1/admin/email-usage.get'
 import impersonateHandler from '../../server/api/v1/admin/sites/[id]/impersonate.post'
-import { consumeSiteAuthCode } from '../../server/utils/site-auth'
+import redeemHandler from '../../server/routes/_nuxflow/auth/impersonate.get'
+import exitHandler from '../../server/routes/_nuxflow/auth/exit-impersonation.post'
+import { consumeSiteAuthCode, IMPERSONATION_SESSION_TTL_MS, siteSessionCookieName } from '../../server/utils/site-auth'
+import { sha256Hex } from '../../server/utils/buffer'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
@@ -202,5 +205,102 @@ describe('POST /api/v1/admin/sites/:id/impersonate', () => {
     await expect(
       (impersonateHandler as HandlerFn)(mkEvent({ params: { id: SUPER_SITE } })),
     ).rejects.toMatchObject({ statusCode: 403 })
+  })
+})
+
+describe('GET /_nuxflow/auth/impersonate (redeeming the code on the customer site)', () => {
+  async function issueCode(): Promise<string> {
+    const res = await (impersonateHandler as HandlerFn)(mkEvent({ params: { id: CUSTOMER_SITE } })) as { url: string }
+    return new URL(res.url).searchParams.get('code')!
+  }
+
+  function onCustomerSite(query: Record<string, string> = {}) {
+    return createMockEvent({ siteId: CUSTOMER_SITE, headers: { host: 'cust-b9.localhost' }, query })
+  }
+
+  it('creates a 60-minute site session marked as impersonated and redirects to /admin', async () => {
+    const code = await issueCode()
+    const ev = onCustomerSite({ code })
+    await (redeemHandler as HandlerFn)(ev as unknown as H3Event)
+
+    expect(ev._redirect).toEqual({ url: '/admin', code: 302 })
+    const token = ev._cookies[siteSessionCookieName()]
+    expect(token).toBeTruthy()
+
+    const db = getCurrentTestDb()
+    const rows = await db.select().from(siteSessions).where(eq(siteSessions.siteId, CUSTOMER_SITE))
+    const row = rows.at(-1)!
+    expect(row.userId).toBe(customerAdminId)
+    expect(row.impersonatedBy).toBe(superAdminId)
+    expect(row.parentSessionId).toBe('sess-op-b9')
+    const ttl = new Date(row.expiresAt).getTime() - Date.now()
+    expect(ttl).toBeLessThanOrEqual(IMPERSONATION_SESSION_TTL_MS)
+    expect(ttl).toBeGreaterThan(IMPERSONATION_SESSION_TTL_MS - 60_000)
+  })
+
+  it('shows the expired page (400, no session) when the code is replayed', async () => {
+    const code = await issueCode()
+    await (redeemHandler as HandlerFn)(onCustomerSite({ code }) as unknown as H3Event)
+
+    const replay = onCustomerSite({ code })
+    const html = await (redeemHandler as HandlerFn)(replay as unknown as H3Event)
+    expect(replay._status).toBe(400)
+    expect(String(html)).toContain('Sign-in link expired')
+    expect(replay._redirect).toBeUndefined()
+    expect(replay._cookies[siteSessionCookieName()]).toBeUndefined()
+  })
+
+  it('refuses a code issued for a different site', async () => {
+    const code = await issueCode()
+    const ev = createMockEvent({ siteId: PRIMARY, headers: { host: 'primary-b9.localhost' }, query: { code } })
+    await (redeemHandler as HandlerFn)(ev as unknown as H3Event)
+    expect(ev._status).toBe(400)
+    expect(ev._cookies[siteSessionCookieName()]).toBeUndefined()
+  })
+
+  it('rejects a request with no code', async () => {
+    await expect((redeemHandler as HandlerFn)(onCustomerSite() as unknown as H3Event))
+      .rejects.toMatchObject({ statusCode: 400 })
+  })
+})
+
+describe('POST /_nuxflow/auth/exit-impersonation', () => {
+  async function impersonatedSession(): Promise<string> {
+    const res = await (impersonateHandler as HandlerFn)(mkEvent({ params: { id: CUSTOMER_SITE } })) as { url: string }
+    const code = new URL(res.url).searchParams.get('code')!
+    const ev = createMockEvent({ siteId: CUSTOMER_SITE, headers: { host: 'cust-b9.localhost' }, query: { code } })
+    await (redeemHandler as HandlerFn)(ev as unknown as H3Event)
+    return ev._cookies[siteSessionCookieName()]!
+  }
+
+  it('refuses a cross-site post (no CSRF middleware outside /api)', async () => {
+    const token = await impersonatedSession()
+    const ev = createMockEvent({
+      siteId: CUSTOMER_SITE,
+      method: 'POST',
+      headers: { 'host': 'cust-b9.localhost', 'sec-fetch-site': 'cross-site' },
+      cookies: { [siteSessionCookieName()]: token },
+    })
+    await expect((exitHandler as HandlerFn)(ev as unknown as H3Event)).rejects.toMatchObject({ statusCode: 403 })
+
+    const db = getCurrentTestDb()
+    const rows = await db.select().from(siteSessions).where(eq(siteSessions.tokenHash, await sha256Hex(token)))
+    expect(rows).toHaveLength(1)
+  })
+
+  it('ends only the impersonated site session, keeping the operator signed in', async () => {
+    const token = await impersonatedSession()
+    const ev = createMockEvent({
+      siteId: CUSTOMER_SITE,
+      method: 'POST',
+      headers: { 'host': 'cust-b9.localhost', 'sec-fetch-site': 'same-origin' },
+      cookies: { [siteSessionCookieName()]: token },
+    })
+    const res = await (exitHandler as HandlerFn)(ev as unknown as H3Event)
+    expect(res).toEqual({ ok: true, redirectUrl: '/admin/super/sites' })
+
+    const db = getCurrentTestDb()
+    expect(await db.select().from(siteSessions).where(eq(siteSessions.tokenHash, await sha256Hex(token)))).toHaveLength(0)
+    expect(await db.select().from(sessions).where(eq(sessions.id, 'sess-op-b9'))).toHaveLength(1)
   })
 })

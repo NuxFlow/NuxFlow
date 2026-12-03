@@ -5,6 +5,8 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { unzipSync } from 'fflate'
+import { and, eq } from 'drizzle-orm'
+import { siteSettings } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole } from '../helpers/seed'
@@ -43,7 +45,9 @@ const { default: getScheduleHandler } = await import('../../server/api/v1/backup
 const { default: putScheduleHandler } = await import('../../server/api/v1/backup/schedule.put')
 const { default: createSnapshotHandler } = await import('../../server/api/v1/backup/snapshots/index.post')
 const { default: deleteSnapshotHandler } = await import('../../server/api/v1/backup/snapshots/[id].delete')
+const { default: downloadSnapshotHandler } = await import('../../server/api/v1/backup/snapshots/[id].get')
 const { runScheduledBackups } = await import('../../server/scheduled/scheduled-backups')
+const { BACKUP_SNAPSHOTS_KEY } = await import('../../server/utils/backup-schedule')
 
 type Handler = (e: H3Event) => Promise<unknown>
 
@@ -125,5 +129,51 @@ describe('Automatic backups API and scheduled task', () => {
     const afterDelete = await (getScheduleHandler as Handler)(ev(adminId)) as BackupScheduleResponse
     expect(afterDelete.snapshots).toHaveLength(1)
     expect(r2Store.size).toBe(1)
+  })
+})
+
+describe('GET /api/v1/backup/snapshots/:id (download)', () => {
+  async function readAll(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+    const chunks: Uint8Array[] = []
+    const reader = stream.getReader()
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      chunks.push(value)
+    }
+    const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0))
+    let at = 0
+    for (const c of chunks) { out.set(c, at); at += c.length }
+    return out
+  }
+
+  it('streams the stored zip as an attachment to admins only', async () => {
+    const { snapshot } = await (createSnapshotHandler as Handler)(ev(adminId)) as { snapshot: BackupSnapshotEntry }
+    await expect((downloadSnapshotHandler as Handler)(ev(editorId, { params: { id: snapshot.id } }))).rejects.toMatchObject({ statusCode: 403 })
+
+    const e = ev(adminId, { params: { id: snapshot.id } }) as unknown as H3Event & { _responseHeaders: Record<string, string> }
+    const body = await (downloadSnapshotHandler as Handler)(e) as ReadableStream<Uint8Array>
+    const bytes = await readAll(body)
+    expect(unzipSync(bytes)['backup.json']).toBeDefined()
+    const headers = Object.fromEntries(Object.entries(e._responseHeaders).map(([k, v]) => [k.toLowerCase(), v]))
+    expect(headers['content-type']).toBe('application/zip')
+    expect(headers['content-disposition']).toContain(`filename="${snapshot.filename}"`)
+  })
+
+  it("404s for an unknown id and when the file has gone from storage", async () => {
+    await expect((downloadSnapshotHandler as Handler)(ev(adminId, { params: { id: 'nope' } }))).rejects.toMatchObject({ statusCode: 404 })
+    const { snapshot } = await (createSnapshotHandler as Handler)(ev(adminId)) as { snapshot: BackupSnapshotEntry }
+    r2Store.clear()
+    await expect((downloadSnapshotHandler as Handler)(ev(adminId, { params: { id: snapshot.id } }))).rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  it("never serves a listed key outside this site's own backups folder", async () => {
+    const db = getCurrentTestDb()
+    const forged = [{ id: 'forged', filename: 'x.zip', r2Key: '_private/other-site/backups/x.zip', size: 1, createdAt: new Date().toISOString(), trigger: 'manual' }]
+    await db.delete(siteSettings).where(and(eq(siteSettings.siteId, SITE), eq(siteSettings.key, BACKUP_SNAPSHOTS_KEY)))
+    await db.insert(siteSettings).values({ id: 'forged-snapshots', siteId: SITE, key: BACKUP_SNAPSHOTS_KEY, value: forged })
+    r2Store.set('_private/other-site/backups/x.zip', new Uint8Array([1]))
+    await expect((downloadSnapshotHandler as Handler)(ev(adminId, { params: { id: 'forged' } }))).rejects.toMatchObject({ statusCode: 404 })
+    expect(fakeR2.get).not.toHaveBeenCalled()
   })
 })

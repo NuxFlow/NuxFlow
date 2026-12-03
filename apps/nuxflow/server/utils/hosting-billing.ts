@@ -436,7 +436,7 @@ function iso(seconds: number | null | undefined): string | null {
  * means for the site (create it, pause it, reopen it). Safe to run any number of times
  * for the same state — Stripe redelivers webhooks and sends several per checkout.
  */
-export async function syncHostingSubscription(ctx: HostingContext, sub: Stripe.Subscription): Promise<HostingSubscription | null> {
+export async function syncHostingSubscription(ctx: HostingContext, sub: Stripe.Subscription, opts: { invoiceUrl?: string | null } = {}): Promise<HostingSubscription | null> {
   const { db } = ctx
   const byStripeId = await db.query.hostingSubscriptions.findFirst({ where: eq(hostingSubscriptions.stripeSubscriptionId, sub.id) })
   const row = byStripeId ?? (sub.metadata?.hostingSubscriptionId
@@ -529,7 +529,7 @@ export async function syncHostingSubscription(ctx: HostingContext, sub: Stripe.S
     else if (current.pausedForNonPayment) await reopenSite(ctx, current)
   }
   else if (startedFailing) {
-    await tellPaymentFailing(ctx, current)
+    await tellPaymentFailing(ctx, current, opts.invoiceUrl)
   }
   else if (ENDED_STATUSES.has(status) && current.hostedSiteId && !current.pausedForNonPayment) {
     await pauseSite(ctx, current)
@@ -760,11 +760,13 @@ export async function notifyPaymentActionRequired(ctx: HostingContext, stripeSub
   })
 }
 
+/**
+ * A failed renewal: sync the subscription, which tells the owner and the operator once, when
+ * it first goes past due — with the invoice link when this event is what got there first.
+ * Stripe sends this event on every retry, so it must never send anything of its own.
+ */
 export async function notifyInvoicePaymentFailed(ctx: HostingContext, sub: Stripe.Subscription, invoiceUrl?: string | null): Promise<void> {
-  const row = await syncHostingSubscription(ctx, sub)
-  if (row && invoiceUrl && row.status === 'past_due') {
-    await tellPaymentFailing(ctx, row, invoiceUrl)
-  }
+  await syncHostingSubscription(ctx, sub, { invoiceUrl })
 }
 
 async function sendQuietly(ctx: HostingContext, to: string, subject: string, template: Parameters<typeof sendTemplatedEmail>[1]['template']) {

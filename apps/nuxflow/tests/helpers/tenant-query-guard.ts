@@ -117,6 +117,16 @@ export const ALLOWLIST: AllowlistEntry[] = [
     reason: 'Sign-in callback: consumeSiteAuthCode() looks the code up by the hash of a secret only its holder has, then checks the site on the row found.',
   },
   {
+    file: 'server/api/v1/admin/customers/[userId]/ban.post.ts',
+    tables: ['site_sessions'],
+    reason: 'Super Admin banning an account signs that person out of every site at once (accounts are global).',
+  },
+  {
+    file: 'server/routes/_nuxflow/auth/impersonate.get.ts',
+    tables: ['site_auth_codes'],
+    reason: 'Operator impersonation callback: same as callback.get.ts — consumeSiteAuthCode() finds the code by the hash of its secret, then checks the site and redirect URI on the row found.',
+  },
+  {
     file: 'server/pool-host/control-plane-entrypoint.ts',
     tables: ['site_auth_codes'],
     reason: 'A member pool redeeming a sign-in code (pool-sign-in.ts): looked up by the hash of the secret, then the site and the calling pool are checked on the row found.',
