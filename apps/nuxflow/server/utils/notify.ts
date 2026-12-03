@@ -65,6 +65,7 @@ export const NOTIFICATION_TYPES: Record<string, NotificationTypeDef> = {
   'membership.change': { label: 'Memberships', description: 'Someone joined, cancelled or had a payment problem with a membership.', email: true, push: false, minRole: 'admin' },
   'comment.pending': { label: 'Comments to approve', description: 'A visitor left a comment that is waiting for approval.', email: true, push: false, minRole: 'editor' },
   'chat.lead': { label: 'Chat enquiries', description: 'A visitor left their details in the website chat.', email: true, push: true, minRole: 'editor' },
+  'availability.enquiry': { label: 'Holiday-let enquiries', description: 'A visitor sent an enquiry for dates from an Availability calendar.', email: true, push: true, minRole: 'editor' },
   'inbox.message': { label: 'New inbox email', description: 'An email arrived at one of this site\'s inbox addresses.', email: true, push: true, minRole: 'editor' },
   'content.post_by_email': { label: 'Draft from email', description: 'An email you sent to your posting address became a draft.', email: true, push: false, minRole: 'author' },
   'system.plugin_installed': { label: 'Plugin installed or enabled', description: 'A dynamic plugin was installed, updated or enabled on this site.', email: true, push: false, minRole: 'admin' },

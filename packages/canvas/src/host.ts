@@ -276,6 +276,11 @@ export interface CanvasHost {
   mediaPicker?: Component
   /** The Appointment block's time picker and booking form (props: `block`, `askPhone`). */
   appointmentBooking?: Component
+  /**
+   * The Availability block's enquiry form for the nights a visitor picked (props: `block`,
+   * `arrive`, `leave` as YYYY-MM-DD, `nights`, `maxGuests`, `datesText`; emits `cancel`, `sent`).
+   */
+  availabilityEnquiry?: Component
   /** The website chatbot's conversation, for the Chat block (prop: `heading`). Renders nothing while the site's chatbot is off. */
   chatPanel?: Component
   /** Dictation button — emits `transcribed(text)`. */

@@ -56,3 +56,39 @@ test('a visitor sees those nights booked, and the leaving day free', async ({ pa
   await expect(cal.locator(`[data-date="${day(4)}"]`)).toHaveAttribute('aria-label', /booked$/)
   await expect(page.getByText('Family staying')).toHaveCount(0)
 })
+
+test.describe('enquiries', () => {
+  const enquirySlug = `e2e-barn-${Date.now()}`
+
+  test.beforeAll(async () => {
+    const admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: ADMIN_STORAGE_STATE_PATH })
+    const res = await admin.post('/api/v1/content', {
+      data: {
+        title: 'Hilltop Barn', slug: enquirySlug, typeSlug: 'page', status: 'published',
+        content: { type: 'canvas', blocks: [{ id: 'cal', type: 'canvas-availability', props: { title: 'Book a stay', months: 3, enquiries: true, minNights: 2, maxGuests: 4 } }] },
+      },
+    })
+    expect(res.ok(), await res.text()).toBe(true)
+    await admin.dispose()
+  })
+
+  test('a visitor picks their nights and sends an enquiry', async ({ page }) => {
+    await gotoHydrated(page, `/${enquirySlug}`)
+    const cal = page.locator('.canvas-availability')
+    await expect(cal.getByText('Choose your arrival day')).toBeVisible({ timeout: 15_000 })
+    await cal.locator(`button[data-date="${day(10)}"]`).click()
+    await expect(cal.getByText(/Now choose the day you leave \(at least 2 nights\)/)).toBeVisible()
+    // One night is too short.
+    await cal.locator(`button[data-date="${day(11)}"]`).click()
+    await expect(cal.getByRole('alert')).toHaveText('The minimum stay is 2 nights.')
+    await cal.locator(`button[data-date="${day(13)}"]`).click()
+    await expect(cal.locator(`[data-date="${day(12)}"]`)).toHaveAttribute('data-selected', '')
+    await expect(cal.getByText('3 nights')).toBeVisible()
+
+    await cal.getByLabel('Your name').fill('Ann Lee')
+    await cal.getByLabel('Email').fill('ann@example.com')
+    await cal.getByLabel('Message').fill('Can we bring a dog?')
+    await cal.getByRole('button', { name: 'Send enquiry' }).click()
+    await expect(cal.getByText('Thank you, your enquiry has been sent')).toBeVisible()
+  })
+})

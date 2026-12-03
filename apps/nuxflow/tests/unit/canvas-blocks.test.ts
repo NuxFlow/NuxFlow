@@ -937,6 +937,14 @@ describe('canvas-availability block', () => {
     expect(def.fields.map(f => f.key)).not.toContain('booked')
     expect(def.defaultProps.months).toBe(6)
   })
+
+  it('takes enquiries only when switched on, with the stay settings shown only then', () => {
+    const def = getBlockDefinition('canvas-availability')!
+    expect(def.defaultProps).toMatchObject({ enquiries: false, minNights: 1, maxGuests: 6 })
+    const minNights = def.fields.find(f => f.key === 'minNights')!
+    expect(minNights.condition?.({ enquiries: false })).toBe(false)
+    expect(minNights.condition?.({ enquiries: true })).toBe(true)
+  })
 })
 
 describe('canvas-chat block', () => {

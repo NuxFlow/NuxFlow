@@ -2,7 +2,7 @@ import type { H3Event } from 'h3'
 import { z } from 'zod'
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { chatChunks, chatConversations, chatMessages, contentItems, emailMessages, mailboxes, sites, type ChatSource } from '@nuxflow/db/schema'
+import { chatChunks, chatConversations, chatMessages, contentItems, emailMessages, type ChatSource } from '@nuxflow/db/schema'
 import { addressLine, BUSINESS_DAYS, dayName, formatSlots, openStatus, siteClock, statusText, upcomingExceptions, type BusinessInfo } from '@nuxflow/canvas/business'
 import { useDb, type Db } from './db'
 import { resolveSetting } from './settings'
@@ -13,7 +13,7 @@ import { getBusinessInfo, hasBusinessDetails } from './business'
 import { sha256Hex } from './buffer'
 import { notifySiteRole } from './notify'
 import { queuePluginHook } from './plugin-hooks'
-import { ensureInboundHandle, mailboxAddresses } from './inbox'
+import { systemMailbox } from './system-mailbox'
 import { CHAT_MAILBOX_LOCAL_PART, makeSnippet } from './inbound-email'
 import { validationError } from './response'
 import { CHATBOT_LIMITS, CHATBOT_SETTING_KEY, chatNamespace, parseChatbotSettings, splitLeadMarker, type ChatbotSettings } from '../../shared/lib/chatbot'
@@ -268,24 +268,6 @@ export async function findOwnConversation(db: Db, siteId: string, token: string,
 
 /** The Inbox mailbox chat enquiries land in, made the first time one arrives. */
 
-async function chatMailbox(event: H3Event, db: Db, siteId: string): Promise<{ id: string; address: string }> {
-  const site = await db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { domain: true } })
-  const domain = site?.domain ?? ''
-  let mailbox = await db.query.mailboxes.findFirst({ where: and(eq(mailboxes.siteId, siteId), eq(mailboxes.localPart, CHAT_MAILBOX_LOCAL_PART)) })
-  if (!mailbox) {
-    // notify off: the chat.lead notification below says more than "new email" would.
-    await db.insert(mailboxes).values({ id: ulid(), siteId, localPart: CHAT_MAILBOX_LOCAL_PART, name: 'Website chat', kind: 'inbox', notify: false })
-      .onConflictDoNothing()
-    mailbox = await db.query.mailboxes.findFirst({ where: and(eq(mailboxes.siteId, siteId), eq(mailboxes.localPart, CHAT_MAILBOX_LOCAL_PART)) })
-  }
-  // Where a reply from the Inbox should come from, and the visitor's answer go back to: the
-  // site's own address, or its platform alias when the deployment has a shared inbound
-  // domain (a site whose domain isn't on Email Routing receives mail there).
-  const handle = await ensureInboundHandle(event, db, siteId).catch(() => null)
-  const { siteAddress, platformAddress } = mailboxAddresses(CHAT_MAILBOX_LOCAL_PART, domain, handle)
-  return { id: mailbox!.id, address: platformAddress ?? siteAddress }
-}
-
 export interface ChatLeadInput {
   name: string
   email: string
@@ -300,7 +282,7 @@ export interface ChatLeadInput {
  */
 export async function recordChatLead(event: H3Event, siteId: string, conversation: ChatConversationRow, lead: ChatLeadInput): Promise<{ threadId: string }> {
   const db = useDb(event)
-  const mailbox = await chatMailbox(event, db, siteId)
+  const mailbox = await systemMailbox(event, db, siteId, CHAT_MAILBOX_LOCAL_PART, 'Website chat')
   const messages = await db.select({ role: chatMessages.role, text: chatMessages.text })
     .from(chatMessages)
     .where(and(eq(chatMessages.siteId, siteId), eq(chatMessages.conversationId, conversation.id)))
