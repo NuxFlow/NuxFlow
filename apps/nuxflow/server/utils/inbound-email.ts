@@ -59,6 +59,10 @@ export const MAX_ATTACHMENTS = 20
 export const CATCH_ALL_LOCAL_PART = '*'
 /** The "Website chat" inbox chatbot leads land in (chatbot.ts). Real email never goes there. */
 export const CHAT_MAILBOX_LOCAL_PART = 'chat'
+/** "Holiday-let enquiries": dates sent from an Availability calendar (stay-enquiry.ts). */
+export const STAYS_MAILBOX_LOCAL_PART = 'stays'
+/** Inbox addresses the site's own features write to: never matched by real mail, never deleted. */
+export const SYSTEM_MAILBOX_LOCAL_PARTS: ReadonlySet<string> = new Set([CHAT_MAILBOX_LOCAL_PART, STAYS_MAILBOX_LOCAL_PART])
 export const INBOUND_HANDLE_SETTING = 'email.inbound_handle'
 
 type MailboxRow = typeof mailboxes.$inferSelect
@@ -92,9 +96,10 @@ export interface ResolvedRecipient {
 }
 
 async function findMailbox(db: Db, siteId: string, localPart: string | null): Promise<MailboxRow | null> {
-  // chat@ is the chatbot's own inbox: mail sent to it is treated like any other unknown
-  // address (the catch-all, else a bounce), so it can't mix with or bury chat leads.
-  if (localPart && localPart !== CHAT_MAILBOX_LOCAL_PART) {
+  // chat@ and stays@ belong to the chatbot and holiday-let enquiries: mail sent to them is
+  // treated like any other unknown address (the catch-all, else a bounce), so it can't mix
+  // with or bury their leads.
+  if (localPart && !SYSTEM_MAILBOX_LOCAL_PARTS.has(localPart)) {
     const exact = await db.query.mailboxes.findFirst({
       where: and(eq(mailboxes.siteId, siteId), eq(mailboxes.localPart, localPart), eq(mailboxes.enabled, true)),
     })

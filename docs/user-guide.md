@@ -921,11 +921,13 @@ You see every booking in **Admin → Appointments**, and get a notification for 
 
 #### Availability Calendar block (holiday lets)
 
-Shows the coming months (six by default) with booked nights crossed out, so guests can see when your property is free before they get in touch. Put it on the property's page, next to a Form block for enquiries. Once the page has been saved with the block on it, an **Availability** panel appears in the editor's sidebar with three parts:
+Shows the coming months (six by default) with booked nights crossed out, so guests can see when your property is free before they get in touch. Put it on the property's page. Once the page has been saved with the block on it, an **Availability** panel appears in the editor's sidebar with three parts:
 
 - **Booking sites.** Paste each listing's calendar *export* link: on Airbnb it's under Availability → Connect calendars → Export calendar; on Booking.com, Rates & availability → Sync calendars → Export. Vrbo and most other sites have the same thing. NuxFlow fetches each one every hour and shows its booked nights. **Sync now** fetches them straight away. If a calendar can't be read, the panel says why, and the nights it had before stay in place.
 - **Your own blocked dates.** Direct bookings, your own stays, maintenance. Choose the first night and the day the guests leave (that day stays free for the next arrival). The note is only for you.
 - **Send your dates to the booking sites.** Copy this link and add it to Airbnb and Booking.com as an *imported* calendar, so your own blocked dates close those nights there too. It only carries the dates you added yourself, not the other sites' bookings (each site already sends its own). Keep it private.
+
+**Taking enquiries.** Switch on **Let visitors pick dates and send an enquiry** in the block's settings, and set the **Minimum stay** and **Most guests**. Visitors then click their arrival day and the day they leave on the calendar (booked nights can't be chosen, though they can leave on the day the next guests arrive), fill in their name, email, number of guests and an optional message, and send it. The enquiry arrives in **Inbox** under **Holiday-let enquiries**, marked as a lead, and editors get a notification (you can turn these off on your account page under **Holiday-let enquiries**). Reply from the Inbox to confirm the dates and price. Nothing is booked or held by the enquiry, so if you say yes, add the dates under **Your own blocked dates**. NuxFlow checks the dates again when the enquiry is sent, in case they were booked in the meantime.
 
 Booking sites usually refresh imported calendars every few hours, so a booking taken on one can take a little while to close the dates on the others. Visitors only see which nights are taken, never notes or which site a booking came from. A translated page shows its original's calendar.
 
