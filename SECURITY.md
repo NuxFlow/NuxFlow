@@ -63,7 +63,7 @@ NuxFlow is designed secure by default:
 - **Multi-site isolation** enforced at the query level (every query scoped to `site_id`)
 - **Role-based access control** enforced on every API route via `requireAuth()`, `requireRole()`, `requireRoleOrApiKey()`, and `requireSuperAdmin()`
 - **Input validation** via Zod on all request bodies
-- **Password hashing** via Argon2id (`@noble/hashes`) wired into Better Auth, plus ML-DSA-87 signature verification for dynamic plugins
+- **Password hashing** via Argon2id (`@noble/hashes`) wired into Better Auth, plus post-quantum ML-DSA-87 signature verification (`@noble/post-quantum`) for dynamic plugins and the starter-site catalog
 
 ## Dependency Updates
 
