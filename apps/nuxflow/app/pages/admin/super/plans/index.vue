@@ -37,13 +37,7 @@ function formatLimit(limit: typeof PLAN_LIMITS[number], value: number | null): s
   return value.toLocaleString()
 }
 
-function money(amount: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency.toUpperCase() }).format(amount)
-  } catch {
-    return `${amount} ${currency.toUpperCase()}`
-  }
-}
+const money = formatPrice
 
 function setLimits(plan: AdminHostingPlan) {
   return PLAN_LIMITS.filter(l => plan[l.column] !== null)

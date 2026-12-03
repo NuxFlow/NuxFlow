@@ -1,4 +1,4 @@
-import { defineEventHandler, getRouterParam, readBody } from 'h3'
+import { defineEventHandler, getRouterParam } from 'h3'
 import { z } from 'zod'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -6,6 +6,7 @@ import type { BatchItem } from 'drizzle-orm/batch'
 import { contentRevisions, contentItems, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
 import { useDb } from '../../../../../../utils/db'
 import { requireRole } from '../../../../../../utils/permissions'
+import { parseBody } from '../../../../../../utils/validate'
 import { buildAuditLogInsert, batchWithAudit } from '../../../../../../utils/audit'
 import { getContentItemOrThrow, deriveVisibilityFromSettings } from '../../../../../../utils/content-queries'
 import { scopedById } from '../../../../../../utils/db-helpers'
@@ -38,9 +39,8 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
   const revisionId = getRouterParam(event, 'revisionId')!
 
-  const rawBody = await readBody(event).catch(() => undefined)
-  const parsed = bodySchema.safeParse(rawBody)
-  const scope = parsed.success ? (parsed.data?.scope ?? 'full') : 'full'
+  // A bad scope is a validation error, never a silent fall-back to 'full' (the most destructive option).
+  const scope = (await parseBody(event, bodySchema))?.scope ?? 'full'
 
   const existing = await getContentItemOrThrow(db, siteId, id, 'Content item not found')
 

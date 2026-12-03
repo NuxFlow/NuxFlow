@@ -1,3 +1,5 @@
+import { formatAmount } from '@nuxflow/canvas/money'
+
 /**
  * Shared currency formatter for membership tier prices — used by every surface that
  * renders a tier's price (Paywall, MembershipsBlock, the account page's active-plan
@@ -5,7 +7,8 @@
  * only needs to be made once instead of drifting across independent copies.
  */
 export function formatPrice(price: number, currency: string): string {
-  return new Intl.NumberFormat('en', { style: 'currency', currency, minimumFractionDigits: 0 }).format(price)
+  // A fixed language, so the server render and the browser agree (public pages are cached).
+  return formatAmount(price, currency, 'en')
 }
 
 /**

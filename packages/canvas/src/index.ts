@@ -36,6 +36,8 @@ export type { BusinessContext } from './utils/business-context'
 export { blockIdKey } from './utils/block-context'
 export { canvasHostKey, useCanvasHost } from './host'
 export { useBlockData } from './composables/useBlockData'
+export { useSiteLocale } from './composables/useSiteLocale'
+export { formatAmount } from './utils/money-format'
 export type { CanvasHost, CanvasTemplateRecord, CanvasLoadedData, CanvasLoadOptions, CanvasClassPass, CanvasProductCard, CanvasProductPage, CanvasProductsQuery, CanvasPostItem, CanvasPostFilter, CanvasGalleryPicks, CanvasGalleryPicksSave, CanvasGoogleReviews, CanvasAvailability, CanvasEventItem, CanvasEventList, CanvasEventsQuery, CanvasPostsQuery, CanvasPageRequest, CanvasSiteStyles } from './host'
 
 // Vue components

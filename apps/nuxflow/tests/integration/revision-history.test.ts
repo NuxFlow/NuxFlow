@@ -155,6 +155,15 @@ describe('better revision history (integration)', () => {
     expect(detail.current.title).toBe('Updated Title')
     expect(detail.current.termNames).toEqual(['Guide'])
 
+    // 0. An unknown scope is refused, not treated as 'full' (nothing changes)
+    await expect(restoreRevisionHandler(editorEvent({
+      method: 'POST',
+      params: { id: itemId, revisionId: targetRev.id },
+      body: { scope: 'everything' },
+    }))).rejects.toMatchObject({ statusCode: 422 })
+    const [unchanged] = await db.select().from(contentItems).where(eq(contentItems.id, itemId))
+    expect(unchanged?.title).toBe('Updated Title')
+
     // 1. Restore title & body only -> SEO and tags stay Updated
     await restoreRevisionHandler(editorEvent({
       method: 'POST',
