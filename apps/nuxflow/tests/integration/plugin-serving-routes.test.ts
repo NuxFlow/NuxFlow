@@ -114,11 +114,11 @@ beforeAll(async () => {
   await seedRole(db, editorId, SITE, 'editor')
 
   for (const id of ['com.ok', 'com.nochecksum', 'com.inactive', 'com.caps']) {
-    kvStore.set(`plugin:${SITE}:${id}:server`, SERVER_CODE)
-    kvStore.set(`plugin:${SITE}:${id}:client`, CLIENT_CODE)
+    kvStore.set(`plugin:${SITE}:${id}:server:${serverChecksum}`, SERVER_CODE)
+    kvStore.set(`plugin:${SITE}:${id}:client:${clientChecksum}`, CLIENT_CODE)
   }
-  kvStore.set(`plugin:${SITE}:com.tampered:server`, SERVER_CODE + '\n// injected')
-  kvStore.set(`plugin:${SITE}:com.tampered:client`, CLIENT_CODE + '\n// injected')
+  kvStore.set(`plugin:${SITE}:com.tampered:server:${serverChecksum}`, SERVER_CODE + '\n// injected')
+  kvStore.set(`plugin:${SITE}:com.tampered:client:${clientChecksum}`, CLIENT_CODE + '\n// injected')
 })
 
 afterAll(teardownTestDb)
@@ -156,9 +156,8 @@ describe('cf-plugin-kv', () => {
     expect(kvStore.get(`plugin:s1:p1:server:${srvSum}`)).toBe('srv')
     expect(await cfPluginKv.getPluginClientBundle(e, 's1', 'p1', cliSum)).toBe('cli')
     expect(await cfPluginKv.getPluginServerCode(e, 's2', 'p1', srvSum)).toBeNull()
-    // A plugin installed before keys were versioned is still found under its old key.
-    kvStore.set('plugin:s1:p1:server', 'legacy')
-    expect(await cfPluginKv.getPluginServerCode(e, 's1', 'p1', 'unknown-sum')).toBe('legacy')
+    expect(await cfPluginKv.getPluginServerCode(e, 's1', 'p1', 'unknown-sum')).toBeNull()
+    expect(await cfPluginKv.getPluginServerCode(e, 's1', 'p1', null)).toBeNull()
     await cfPluginKv.deletePluginAssets(e, 's1', 'p1')
     expect([...kvStore.keys()].some(k => k.startsWith('plugin:s1:p1:'))).toBe(false)
   })
@@ -249,7 +248,7 @@ describe('/_nuxflow/ext/:pluginId/*', () => {
     // remembers a failed load under its id, so the code must be checked first.
     await expect((extHandler as Handler)(extEv('com.late'))).rejects.toMatchObject({ statusCode: 503 })
     expect(loader.get).not.toHaveBeenCalled()
-    kvStore.set(`plugin:${SITE}:com.late:server`, SERVER_CODE)
+    kvStore.set(`plugin:${SITE}:com.late:server:${await computeSha256(SERVER_CODE)}`, SERVER_CODE)
     const res = await (extHandler as Handler)(extEv('com.late')) as Response
     expect(await res.text()).toBe('ok')
   })

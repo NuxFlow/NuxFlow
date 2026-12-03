@@ -135,37 +135,69 @@ describe('POST /api/v1/media/video', () => {
     ).rejects.toMatchObject({ statusCode: 422 })
   })
 
-  it('returns 501 when Cloudflare Stream is not configured', async () => {
+  it('returns 404 for an upload this site never started, writing nothing', async () => {
     const uid = 'deadbeef1234567890abcdef12345678'
-    await expect(
-      (registerHandler as HandlerFn)(
-        mkEvent({ userId: authorUserId, body: { uid, title: 'New Upload' } }),
-      ),
-    ).rejects.toMatchObject({ statusCode: 501 })
+    const mockFetch = vi.fn()
+    vi.stubGlobal('fetch', mockFetch)
+    try {
+      await expect(
+        (registerHandler as HandlerFn)(mkEvent({ userId: authorUserId, body: { uid, title: 'New Upload' } })),
+      ).rejects.toMatchObject({ statusCode: 404 })
+      expect(mockFetch).not.toHaveBeenCalled()
+      const rows = await getCurrentTestDb().select().from(videoAssets).where(eq(videoAssets.cloudflareStreamId, uid))
+      expect(rows).toHaveLength(0)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
-  it('does not insert a stuck video_assets row when the CF Stream lookup returns non-ok', async () => {
-    const uid = 'badbad001234567890abcdef12345678'
-    const originalConfig = globalThis.useRuntimeConfig
+  it('returns 404 for another site\'s upload (cross-tenant IDOR)', async () => {
+    const uid = 'a0e70031234567890abcdef12345678f'
+    const db = getCurrentTestDb()
+    await seedSite(db, { id: 'site-video-other', domain: 'other-video.localhost' })
+    await seedVideoAsset(db, 'site-video-other', { cloudflareStreamId: uid, status: 'uploading' })
+    await expect(
+      (registerHandler as HandlerFn)(mkEvent({ userId: authorUserId, body: { uid } })),
+    ).rejects.toMatchObject({ statusCode: 404 })
+    const [row] = await db.select().from(videoAssets).where(eq(videoAssets.cloudflareStreamId, uid))
+    expect(row?.status).toBe('uploading')
+  })
 
+  it('returns 403 when an author finishes someone else\'s upload', async () => {
+    const uid = 'beef00021234567890abcdef12345678'
+    await seedVideoAsset(getCurrentTestDb(), SITE, { cloudflareStreamId: uid, status: 'uploading', uploadedBy: editorUserId })
+    await expect(
+      (registerHandler as HandlerFn)(mkEvent({ userId: authorUserId, body: { uid } })),
+    ).rejects.toMatchObject({ statusCode: 403 })
+  })
+
+  it('brings the row started by token.post.ts up to date with Stream', async () => {
+    const uid = 'feedface1234567890abcdef12345678'
+    await seedVideoAsset(getCurrentTestDb(), SITE, { cloudflareStreamId: uid, status: 'uploading', uploadedBy: authorUserId, title: 'clip.mp4', streamAccount: 'site' })
+    const originalConfig = globalThis.useRuntimeConfig
     globalThis.useRuntimeConfig = () => ({
       ...originalConfig(),
-      cloudflareAccountId: 'acct-reg-fail',
-      cloudflareStreamToken: 'tok-reg-fail',
+      cloudflareAccountId: 'acct-123',
+      cloudflareStreamToken: 'tok-abc',
     })
-
-    const mockFetch = vi.fn().mockResolvedValue({ ok: false, status: 404, text: async () => 'Not Found' })
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        success: true,
+        result: { duration: 120, thumbnail: 'https://thumb.example.com/vid.jpg', status: { state: 'ready' } },
+      }),
+    })
     vi.stubGlobal('fetch', mockFetch)
 
     try {
-      await expect(
-        (registerHandler as HandlerFn)(
-          mkEvent({ userId: authorUserId, body: { uid } }),
-        ),
-      ).rejects.toMatchObject({ statusCode: 404 })
+      const result = await (registerHandler as HandlerFn)(
+        mkEvent({ userId: authorUserId, body: { uid, size: 1024000 } }),
+      ) as { title: string; status: string }
 
-      const result = await (listHandler as HandlerFn)(mkEvent({ userId: viewerUserId })) as { cloudflareStreamId: string }[]
-      expect(result.some(v => v.cloudflareStreamId === uid)).toBe(false)
+      expect(result).toMatchObject({ title: 'clip.mp4', status: 'ready' })
+      expect(mockFetch).toHaveBeenCalledOnce()
+      const [row] = await getCurrentTestDb().select().from(videoAssets).where(and(eq(videoAssets.siteId, SITE), eq(videoAssets.cloudflareStreamId, uid)))
+      expect(row).toMatchObject({ status: 'ready', duration: 120, thumbnailUrl: 'https://thumb.example.com/vid.jpg' })
     } finally {
       globalThis.useRuntimeConfig = originalConfig
       vi.unstubAllGlobals()
@@ -176,148 +208,6 @@ describe('POST /api/v1/media/video', () => {
     await expect(
       (registerHandler as HandlerFn)(mkEvent({ userId: authorUserId, body: { uid: '../../zones' } })),
     ).rejects.toMatchObject({ statusCode: 422 })
-  })
-
-  it('rejects registration when the upload uid belongs to a different site (cross-tenant IDOR)', async () => {
-    // token.post.ts stamps meta.siteId with the site that requested the upload URL — a
-    // shared Cloudflare account across tenants (the default unless a site overrides
-    // cloudflare.account_id/stream_token) means the `uid` itself is otherwise entirely
-    // client-supplied with no proof it was issued to this site's upload flow.
-    const uid = 'a0e70031234567890abcdef12345678f'
-    const originalConfig = globalThis.useRuntimeConfig
-
-    globalThis.useRuntimeConfig = () => ({
-      ...originalConfig(),
-      cloudflareAccountId: 'acct-cross-tenant',
-      cloudflareStreamToken: 'tok-cross-tenant',
-    })
-
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        success: true,
-        result: {
-          duration: 30,
-          status: { state: 'ready' },
-          meta: { name: 'Belongs To Another Site', siteId: 'some-other-site' },
-        },
-      }),
-    })
-    vi.stubGlobal('fetch', mockFetch)
-
-    try {
-      await expect(
-        (registerHandler as HandlerFn)(mkEvent({ userId: authorUserId, body: { uid } })),
-      ).rejects.toMatchObject({ statusCode: 403 })
-
-      const result = await (listHandler as HandlerFn)(mkEvent({ userId: viewerUserId })) as { cloudflareStreamId: string }[]
-      expect(result.some(v => v.cloudflareStreamId === uid)).toBe(false)
-    } finally {
-      globalThis.useRuntimeConfig = originalConfig
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('returns 502 when the CF Stream lookup response is unsuccessful during registration', async () => {
-    const uid = 'badbad021234567890abcdef12345678'
-    const originalConfig = globalThis.useRuntimeConfig
-
-    globalThis.useRuntimeConfig = () => ({
-      ...originalConfig(),
-      cloudflareAccountId: 'acct-reg-fail-2',
-      cloudflareStreamToken: 'tok-reg-fail-2',
-    })
-
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ success: false }),
-    })
-    vi.stubGlobal('fetch', mockFetch)
-
-    try {
-      await expect(
-        (registerHandler as HandlerFn)(
-          mkEvent({ userId: authorUserId, body: { uid } }),
-        ),
-      ).rejects.toMatchObject({ statusCode: 502 })
-    } finally {
-      globalThis.useRuntimeConfig = originalConfig
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('uses Untitled Video as fallback title when none provided and CF is configured', async () => {
-    const uid = 'cafebabe1234567890abcdef12345678'
-    const originalConfig = globalThis.useRuntimeConfig
-
-    globalThis.useRuntimeConfig = () => ({
-      ...originalConfig(),
-      cloudflareAccountId: 'acct-fallback',
-      cloudflareStreamToken: 'tok-fallback',
-    })
-
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        success: true,
-        result: {
-          duration: 10,
-          status: { state: 'ready' },
-          meta: { siteId: SITE },
-        },
-      }),
-    })
-    vi.stubGlobal('fetch', mockFetch)
-
-    try {
-      const result = await (registerHandler as HandlerFn)(
-        mkEvent({ userId: authorUserId, body: { uid } }),
-      ) as { title: string }
-
-      expect(result.title).toBe('Untitled Video')
-    } finally {
-      globalThis.useRuntimeConfig = originalConfig
-      vi.unstubAllGlobals()
-    }
-  })
-
-  it('creates a video asset with CF-provided metadata when CF is configured', async () => {
-    const uid = 'feedface1234567890abcdef12345678'
-    const originalConfig = globalThis.useRuntimeConfig
-
-    globalThis.useRuntimeConfig = () => ({
-      ...originalConfig(),
-      cloudflareAccountId: 'acct-123',
-      cloudflareStreamToken: 'tok-abc',
-    })
-
-    const mockFetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        success: true,
-        result: {
-          duration: 120,
-          thumbnail: 'https://thumb.example.com/vid.jpg',
-          status: { state: 'ready' },
-          meta: { name: 'CF Title', siteId: SITE },
-        },
-      }),
-    })
-
-    vi.stubGlobal('fetch', mockFetch)
-
-    try {
-      const result = await (registerHandler as HandlerFn)(
-        mkEvent({ userId: authorUserId, body: { uid, size: 1024000 } }),
-      ) as { title: string; status: string }
-
-      expect(result.title).toBe('CF Title')
-      expect(result.status).toBe('ready')
-      expect(mockFetch).toHaveBeenCalledOnce()
-    } finally {
-      globalThis.useRuntimeConfig = originalConfig
-      vi.unstubAllGlobals()
-    }
   })
 })
 

@@ -296,8 +296,7 @@ function fontName(value: unknown, extra: readonly string[], fallback: string): s
 
 /**
  * Customizer values from anything (a request body, a stored setting), field by field:
- * a missing or invalid field takes its default. Values from older versions map across
- * ('full' radius → 'xl', 'full' width → 'wide').
+ * a missing or invalid field takes its default.
  */
 export function parseCustomizerValues(raw: unknown): CustomizerValues {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
@@ -314,9 +313,9 @@ export function parseCustomizerValues(raw: unknown): CustomizerValues {
     fontSize: pick(r.fontSize, Object.keys(FONT_SIZES) as (keyof typeof FONT_SIZES)[], d.fontSize),
     headingWeight: pick(r.headingWeight, HEADING_WEIGHTS, d.headingWeight),
     lineHeight: pick(r.lineHeight, Object.keys(LINE_HEIGHTS) as (keyof typeof LINE_HEIGHTS)[], d.lineHeight),
-    borderRadius: r.borderRadius === 'full' ? 'xl' : pick(r.borderRadius, Object.keys(RADII) as (keyof typeof RADII)[], d.borderRadius),
+    borderRadius: pick(r.borderRadius, Object.keys(RADII) as (keyof typeof RADII)[], d.borderRadius),
     spacing: pick(r.spacing, Object.keys(SPACING_SCALES) as (keyof typeof SPACING_SCALES)[], d.spacing),
-    contentWidth: r.contentWidth === 'full' ? 'wide' : pick(r.contentWidth, Object.keys(ARTICLE_WIDTHS) as (keyof typeof ARTICLE_WIDTHS)[], d.contentWidth),
+    contentWidth: pick(r.contentWidth, Object.keys(ARTICLE_WIDTHS) as (keyof typeof ARTICLE_WIDTHS)[], d.contentWidth),
   }
 }
 

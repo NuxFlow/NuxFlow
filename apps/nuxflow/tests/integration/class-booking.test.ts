@@ -156,7 +156,7 @@ function paidSession(r: Row, over: Record<string, unknown> = {}) {
     payment_intent: `pi_${r.id}`,
     amount_total: 1200 * r.seats,
     currency: 'gbp',
-    metadata: { nuxflowBooking: 'rsvp', siteId: SITE, rsvpId: r.id },
+    metadata: { nuxflowKind: 'booking', siteId: SITE, rsvpId: r.id },
     ...over,
   }
 }
@@ -724,7 +724,7 @@ describe('class passes, with no account', () => {
   })
 
   it('refunds a pass deleted while the buyer was paying', async () => {
-    const session = { id: `cs_gone_${++seq}`, mode: 'payment', payment_status: 'paid', payment_intent: `pi_g_${seq}`, amount_total: 100, currency: 'gbp', metadata: { nuxflowBooking: 'pass', siteId: SITE, passId: 'no-such-pass', email: email('a') } }
+    const session = { id: `cs_gone_${++seq}`, mode: 'payment', payment_status: 'paid', payment_intent: `pi_g_${seq}`, amount_total: 100, currency: 'gbp', metadata: { nuxflowKind: 'pass', siteId: SITE, passId: 'no-such-pass', email: email('a') } }
     await handleOneOffCheckoutCompleted(ev(), session)
     expect(stripe.refundPayment).toHaveBeenCalledTimes(1)
   })
@@ -1045,7 +1045,8 @@ describe('one-time membership tiers', () => {
     expect(result.url).toContain('checkout.stripe.test')
     expect(stripe.createPaymentCheckout).toHaveBeenCalledWith(expect.objectContaining({ priceId: 'price_once', metadata: expect.objectContaining({ nuxflowKind: 'tier', userId, siteId: SITE, tierId }) }))
 
-    const session = { id: 'cs_once', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_once', amount_total: 10000, currency: 'gbp', metadata: { userId, siteId: SITE, tierId } }
+    const { metadata } = stripe.createPaymentCheckout.mock.calls.at(-1)![0] as { metadata: Record<string, string> }
+    const session = { id: 'cs_once', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_once', amount_total: 10000, currency: 'gbp', metadata }
     expect(await handleOneOffCheckoutCompleted(ev(), session)).toBe(true)
     await handleOneOffCheckoutCompleted(ev(), session)
 

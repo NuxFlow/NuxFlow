@@ -54,26 +54,17 @@ function intentId(session: StripeCheckoutSession): string | null {
   return typeof intent === 'string' ? intent : intent?.id ?? null
 }
 
-/**
- * What a checkout is for. `nuxflowKind` since orders arrived; checkouts opened before that
- * carry `nuxflowBooking`, or for a one-time tier only its ids, and still have to settle.
- */
+/** What a checkout is for, from its `nuxflowKind`. */
 export function oneOffKind(session: StripeCheckoutSession): OneOffKind | null {
-  const metadata = session.metadata ?? {}
-  const kind = metadata.nuxflowKind
-  if (kind === 'booking' || kind === 'pass' || kind === 'tier' || kind === 'appointment') return kind
-  if (kind) return null
-  if (metadata.nuxflowBooking === 'rsvp') return 'booking'
-  if (metadata.nuxflowBooking === 'pass') return 'pass'
-  if (session.mode === 'payment' && !metadata.nuxflowBooking && metadata.tierId && metadata.userId) return 'tier'
-  return null
+  const kind = session.metadata?.nuxflowKind
+  return kind === 'booking' || kind === 'pass' || kind === 'tier' || kind === 'appointment' ? kind : null
 }
 
 /**
- * The line for a payment that arrived with no order — a checkout opened before orders
- * existed. It's recorded anyway, so every payment is on the Orders page.
+ * The line for a payment whose order can't be found (every checkout makes one first, so this
+ * shouldn't happen). It's recorded anyway, so every payment is on the Orders page.
  */
-async function describeLegacyPayment(event: H3Event, kind: OneOffKind, metadata: Record<string, string>, totalMinor: number): Promise<{ line: NewOrderLine; email: string; name: string; userId?: string }> {
+async function describeOrphanPayment(event: H3Event, kind: OneOffKind, metadata: Record<string, string>, totalMinor: number): Promise<{ line: NewOrderLine; email: string; name: string; userId?: string }> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   if (kind === 'booking') {
@@ -127,13 +118,13 @@ async function settleOrder(event: H3Event, session: StripeCheckoutSession, kind:
   const existing = await findOrderForSession(db, siteId, session)
   if (existing) return (await markOrderPaid(db, siteId, existing, paid)).order
 
-  const legacy = await describeLegacyPayment(event, kind, session.metadata ?? {}, paid.totalMinor)
+  const orphan = await describeOrphanPayment(event, kind, session.metadata ?? {}, paid.totalMinor)
   return createOrder(db, siteId, {
-    email: legacy.email || session.customer_details?.email || '',
-    name: legacy.name || session.customer_details?.name || '',
-    userId: legacy.userId ?? null,
+    email: orphan.email || session.customer_details?.email || '',
+    name: orphan.name || session.customer_details?.name || '',
+    userId: orphan.userId ?? null,
     currency,
-    lines: [legacy.line],
+    lines: [orphan.line],
     status: 'paid',
     stripeSessionId: session.id,
     stripePaymentIntentId: paid.paymentIntentId,

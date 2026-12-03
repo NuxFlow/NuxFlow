@@ -7,15 +7,23 @@ import { gotoHydrated } from './helpers'
 /**
  * Client-gallery downloads behind a page password: locked visitors can't download, and once
  * unlocked "Download all" gives a zip of the gallery and the lightbox gives single photos.
- * Inline data: images keep the test independent of media storage.
+ * The photos are uploaded to the media library first: galleries only serve library files.
  */
 
 const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:8787'
 const slug = `e2e-downloads-${Date.now()}`
-const photo = (text: string) => `data:image/png;base64,${Buffer.from(text).toString('base64')}`
 
 test.beforeAll(async () => {
   const admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: ADMIN_STORAGE_STATE_PATH })
+  const upload = async (name: string, text: string) => {
+    const up = await admin.post('/api/v1/media/upload', {
+      multipart: { file: { name, mimeType: 'image/png', buffer: Buffer.from(text) } },
+    })
+    expect(up.ok(), await up.text()).toBe(true)
+    return ((await up.json()) as { url: string }).url
+  }
+  const first = await upload('photo-1.png', 'FIRST')
+  const second = await upload('photo-2.png', 'SECOND')
   const res = await admin.post('/api/v1/content', {
     data: {
       title: 'Jones Wedding',
@@ -29,7 +37,7 @@ test.beforeAll(async () => {
         blocks: [{
           id: 'gal',
           type: 'canvas-gallery',
-          props: { layout: 'grid', allowDownload: true, images: JSON.stringify([{ url: photo('FIRST'), alt: 'One' }, { url: photo('SECOND'), alt: 'Two' }]) },
+          props: { layout: 'grid', allowDownload: true, images: JSON.stringify([{ url: first, alt: 'One' }, { url: second, alt: 'Two' }]) },
         }],
       },
     },

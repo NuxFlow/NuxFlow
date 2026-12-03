@@ -15,7 +15,6 @@ import {
   siteFontsHref,
 } from '../../shared/lib/theme-customizer'
 import { spacingToCss } from '../../../../packages/canvas/src/utils/spacing'
-import { readStoredCustomizerValues } from '../../server/utils/theme-customizer'
 
 describe('parseCustomizerValues', () => {
   it('fills every field from defaults for empty or junk input', () => {
@@ -27,10 +26,6 @@ describe('parseCustomizerValues', () => {
   it('keeps only hex colours, lower-cased', () => {
     const v = parseCustomizerValues({ primaryColor: '#ABCDEF', linkColor: 'red;}x{', bgLight: '#FFF' })
     expect(v).toMatchObject({ primaryColor: '#abcdef', linkColor: '', bgLight: '#fff' })
-  })
-
-  it('maps values from older versions across', () => {
-    expect(parseCustomizerValues({ borderRadius: 'full', contentWidth: 'full' })).toMatchObject({ borderRadius: 'xl', contentWidth: 'wide' })
   })
 })
 
@@ -97,15 +92,6 @@ describe('siteFontsHref', () => {
     expect(href).toContain('&family=Inter:')
     expect(href.match(/family=Lora/g)).toHaveLength(1)
     expect(href.endsWith('&display=swap')).toBe(true)
-  })
-})
-
-describe('readStoredCustomizerValues', () => {
-  it('reads both the object form and the older JSON-string form', () => {
-    expect(readStoredCustomizerValues({ spacing: 'compact' })).toEqual({ spacing: 'compact' })
-    expect(readStoredCustomizerValues('{"spacing":"compact"}')).toEqual({ spacing: 'compact' })
-    expect(readStoredCustomizerValues('{bad')).toEqual({})
-    expect(readStoredCustomizerValues(['x'])).toEqual({})
   })
 })
 

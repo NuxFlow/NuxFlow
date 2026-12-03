@@ -9,7 +9,6 @@ import { assertContentLength } from '../../utils/validate'
 import { unzipSync } from 'fflate'
 import { getActiveProvider, providerForFile } from '../../utils/media-providers/index'
 import { isSiteStorageKey } from '../../utils/media-providers/storage-delete'
-import { decodeDataUri } from '../../utils/media-migration'
 import { checkPlanLimit } from '../../utils/hosting-plans'
 import { noteLimit } from '../../utils/backup-restore/plan-limits'
 import { media } from '@nuxflow/db/schema'
@@ -153,20 +152,16 @@ export default defineEventHandler(async (event) => {
         continue
       }
 
-      // A file from the old database-storage fallback travels as a data: URI in `url`
-      // (no zip entry). It's uploaded to file storage like any other file, never put back
-      // in the database; the rewrite below points restored content at the new URL.
-      const inline = item.url.startsWith('data:') ? decodeDataUri(item.url) : null
       const zipPath = item.zipPath
-      if (!inline && zipPath && (zipPath.includes('..') || zipPath.startsWith('/') || zipPath.startsWith('\\'))) {
-        throw badRequest(`Invalid zipPath in backup metadata: ${zipPath}. Directory traversal is forbidden.`)
-      }
-      if (!inline && !zipPath) {
+      if (!zipPath) {
         mediaResult.skipped++
         continue
       }
+      if (zipPath.includes('..') || zipPath.startsWith('/') || zipPath.startsWith('\\')) {
+        throw badRequest(`Invalid zipPath in backup metadata: ${zipPath}. Directory traversal is forbidden.`)
+      }
       try {
-        const imageData = inline?.bytes ?? readZipEntry(zipPath!)
+        const imageData = readZipEntry(zipPath)
         if (!imageData) {
           mediaResult.skipped++
           continue

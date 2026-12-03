@@ -125,7 +125,8 @@ beforeAll(async () => {
 
   await db.insert(classPasses).values({ id: ulid(), siteId: SRC, name: '10 classes', credits: 10, price: 80, currency: 'GBP', validDays: 90 })
 
-  await seedMedia(db, SRC, { originalName: 'photo.jpg', size: 4, url: 'data:image/jpeg;base64,AAAA', storageProvider: 'local' })
+  await seedMedia(db, SRC, { originalName: 'photo.jpg', size: 4, url: `/_nuxflow/media/${SRC}/photo.jpg`, storageProvider: 'r2', storageKey: `${SRC}/photo.jpg` })
+  objects.set(`${SRC}/photo.jpg`, new Uint8Array([1, 2, 3, 4]))
   await db.update(media).set({ metadata: { exif: { make: 'Fujifilm', model: 'X-T5' } }, focalX: 30, focalY: 70 }).where(eq(media.siteId, SRC))
 
   await seedSetting(db, SRC, 'shop.enabled', true)

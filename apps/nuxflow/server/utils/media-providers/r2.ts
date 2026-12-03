@@ -49,10 +49,6 @@ export class R2Provider implements MediaProvider {
     await this.bucket.delete(storageKey)
   }
 
-  async exists(storageKey: string): Promise<boolean> {
-    return (await this.bucket.head(storageKey)) !== null
-  }
-
   getUrl(storageKey: string): string {
     return this.publicUrl
       ? `${this.publicUrl}/${storageKey}`

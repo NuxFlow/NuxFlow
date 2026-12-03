@@ -3,7 +3,7 @@ import type { H3Event } from 'h3'
 
 interface FakeSite { id: string; name: string; domain: string }
 interface FakeContentRow { siteId: string; count: number; bytes: number }
-interface FakeMediaRow { siteId: string; count: number; bytes: number; localCount: number }
+interface FakeMediaRow { siteId: string; count: number; bytes: number }
 
 // A minimal stand-in for the real D1Database binding — matches the same
 // prepare(sql).all() -> { results } contract used by tests/unit/d1-export.test.ts,
@@ -74,7 +74,7 @@ describe('getD1SizeStats()', () => {
     expect(stats.approxDatabaseSizeBytes).toBe(1000 + 100)
   })
 
-  it('joins per-site content/revision/media aggregates and flags local-fallback media', async () => {
+  it('joins per-site content/revision/media aggregates', async () => {
     vi.resetModules()
     vi.doMock('../../server/utils/db', () => ({
       getD1: () => makeFakeD1({
@@ -90,8 +90,8 @@ describe('getD1SizeStats()', () => {
           { siteId: 'site-a', count: 12, bytes: 3000 },
         ],
         media: [
-          { siteId: 'site-a', count: 3, bytes: 300, localCount: 0 },
-          { siteId: 'site-b', count: 2, bytes: 50_000, localCount: 2 },
+          { siteId: 'site-a', count: 3, bytes: 300 },
+          { siteId: 'site-b', count: 2, bytes: 50_000 },
         ],
       }),
     }))
@@ -103,13 +103,11 @@ describe('getD1SizeStats()', () => {
 
     expect(siteA.contentItemCount).toBe(5)
     expect(siteA.revisionCount).toBe(12)
-    expect(siteA.localFallbackMediaCount).toBe(0)
     expect(siteA.approxTotalBytes).toBe(1000 + 3000 + 300)
 
     // Site B has no revisions row at all — must default to 0, not throw or drop the site.
     expect(siteB.revisionCount).toBe(0)
     expect(siteB.revisionBytes).toBe(0)
-    expect(siteB.localFallbackMediaCount).toBe(2)
   })
 
   it('sorts sites by approximate total size, descending', async () => {

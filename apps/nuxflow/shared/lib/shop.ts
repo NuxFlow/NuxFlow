@@ -194,18 +194,6 @@ export function deliveryOptionsProblem(shop: Pick<ShopSettings, 'shippingCountri
   return null
 }
 
-/**
- * The single flat delivery price older shops saved (`shippingLabel`, `shippingRateMinor`,
- * `freeShippingOverMinor`) as a delivery option, so they keep charging what they did.
- */
-export function legacyDeliveryOption(stored: Record<string, unknown>): DeliveryOption | null {
-  const rate = stored.shippingRateMinor
-  if (typeof rate !== 'number' || !Number.isInteger(rate) || rate < 0) return null
-  const label = typeof stored.shippingLabel === 'string' && stored.shippingLabel.trim() ? stored.shippingLabel.trim().slice(0, 100) : 'Standard delivery'
-  const free = stored.freeShippingOverMinor
-  return { id: 'standard', label, countries: [], rateMinor: rate, perKgMinor: 0, freeOverMinor: typeof free === 'number' && Number.isInteger(free) && free >= 0 ? free : null }
-}
-
 /** Adds a variant to a stored basket, merging with a line already there, within the limits. */
 export function addToBasket<T extends { variantId: string; quantity: number }>(lines: readonly T[], line: T): T[] {
   const existing = lines.find(l => l.variantId === line.variantId)

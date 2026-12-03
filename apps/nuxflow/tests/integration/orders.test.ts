@@ -216,10 +216,10 @@ describe('an order for every payment', () => {
     expect((await getOrder(metadata.orderId!)).status).toBe('paid')
   })
 
-  it('records a payment from a checkout opened before orders existed', async () => {
-    const address = email('legacy')
-    const sessionId = `cs_legacy_${++seq}`
-    await handleOneOffCheckoutCompleted(ev(), paid(sessionId, { nuxflowBooking: 'pass', siteId: SITE, passId: 'pass-ten', email: address, name: 'L' }, 9000))
+  it('records a payment whose order is missing', async () => {
+    const address = email('orphan')
+    const sessionId = `cs_orphan_${++seq}`
+    await handleOneOffCheckoutCompleted(ev(), paid(sessionId, { nuxflowKind: 'pass', siteId: SITE, passId: 'pass-ten', email: address, name: 'L' }, 9000))
     const order = await db().query.orders.findFirst({ where: and(eq(orders.siteId, SITE), eq(orders.stripeSessionId, sessionId)) })
     expect(order).toMatchObject({ status: 'paid', email: address, totalMinor: 9000 })
     const [line] = await db().query.orderLines.findMany({ where: eq(orderLines.orderId, order!.id) })

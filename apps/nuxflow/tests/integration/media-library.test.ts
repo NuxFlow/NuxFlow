@@ -293,9 +293,9 @@ describe('media folders', () => {
 
 describe('GET /api/v1/media/storage-status', () => {
   it('reports the active provider and whether the site has file storage at all', async () => {
-    expect(await (storageStatusHandler as Handler)(ev(viewerId))).toEqual({ provider: 'r2', hasStorage: true })
+    expect(await (storageStatusHandler as Handler)(ev(viewerId))).toEqual({ provider: 'r2', hasStorage: true, servedByWorker: false })
     mockProvider.name = 'none'
-    expect(await (storageStatusHandler as Handler)(ev(viewerId))).toEqual({ provider: null, hasStorage: false })
+    expect(await (storageStatusHandler as Handler)(ev(viewerId))).toEqual({ provider: null, hasStorage: false, servedByWorker: false })
     mockProvider.name = 'r2'
   })
 })

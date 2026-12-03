@@ -16,7 +16,7 @@ import { sanitizeSvg } from '../../../../utils/sanitize-css-svg'
 import { isHttpError, mediaErrorMessage } from '../../../../utils/errors'
 import { httpError } from '../../../../utils/response'
 import { isDemoMode } from '../../../../utils/demo-mode'
-import { rewriteReferences } from '../../../../utils/media-migration'
+import { rewriteReferences } from '../../../../utils/media-references'
 import { purgeAllPublicPages, purgeContentCache } from '../../../../utils/edge-cache'
 import { extractVariantFiles, uploadMediaVariants } from '../../../../utils/media-variants'
 import { isSiteStorageKey } from '../../../../utils/media-providers/storage-delete'
@@ -104,7 +104,7 @@ export default defineEventHandler(async (event) => {
     width: dimensions?.width ?? null,
     height: dimensions?.height ?? null,
     url,
-    storageProvider: provider.name as 'cloudflare' | 'local' | 'r2',
+    storageProvider: provider.name as 'cloudflare' | 'r2',
     storageKey: newStorageKey,
     variants: variantsValue,
     variantBytes,

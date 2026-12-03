@@ -11,5 +11,7 @@ export default defineEventHandler(async (event) => {
   return {
     provider: provider?.name ?? null,
     hasStorage: provider !== null,
+    /** Binding-only R2: files are served through this Worker at /_nuxflow/media/. */
+    servedByWorker: (provider as { servedByWorker?: boolean } | null)?.servedByWorker === true,
   }
 })

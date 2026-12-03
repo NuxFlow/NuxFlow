@@ -11,20 +11,15 @@ import { httpError } from './response'
 // Code is stored under a key that carries its own SHA-256 (`plugin:{site}:{id}:server:{sum}`)
 // — the same reasoning as theme CSS's versioned keys (cf-env.ts): an update writes a brand-new
 // key that has only ever held one value, so KV's eventual consistency can never hand another
-// colo the old code under the new row's checksum (which would fail the integrity check). The
-// unversioned key is still read as a fallback for plugins installed before this.
-function codeKey(siteId: string, pluginId: string, kind: 'server' | 'client', checksum?: string | null): string {
-  return checksum ? `plugin:${siteId}:${pluginId}:${kind}:${checksum}` : `plugin:${siteId}:${pluginId}:${kind}`
+// colo the old code under the new row's checksum (which would fail the integrity check).
+function codeKey(siteId: string, pluginId: string, kind: 'server' | 'client', checksum: string): string {
+  return `plugin:${siteId}:${pluginId}:${kind}:${checksum}`
 }
 
 async function getCode(event: H3Event, siteId: string, pluginId: string, kind: 'server' | 'client', checksum?: string | null): Promise<string | null> {
   const { kv } = getCfBindings(event)
-  if (!kv) return null
-  if (checksum) {
-    const versioned = await kv.get(codeKey(siteId, pluginId, kind, checksum))
-    if (versioned !== null) return versioned
-  }
-  return kv.get(codeKey(siteId, pluginId, kind))
+  if (!kv || !checksum) return null
+  return kv.get(codeKey(siteId, pluginId, kind, checksum))
 }
 
 async function putCode(event: H3Event, siteId: string, pluginId: string, kind: 'server' | 'client', code: string): Promise<void> {

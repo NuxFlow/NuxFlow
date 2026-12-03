@@ -4,7 +4,7 @@ import { ulid } from 'ulid'
 import { z } from 'zod'
 import { contentTypes, taxonomies, taxonomyContentTypes, contentItems, siteSettings } from '@nuxflow/db/schema'
 import { CURRENCY_RE } from '../../shared/lib/money'
-import { DEFAULT_SHOP_SETTINGS, deliveryOptionsProblem, legacyDeliveryOption, MAX_DELIVERY_OPTIONS, type ShopSettings } from '../../shared/lib/shop'
+import { DEFAULT_SHOP_SETTINGS, deliveryOptionsProblem, MAX_DELIVERY_OPTIONS, type ShopSettings } from '../../shared/lib/shop'
 import { useDb, type Db } from './db'
 import { requireSiteId } from './site-context'
 import { batchSaveSettings, resolveBooleanSetting, resolveSetting, settingToBoolean } from './settings'
@@ -65,12 +65,6 @@ export function parseShopConfig(value: unknown): ShopConfig {
   for (const [key, field] of Object.entries(shopConfigSchema.shape)) {
     const parsed = field.safeParse((value as Record<string, unknown>)[key])
     if (parsed.success) (out as Record<string, unknown>)[key] = parsed.data
-  }
-  // Saved before delivery options: its one flat price becomes the one option.
-  const stored = value as Record<string, unknown>
-  if (stored.deliveryOptions === undefined) {
-    const legacy = legacyDeliveryOption(stored)
-    if (legacy) out.deliveryOptions = [legacy]
   }
   return out
 }

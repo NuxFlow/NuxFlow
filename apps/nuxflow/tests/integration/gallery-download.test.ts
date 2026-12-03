@@ -1,6 +1,6 @@
 /**
  * Gallery downloads (client galleries): who may download, which block, and which files —
- * only this site's library (or inline data: images), never an arbitrary pasted URL, and
+ * only this site's library, never an arbitrary pasted URL or inline data: image, and
  * never another site's storage key.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
@@ -93,14 +93,13 @@ async function galleryPage(slug: string, opts: { allowDownload?: boolean } = {})
 }
 
 describe('prepareGalleryDownload', () => {
-  it('serves only this site\'s library files and data: images, in gallery order, with unique names', async () => {
+  it('serves only this site\'s library files, in gallery order, with unique names', async () => {
     await galleryPage('shoot')
     const { files, archiveName } = await prepareGalleryDownload(visitor({}), SITE, '/shoot/', 'gal1')
     expect(files.map(f => [f.url, f.name])).toEqual([
       ['https://cdn.example.com/site/a.jpg', 'DSC_0001.jpg'],
       [`/_nuxflow/media/${SITE}/b.jpg`, 'DSC_0002.jpg'],
       ['https://r2.example.com/c.jpg', 'DSC_0001 (2).jpg'],
-      [DATA_PNG, 'photo-6.png'],
     ])
     expect(archiveName).toBe('shoot.zip')
   })
@@ -128,7 +127,7 @@ describe('prepareGalleryDownload', () => {
     await (unlockHandler as HandlerFn)(unlock)
     const cookies = { ...(unlock as unknown as { _cookies: Record<string, string> })._cookies }
     const { files } = await prepareGalleryDownload(visitor({}, cookies), SITE, 'private-shoot', 'gal1')
-    expect(files).toHaveLength(4)
+    expect(files).toHaveLength(3)
   })
 })
 
@@ -137,10 +136,9 @@ describe('openGalleryFile', () => {
     return stream ? new Response(stream).text() : null
   }
 
-  it('reads Worker-served R2 files from the binding and decodes data: images', async () => {
+  it('reads Worker-served R2 files from the binding', async () => {
     const { files } = await prepareGalleryDownload(visitor({}), SITE, 'shoot', 'gal1')
     expect(await read(await openGalleryFile(visitor({}), SITE, files[1]!))).toBe('B-BYTES')
-    expect(await read(await openGalleryFile(visitor({}), SITE, files[3]!))).toBe('PNGBYTES')
   })
 
   it('never reads another site\'s storage key from the binding', async () => {

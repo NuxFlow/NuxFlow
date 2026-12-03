@@ -1064,8 +1064,6 @@ Open a form's inbox from the **Submissions** count in the Forms list (the badge 
 
 To receive email notifications when a message arrives, set a **Notification email** in **Admin → Settings** (the contact form), or in the form's own settings (forms you build). The email lists each answer under its question, and replying to it answers the sender when the form asked for their email.
 
-The old **Admin → Contact Forms** page has been merged into Forms; links to it open the contact form's inbox.
-
 ---
 
 ## Navigation menus

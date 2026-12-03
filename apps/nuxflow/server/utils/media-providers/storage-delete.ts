@@ -29,7 +29,6 @@ export async function deleteStoredMedia(
   siteId: string,
   file: { storageKey: string; storageProvider: string; variants?: Record<string, { key: string }> | null },
 ): Promise<boolean> {
-  if (file.storageProvider === 'local') return true
   if (!isSiteStorageKey(siteId, file.storageKey)) {
     // Never forwarded to the provider. Reported as unreachable rather than thrown, so the
     // bogus row itself can still be removed.

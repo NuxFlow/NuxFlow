@@ -39,10 +39,6 @@ const bodySchema = z.object({
     email: z.email(),
     password: z.string().max(128).optional().default(''),
   }),
-  // No longer asked by the wizard (the provider is picked below); still accepted from older clients.
-  email: z.object({
-    provider: z.enum(['console', 'cloudflare', 'resend', 'brevo', 'zepto']),
-  }).optional(),
   // A starter site id: built in, or from the starter catalog (installed after sign-in).
   template: starterIdSchema.default(DEFAULT_STARTER_ID),
   setupToken: z.string().optional(),
@@ -108,7 +104,7 @@ async function _handleSetup(event: H3Event) {
     // Cloudflare Email when the deployment has the EMAIL binding (the default wrangler.toml
     // does); otherwise nothing is stored, so an env-configured provider still applies and
     // the dashboard checklist asks for one. Changeable any time in Settings → Email.
-    await saveSetupSettings(db, siteId, body.email?.provider ?? (getEmailBinding(event) ? 'cloudflare' : null))
+    await saveSetupSettings(db, siteId, getEmailBinding(event) ? 'cloudflare' : null)
 
     // An existing account was already authenticated against its own password above.
     const adminUserId = existingUserId ?? (createdUserId = await createSetupAdminAccount(db, admin))
