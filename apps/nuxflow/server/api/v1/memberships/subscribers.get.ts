@@ -1,4 +1,5 @@
-import { defineEventHandler, getQuery } from 'h3'
+import { defineEventHandler } from 'h3'
+import { z } from 'zod'
 import { subscriptions, users, membershipTiers } from '@nuxflow/db/schema'
 import { and, eq, desc, sql } from 'drizzle-orm'
 import { useDb } from '../../../utils/db'
@@ -7,21 +8,26 @@ import { parsePagination } from '../../../utils/pagination'
 import { paginate } from '@nuxflow/db/queries'
 import { requireSiteId } from '../../../utils/site-context'
 import { containsText } from '../../../utils/db-helpers'
+import { parseQuery } from '../../../utils/validate'
+
+// A value that doesn't fit is ignored (an old bookmark), not refused.
+const querySchema = z.looseObject({
+  q: z.string().trim().max(200).optional().catch(undefined),
+  status: z.enum(subscriptions.status.enumValues).optional().catch(undefined),
+})
 
 export default defineEventHandler(async (event) => {
   await requireRole(event, 'admin')
   const db = useDb(event)
   const siteId = requireSiteId(event)
-  const query = getQuery(event)
+  const query = parseQuery(event, querySchema)
 
   const { page, perPage, limit, offset } = parsePagination(query)
-  // Find by name or email; filter by status (escaped LIKE — %, _ and \ are literal).
-  const q = typeof query.q === 'string' ? query.q.trim().slice(0, 200) : ''
-  const status = typeof query.status === 'string' && ['active', 'trialing', 'past_due', 'cancelled', 'unpaid'].includes(query.status) ? query.status : ''
+  // Find by name or email (%, _ and \ are literal); filter by status.
   const where = and(
     eq(subscriptions.siteId, siteId),
-    status ? eq(subscriptions.status, status as typeof subscriptions.$inferSelect.status) : undefined,
-    containsText([users.name, users.email], q),
+    query.status ? eq(subscriptions.status, query.status) : undefined,
+    containsText([users.name, users.email], query.q),
   )!
 
   const { items: subscribers, total } = await paginate(

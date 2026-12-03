@@ -2,6 +2,7 @@
 // (POST /api/public/shop `quote`) and a customer's own order (GET /api/public/shop?order=,
 // behind the order link's signature). Then what staff see: Admin → Orders
 // (server/utils/order-admin.ts) and Admin → Shop. Import-free apart from other shared/lib types.
+import type { orderLines, orders } from '@nuxflow/db/schema'
 import type { CollectionDay } from './shop-collection'
 import type { ShopSettings } from './shop'
 
@@ -63,7 +64,8 @@ export interface BasketQuote {
   free: boolean
 }
 
-export type OrderStatus = 'pending' | 'paid' | 'partially_refunded' | 'refunded' | 'expired' | 'cancelled'
+/** The `orders.status` column's values. */
+export type OrderStatus = typeof orders.$inferSelect['status']
 
 export interface ShippingAddress {
   name?: string | null
@@ -134,7 +136,8 @@ export interface CustomerOrder {
 // ── Staff: Admin → Orders and Admin → Shop
 
 /** What an order line is for. */
-export type OrderLineKind = 'product' | 'booking' | 'pass' | 'tier' | 'appointment'
+/** The `order_lines.kind` column's values. */
+export type OrderLineKind = typeof orderLines.$inferSelect['kind']
 
 /** An order as staff see it. Amounts are whole minor units. */
 export interface AdminOrder {

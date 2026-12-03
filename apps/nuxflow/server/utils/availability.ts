@@ -5,7 +5,7 @@ import type { BatchItem } from 'drizzle-orm/batch'
 import { ulid } from 'ulid'
 import { todayIn } from '@nuxflow/canvas/events'
 import { availabilityBlocks, availabilityFeeds, contentItems, sites } from '@nuxflow/db/schema'
-import { useDb } from './db'
+import { useDb, type Db } from './db'
 import { isSafeUrl, safeFetch } from './ssrf'
 import { signLink, verifyLink } from './signed-links'
 import { findPublishedPage, parseLocalePath } from './public-page'
@@ -45,7 +45,6 @@ const SYNC_CONCURRENCY = 6
 /** A feed synced more recently than this is skipped by the hourly run. */
 const RESYNC_AFTER_MS = 50 * 60_000
 
-type Db = ReturnType<typeof useDb>
 
 function todayUtc(): string {
   return new Date().toISOString().slice(0, 10)

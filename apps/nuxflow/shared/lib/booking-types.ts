@@ -1,11 +1,14 @@
 // Booking shapes: event RSVPs and paid places (server/utils/event-rsvp.ts), one-to-one
 // appointments (server/utils/appointments.ts), a visitor's own list (/booking/my), and the
 // staff lists at the end (attendees, appointments, class pass holders). The server
-// functions and routes that build them are declared to return these. Import-free.
+// functions and routes that build them are declared to return these. Import-free apart
+// from type-only imports (erased from the browser bundle).
+import type { eventRsvps } from '@nuxflow/db/schema'
 
 // ── Events ──────────────────────────────────────────────────────────────────
 
-export type RsvpStatus = 'pending' | 'held' | 'offered' | 'confirmed' | 'waitlist' | 'cancelled'
+/** The `event_rsvps.status` column's values. */
+export type RsvpStatus = typeof eventRsvps.$inferSelect['status']
 /** Whether a date can still be booked: places left, waitlist only, or not at all. */
 export type RsvpState = 'open' | 'waitlist' | 'closed'
 export type BookingMethod = 'card' | 'pass'

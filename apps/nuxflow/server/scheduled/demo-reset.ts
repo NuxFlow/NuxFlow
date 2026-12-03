@@ -1,4 +1,4 @@
-import { useDb } from '../utils/db'
+import { useDb, type Db } from '../utils/db'
 import { getCfBindings, getFallbackEnv } from '../utils/cf-env'
 import { deleteR2Prefix } from '../utils/site-deletion'
 import {
@@ -91,7 +91,6 @@ const DEMO_PASSWORD = 'demo123'
 const DEMO_NAME = 'NuxFlow Demo'
 const DEMO_DOMAIN = 'demo.nuxflow.dev'
 
-type Db = ReturnType<typeof useDb>
 
 // Every table, deepest dependents first so FK constraints are respected. Listed in full
 // rather than relying on ON DELETE CASCADE from `sites`/`users`, because some tables
