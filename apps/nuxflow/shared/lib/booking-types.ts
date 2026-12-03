@@ -278,3 +278,46 @@ export interface ClassPassHolding {
   stripePaymentIntentId: string | null
   createdAt: string
 }
+
+/** One person on Admin → Today's bookings (GET /_nuxflow/bookings-today). */
+export interface DayListPerson {
+  /** The booking's id (an RSVP or an appointment). */
+  id: string
+  name: string
+  email: string
+  phone: string
+  /** Places on this booking (always 1 for an appointment). */
+  seats: number
+  /** How it's paid: 'card', 'pass', 'door', or null for free/not paid yet. */
+  paymentMethod: string | null
+  paymentStatus: 'paid' | 'refunded' | null
+  /** What's still owed at the door for a priced booking, in major units; null when nothing. */
+  dueAtDoor: number | null
+  currency: string | null
+  note: string
+  attended: boolean
+}
+
+/** An event date or an appointment on that day, with who's booked. */
+export interface DayListEntry {
+  kind: 'event' | 'appointment'
+  /** Unique on the page: the event + date, or the appointment id. */
+  key: string
+  title: string
+  /** Formatted in the site's time zone. */
+  when: string
+  startsAt: string
+  location: string
+  /** The event's attendee list or the appointments page. */
+  adminUrl: string
+  status: 'postponed' | 'cancelled' | null
+  people: DayListPerson[]
+}
+
+export interface DayList {
+  date: string
+  timeZone: string
+  entries: DayListEntry[]
+  /** Only some of the day's bookings fitted (a very busy day). */
+  truncated: boolean
+}

@@ -386,6 +386,8 @@ Pass holders are personal data your site holds. They, and the attendee lists, ar
 
 To see who is coming, open the event and select **View attendees** (editors and above). From there you can export a CSV, email all confirmed attendees (for a repeating class, those booked on one date, or with no date chosen everyone booked on a date still to come), add someone by hand (including pay-at-the-door bookings; tick **Email them to say they're booked** to send them the usual booking email), move or cancel a booking (the person is emailed), and erase someone's details if they ask you to. Attendee lists are personal data that your site holds: mention them in your privacy policy. They aren't included in site backups yet.
 
+**Today's bookings** (Content → Today's bookings, editors and above) is the door list: everyone with a confirmed place at an event, or a confirmed appointment, on one day, in time order and in your site's time zone. It includes all-day events and every day of a multi-day event. Tick people off as they arrive (the count at the top keeps track), search for a name, step to another day, or print it. It also shows who still has to pay at the door. Ticks are saved as you go, so several people can work the door at once.
+
 ### 2. Events Calendar Block
 To display events on your website:
 - Add the **Events Calendar** block to a Canvas page.
