@@ -3,22 +3,24 @@ import { inArray } from 'drizzle-orm'
 import { sites } from '@nuxflow/db/schema'
 import { useDb } from '../utils/db'
 import { createSystemEvent } from '../utils/system-event'
-import { dueFollowUps, dueReminders, sendAppointmentFollowUp, sendAppointmentReminder } from '../utils/appointments'
+import { dueExpiredRequests, dueFollowUps, dueReminders, expireAppointmentRequest, sendAppointmentFollowUp, sendAppointmentReminder } from '../utils/appointments'
 import { IN_LIST_CHUNK } from '../utils/db-helpers'
 import { chunk } from '../../shared/lib/array'
 import type { ScheduledCloudflareContext } from './publish-scheduled'
 
 /**
- * Hourly, across every site: reminders for one-to-one appointments, timed per site, and the
- * thank-you afterwards where the site has it on.
+ * Hourly, across every site: reminders for one-to-one appointments, timed per site, the
+ * thank-you afterwards where the site has it on, and requests nobody answered before they
+ * started (cancelled and refunded).
  */
 export async function sendAppointmentReminders(cloudflare?: ScheduledCloudflareContext) {
   const db = useDb()
-  const [reminders, followUps] = await Promise.all([dueReminders(db), dueFollowUps(db)])
+  const [reminders, followUps, unanswered] = await Promise.all([dueReminders(db), dueFollowUps(db), dueExpiredRequests(db)])
   const due = reminders.slice(0, 75)
   const thanks = followUps.slice(0, 75)
-  if (due.length === 0 && thanks.length === 0) return { reminded: 0, followedUp: 0 }
-  const siteIds = [...new Set([...due.map(d => d.row.siteId), ...thanks.map(r => r.siteId)])]
+  const lapsed = unanswered.slice(0, 50)
+  if (due.length === 0 && thanks.length === 0 && lapsed.length === 0) return { reminded: 0, followedUp: 0, expired: 0 }
+  const siteIds = [...new Set([...due.map(d => d.row.siteId), ...thanks.map(r => r.siteId), ...lapsed.map(r => r.siteId)])]
   const domainRows = (await Promise.all(chunk(siteIds, IN_LIST_CHUNK).map(ids =>
     db.query.sites.findMany({ where: inArray(sites.id, ids), columns: { id: true, domain: true } }),
   ))).flat()
@@ -53,5 +55,16 @@ export async function sendAppointmentReminders(cloudflare?: ScheduledCloudflareC
       console.error(`[appointment-reminders] Follow-up for ${row.id} failed:`, err)
     }
   }
-  return { reminded, followedUp }
+  let expired = 0
+  for (const row of lapsed) {
+    const event = eventFor(row.siteId)
+    if (!event) continue
+    try {
+      if (await expireAppointmentRequest(event, row)) expired++
+    }
+    catch (err) {
+      console.error(`[appointment-reminders] Expiring request ${row.id} failed:`, err)
+    }
+  }
+  return { reminded, followedUp, expired }
 }

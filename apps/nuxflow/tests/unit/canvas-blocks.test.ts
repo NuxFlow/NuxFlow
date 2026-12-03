@@ -966,6 +966,9 @@ describe('canvas-appointment block', () => {
     const cancel = def.fields.find(f => f.key === 'cancelHours')!
     expect(cancel.condition?.({ price: '' })).toBe(false)
     expect(cancel.condition?.({ price: 40 })).toBe(true)
+    // Request mode is opt-in: existing blocks keep booking straight away.
+    expect(def.defaultProps.approval).toBe(false)
+    expect(def.fields.find(f => f.key === 'approval')?.type).toBe('toggle')
     expect(def.defaultProps).toMatchObject({ duration: 60, step: 30, noticeHours: 12 })
   })
 })

@@ -603,3 +603,130 @@ describe('intake answers and the staff feed', () => {
     await expect(feed(oldLink)).rejects.toMatchObject({ statusCode: 404 })
   })
 })
+
+describe('request mode: the business approves each booking', () => {
+  const asked = (block: string, start: string, address = `r${++seq}@visitors.test`) =>
+    (postRoute as Handler)(ev({ body: { action: 'book', path: 'by-request', block, start, name: 'Rae', email: address } })) as Promise<{ status: string; id: string; url?: string }>
+  const team = (body: Record<string, unknown>) => (postRoute as Handler)(ev({ userId: editorId, body }))
+  const requestTimes = async (days: number) => (await (getRoute as Handler)(ev({ query: { path: 'by-request', block: 'free-req', from: addDays(today, 16) } })) as Free)
+    .days.find(d => d.date === addDays(today, days))!.times.map(t => t.time)
+
+  beforeAll(async () => {
+    const type = (await db().query.contentTypes.findFirst())!
+    const base = { duration: 60, step: 60, noticeHours: 0, daysAhead: 30, approval: true }
+    await seedContentItem(db(), SITE, type.id, {
+      slug: 'by-request',
+      title: 'Shoots',
+      content: {
+        type: 'canvas',
+        blocks: [
+          { id: 'free-req', type: 'canvas-appointment', props: { ...base, serviceName: 'Portrait shoot' } },
+          { id: 'paid-req', type: 'canvas-appointment', props: { ...base, serviceName: 'Wedding shoot', price: 200, currency: 'GBP', cancelHours: 48 } },
+        ],
+      },
+    })
+  })
+
+  it('tells visitors bookings are requests, and keeps the time once they confirm their address', async () => {
+    const listed = await (getRoute as Handler)(ev({ query: { path: 'by-request', block: 'free-req' } })) as Free & { service: { approval: boolean } }
+    expect(listed.service.approval).toBe(true)
+
+    const answer = await asked('free-req', at(26, '10:00'))
+    expect(answer.status).toBe('pending')
+    expect((await rowOf(answer.id)).needsApproval).toBe(true)
+
+    mockSend.mockClear()
+    expect((await linkPost('confirm', answer.id)).status).toBe('requested')
+    expect((await rowOf(answer.id)).status).toBe('requested')
+    expect(subjects()).toContain('Request received: Portrait shoot')
+    expect(subjects()).not.toContain('Booked: Portrait shoot')
+    // No booking.created until it's approved.
+    expect(mockHook.mock.calls.filter(c => c[2] === 'booking.created' && (c[3] as { appointmentId: string }).appointmentId === answer.id)).toHaveLength(0)
+    // The time stays kept even though no hold expiry applies.
+    await db().update(appointments).set({ holdExpiresAt: new Date(Date.now() - 60_000).toISOString() }).where(eq(appointments.id, answer.id))
+    expect(await requestTimes(26)).not.toContain('10:00')
+    await expect(asked('free-req', at(26, '10:00'))).rejects.toMatchObject({ statusCode: 409 })
+
+    // A second click on the link changes nothing.
+    expect((await linkPost('confirm', answer.id)).status).toBe('requested')
+  })
+
+  it('lets the team approve a request: booked, emailed, and announced', async () => {
+    const answer = await asked('free-req', at(26, '13:00'))
+    await linkPost('confirm', answer.id)
+    const list = await (getRoute as Handler)(ev({ userId: editorId, query: { team: 'upcoming' } })) as { appointments: Array<{ id: string; status: string }> }
+    expect(list.appointments.find(a => a.id === answer.id)?.status).toBe('requested')
+
+    mockSend.mockClear()
+    mockHook.mockClear()
+    expect(await team({ action: 'team-confirm', id: answer.id })).toEqual({ status: 'confirmed' })
+    expect(await rowOf(answer.id)).toMatchObject({ status: 'confirmed' })
+    expect(subjects()).toContain('Booked: Portrait shoot')
+    expect(mockHook).toHaveBeenCalledWith(expect.anything(), SITE, 'booking.created', expect.objectContaining({ appointmentId: answer.id }))
+  })
+
+  it('lets the team decline a request, with a message, freeing the time', async () => {
+    const answer = await asked('free-req', at(27, '10:00'))
+    await linkPost('confirm', answer.id)
+    mockSend.mockClear()
+    expect(await team({ action: 'team-decline', id: answer.id, message: 'I am away that week.' })).toEqual({ refunded: false })
+    expect((await rowOf(answer.id)).status).toBe('cancelled')
+    expect(subjects()).toContain('Not available: Portrait shoot')
+    expect(JSON.stringify(mockSend.mock.calls)).toContain('I am away that week.')
+    expect(await requestTimes(27)).toContain('10:00')
+    // Only requests can be declined, and only editors may.
+    const booked = await asked('free-req', at(27, '12:00'))
+    await linkPost('confirm', booked.id)
+    await team({ action: 'team-confirm', id: booked.id })
+    await expect(team({ action: 'team-decline', id: booked.id })).rejects.toMatchObject({ statusCode: 409 })
+    await expect((postRoute as Handler)(ev({ body: { action: 'team-decline', id: booked.id } }))).rejects.toMatchObject({ statusCode: 401 })
+  })
+
+  it('takes the payment up front for a paid request, and refunds it in full when declined', async () => {
+    const answer = await asked('paid-req', at(28, '10:00'))
+    expect(answer.status).toBe('checkout')
+    const args = stripe.createPaymentCheckout.mock.calls[0]![0] as { metadata: Record<string, string>; successUrl: string }
+    expect(args.successUrl).toContain('type=appointment-request')
+    const held = await rowOf(answer.id)
+    await handleOneOffCheckoutCompleted(ev(), {
+      id: held.stripeSessionId!, mode: 'payment', payment_status: 'paid', payment_intent: 'pi_req_1', amount_total: 20000, currency: 'gbp', metadata: args.metadata,
+    })
+    expect(await rowOf(answer.id)).toMatchObject({ status: 'requested', paymentStatus: 'paid' })
+    expect(subjects()).toContain('Request received: Wedding shoot')
+
+    expect(await team({ action: 'team-decline', id: answer.id })).toEqual({ refunded: true })
+    expect(stripe.refundPayment).toHaveBeenCalled()
+    expect(await rowOf(answer.id)).toMatchObject({ status: 'cancelled', paymentStatus: 'refunded' })
+  })
+
+  it('refunds in full when the visitor withdraws a paid request, whatever the refund rule', async () => {
+    const answer = await asked('paid-req', at(28, '14:00'))
+    const args = stripe.createPaymentCheckout.mock.calls[0]![0] as { metadata: Record<string, string> }
+    await handleOneOffCheckoutCompleted(ev(), {
+      id: (await rowOf(answer.id)).stripeSessionId!, mode: 'payment', payment_status: 'paid', payment_intent: 'pi_req_2', amount_total: 20000, currency: 'gbp', metadata: args.metadata,
+    })
+    // Inside the 48-hour no-refund window, but it was never accepted.
+    await db().update(appointments).set({ startsAt: new Date(Date.now() + 3_600_000).toISOString() }).where(eq(appointments.id, answer.id))
+    mockSend.mockClear()
+    expect(await linkPost('cancel', answer.id)).toMatchObject({ status: 'cancelled', refund: true })
+    expect(subjects()).toContain('Request withdrawn: Wedding shoot')
+  })
+
+  it('cancels and refunds a request nobody answered before it started', async () => {
+    const answer = await asked('paid-req', at(29, '10:00'))
+    const args = stripe.createPaymentCheckout.mock.calls[0]![0] as { metadata: Record<string, string> }
+    await handleOneOffCheckoutCompleted(ev(), {
+      id: (await rowOf(answer.id)).stripeSessionId!, mode: 'payment', payment_status: 'paid', payment_intent: 'pi_req_3', amount_total: 20000, currency: 'gbp', metadata: args.metadata,
+    })
+    const past = new Date(Date.now() - 3_600_000)
+    await db().update(appointments).set({ startsAt: past.toISOString(), endsAt: new Date(past.getTime() + 3_600_000).toISOString() }).where(eq(appointments.id, answer.id))
+    mockSend.mockClear()
+    stripe.refundPayment.mockClear()
+    expect(await sendAppointmentReminders()).toMatchObject({ expired: 1 })
+    expect(await rowOf(answer.id)).toMatchObject({ status: 'cancelled', paymentStatus: 'refunded' })
+    expect(stripe.refundPayment).toHaveBeenCalledTimes(1)
+    expect(subjects()).toContain('Not confirmed: Wedding shoot')
+    // Runs once.
+    expect(await sendAppointmentReminders()).toMatchObject({ expired: 0 })
+  })
+})

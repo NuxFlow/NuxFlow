@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
     db.query.appointments.findMany({
       where: and(
         eq(appointments.siteId, siteId),
-        inArray(appointments.status, ['confirmed', 'pending']),
+        inArray(appointments.status, ['confirmed', 'requested', 'pending']),
         gte(appointments.endsAt, since),
       ),
       orderBy: [asc(appointments.startsAt)],
@@ -53,7 +53,7 @@ export default defineEventHandler(async (event) => {
       ].filter(Boolean).join('\n')
       return {
         id: `appointment-${row.id}`,
-        title: `${row.serviceName} — ${row.name}${row.status === 'pending' ? ' (pending)' : ''}`,
+        title: `${row.serviceName} — ${row.name}${row.status === 'pending' ? ' (pending)' : row.status === 'requested' ? ' (request)' : ''}`,
         description: details || undefined,
         eventStartAt: row.startsAt,
         eventEndAt: row.endsAt,

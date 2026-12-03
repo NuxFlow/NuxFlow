@@ -123,7 +123,7 @@ function passDetail(pass: MyBookings['passes'][number]): string {
             <div class="min-w-0">
               <p class="font-medium">{{ appt.service }}</p>
               <p class="text-sm opacity-80">{{ appt.when }}</p>
-              <p class="text-xs opacity-70">{{ appt.status === 'confirmed' ? 'Booked' : appt.confirmUrl ? 'Waiting for you to confirm' : 'Waiting for payment' }}</p>
+              <p class="text-xs opacity-70">{{ appt.status === 'confirmed' ? 'Booked' : appt.status === 'requested' ? 'Request sent, waiting for approval' : appt.confirmUrl ? 'Waiting for you to confirm' : 'Waiting for payment' }}</p>
             </div>
             <div class="flex gap-2">
               <UButton v-if="appt.confirmUrl" :href="appt.confirmUrl" external size="sm">Confirm</UButton>

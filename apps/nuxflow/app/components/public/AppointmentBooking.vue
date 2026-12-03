@@ -31,7 +31,7 @@ const website = ref('')
 const { token: turnstileToken, widget: turnstileWidget, reset: resetTurnstile } = useTurnstileWidget()
 const sending = ref(false)
 const errorMessage = ref('')
-const result = ref<'pending' | 'confirmed' | null>(null)
+const result = ref<'pending' | 'requested' | 'confirmed' | null>(null)
 
 const path = () => window.location.pathname.replace(/^\/+|\/+$/g, '')
 
@@ -157,7 +157,7 @@ async function submit() {
       window.location.href = answer.url
       return
     }
-    result.value = answer.status === 'confirmed' ? 'confirmed' : 'pending'
+    result.value = answer.status === 'confirmed' || answer.status === 'requested' ? answer.status : 'pending'
   }
   catch (e: unknown) {
     errorMessage.value = getErrorMessage(e, 'Something went wrong. Please try again.')
@@ -183,11 +183,19 @@ async function submit() {
         <UIcon name="i-lucide-map-pin" class="size-4 shrink-0" aria-hidden="true" />
         <span>{{ free.service.location }}</span>
       </p>
+      <p v-if="free.service.approval && !result" class="canvas-appointment-approval -mt-3 text-center text-sm opacity-70">
+        Bookings are requests: we'll confirm yours by email.
+      </p>
 
       <div v-if="result" role="status" class="rounded-xl border border-current/15 p-5 text-center space-y-1">
         <template v-if="result === 'pending'">
           <p class="font-semibold">Check your inbox</p>
-          <p class="text-sm opacity-80">We've sent a link to <strong>{{ email }}</strong>. Click it within the hour to confirm your appointment.</p>
+          <p v-if="free.service.approval" class="text-sm opacity-80">We've sent a link to <strong>{{ email }}</strong>. Click it within the hour to send your request. We'll then let you know by email once it's accepted.</p>
+          <p v-else class="text-sm opacity-80">We've sent a link to <strong>{{ email }}</strong>. Click it within the hour to confirm your appointment.</p>
+        </template>
+        <template v-else-if="result === 'requested'">
+          <p class="font-semibold">Request sent</p>
+          <p class="text-sm opacity-80">{{ chosenDay ? longDay(chosenDay.date) : '' }}<template v-if="chosenTime && chosenDay">, {{ timeLabel(chosenTime, chosenDay.date) }}</template>. The time is kept for you, and we'll let you know once it's accepted.</p>
         </template>
         <template v-else>
           <p class="font-semibold">You're booked</p>
@@ -277,7 +285,7 @@ async function submit() {
           <p v-if="paid && !free.service.canPayByCard" class="text-sm text-amber-700 dark:text-amber-400">Online payment isn't available right now, so this can't be booked here.</p>
           <p v-if="errorMessage" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ errorMessage }}</p>
           <UButton type="submit" :loading="sending" :disabled="paid && !free.service.canPayByCard">
-            {{ paid ? `Pay ${priceText} and book ${timeLabel(chosenTime, day)}` : `Book ${timeLabel(chosenTime, day)}` }}
+            {{ paid ? `Pay ${priceText} and ${free.service.approval ? 'request' : 'book'} ${timeLabel(chosenTime, day)}` : `${free.service.approval ? 'Request' : 'Book'} ${timeLabel(chosenTime, day)}` }}
           </UButton>
           <p v-if="cancelNote" class="text-xs opacity-70">{{ cancelNote }}</p>
           <p class="text-xs opacity-70">

@@ -70,6 +70,7 @@ const STATUS: Record<AdminAppointment['status'], { label: string; color: 'succes
   confirmed: { label: 'Booked', color: 'success' },
   pending: { label: 'Waiting for email confirmation', color: 'warning' },
   held: { label: 'Paying now', color: 'info' },
+  requested: { label: 'Waiting for your approval', color: 'warning' },
   cancelled: { label: 'Cancelled', color: 'neutral' },
 }
 
@@ -131,11 +132,38 @@ async function confirmBooking(a: AdminAppointment) {
     method: 'POST',
     body: { action: 'team-confirm', id: a.id },
   }), {
-    successTitle: 'Appointment confirmed',
+    successTitle: a.status === 'requested' ? "Request approved: we've emailed them" : 'Appointment confirmed',
     errorTitle: 'Couldn\'t confirm the appointment',
     key: `confirm:${a.id}`,
   })
   if (res) await refresh()
+}
+
+// ── Requests (services with "Approve each booking yourself") ─────────────────
+const requests = computed(() => (scope.value === 'upcoming' ? (data.value?.appointments ?? []).filter(a => a.status === 'requested') : []))
+const declining = ref<AdminAppointment | null>(null)
+const declineMessage = ref('')
+
+function openDecline(a: AdminAppointment) {
+  declining.value = a
+  declineMessage.value = ''
+}
+
+async function decline() {
+  const a = declining.value
+  if (!a) return
+  const res = await run(() => $fetch<{ refunded: boolean }>('/_nuxflow/appointments', {
+    method: 'POST',
+    body: { action: 'team-decline', id: a.id, message: declineMessage.value.trim() || undefined },
+  }), {
+    successTitle: r => (r.refunded ? 'Request declined and refunded' : 'Request declined'),
+    errorTitle: "Couldn't decline the request",
+    key: `decline:${a.id}`,
+  })
+  if (res) {
+    declining.value = null
+    await refresh()
+  }
 }
 
 async function cancel(a: AdminAppointment) {
@@ -230,6 +258,15 @@ async function erase(a: AdminAppointment) {
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load appointments')" />
 
+    <UAlert
+      v-if="requests.length"
+      color="warning"
+      variant="soft"
+      icon="i-lucide-inbox"
+      :title="requests.length === 1 ? '1 request is waiting for your answer' : `${requests.length} requests are waiting for your answer`"
+      description="The time is kept for each one until you approve or decline it. A request still unanswered when its time comes is cancelled and refunded."
+    />
+
     <p v-if="data && !data.appointments.length" class="text-sm text-gray-500">
       {{ scope === 'upcoming' ? 'Nothing booked yet.' : 'No past appointments.' }}
     </p>
@@ -249,7 +286,11 @@ async function erase(a: AdminAppointment) {
         <div class="flex flex-wrap items-center gap-2">
           <UBadge :color="STATUS[a.status].color" variant="soft" size="sm">{{ STATUS[a.status].label }}</UBadge>
           <UButton v-if="a.status === 'pending' && scope === 'upcoming'" size="xs" variant="soft" color="success" icon="i-lucide-check" :loading="isRunning(`confirm:${a.id}`)" @click="confirmBooking(a)">Confirm</UButton>
-          <UButton v-if="a.status !== 'cancelled' && scope === 'upcoming'" size="xs" variant="outline" color="error" :loading="isRunning(`cancel:${a.id}`)" @click="cancel(a)">Cancel</UButton>
+          <template v-if="a.status === 'requested' && scope === 'upcoming'">
+            <UButton size="xs" color="success" icon="i-lucide-check" :loading="isRunning(`confirm:${a.id}`)" @click="confirmBooking(a)">Approve</UButton>
+            <UButton size="xs" variant="outline" color="error" icon="i-lucide-x" :loading="isRunning(`decline:${a.id}`)" @click="openDecline(a)">Decline</UButton>
+          </template>
+          <UButton v-if="a.status !== 'cancelled' && a.status !== 'requested' && scope === 'upcoming'" size="xs" variant="outline" color="error" :loading="isRunning(`cancel:${a.id}`)" @click="cancel(a)">Cancel</UButton>
           <UButton
             v-if="isAdmin && (a.status === 'cancelled' || a.paymentStatus !== 'paid')"
             size="xs"
@@ -264,6 +305,29 @@ async function erase(a: AdminAppointment) {
         </div>
       </li>
     </ul>
+
+    <UModal
+      :open="Boolean(declining)"
+      :title="declining ? `Decline ${declining.name}'s request?` : 'Decline request'"
+      :description="declining ? `${declining.service}, ${declining.when}. The time becomes free again.` : undefined"
+      @update:open="v => { if (!v) declining = null }"
+    >
+      <template #body>
+        <div class="space-y-3">
+          <p v-if="declining?.paymentStatus === 'paid'" class="text-sm">They've paid, so their payment is refunded in full.</p>
+          <p v-if="declining?.email" class="text-sm">We'll email them to say you can't do that time, with a link to choose another.</p>
+          <UFormField v-if="declining?.email" label="Add a message (optional)" hint="Included in the email">
+            <UTextarea v-model="declineMessage" :rows="3" maxlength="1000" class="w-full" placeholder="e.g. I'm away that week, but could do the Tuesday after." />
+          </UFormField>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex justify-end gap-2 w-full">
+          <UButton variant="ghost" color="neutral" @click="declining = null">Keep the request</UButton>
+          <UButton color="error" :loading="declining ? isRunning(`decline:${declining.id}`) : false" @click="decline">Decline request</UButton>
+        </div>
+      </template>
+    </UModal>
 
     <UModal v-model:open="addOpen" title="Add appointment" description="Record a phone or walk-in booking directly in the diary">
       <template #body>

@@ -80,7 +80,7 @@ export interface RsvpLinkDetails extends RsvpLinkResult {
 
 // ── Appointments ────────────────────────────────────────────────────────────
 
-export type AppointmentStatus = 'draft' | 'pending' | 'held' | 'confirmed' | 'cancelled'
+export type AppointmentStatus = 'draft' | 'pending' | 'held' | 'requested' | 'confirmed' | 'cancelled'
 
 /** The service an Appointment block offers, as the booking form shows it. */
 export interface PublicService {
@@ -95,6 +95,8 @@ export interface PublicService {
   location: string
   /** Show the times in the visitor's own time zone (an online service). */
   visitorTime: boolean
+  /** The business approves each booking before it's confirmed. */
+  approval: boolean
 }
 
 /** One day's free start times. */
@@ -114,7 +116,8 @@ export interface AppointmentFreeTimes {
 }
 
 export interface BookingAnswer {
-  status: 'pending' | 'confirmed' | 'checkout'
+  /** requested: sent to the business to approve (no email step, as there's no email provider). */
+  status: 'pending' | 'requested' | 'confirmed' | 'checkout'
   url?: string
   id: string
 }
