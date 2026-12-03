@@ -65,8 +65,12 @@ const bodySchema = z.discriminatedUnion('action', [
 export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
   if (isForeignOriginRequest(event)) throw forbidden('Appointments can only be booked from this site')
-  await requirePlanFeature(event, 'appointments')
   const body = await parseBody(event, bodySchema)
+  // Only new bookings need the plan. Confirming, cancelling (with its refund) and erasing
+  // must keep working on a site whose plan no longer includes appointments.
+  if (body.action === 'book' || body.action === 'team-book' || body.action === 'team-sync-calendar') {
+    await requirePlanFeature(event, 'appointments')
+  }
 
   if (body.action === 'team-sync-calendar') {
     const { userId } = await requireRole(event, 'editor')
@@ -104,6 +108,8 @@ export default defineEventHandler(async (event) => {
   }
 
   await rateLimit(event, { limit: body.action === 'book' ? 5 : 20, windowMs: 60_000, keyPrefix: `appointments-${body.action}` })
+  // Each booking holds a time for a while: an hourly cap stops one visitor filling the diary.
+  if (body.action === 'book') await rateLimit(event, { limit: 10, windowMs: 3_600_000, keyPrefix: 'appointments-book-hour' })
 
   if (body.action === 'confirm' || body.action === 'cancel') {
     const result = body.action === 'confirm'
