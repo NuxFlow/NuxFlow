@@ -195,7 +195,7 @@ async function erase(a: AdminAppointment) {
         <div class="border-t border-gray-100 dark:border-gray-800 pt-4 space-y-2">
           <p class="text-sm font-semibold text-gray-900 dark:text-white">Import busy times from an external calendar</p>
           <p class="text-xs text-gray-500">
-            Paste your Google Calendar, Apple iCloud, or Outlook private iCal (<code>https://</code> or <code>webcal://</code>) address. Busy events automatically block out booking slots.
+            Paste your Google Calendar, Apple iCloud, or Outlook private iCal (<code>https://</code> or <code>webcal://</code>) address. Busy events block out booking times, and the calendar is checked again every hour.
           </p>
           <div class="flex flex-wrap items-center gap-2">
             <UInput v-model="busyUrlDraft" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" class="flex-1 min-w-60" aria-label="External calendar URL" />
@@ -203,8 +203,8 @@ async function erase(a: AdminAppointment) {
             <UButton v-if="data?.busyCalendarUrl" size="sm" variant="ghost" color="error" :disabled="isRunning('sync-cal')" @click="syncBusyCalendar('')">Disconnect</UButton>
           </div>
           <p v-if="data?.busyCalendarError" class="text-xs text-red-500">{{ data.busyCalendarError }}</p>
-          <p v-else-if="data?.busyCalendarSyncedAt" class="text-xs text-gray-500">
-            Last synced {{ formatLocalDate(data.busyCalendarSyncedAt) }} · {{ data.importedBusyCount ?? 0 }} busy slot{{ data.importedBusyCount === 1 ? '' : 's' }} active.
+          <p v-if="data?.busyCalendarSyncedAt" class="text-xs text-gray-500">
+            Last synced {{ formatLocalDateTime(data.busyCalendarSyncedAt) }} · {{ data.importedBusyCount ?? 0 }} busy slot{{ data.importedBusyCount === 1 ? '' : 's' }} active.
           </p>
         </div>
       </div>

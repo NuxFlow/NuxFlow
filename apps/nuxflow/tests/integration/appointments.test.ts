@@ -9,7 +9,7 @@ import type { H3Event } from 'h3'
 import type * as SettingsModule from '../../server/utils/settings'
 import { and, eq } from 'drizzle-orm'
 import { addDays } from '@nuxflow/canvas/events'
-import { appointments } from '@nuxflow/db/schema'
+import { appointments, siteSettings } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedContentItem, seedContentType, seedRole, seedSetting, seedSite, seedUser } from '../helpers/seed'
@@ -21,8 +21,9 @@ vi.mock('../../server/utils/db', () => ({
 }))
 vi.mock('../../server/utils/rate-limit', () => ({ rateLimit: vi.fn().mockResolvedValue(undefined) }))
 
-const { mockSend, stripe } = vi.hoisted(() => ({
+const { mockSend, stripe, mockFetchIcal } = vi.hoisted(() => ({
   mockSend: vi.fn().mockResolvedValue({ messageId: 'm-1' }),
+  mockFetchIcal: vi.fn(),
   stripe: {
     createPaymentCheckout: vi.fn(),
     getCheckoutSession: vi.fn(),
@@ -33,6 +34,10 @@ const { mockSend, stripe } = vi.hoisted(() => ({
 vi.mock('../../server/utils/email', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   sendEmailWithConfig: mockSend,
+}))
+vi.mock('../../server/utils/availability', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  fetchIcal: mockFetchIcal,
 }))
 vi.mock('../../server/utils/payments/stripe', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -55,6 +60,9 @@ const { default: icsRoute } = await import('../../server/routes/_nuxflow/appoint
 const { appointmentToken, listAppointmentsFor } = await import('../../server/utils/appointments')
 const { handleOneOffCheckoutCompleted } = await import('../../server/utils/booking-webhooks')
 const { sendAppointmentReminders } = await import('../../server/scheduled/appointment-reminders')
+const { syncAppointmentBusyCalendars } = await import('../../server/scheduled/appointment-busy-sync')
+const { normalizeAppointmentSetting } = await import('../../server/utils/appointments')
+const { saveSetting } = await import('../../server/utils/settings')
 
 type Handler = (e: H3Event) => Promise<unknown>
 type Row = typeof appointments.$inferSelect
@@ -289,5 +297,63 @@ describe('appointments', () => {
     const freeSlots = await timesOn('free', 10)
     expect(freeSlots).not.toContain('14:00')
     expect(freeSlots).toContain('15:00')
+  })
+})
+
+describe('the practitioner’s own calendar', () => {
+  const busyAt = (days: number, from: string, to: string) => [
+    'BEGIN:VCALENDAR',
+    'BEGIN:VEVENT',
+    'UID:busy',
+    `DTSTART:${addDays(today, days).replace(/-/g, '')}T${from.replace(':', '')}00Z`,
+    `DTEND:${addDays(today, days).replace(/-/g, '')}T${to.replace(':', '')}00Z`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n')
+  const sync = (url: string) => (postRoute as Handler)(ev({ userId: editorId, body: { action: 'team-sync-calendar', url } })) as Promise<{ busyCalendarUrl: string | null; importedBusyCount: number }>
+
+  it('blocks its busy times, and saving the appointment hours keeps the link', async () => {
+    mockFetchIcal.mockResolvedValueOnce(busyAt(12, '13:00', '14:00'))
+    expect(await sync('webcal://calendar.test/me.ics')).toMatchObject({ busyCalendarUrl: 'https://calendar.test/me.ics', importedBusyCount: 1 })
+    expect(await timesOn('paid', 12)).not.toContain('13:00')
+
+    // What Settings → Appointments sends: the hours only.
+    const every = [{ open: '09:00', close: '17:00' }]
+    await saveSetting(ev(), 'appointments.settings', normalizeAppointmentSetting({
+      useOpeningHours: false,
+      hours: { mon: every, tue: every, wed: every, thu: every, fri: every, sat: every, sun: every },
+      daysOff: [{ from: addDays(today, 20), to: addDays(today, 21) }],
+      blockedTimes: [],
+    }))
+    expect(await timesOn('paid', 12)).not.toContain('13:00')
+    const list = await (getRoute as Handler)(ev({ userId: editorId, query: { team: 'upcoming' } })) as { busyCalendarUrl: string | null; importedBusyCount: number }
+    expect(list).toMatchObject({ busyCalendarUrl: 'https://calendar.test/me.ics', importedBusyCount: 1 })
+  })
+
+  it('keeps the last busy times when the calendar can’t be read, and says why', async () => {
+    mockFetchIcal.mockRejectedValueOnce(new Error('The calendar couldn’t be reached.'))
+    await expect(sync('https://calendar.test/me.ics')).rejects.toMatchObject({ statusCode: 502 })
+    expect(await timesOn('paid', 12)).not.toContain('13:00')
+    const list = await (getRoute as Handler)(ev({ userId: editorId, query: { team: 'upcoming' } })) as { busyCalendarError: string | null }
+    expect(list.busyCalendarError).toBe('The calendar couldn’t be reached.')
+  })
+
+  it('is read again every hour without anyone pressing Sync', async () => {
+    // Synced within the last 50 minutes: not due yet.
+    mockFetchIcal.mockResolvedValue(busyAt(13, '10:00', '11:00'))
+    expect(await syncAppointmentBusyCalendars()).toEqual({ synced: 0, failed: 0 })
+
+    await db().update(siteSettings).set({ updatedAt: '2000-01-01 00:00:00' })
+      .where(and(eq(siteSettings.siteId, SITE), eq(siteSettings.key, 'appointments.busy_calendar')))
+    expect(await syncAppointmentBusyCalendars()).toEqual({ synced: 1, failed: 0 })
+    expect(mockFetchIcal).toHaveBeenLastCalledWith('https://calendar.test/me.ics')
+    expect(await timesOn('paid', 13)).not.toContain('10:00')
+    expect(await timesOn('paid', 12)).toContain('13:00')
+    mockFetchIcal.mockReset()
+  })
+
+  it('unlinks, freeing the times again', async () => {
+    expect(await sync('')).toMatchObject({ busyCalendarUrl: null, importedBusyCount: 0 })
+    expect(await timesOn('paid', 13)).toContain('10:00')
   })
 })

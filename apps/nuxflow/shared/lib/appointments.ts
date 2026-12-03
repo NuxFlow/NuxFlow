@@ -49,14 +49,6 @@ export interface AppointmentSettings {
   daysOff: DayOff[]
   /** Specific hours blocked out on a single date (e.g. lunch, dentist, school run). */
   blockedTimes: BlockedTime[]
-  /** External iCal (.ics / webcal://) URL imported to block busy times. */
-  busyCalendarUrl?: string
-  /** Last successful sync timestamp for the external busy calendar. */
-  busyCalendarSyncedAt?: string
-  /** Last sync error message, if any. */
-  busyCalendarError?: string | null
-  /** Cached busy intervals imported from `busyCalendarUrl` (ISO UTC). */
-  importedBusy?: Busy[]
 }
 
 export interface AppointmentService {
@@ -116,22 +108,11 @@ export function parseAppointmentSettings(value: unknown): AppointmentSettings {
       end: b.end,
       ...(typeof b.note === 'string' && b.note.trim() ? { note: b.note.trim().slice(0, 100) } : {}),
     }))
-  const busyCalendarUrl = typeof v.busyCalendarUrl === 'string' && v.busyCalendarUrl.trim() ? v.busyCalendarUrl.trim().slice(0, 2000) : undefined
-  const busyCalendarSyncedAt = typeof v.busyCalendarSyncedAt === 'string' && v.busyCalendarSyncedAt.trim() ? v.busyCalendarSyncedAt.trim() : undefined
-  const busyCalendarError = typeof v.busyCalendarError === 'string' && v.busyCalendarError.trim() ? v.busyCalendarError.trim().slice(0, 300) : null
-  const importedBusy = (Array.isArray(v.importedBusy) ? v.importedBusy : [])
-    .filter((b): b is Busy => Boolean(b) && typeof b === 'object' && typeof (b as Busy).start === 'string' && typeof (b as Busy).end === 'string' && (b as Busy).end > (b as Busy).start)
-    .slice(0, 1000)
-    .map(b => ({ start: b.start, end: b.end }))
   return {
     useOpeningHours: v.useOpeningHours !== false,
     hours,
     daysOff,
     blockedTimes,
-    ...(busyCalendarUrl ? { busyCalendarUrl } : {}),
-    ...(busyCalendarSyncedAt ? { busyCalendarSyncedAt } : {}),
-    ...(busyCalendarError ? { busyCalendarError } : {}),
-    ...(importedBusy.length ? { importedBusy } : {}),
   }
 }
 

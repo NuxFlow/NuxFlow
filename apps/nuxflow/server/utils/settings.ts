@@ -197,6 +197,10 @@ export const SERVER_MANAGED_SETTING_KEYS: ReadonlySet<string> = new Set([
   'shop.enabled',
   // What the chatbot's last complete index sync covered (chatbot-index.ts) — rebuilt, never restored.
   'chatbot.index_stamp',
+  // The practitioner's own calendar linked in Admin → Appointments and the busy times read
+  // from it (appointment-busy-calendar.ts). Its own key, so saving the appointment hours
+  // can never drop it; synced hourly; not restored (the link is private to the account).
+  'appointments.busy_calendar',
 ])
 
 /**

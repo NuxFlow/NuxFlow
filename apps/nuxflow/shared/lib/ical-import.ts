@@ -24,7 +24,7 @@ export const MAX_IMPORTED_RANGES = 2000
 
 const DATE_RE = /^(\d{4})(\d{2})(\d{2})/
 
-function unfold(text: string): string[] {
+export function unfold(text: string): string[] {
   // RFC 5545 §3.1: a line starting with a space or tab continues the previous one.
   return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/\n[ \t]/g, '').split('\n')
 }
@@ -109,81 +109,4 @@ export function mergeRanges(ranges: Array<{ start: string; end: string }>): Arra
     }
   }
   return merged
-}
-
-const DATETIME_RE = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z?$/
-
-/**
- * Parses an iCal DTSTART/DTEND value into an ISO UTC instant (for busy-time blocking).
- * Supports `20261201T140000Z`, floating `20261201T140000` (interpreted as UTC), and
- * all-day `20261201` (`T00:00:00.000Z`).
- */
-function readIcalInstant(value: string): { iso: string; allDay: boolean } | null {
-  const v = value.trim()
-  const dt = DATETIME_RE.exec(v)
-  if (dt) {
-    const [, y, mo, d, h, mi, s] = dt
-    const iso = `${y}-${mo}-${d}T${h}:${mi}:${s}.000Z`
-    const t = Date.parse(iso)
-    return Number.isFinite(t) ? { iso: new Date(t).toISOString(), allDay: false } : null
-  }
-  const dateOnly = readDate(v)
-  if (dateOnly) return { iso: `${dateOnly}T00:00:00.000Z`, allDay: true }
-  return null
-}
-
-/**
- * Reads timed and all-day busy intervals from an external iCal feed (Google Calendar, Apple
- * Calendar, Outlook…) for blocking out 1-on-1 appointment slots. Skips cancelled events and
- * `TRANSP:TRANSPARENT` ("Free") events.
- */
-export function parseIcalBusyTimes(
-  text: string,
-  opts: { fromIso?: string; toIso?: string; max?: number } = {},
-): Array<{ start: string; end: string }> {
-  const max = opts.max ?? 1000
-  const rawRanges: Array<{ start: string; end: string }> = []
-  let inEvent = false
-  let start: { iso: string; allDay: boolean } | null = null
-  let end: { iso: string; allDay: boolean } | null = null
-  let cancelled = false
-  let transparent = false
-
-  for (const raw of unfold(text)) {
-    const line = raw.trimEnd()
-    const upper = line.toUpperCase()
-    if (upper === 'BEGIN:VEVENT') {
-      inEvent = true
-      start = end = null
-      cancelled = false
-      transparent = false
-      continue
-    }
-    if (upper === 'END:VEVENT') {
-      if (inEvent && start && !cancelled && !transparent) {
-        let endIso = end?.iso ?? null
-        if (!endIso || endIso <= start.iso) {
-          const fallbackMs = start.allDay ? 86_400_000 : 3_600_000
-          endIso = new Date(Date.parse(start.iso) + fallbackMs).toISOString()
-        }
-        if ((!opts.fromIso || endIso > opts.fromIso) && (!opts.toIso || start.iso < opts.toIso)) {
-          rawRanges.push({ start: start.iso, end: endIso })
-          if (rawRanges.length >= max) break
-        }
-      }
-      inEvent = false
-      continue
-    }
-    if (!inEvent) continue
-    const colon = line.indexOf(':')
-    if (colon < 0) continue
-    const name = line.slice(0, colon).split(';')[0]!.toUpperCase()
-    const value = line.slice(colon + 1)
-    if (name === 'DTSTART') start = readIcalInstant(value)
-    else if (name === 'DTEND') end = readIcalInstant(value)
-    else if (name === 'STATUS' && value.trim().toUpperCase() === 'CANCELLED') cancelled = true
-    else if (name === 'TRANSP' && value.trim().toUpperCase() === 'TRANSPARENT') transparent = true
-  }
-
-  return mergeRanges(rawRanges)
 }
