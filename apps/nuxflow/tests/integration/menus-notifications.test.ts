@@ -178,6 +178,24 @@ describe('public menus', () => {
     expect(menu.items.map(i => [i.label, i.path])).toEqual([['Home', '/'], ['About', '/about-us'], ['Docs', undefined]])
   })
 
+  it('keeps every page link in a big menu (more than one D1 statement of ids)', async () => {
+    const db = getCurrentTestDb()
+    const typeId = await seedContentType(db, SITE, { slug: 'big-menu-page', name: 'Page', singularName: 'Page' })
+    const children = []
+    for (let n = 0; n < 120; n++) {
+      const id = await seedContentItem(db, SITE, typeId, { slug: `big-${n}`, title: `Big ${n}`, status: 'published', visibility: 'public' })
+      children.push({ id: `c${n}`, label: `Big ${n}`, type: 'page', contentId: id, slug: `big-${n}`, target: '_self' })
+    }
+    await seedMenu(SITE, {
+      location: 'sidebar',
+      updatedAt: '2999-01-01 00:00:00',
+      items: [{ id: 'top', label: 'All', type: 'url', url: '/all', target: '_self', children }],
+    })
+    const menu = await (publicMenuHandler as Handler)(createMockEvent({ siteId: SITE, params: { location: 'sidebar' } }) as unknown as H3Event) as { items: { children: { path?: string }[] }[] }
+    expect(menu.items[0]!.children).toHaveLength(120)
+    expect(menu.items[0]!.children[119]!.path).toBe('/big-119')
+  })
+
   it('gives a location to one menu only: taking it frees it from the other', async () => {
     const first = await seedMenu(SITE, { location: 'sidebar' })
     const second = await seedMenu(SITE, { location: null })

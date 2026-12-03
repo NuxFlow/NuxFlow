@@ -587,3 +587,46 @@ describe('applyBackup() — restoring users and membership tiers', () => {
     expect(reapplied?.price).toBe(1999)
   })
 })
+
+describe('applyBackup() — menu page links follow the restored pages', () => {
+  const MENU_SRC = 'site-backup-menu-src'
+  const MENU_DST = 'site-backup-menu-dst'
+
+  it('exports current slugs, re-points page links at the new ids, and flags the rest', async () => {
+    const db = getCurrentTestDb()
+    await seedSite(db, { id: MENU_SRC, domain: 'menu-src.backup.localhost' })
+    await seedSite(db, { id: MENU_DST, domain: 'menu-dst.backup.localhost' })
+    const typeId = await seedContentType(db, MENU_SRC, { slug: 'page', name: 'Pages', singularName: 'Page' })
+    const about = await seedContentItem(db, MENU_SRC, typeId, { slug: 'about-us', title: 'About', status: 'published' })
+    const team = await seedContentItem(db, MENU_SRC, typeId, { slug: 'team', title: 'Team', status: 'published' })
+    await db.insert(menus).values({
+      id: ulid(), siteId: MENU_SRC, name: 'Header', location: 'header',
+      items: [
+        // Added when the page was still /about: the backup carries its current slug.
+        { id: 'a', label: 'About', type: 'page', contentId: about, slug: 'about', target: '_self', children: [
+          { id: 'b', label: 'Team', type: 'page', contentId: team, slug: 'team', target: '_self' },
+        ] },
+        { id: 'c', label: 'Gone', type: 'page', contentId: 'no-such-item', slug: 'gone', target: '_self', children: [] },
+        { id: 'd', label: 'Docs', type: 'url', url: 'https://example.com', target: '_blank', children: [] },
+      ],
+    })
+
+    const backup = await buildBackup(mkEvent(MENU_SRC), MENU_SRC)
+    const exported = backup.menus.find(m => m.name === 'Header')!.items as { slug?: string }[]
+    expect(exported[0]!.slug).toBe('about-us')
+    // A user-edited backup: a script link is left out, not restored.
+    backup.menus[0]!.items.push({ id: 'e', label: 'Bad', type: 'url', url: 'javascript:alert(1)', target: '_self', children: [] })
+
+    const result = await applyBackup(mkEvent(MENU_DST), MENU_DST, backup, { what: ['content', 'menus'], conflictMode: 'skip' })
+
+    const restored = await db.query.contentItems.findMany({ where: eq(contentItems.siteId, MENU_DST), columns: { id: true, slug: true } })
+    const idOf = (slug: string) => restored.find(r => r.slug === slug)!.id
+    const menu = await db.query.menus.findFirst({ where: and(eq(menus.siteId, MENU_DST), eq(menus.name, 'Header')) })
+    const items = menu!.items as { label: string; contentId?: string; children: { contentId?: string }[] }[]
+    expect(items.map(i => i.label)).toEqual(['About', 'Gone', 'Docs'])
+    expect(items[0]!.contentId).toBe(idOf('about-us'))
+    expect(items[0]!.children[0]!.contentId).toBe(idOf('team'))
+    expect(result.warnings?.some(w => w.includes('“Gone”'))).toBe(true)
+    expect(result.warnings?.some(w => w.includes('1 item left out'))).toBe(true)
+  })
+})

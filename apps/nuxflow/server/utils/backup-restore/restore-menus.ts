@@ -1,10 +1,10 @@
 // ── Menus restore ──────────────────────────────────────────────────────────────
-import { freeMenuLocation } from '../menus'
+import { freeMenuLocation, remapRestoredMenuItems } from '../menus'
 import { and, eq, inArray } from 'drizzle-orm'
 import { menus } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import type { Db } from '../db'
-import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
+import { addRestoreWarning, type NuxFlowBackup, type RestoreOptions, type RestoreResult } from './types'
 import { archiveSuffix } from './shared'
 
 export async function restoreMenus(
@@ -42,6 +42,11 @@ export async function restoreMenus(
         continue
       }
     }
+    // Restored pages have new ids: page links are found again by slug, and a user-edited
+    // backup's links go through the same rules as a save.
+    const { items, invalid, unmatched } = await remapRestoredMenuItems(db, siteId, backupMenu.items)
+    if (invalid) addRestoreWarning(result, `Menu “${backupMenu.name}”: ${invalid} item${invalid === 1 ? '' : 's'} left out (not a valid link).`)
+    if (unmatched.length) addRestoreWarning(result, `Menu “${backupMenu.name}”: ${unmatched.map(l => `“${l}”`).join(', ')} link${unmatched.length === 1 ? 's' : ''} to a page that isn't on this site, so ${unmatched.length === 1 ? "it's" : "they're"} hidden. Edit the menu to link ${unmatched.length === 1 ? 'it' : 'them'} again.`)
     const id = ulid()
     // One menu per location per language: the restored one takes its place.
     if (backupMenu.location) await freeMenuLocation(db, siteId, backupMenu.location, id, backupMenu.locale ?? null)
@@ -50,7 +55,7 @@ export async function restoreMenus(
       name: backupMenu.name,
       location: backupMenu.location,
       locale: backupMenu.locale ?? null,
-      items: backupMenu.items,
+      items,
     })
     result.menus.created++
     existingMenuNames.add(backupMenu.name)

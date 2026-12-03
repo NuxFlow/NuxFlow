@@ -29,6 +29,7 @@ import { decryptText } from './encryption'
 import { getThemeCSS, getThemeDemo } from './cf-theme-kv'
 import { getPluginServerCode, getPluginClientBundle } from './cf-plugin-kv'
 import { parseCapabilitiesText } from './plugin-package'
+import { withCurrentMenuSlugs } from './menus'
 import type {
   NuxFlowBackup, BackupTheme, BackupDynamicPlugin, BackupUserRole, BackupMembershipTier,
   BackupTaxonomy, BackupTerm, BackupContentItem, BackupProduct, BackupAvailability,
@@ -422,7 +423,8 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
     })),
     content: backupContent,
     taxonomies: backupTaxonomies,
-    menus: menuRows.map(m => ({ name: m.name, location: m.location, locale: m.locale, items: m.items as unknown[] })),
+    // Page links carry their page's current slug: restore finds the page by it (new ids there).
+    menus: menuRows.map(m => ({ name: m.name, location: m.location, locale: m.locale, items: withCurrentMenuSlugs(m.items as unknown[], slugById) })),
     forms: formRows.map(f => ({
       slug: f.slug, name: f.name,
       fields: f.fields as unknown[],

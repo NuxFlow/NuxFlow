@@ -7,6 +7,8 @@ import { contentItems, menus } from '@nuxflow/db/schema'
 import type { Db } from './db'
 import { withPublicPaths } from './seo'
 import type { MenuItem, MenuLink } from '../../shared/lib/menu-types'
+import { chunk } from '../../shared/lib/array'
+import { IN_LIST_CHUNK } from './db-helpers'
 
 // Shared by the menu routes (server/api/v1/menus/*) and the MCP menu tools.
 
@@ -58,17 +60,22 @@ export async function resolvePublicMenuLinks(db: Db, siteId: string, items: Menu
   if (!ids.length) return items
   // On a page in another language, a link to an original goes to its published translation
   // in that language when there is one — so a single menu works for every language.
+  // In chunks: D1 takes at most 100 parameters a statement, and a big menu has more links.
   const translationOf = new Map<string, string>()
   if (locale) {
-    const translated = await db.select({ id: contentItems.id, sourceItemId: contentItems.sourceItemId })
-      .from(contentItems)
-      .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.sourceItemId, ids.slice(0, 90)), eq(contentItems.locale, locale), eq(contentItems.status, 'published'), eq(contentItems.visibility, 'public')))
-    for (const t of translated) if (t.sourceItemId) translationOf.set(t.sourceItemId, t.id)
+    for (const part of chunk(ids, IN_LIST_CHUNK)) {
+      const translated = await db.select({ id: contentItems.id, sourceItemId: contentItems.sourceItemId })
+        .from(contentItems)
+        .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.sourceItemId, part), eq(contentItems.locale, locale), eq(contentItems.status, 'published'), eq(contentItems.visibility, 'public')))
+      for (const t of translated) if (t.sourceItemId) translationOf.set(t.sourceItemId, t.id)
+    }
     ids.push(...translationOf.values())
   }
-  const rows = await db.select({ id: contentItems.id, slug: contentItems.slug, locale: contentItems.locale, sourceItemId: contentItems.sourceItemId })
-    .from(contentItems)
-    .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, ids.slice(0, 90)), eq(contentItems.status, 'published'), eq(contentItems.visibility, 'public')))
+  const rows = (await Promise.all(chunk(ids, IN_LIST_CHUNK).map(part =>
+    db.select({ id: contentItems.id, slug: contentItems.slug, locale: contentItems.locale, sourceItemId: contentItems.sourceItemId })
+      .from(contentItems)
+      .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, part), eq(contentItems.status, 'published'), eq(contentItems.visibility, 'public'))),
+  ))).flat()
   const paths = new Map((await withPublicPaths(db, siteId, rows)).map(r => [r.id, r.path]))
   const resolve = <T extends MenuLink>(link: T): T | null => {
     if (link.type === 'url' || !link.contentId) return link
@@ -78,6 +85,70 @@ export async function resolvePublicMenuLinks(db: Db, siteId: string, items: Menu
   return items
     .map(i => { const top = resolve(i); return top ? { ...top, children: (i.children ?? []).map(resolve).filter((c): c is MenuLink => c !== null) } : null })
     .filter((i): i is MenuItem => i !== null)
+}
+
+type StoredMenuItem = z.infer<typeof menuItemsSchema>[number]
+type StoredMenuLink = StoredMenuItem | StoredMenuItem['children'][number]
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/**
+ * For a backup: each page link's `slug` refreshed from its item's current slug (a link keeps
+ * the slug it had when it was added, so a renamed page's would be out of date). Restore
+ * finds the page by this slug, because restored content gets new ids.
+ */
+export function withCurrentMenuSlugs(items: unknown[], slugById: Map<string, string>): unknown[] {
+  const refresh = (link: unknown): unknown => {
+    if (!isRecord(link)) return link
+    const slug = typeof link.contentId === 'string' ? slugById.get(link.contentId) : undefined
+    const children = Array.isArray(link.children) ? { children: link.children.map(refresh) } : {}
+    return { ...link, ...(slug !== undefined && { slug }), ...children }
+  }
+  return items.map(refresh)
+}
+
+/**
+ * A backup's menu items made fit for this site: items that don't pass the save rules are left
+ * out (a backup is user-editable), and each page link is pointed at this site's item with its
+ * slug — restored content gets new ids. A link whose page isn't here keeps its old id (hidden on
+ * the site, flagged in the menu editor) and its label is returned in `unmatched`.
+ */
+export async function remapRestoredMenuItems(db: Db, siteId: string, raw: unknown[]): Promise<{ items: StoredMenuItem[]; invalid: number; unmatched: string[] }> {
+  const items: StoredMenuItem[] = []
+  let invalid = 0
+  for (const entry of raw) {
+    const parsed = menuItemsSchema.element.safeParse(entry)
+    if (parsed.success) items.push(parsed.data)
+    else invalid++
+  }
+
+  const links = items.flatMap((i): StoredMenuLink[] => [i, ...i.children]).filter(l => l.type !== 'url' && (l.slug || l.contentId))
+  const slugs = [...new Set(links.map(l => l.slug).filter((s): s is string => Boolean(s)))]
+  const idBySlug = new Map<string, string>()
+  for (const part of chunk(slugs, IN_LIST_CHUNK)) {
+    const rows = await db.select({ id: contentItems.id, slug: contentItems.slug }).from(contentItems)
+      .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.slug, part)))
+    for (const r of rows) idBySlug.set(r.slug, r.id)
+  }
+  // Restoring onto the site the backup came from: an item that was never recreated keeps its id.
+  const leftoverIds = [...new Set(links.filter(l => !(l.slug && idBySlug.has(l.slug)) && l.contentId).map(l => l.contentId!))]
+  const idsHere = new Set<string>()
+  for (const part of chunk(leftoverIds, IN_LIST_CHUNK)) {
+    const rows = await db.select({ id: contentItems.id }).from(contentItems)
+      .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, part)))
+    for (const r of rows) idsHere.add(r.id)
+  }
+
+  const unmatched: string[] = []
+  const remap = <T extends StoredMenuLink>(link: T): T => {
+    if (link.type === 'url' || !(link.slug || link.contentId)) return link
+    const id = link.slug ? idBySlug.get(link.slug) : undefined
+    if (id) return { ...link, type: 'page', contentId: id }
+    if (link.contentId && idsHere.has(link.contentId)) return link
+    unmatched.push(link.label || link.slug || '(no label)')
+    return link
+  }
+  return { items: items.map(i => ({ ...remap(i), children: i.children.map(remap) })), invalid, unmatched }
 }
 
 /** Statements that free `location` from every other menu on the site for the same language (one menu per place, per language). */
