@@ -212,6 +212,9 @@ export const appointments = sqliteTable('appointments', {
   secondReminderSentAt: text('second_reminder_sent_at'),
   // The thank-you email after it (Settings → Appointments → Follow-up email), claimed before sending.
   followUpSentAt: text('follow_up_sent_at'),
+  // Ticked off on Admin → Today's bookings (the door list). Null: not marked.
+  attendance: text('attendance', { enum: ['attended', 'no_show'] }),
+  attendanceAt: text('attendance_at'),
   cancelledAt: text('cancelled_at'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
   updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
@@ -311,8 +314,9 @@ export const eventRsvps = sqliteTable('event_rsvps', {
   passHoldingId: text('pass_holding_id'),
   creditsSpent: integer('credits_spent').notNull().default(0),
   intake: text('intake', { mode: 'json' }).$type<HeldIntake>(),
-  // Reserved for docs/roadmap.md: nothing reads or writes the next seven yet.
-  // Null: not marked. Only ever set on a confirmed booking.
+  // Null: not marked. Only ever set on a confirmed booking (Admin → Today's bookings ticks
+  // 'attended'; 'no_show' is reserved). The five after these are reserved too: nothing reads
+  // or writes them yet.
   attendance: text('attendance', { enum: ['attended', 'no_show'] }),
   attendanceAt: text('attendance_at'),
   // amount_paid stays what the customer actually paid; these say how it was made up.

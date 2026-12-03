@@ -215,7 +215,7 @@ export function slotOf(item: RsvpEvent, date: string | null | undefined): RsvpSl
 }
 
 /** The date a booking is for. A date since taken out of the series keeps what it had. */
-function slotForRow(item: RsvpEvent, row: Pick<RsvpRow, 'occurrenceDate' | 'startsAt'>): RsvpSlot {
+export function slotForRow(item: RsvpEvent, row: Pick<RsvpRow, 'occurrenceDate' | 'startsAt'>): RsvpSlot {
   return slotOf(item, row.occurrenceDate)
     ?? { ...item, occurrenceDate: row.occurrenceDate, eventStartAt: row.startsAt ?? item.eventStartAt, eventEndAt: null }
 }

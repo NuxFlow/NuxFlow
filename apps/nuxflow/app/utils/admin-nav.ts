@@ -72,6 +72,8 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { label: 'Events', to: EVENTS_TO, icon: 'i-lucide-calendar-check', feature: 'events', group: 'content' },
   // Upcoming events' bookings, and each event's attendee list (personal data). Same floor as their API.
   { label: 'Bookings', to: '/admin/events', icon: 'i-lucide-users', minRole: 'editor', feature: 'events', group: 'content' },
+  // One day's event bookings and appointments together: the door list. Same floor as both lists.
+  { label: 'Today\'s bookings', to: '/admin/bookings/today', icon: 'i-lucide-clipboard-check', minRole: 'editor', group: 'content' },
   { label: 'Calendar', to: '/admin/calendar', icon: 'i-lucide-calendar-days', feature: 'events', group: 'content' },
   { label: 'Categories & tags', to: '/admin/taxonomies', icon: 'i-lucide-tag', minRole: 'editor', feature: 'blog', group: 'content' },
   { label: 'Content types', to: '/admin/content-types', icon: 'i-lucide-shapes', minRole: 'admin', feature: 'developer', group: 'content' },
