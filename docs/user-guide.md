@@ -371,7 +371,7 @@ No account is needed. A pass belongs to the email address it was bought with. To
 - **Add for someone** records a pass sold in person. No money is taken, and they're emailed how to use it.
 - **Refund unused sessions** gives money back for what's left, at its share of the price paid, and stops the pass.
 
-Visitors can see their bookings and passes at `/booking/my`: they enter their email and get a link that works for 7 days.
+Visitors can see their bookings and passes (and any shop orders) at `/booking/my`: they enter their email and get a link that works for 7 days.
 
 Pass holders are personal data your site holds. They, and the attendee lists, aren't in site backups yet (the passes you sell are), and Stripe's tax features aren't switched on, so check what you need to charge. Mention both lists in your privacy policy.
 
@@ -448,6 +448,8 @@ The basket icon in the header opens `/checkout`. The basket is kept in the visit
 Afterwards they get a receipt by email, with a link to their order. That link shows the order and any downloads; no account is needed.
 
 **Free downloads** (a download priced at 0, such as a guide you give away) need no card. When everything in the basket is a free download, the button reads **Get my download**: the visitor gives their email address, the order is placed at once, and the link to the download is on the next page and in the email. Free downloads show in Admin → Orders like any other order. A free item that has to be posted still goes through Stripe to pay for the postage.
+
+To see all their past orders, customers go to **My orders and bookings** (`/booking/my`, also linked from each order page), enter the email address they ordered with, and get a link that works for 7 days. It lists every paid order on that address, newest first, with a link to each one, alongside any bookings, appointments and class passes.
 
 Card payments only, as with paid bookings. Stripe needs the `checkout.session.expired` and `charge.refunded` webhook events as well as `checkout.session.completed` (see the [Payments Setup Guide](./payments-setup.md)).
 

@@ -25,6 +25,7 @@ import { downloadLink, downloadState } from './shop-downloads'
 import { getBusinessInfo } from './business'
 import { collectionDays, formatCollectAt, isCollectionChoice, type CollectionDay } from '../../shared/lib/shop-collection'
 import type { BasketQuote, CustomerOrder, PricedLine, SellerDetails } from '../../shared/lib/shop-types'
+import type { MyBookings } from '../../shared/lib/booking-types'
 
 export type { BasketQuote, CustomerOrder, PricedLine, SellerDetails }
 
@@ -809,6 +810,44 @@ export async function sendOrderConfirmation(event: H3Event, order: OrderRow): Pr
       footnote: 'Keep this email: the button is how you get back to your order.',
     },
   })
+}
+
+/** How many past orders the emailed "my orders" link lists. */
+const MY_ORDERS_LIMIT = 50
+
+/**
+ * Someone's paid orders on this site, newest first, for the signed "my orders and bookings"
+ * page (/booking/my): the address is already proven by that link.
+ */
+export async function customerOrderList(event: H3Event, email: string): Promise<MyBookings['orders']> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const rows = await db.query.orders.findMany({
+    where: and(eq(orders.siteId, siteId), eq(orders.email, normalizeEmail(email)), inArray(orders.status, ['paid', 'partially_refunded', 'refunded'])),
+    orderBy: (o, { desc }) => [desc(o.paidAt), desc(o.createdAt)],
+    limit: MY_ORDERS_LIMIT,
+  })
+  if (!rows.length) return []
+  const site = await getSiteInfo(event, siteId)
+  const locale = site?.locale || 'en'
+  const lines = await db.select({ orderId: orderLines.orderId, name: orderLines.name, quantity: orderLines.quantity })
+    .from(orderLines)
+    .where(and(eq(orderLines.siteId, siteId), inArray(orderLines.orderId, rows.map(r => r.id))))
+    .orderBy(orderLines.sortOrder)
+  return Promise.all(rows.map(async (o) => {
+    const own = lines.filter(l => l.orderId === o.id)
+    const first = own[0]
+    const name = first ? (first.quantity > 1 ? `${first.quantity} × ${first.name}` : first.name) : ''
+    return {
+      id: o.id,
+      number: o.number,
+      date: formatOrderDate(o.paidAt ?? o.createdAt, locale, site?.timezone),
+      items: own.length > 1 ? `${name} and ${own.length - 1} more` : name,
+      total: o.totalMinor === 0 ? 'Free' : formatMoney(o.totalMinor, o.currency, locale),
+      status: o.status as 'paid' | 'partially_refunded' | 'refunded',
+      url: await orderLink(event, o),
+    }
+  }))
 }
 
 /**

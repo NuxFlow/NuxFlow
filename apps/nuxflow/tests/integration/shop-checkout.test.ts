@@ -60,7 +60,8 @@ const { default: publicShopPost } = await import('../../server/api/public/shop/i
 const { default: publicShopGet } = await import('../../server/api/public/shop/index.get')
 const { handleOneOffCheckoutCompleted, handleOneOffCheckoutExpired, handleChargeRefunded } = await import('../../server/utils/booking-webhooks')
 const { sweepShopHolds } = await import('../../server/scheduled/shop-holds')
-const { orderToken, releaseOrderStock } = await import('../../server/utils/shop-checkout')
+const { customerOrderList, orderToken, releaseOrderStock } = await import('../../server/utils/shop-checkout')
+const { listBookingsFor } = await import('../../server/utils/event-rsvp')
 const { downloadToken, serveDownload, uploadVariantFile } = await import('../../server/utils/shop-downloads')
 const { default: ordersPost } = await import('../../server/api/v1/orders/index.post')
 const { default: ordersGet } = await import('../../server/api/v1/orders/index.get')
@@ -436,6 +437,19 @@ describe('the customer\'s own order and downloads', () => {
     expect(order.status).toBe('paid')
     expect(order.lines[0]!.download).toMatchObject({ left: 5, available: true })
     expect(order.lines[0]!.download!.url).toContain('/_nuxflow/download/')
+  })
+
+  it('lists the customer\'s paid orders on their emailed "my orders" page, and no one else\'s', async () => {
+    const { orderId } = await paidDownload()
+    const { variantIds: [unpaid] } = await product([{ stock: 5 }])
+    await checkout([{ variantId: unpaid!, quantity: 1 }])
+    const mine = await customerOrderList(ev(), 'BUYER@example.test')
+    const listed = mine.find(o => o.id === orderId)
+    expect(listed).toMatchObject({ status: 'paid', total: '£11.50' })
+    expect(listed!.url).toContain(await orderToken(SITE, orderId))
+    expect(mine.every(o => o.status !== ('pending' as string))).toBe(true)
+    expect(await customerOrderList(ev(), 'someone-else@example.test')).toEqual([])
+    expect((await listBookingsFor(ev(), 'buyer@example.test')).orders.map(o => o.id)).toContain(orderId)
   })
 
   it('serves the file a limited number of times', async () => {

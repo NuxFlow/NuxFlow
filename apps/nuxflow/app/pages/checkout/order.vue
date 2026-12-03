@@ -20,6 +20,7 @@ const { data, error } = await useFetch<{ order: CustomerOrder }>('/api/public/sh
       <p v-if="data.order.status === 'refunded'" class="text-sm text-gray-500">This order was refunded.</p>
       <p v-else-if="data.order.paidAt" class="text-sm text-gray-500">Paid on {{ formatDate(data.order.paidAt) }}.</p>
       <ShopOrderSummary :order="data.order" />
+      <NuxtLink to="/booking/my" class="inline-block text-sm underline opacity-80">See all my orders</NuxtLink>
     </template>
     <p v-else class="text-gray-500">Loading…</p>
   </div>

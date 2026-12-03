@@ -20,6 +20,6 @@ const isPass = computed(() => route.query.type === 'pass')
           : 'Your payment went through. We\'re confirming your place and will email you the details.' }}
     </p>
     <p class="text-sm opacity-70">If nothing arrives within a few minutes, check your spam folder.</p>
-    <UButton to="/booking/my" variant="ghost">My bookings and passes</UButton>
+    <UButton to="/booking/my" variant="ghost">My orders and bookings</UButton>
   </div>
 </template>
