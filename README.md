@@ -164,7 +164,7 @@ You can build pages, write posts, upload images, manage menus and taxonomies, sw
 
 ### Plugin System
 - **Dynamic plugins** run as isolated **Cloudflare Worker instances** — code is uploaded to KV and spawned on demand with zero redeployment
-- **Ed25519 code signing** — every plugin must be signed with the author's private key; the server verifies the signature and SHA-256 checksums on install and on every request, blocking tampered code before it executes
+- **ML-DSA-87 code signing** — every plugin must be signed with the author's private key; the server verifies the signature and SHA-256 checksums on install and on every request, blocking tampered code before it executes
 - **Canvas blocks** — dynamic plugins can register new block types that appear in the page builder immediately after install
 - **CLI toolchain** — `nuxflow plugin keygen` · `nuxflow plugin build` · `nuxflow plugin deploy`
 - No bundled plugins — all built-in features (Canvas blocks, Contact Forms, Memberships, HTML embeds) are part of core NuxFlow
@@ -451,7 +451,7 @@ Dynamic plugins are standalone packages built and deployed independently from Nu
 # Scaffold a new plugin project
 nuxflow plugin create
 
-# Generate your Ed25519 publisher keypair (do this once — keep the private key secret)
+# Generate your ML-DSA-87 publisher keypair (do this once — keep the private key secret)
 nuxflow plugin keygen
 
 # Build (compiles server Worker + client bundle, computes SHA-256 checksums)
@@ -470,7 +470,7 @@ nuxflow plugin update
 nuxflow plugin pack
 ```
 
-The server verifies the Ed25519 signature and SHA-256 checksums on install and on every request. Code that fails verification is rejected before execution.
+The server verifies the ML-DSA-87 signature and SHA-256 checksums on install and on every request. Code that fails verification is rejected before execution.
 
 See the [plugin development guide](docs/plugins.md) for the full authoring guide, including how to register Canvas block types with a field schema.
 
@@ -528,7 +528,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide including branch namin
 
 ## Security
 
-NuxFlow uses **Argon2id** for password hashing (OWASP 2024 first choice), **AES-256-GCM** for sensitive settings at rest, **Ed25519** signatures for plugin code integrity, and runs on Cloudflare Workers V8 isolates with no shared memory between requests or tenants.
+NuxFlow uses **Argon2id** for password hashing (OWASP 2024 first choice), **AES-256-GCM** for sensitive settings at rest, **ML-DSA-87** signatures for plugin code integrity, and runs on Cloudflare Workers V8 isolates with no shared memory between requests or tenants.
 
 See [docs/security.md](docs/security.md) for the full breakdown — algorithms, parameters, design rationale, and the Cloudflare edge isolation model.
 

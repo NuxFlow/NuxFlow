@@ -30,7 +30,7 @@ Welcome to the official NuxFlow documentation. Whether you are setting up your f
 - **[Development Guide](./development.md)**: Architecture, Drizzle migrations, testing, and theming.
 - **[External Plugin Development](./plugins.md)**: Build, sign, and deploy dynamic Worker plugins with the NuxFlow CLI.
 - **[Model Context Protocol (MCP)](./mcp.md)**: Connect AI assistants to manage content, media, and translations.
-- **[Security](./security.md)**: Argon2id hashing, AES-GCM encryption, Ed25519 plugin signing, CSRF, and edge isolation.
+- **[Security](./security.md)**: Argon2id hashing, AES-GCM encryption, ML-DSA-87 plugin signing, CSRF, and edge isolation.
 
 ---
 

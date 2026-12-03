@@ -160,7 +160,7 @@ export default defineNuxtConfig({
     // visitor, and the exact commit tells an attacker which fixes a deployment lacks.
     buildCommit: '',
     // Starter sites catalog (server/utils/starters/catalog.ts): NUXT_STARTERS_CATALOG_URL
-    // ('' or 'off' = built-in starters only) and the Ed25519 public key it's signed with,
+    // ('' or 'off' = built-in starters only) and the ML-DSA-87 public key it's signed with,
     // NUXT_STARTERS_PUBLIC_KEY. Both default to the NuxFlow project's own catalog.
     startersCatalogUrl: 'https://starters.nuxflow.dev/catalog.json',
     startersPublicKey: '',

@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { apiDelete, apiGet, apiPost, apiPut, ApiError, authenticateOrExit, AUTH_ARGS } from '../utils/api'
 import { buildPlugin } from '../utils/build'
 import { scaffoldPlugin } from '../utils/scaffold-plugin'
-import { computeSha256, generateKeyPair, signPayload, type SigningPayload } from '../utils/signing'
+import { computeSha256, generateKeyPair, isCurrentPublicKey, publicKeyFor, signPayload, type SigningPayload } from '../utils/signing'
 import { readManifest as readManifestFile, orExit } from '../utils/manifest'
 import {
   assertDistMatchesManifest,
@@ -29,6 +29,9 @@ async function readDistJson(dir: string): Promise<Record<string, unknown>> {
   if (!existsSync(p)) throw new Error('dist/plugin.json not found — run `nuxflow plugin build` first')
   return JSON.parse(await readFile(p, 'utf-8')) as Record<string, unknown>
 }
+
+// Plugin keys moved from Ed25519 to ML-DSA-87 in Dec 2026; an old key can't sign any more.
+const OLD_KEY_MESSAGE = 'This plugin\'s publisher key is an old Ed25519 key, which NuxFlow no longer accepts. Run `nuxflow plugin keygen --yes` to make an ML-DSA-87 key pair, then build and deploy again. Sites that already have this plugin need its trust record reset by a super admin (the key changed).'
 
 async function readPrivateKey(dir: string): Promise<string> {
   const p = join(dir, '.nuxflow-private-key')
@@ -63,6 +66,10 @@ async function prepareSignedPackage(dir: string): Promise<{
     consola.error('No publisher public key in nuxflow.plugin.json — run `nuxflow plugin keygen` first.')
     process.exit(1)
   }
+  if (!isCurrentPublicKey(manifest.publisherPublicKey)) {
+    consola.error(OLD_KEY_MESSAGE)
+    process.exit(1)
+  }
 
   try {
     validatePluginManifest(manifest)
@@ -73,7 +80,16 @@ async function prepareSignedPackage(dir: string): Promise<{
   }
 
   const privateKey = await orExit(readPrivateKey(dir))
-  const signature = await signPayload(privateKey, buildSigningPayload(manifest, dist))
+  let signature: string
+  try {
+    if (publicKeyFor(privateKey) !== manifest.publisherPublicKey) {
+      throw new Error('.nuxflow-private-key does not belong to the publisherPublicKey in nuxflow.plugin.json.')
+    }
+    signature = await signPayload(privateKey, buildSigningPayload(manifest, dist))
+  } catch (e: unknown) {
+    consola.error((e as Error).message)
+    process.exit(1)
+  }
   return {
     manifest,
     payload: {
@@ -152,7 +168,7 @@ export const pluginCommand = defineCommand({
 
     // ── nuxflow plugin keygen ───────────────────────────────────────────────
     keygen: defineCommand({
-      meta: { description: 'Generate an Ed25519 publisher keypair for this plugin' },
+      meta: { description: 'Generate an ML-DSA-87 publisher keypair for this plugin' },
       args: {
         yes: { type: 'boolean', alias: 'y', description: 'Overwrite existing keypair without prompting' },
       },
@@ -171,7 +187,7 @@ export const pluginCommand = defineCommand({
         }
 
         const s = spinner()
-        s.start('Generating Ed25519 keypair…')
+        s.start('Generating ML-DSA-87 keypair…')
 
         const { privateKey, publicKey } = await generateKeyPair()
 
@@ -212,6 +228,10 @@ export const pluginCommand = defineCommand({
 
         if (!manifest.publisherPublicKey) {
           consola.error('No publisher keypair found. Run `nuxflow plugin keygen` before building.')
+          process.exit(1)
+        }
+        if (!isCurrentPublicKey(manifest.publisherPublicKey)) {
+          consola.error(OLD_KEY_MESSAGE)
           process.exit(1)
         }
 

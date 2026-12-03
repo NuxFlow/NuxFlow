@@ -52,7 +52,7 @@ pnpm add -g @nuxflow/cli
 # 1. Scaffold a new plugin project
 nuxflow plugin create
 
-# 2. Enter the folder and generate your Ed25519 signature keypair (Required!)
+# 2. Enter the folder and generate your ML-DSA-87 signature keypair (Required!)
 cd my-plugin
 nuxflow plugin keygen
 
@@ -255,7 +255,7 @@ Each request to your plugin can use 50 ms of its own CPU time and make 50 calls 
 
 ## Client bundles run sandboxed
 
-Before writing any client-side code, it matters how it actually runs: `src/client.ts` never executes in the main NuxFlow app, in the admin dashboard, or anywhere with access to a real user's session. Every dynamic-plugin block instance renders inside its own `<iframe sandbox="allow-scripts">`, with `allow-same-origin` deliberately omitted. That gives the iframe an **opaque origin** — no cookies, no `localStorage`, and any `fetch()` it makes (including to the plugin's own `src/server.ts` endpoints) is a credential-less, cross-origin request, even though it's hitting the same domain. Ed25519 signing and SHA-256 checksums prove your code hasn't been tampered with in transit; the sandbox is what limits what it can do once it runs. This applies everywhere a block renders, including the admin Canvas editor's live preview — not just public pages.
+Before writing any client-side code, it matters how it actually runs: `src/client.ts` never executes in the main NuxFlow app, in the admin dashboard, or anywhere with access to a real user's session. Every dynamic-plugin block instance renders inside its own `<iframe sandbox="allow-scripts">`, with `allow-same-origin` deliberately omitted. That gives the iframe an **opaque origin** — no cookies, no `localStorage`, and any `fetch()` it makes (including to the plugin's own `src/server.ts` endpoints) is a credential-less, cross-origin request, even though it's hitting the same domain. ML-DSA-87 signing and SHA-256 checksums prove your code hasn't been tampered with in transit; the sandbox is what limits what it can do once it runs. This applies everywhere a block renders, including the admin Canvas editor's live preview — not just public pages.
 
 The only channel between your block and the page it's embedded in is `postMessage`: the current field values come in as props, and NuxFlow reads back the rendered height to auto-size the iframe. There's no way to reach outside the frame beyond that.
 
@@ -396,8 +396,8 @@ This replaces the plugin's code in place (`PUT /api/v1/dynamic-plugins/{id}`), a
 
 To prevent unauthorized or arbitrary code execution on your Cloudflare Workers edge environment, NuxFlow enforces strict cryptographic constraints:
 
-1. **Ed25519 Publisher Signing**: Every plugin deployment payload must be signed by the publisher's private key. The deployment payload contains the SPKI Ed25519 `publisherPublicKey` and an Ed25519 `signature` of the canonical payload (`id + version + serverChecksum + clientChecksum + definitionsChecksum`, plus `capabilitiesChecksum` for a plugin that declares permissions or settings, which switches the signed input from `nuxflow-plugin-v1` to `nuxflow-plugin-v2`). That covers `blocks.json` alongside both code bundles, even though it's inert data, and the permissions list, so nothing in a deploy is unsigned and nobody can add a permission to a signed plugin.
-2. **WebCrypto API Validation**: Verification runs entirely on Cloudflare Workers using the native **Web Crypto API** (`globalThis.crypto.subtle`), ensuring high-speed validation without heavy external libraries.
+1. **ML-DSA-87 Publisher Signing**: Every plugin deployment payload must be signed by the publisher's private key. The deployment payload contains the ML-DSA-87 `publisherPublicKey` (`mldsa87:` followed by the base64url key) and a base64url ML-DSA-87 `signature` of the canonical payload `nuxflow-plugin-v3`, `id`, `version`, `serverChecksum`, `clientChecksum`, `definitionsChecksum` and `capabilitiesChecksum` (one per line, `none` for a part the plugin doesn't have), signed with the FIPS 204 context string `nuxflow-plugin`. That covers `blocks.json` alongside both code bundles, even though it's inert data, and the permissions list, so nothing in a deploy is unsigned and nobody can add a permission to a signed plugin.
+2. **Post-quantum signatures**: ML-DSA-87 (FIPS 204) replaced Ed25519 in December 2026, after the NSA's post-quantum advisory listed EdDSA among the algorithms to move off. Ed25519 keys and signatures are refused. If you signed a plugin before then, run `nuxflow plugin keygen --yes`, build and deploy again. A site that already has the plugin will refuse the new key until a super admin resets its trust record (`DELETE /api/v1/dynamic-plugins/:id/trust`), because the publisher key changed. Verification uses the audited, pure-JavaScript `@noble/post-quantum` library, since Web Crypto in Workers doesn't offer ML-DSA.
 3. **KV Code Integrity Checks**: When proxying requests to dynamic plugins, `assertCodeIntegrity()` compares the raw KV source code SHA-256 checksum against the signed D1 database checksum. Any mismatch throws a hard 500 error, blocking tampered KV entries immediately.
 
 #### Installing and updating signed bundles via the Admin UI

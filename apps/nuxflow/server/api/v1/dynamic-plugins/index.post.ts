@@ -12,7 +12,7 @@ import { waitUntil } from '../../../utils/cf-env'
 import { assertWithinPlan, requirePlanFeature } from '../../../utils/hosting-plans'
 import { requireSiteId } from '../../../utils/site-context'
 
-// Installs a signed plugin package. Every artifact is checksum-verified and the Ed25519
+// Installs a signed plugin package. Every artifact is checksum-verified and the ML-DSA-87
 // signature must cover them all, capabilities included (see plugin-package.ts). Installed
 // plugins always start inactive with no permissions granted: an admin reviews what it asks
 // for and approves it when enabling (enable.post.ts).

@@ -37,7 +37,7 @@ The four built-in starters (Business, Blog, Portfolio, Blank) are set up straigh
 - **Built in.** These four are text only and ship with NuxFlow (`server/utils/starters/builtin.ts`). They work offline and before storage is connected.
 - **The starter catalog.** This is a signed `catalog.json` plus files, hosted at `https://starters.nuxflow.dev/catalog.json` by default. New starters appear on every install as soon as they're published, with no NuxFlow update. If the catalog can't be reached, the built-in starters are still offered and a short note says so.
 
-The catalog is **signed** with an Ed25519 key. Every file it lists has a SHA-256 checksum. NuxFlow ignores a catalog whose signature doesn't match the public key it trusts, and any file whose checksum doesn't match. So whoever controls the web host can't slip code into the sites that install a starter. A starter can only change the settings listed above. It can never set a site's canonical address, crawler rules, credentials or payment settings.
+The catalog is **signed** with an ML-DSA-87 key. Every file it lists has a SHA-256 checksum. NuxFlow ignores a catalog whose signature doesn't match the public key it trusts, and any file whose checksum doesn't match. So whoever controls the web host can't slip code into the sites that install a starter. A starter can only change the settings listed above. It can never set a site's canonical address, crawler rules, credentials or payment settings.
 
 ### Running your own catalog
 

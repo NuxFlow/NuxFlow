@@ -563,7 +563,7 @@ async function dynUninstall(id: string, name: string) {
             color="warning"
             variant="soft"
             title="Cryptographic Signature Required"
-            description="Dynamic plugins must be signed with an Ed25519 publisher key. Choose a signed JSON package file or paste its contents below."
+            description="Dynamic plugins must be signed with an ML-DSA-87 publisher key. Choose a signed JSON package file or paste its contents below."
           />
 
           <!-- File picker + JSON Paste Shortcut -->

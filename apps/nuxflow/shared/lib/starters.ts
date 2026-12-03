@@ -6,7 +6,7 @@
 //   - built in (server/utils/starters/builtin.ts): text-only, always available, even offline;
 //   - the catalog: a signed catalog.json plus files on a host the NuxFlow project controls
 //     (default https://starters.nuxflow.dev/catalog.json), so new starters go live without
-//     a release. Every file is listed with its SHA-256 and the list is Ed25519-signed, so a
+//     a release. Every file is listed with its SHA-256 and the list is ML-DSA-87-signed, so a
 //     compromised host can't slip script into every site that installs a starter.
 import { z } from 'zod'
 import type { SetupNeed } from './starter-setup'
@@ -136,15 +136,16 @@ export type StarterCatalogPayload = z.infer<typeof starterCatalogPayloadSchema>
 /** catalog.json as published: the payload as a string (signed byte for byte) + signature. */
 export const starterCatalogFileSchema = z.object({
   format: z.literal('nuxflow-starter-catalog'),
-  version: z.literal(1),
+  // 2 = ML-DSA-87 (shared/lib/ml-dsa.ts); 1 was Ed25519 and is no longer accepted.
+  version: z.literal(2),
   payload: z.string().max(2 * 1024 * 1024),
-  signature: z.string().min(16).max(200),
+  signature: z.string().min(16).max(8000),
 })
 export type StarterCatalogFile = z.infer<typeof starterCatalogFileSchema>
 
-const SIGNING_PREFIX = 'nuxflow-starter-catalog-v1\n'
+const SIGNING_PREFIX = 'nuxflow-starter-catalog-v2\n'
 
-/** The exact bytes the catalog's Ed25519 signature covers. */
+/** The exact bytes the catalog's ML-DSA-87 signature covers (context 'nuxflow-starter-catalog'). */
 export function catalogSigningInput(payload: string): Uint8Array<ArrayBuffer> {
   return new TextEncoder().encode(SIGNING_PREFIX + payload)
 }

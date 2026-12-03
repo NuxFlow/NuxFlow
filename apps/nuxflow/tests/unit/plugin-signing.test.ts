@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeAll } from 'vitest'
-import { computeSha256, verifyPluginSignature, assertCodeIntegrity } from '../../server/utils/plugin-signing'
+import { describe, it, expect } from 'vitest'
+import { computeSha256, verifyPluginSignature, assertCodeIntegrity, pluginSigningInput } from '../../server/utils/plugin-signing'
+import { generateMlDsaKeyPair, signMlDsa } from '../../shared/lib/ml-dsa'
 import type { SigningPayload } from '../../server/utils/plugin-signing'
 import * as cliSigning from '../../../../packages/cli/src/utils/signing'
 
@@ -9,44 +10,6 @@ import * as cliSigning from '../../../../packages/cli/src/utils/signing'
   err.statusCode = statusCode ?? 500
   return err
 }
-
-// ---------------------------------------------------------------------------
-// Helpers — generate a real Ed25519 key pair for round-trip tests
-// ---------------------------------------------------------------------------
-
-function toBase64Url(buf: ArrayBuffer): string {
-  return btoa(String.fromCharCode(...new Uint8Array(buf)))
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
-async function generateTestKeyPair() {
-  const { publicKey, privateKey } = await crypto.subtle.generateKey(
-    'Ed25519' as unknown as EcKeyGenParams,
-    true,
-    ['sign', 'verify'],
-  ) as CryptoKeyPair
-  const spki = await crypto.subtle.exportKey('spki', publicKey)
-  return { privateKey, publicKeyB64Url: toBase64Url(spki) }
-}
-
-async function signPayload(privateKey: CryptoKey, payload: SigningPayload): Promise<string> {
-  const canonical = [
-    'nuxflow-plugin-v1',
-    payload.id,
-    payload.version,
-    payload.serverChecksum,
-    payload.clientChecksum,
-    payload.definitionsChecksum,
-  ].join('\n')
-  const sig = await crypto.subtle.sign(
-    'Ed25519' as unknown as AlgorithmIdentifier,
-    privateKey,
-    new TextEncoder().encode(canonical),
-  )
-  return toBase64Url(sig)
-}
-
-// ---------------------------------------------------------------------------
 
 describe('computeSha256', () => {
   it('returns a 64-char hex string', async () => {
@@ -89,16 +52,8 @@ describe('assertCodeIntegrity', () => {
   })
 })
 
-describe('verifyPluginSignature', () => {
-  let publicKeyB64Url: string
-  let privateKey: CryptoKey
-
-  beforeAll(async () => {
-    const kp = await generateTestKeyPair()
-    publicKeyB64Url = kp.publicKeyB64Url
-    privateKey = kp.privateKey
-  })
-
+describe('verifyPluginSignature (ML-DSA-87)', () => {
+  const { privateKey, publicKey } = generateMlDsaKeyPair()
   const payload: SigningPayload = {
     id: 'my-plugin',
     version: '2.1.0',
@@ -106,27 +61,39 @@ describe('verifyPluginSignature', () => {
     clientChecksum: 'none',
     definitionsChecksum: 'none',
   }
+  const sign = (p: SigningPayload, context: 'nuxflow-plugin' | 'nuxflow-starter-catalog' = 'nuxflow-plugin') =>
+    signMlDsa(privateKey, pluginSigningInput(p), context)
 
-  it('returns true for a valid Ed25519 signature', async () => {
-    const sig = await signPayload(privateKey, payload)
-    const result = await verifyPluginSignature(publicKeyB64Url, payload, sig)
-    expect(result).toBe(true)
+  it('returns true for a valid signature', async () => {
+    expect(await verifyPluginSignature(publicKey, payload, sign(payload))).toBe(true)
   })
 
   it('returns false for a tampered payload', async () => {
-    const sig = await signPayload(privateKey, payload)
-    const tampered = { ...payload, version: '9.9.9' }
-    const result = await verifyPluginSignature(publicKeyB64Url, tampered, sig)
-    expect(result).toBe(false)
+    expect(await verifyPluginSignature(publicKey, { ...payload, version: '9.9.9' }, sign(payload))).toBe(false)
   })
 
-  it('returns false for a garbled signature', async () => {
-    const result = await verifyPluginSignature(publicKeyB64Url, payload, 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')
-    expect(result).toBe(false)
+  it('returns false for a garbled or truncated signature', async () => {
+    expect(await verifyPluginSignature(publicKey, payload, 'A'.repeat(88))).toBe(false)
+    expect(await verifyPluginSignature(publicKey, payload, sign(payload).slice(0, -8))).toBe(false)
+  })
+
+  it('returns false for a signature made for the starter catalog with the same key', async () => {
+    expect(await verifyPluginSignature(publicKey, payload, sign(payload, 'nuxflow-starter-catalog'))).toBe(false)
+  })
+
+  it('throws for an old Ed25519 public key, so the install says why', async () => {
+    await expect(verifyPluginSignature('MCowBQYDK2VwAyEAACK3-jhAe181gyLH3ia0NMdXRwKM3ktFPgYPNXjx6To', payload, sign(payload)))
+      .rejects.toThrow(/ML-DSA-87/)
+  })
+
+  it('signs v3 input, with capabilities always present', () => {
+    expect(new TextDecoder().decode(pluginSigningInput(payload)).split('\n')).toEqual([
+      'nuxflow-plugin-v3', 'my-plugin', '2.1.0', 'abc123def456', 'none', 'none', 'none',
+    ])
   })
 })
 
-describe('capabilities signing (nuxflow-plugin-v2)', () => {
+describe('capabilities signing', () => {
   const base: SigningPayload = {
     id: 'cap-plugin',
     version: '1.0.0',
@@ -142,7 +109,7 @@ describe('capabilities signing (nuxflow-plugin-v2)', () => {
     expect(await verifyPluginSignature(publicKey, payload, sig)).toBe(true)
   })
 
-  it('refuses changed capabilities, and capabilities stripped from a v2 signature', async () => {
+  it('refuses changed capabilities, and capabilities stripped from a signature', async () => {
     const { privateKey, publicKey } = await cliSigning.generateKeyPair()
     const payload = { ...base, capabilitiesChecksum: 'c1' }
     const sig = await cliSigning.signPayload(privateKey, payload)
@@ -150,10 +117,10 @@ describe('capabilities signing (nuxflow-plugin-v2)', () => {
     expect(await verifyPluginSignature(publicKey, base, sig)).toBe(false)
   })
 
-  it('does not accept a v1 signature as covering capabilities', async () => {
+  it('does not accept a signature without capabilities as covering capabilities', async () => {
     const { privateKey, publicKey } = await cliSigning.generateKeyPair()
-    const v1sig = await cliSigning.signPayload(privateKey, base)
-    expect(await verifyPluginSignature(publicKey, base, v1sig)).toBe(true)
-    expect(await verifyPluginSignature(publicKey, { ...base, capabilitiesChecksum: 'c1' }, v1sig)).toBe(false)
+    const sig = await cliSigning.signPayload(privateKey, base)
+    expect(await verifyPluginSignature(publicKey, base, sig)).toBe(true)
+    expect(await verifyPluginSignature(publicKey, { ...base, capabilitiesChecksum: 'c1' }, sig)).toBe(false)
   })
 })

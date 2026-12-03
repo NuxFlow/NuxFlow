@@ -32,6 +32,7 @@
     "@ai-sdk/openai": "^4.0.123",
     "@better-auth/passkey": "^1.7.28",
     "@noble/hashes": "^2.3.0",
+    "@noble/post-quantum": "^0.7.1",
     "@nuxflow/canvas": "workspace:*",
     "@nuxflow/db": "workspace:*",
     "@nuxt/ui": "^4.13.1",

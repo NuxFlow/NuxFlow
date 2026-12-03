@@ -1,9 +1,8 @@
-// Server-side Ed25519 verification and SHA-256 integrity utilities.
-// Uses the Web Crypto API (globalThis.crypto.subtle) — native in Cloudflare Workers and Node 18+.
-// Never imports node:crypto.
+// Plugin signature verification (ML-DSA-87, see shared/lib/ml-dsa.ts) and SHA-256 integrity
+// utilities. Never imports node:crypto.
 
 import { sha256Hex } from './buffer'
-import { base64ToBytes } from '../../shared/lib/base64'
+import { verifyMlDsa } from '../../shared/lib/ml-dsa'
 import { httpError } from './response'
 
 export interface SigningPayload {
@@ -12,28 +11,25 @@ export interface SigningPayload {
   serverChecksum: string  // SHA-256 hex, or 'none'
   clientChecksum: string  // SHA-256 hex, or 'none'
   definitionsChecksum: string  // SHA-256 hex of serialized blockDefinitions JSON, or 'none'
-  // SHA-256 hex of the raw capabilities JSON (permissions + settings form). Present only
-  // for a plugin that declares capabilities, which switches the signed input to v2 — a
-  // plugin that asks for nothing keeps the v1 input, so already-signed plugins still verify.
+  // SHA-256 hex of the raw capabilities JSON (permissions + settings form), when the plugin
+  // declares any; signed as 'none' otherwise.
   capabilitiesChecksum?: string
 }
 
-// ── Encoding helpers ──────────────────────────────────────────────────────────
-
-
 // ── Canonical signing input ───────────────────────────────────────────────────
+// v3 = ML-DSA-87. v1/v2 were the Ed25519 inputs; nothing signed under them verifies now.
+// Mirrored byte for byte in packages/cli/src/utils/signing.ts.
 
-function canonicalInput(payload: SigningPayload): ArrayBuffer {
-  const lines = [
-    payload.capabilitiesChecksum ? 'nuxflow-plugin-v2' : 'nuxflow-plugin-v1',
+export function pluginSigningInput(payload: SigningPayload): Uint8Array {
+  return new TextEncoder().encode([
+    'nuxflow-plugin-v3',
     payload.id,
     payload.version,
     payload.serverChecksum,
     payload.clientChecksum,
     payload.definitionsChecksum,
-  ]
-  if (payload.capabilitiesChecksum) lines.push(payload.capabilitiesChecksum)
-  return new TextEncoder().encode(lines.join('\n')).buffer as ArrayBuffer
+    payload.capabilitiesChecksum || 'none',
+  ].join('\n'))
 }
 
 // ── SHA-256 integrity ─────────────────────────────────────────────────────────
@@ -56,24 +52,13 @@ export async function assertCodeIntegrity(code: string, expectedChecksum: string
   }
 }
 
-// ── Ed25519 signature verification ───────────────────────────────────────────
+// ── Signature verification ───────────────────────────────────────────────────
 
+/** Throws when the public key isn't an ML-DSA-87 key; false for a signature that doesn't match. */
 export async function verifyPluginSignature(
-  publicKeyB64Url: string,
+  publicKey: string,
   payload: SigningPayload,
-  signatureB64Url: string,
+  signature: string,
 ): Promise<boolean> {
-  const publicKey = await crypto.subtle.importKey(
-    'spki',
-    base64ToBytes(publicKeyB64Url),
-    { name: 'Ed25519' },
-    false,
-    ['verify'],
-  )
-  return crypto.subtle.verify(
-    { name: 'Ed25519' },
-    publicKey,
-    base64ToBytes(signatureB64Url),
-    canonicalInput(payload),
-  )
+  return verifyMlDsa(publicKey, pluginSigningInput(payload), signature, 'nuxflow-plugin')
 }

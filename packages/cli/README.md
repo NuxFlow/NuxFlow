@@ -25,7 +25,7 @@ export NUXFLOW_API_KEY=nf_...
 
 ### Dynamic Plugins
 - `nuxflow plugin create` — Scaffold a new dynamic plugin (`--name`, `--description`, `--yes`)
-- `nuxflow plugin keygen` — Generate an Ed25519 publisher keypair
+- `nuxflow plugin keygen` — Generate an ML-DSA-87 publisher keypair
 - `nuxflow plugin build` — Bundle server Worker + client bundle and compute SHA-256 checksums
 - `nuxflow plugin pack` — Write a signed JSON bundle (`dist/plugin.signed.json`) for manual Admin UI upload
 - `nuxflow plugin deploy` — Install the plugin on a site

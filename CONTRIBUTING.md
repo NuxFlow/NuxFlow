@@ -202,7 +202,7 @@ NuxFlow doesn't use bundled plugins — Canvas, Contact Forms, and Payments are 
 ```bash
 nuxflow plugin create        # scaffold a new plugin project
 cd my-plugin
-nuxflow plugin keygen        # generate your Ed25519 signing keypair (required)
+nuxflow plugin keygen        # generate your ML-DSA-87 signing keypair (required)
 # edit src/server.ts (Edge API) and src/client.ts (Canvas blocks)
 nuxflow plugin build         # bundle + compute checksums
 nuxflow plugin deploy --site https://your-site.workers.dev   # sign and install

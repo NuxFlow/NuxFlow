@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { createHash, webcrypto } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import {
   catalogSigningInput,
   fillStarterPlaceholders,
@@ -10,22 +10,17 @@ import {
   starterSettingKind,
   summarizeCatalogEntry,
 } from '../../shared/lib/starters'
-import { isAllowedCatalogUrl, verifyStarterCatalog } from '../../server/utils/starters/catalog'
+import { DEFAULT_STARTERS_PUBLIC_KEY, isAllowedCatalogUrl, verifyStarterCatalog } from '../../server/utils/starters/catalog'
+import { decodePublicKey, generateMlDsaKeyPair, signMlDsa } from '../../shared/lib/ml-dsa'
 import { buildStarter, catalogPayload, imageRefsIn, readStarterMeta } from '../../scripts/starters/lib'
 import { builtinStarterSummaries, getBuiltinStarter } from '../../server/utils/starters/builtin'
 
-const b64url = (b: ArrayBuffer) => Buffer.from(new Uint8Array(b)).toString('base64url')
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 const enc = (s: string) => new TextEncoder().encode(s)
 
-async function keyPair() {
-  const pair = await webcrypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']) as CryptoKeyPair
-  return { pair, publicKey: b64url(await webcrypto.subtle.exportKey('spki', pair.publicKey)) }
-}
-
-async function signedCatalog(payload: string, privateKey: CryptoKey) {
-  const signature = b64url(await webcrypto.subtle.sign({ name: 'Ed25519' }, privateKey, catalogSigningInput(payload)))
-  return JSON.stringify({ format: 'nuxflow-starter-catalog', version: 1, payload, signature })
+function signedCatalog(payload: string, privateKey: string, context: 'nuxflow-starter-catalog' | 'nuxflow-plugin' = 'nuxflow-starter-catalog') {
+  const signature = signMlDsa(privateKey, catalogSigningInput(payload), context)
+  return JSON.stringify({ format: 'nuxflow-starter-catalog', version: 2, payload, signature })
 }
 
 function sampleStarter() {
@@ -102,9 +97,9 @@ describe('building a starter (scripts/starters/lib.ts)', () => {
 
 describe('verifying the catalog', () => {
   it('accepts a catalog signed with the pinned key and rejects any change to it', async () => {
-    const { pair, publicKey } = await keyPair()
+    const { privateKey, publicKey } = generateMlDsaKeyPair()
     const payload = JSON.stringify(catalogPayload([sampleStarter().entry]))
-    const text = await signedCatalog(payload, pair.privateKey)
+    const text = signedCatalog(payload, privateKey)
     const starters = await verifyStarterCatalog(text, publicKey)
     expect(starters.map(s => s.id)).toEqual(['cafe'])
 
@@ -112,9 +107,23 @@ describe('verifying the catalog', () => {
     tampered.payload = tampered.payload.replace('A café', 'Evil')
     await expect(verifyStarterCatalog(JSON.stringify(tampered), publicKey)).rejects.toThrow(/signature/)
 
-    const other = await keyPair()
+    const other = generateMlDsaKeyPair()
     await expect(verifyStarterCatalog(text, other.publicKey)).rejects.toThrow(/signature/)
     await expect(verifyStarterCatalog('not json', publicKey)).rejects.toThrow(/format/)
+  })
+
+  it('refuses a signature made for another purpose, an old Ed25519 key and an old v1 catalog', async () => {
+    const { privateKey, publicKey } = generateMlDsaKeyPair()
+    const payload = JSON.stringify(catalogPayload([sampleStarter().entry]))
+    // Same key and bytes, signed as a plugin: the context makes it worthless here.
+    await expect(verifyStarterCatalog(signedCatalog(payload, privateKey, 'nuxflow-plugin'), publicKey)).rejects.toThrow(/signature/)
+    const text = signedCatalog(payload, privateKey)
+    await expect(verifyStarterCatalog(text, 'MCowBQYDK2VwAyEAACK3-jhAe181gyLH3ia0NMdXRwKM3ktFPgYPNXjx6To')).rejects.toThrow(/signature/)
+    await expect(verifyStarterCatalog(JSON.stringify({ ...JSON.parse(text), version: 1 }), publicKey)).rejects.toThrow(/format/)
+  })
+
+  it('pins a well-formed ML-DSA-87 key for the official catalog', () => {
+    expect(decodePublicKey(DEFAULT_STARTERS_PUBLIC_KEY)).toHaveLength(2592)
   })
 
   it('summarizes an entry with its preview resolved against the catalog address', () => {

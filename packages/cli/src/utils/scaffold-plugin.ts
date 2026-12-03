@@ -270,7 +270,7 @@ A NuxFlow dynamic plugin.
 ## Quick start
 
 \`\`\`bash
-# 1. Generate your Ed25519 publisher keypair (required before building)
+# 1. Generate your ML-DSA-87 publisher keypair (required before building)
 nuxflow plugin keygen
 
 # 2. Edit the plugin source
