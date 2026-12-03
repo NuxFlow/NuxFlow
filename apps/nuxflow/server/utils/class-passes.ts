@@ -1,5 +1,4 @@
 import { getRequestURL } from 'h3'
-import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { and, asc, eq, gte, isNull, or, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -10,7 +9,7 @@ import { resolveStripeProvider } from './payments/resolve'
 import { refundPayment, withPendingOrder } from './orders'
 import { toMinorUnits } from '../../shared/lib/money'
 import { normalizeEmail } from './mailing-list'
-import { hmacSha256Hex, constantTimeEqualHex } from './webhook-crypto'
+import { signLink, verifyLink } from './signed-links'
 import { requireSiteId } from './site-context'
 import { sendTemplatedEmail } from './email-template'
 
@@ -246,19 +245,13 @@ export async function refundUnusedCredits(event: H3Event, holding: HoldingRow): 
 
 // ── A visitor's own bookings, without an account ────────────────────────────
 
-function linkSecret(): string {
-  const secret = useRuntimeConfig().betterAuthSecret as string | undefined
-  if (!secret) throw new Error('betterAuthSecret is not configured')
-  return secret
-}
-
 export function bookingAccessToken(siteId: string, email: string, expires: number): Promise<string> {
-  return hmacSha256Hex(linkSecret(), `booking-access:${siteId}:${email}:${expires}`)
+  return signLink('booking-access', siteId, email, expires)
 }
 
 export async function verifyBookingAccess(siteId: string, email: string, expires: number, token: string): Promise<boolean> {
-  if (!/^[0-9a-f]{64}$/.test(token) || !Number.isFinite(expires) || expires < Date.now()) return false
-  return constantTimeEqualHex(await bookingAccessToken(siteId, normalizeEmail(email), expires), token)
+  if (!Number.isFinite(expires) || expires < Date.now()) return false
+  return verifyLink(token, 'booking-access', siteId, normalizeEmail(email), expires)
 }
 
 export async function bookingAccessLink(event: H3Event, email: string): Promise<string> {

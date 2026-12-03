@@ -1,4 +1,3 @@
-import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { and, eq, gte, inArray, isNotNull, lt, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -12,7 +11,7 @@ import { bookingOrigin } from './class-passes'
 import { getSiteInfo } from './site-info'
 import { IN_LIST_CHUNK } from './db-helpers'
 import { chunk } from '../../shared/lib/array'
-import { hmacSha256Hex, constantTimeEqualHex } from './webhook-crypto'
+import { signLink, verifyLink } from './signed-links'
 import type { DownloadState } from '../../shared/lib/shop-types'
 
 export type { DownloadState }
@@ -132,14 +131,8 @@ export async function assertNoActiveDownloads(event: H3Event, target: { variantI
 
 // ── Signed links ────────────────────────────────────────────────────────────
 
-function linkSecret(): string {
-  const secret = useRuntimeConfig().betterAuthSecret as string | undefined
-  if (!secret) throw new Error('betterAuthSecret is not configured')
-  return secret
-}
-
 export function downloadToken(siteId: string, lineId: string): Promise<string> {
-  return hmacSha256Hex(linkSecret(), `shop-download:${siteId}:${lineId}`)
+  return signLink('shop-download', siteId, lineId)
 }
 
 export async function downloadLink(event: H3Event, siteId: string, lineId: string): Promise<string> {
@@ -164,7 +157,7 @@ export async function serveDownload(event: H3Event, lineId: string, token: strin
   }
   const db = useDb(event)
   const siteId = requireSiteId(event)
-  const valid = /^[0-9a-f]{64}$/.test(token) && constantTimeEqualHex(await downloadToken(siteId, lineId), token)
+  const valid = await verifyLink(token, 'shop-download', siteId, lineId)
   if (!valid) notFound('This download link isn\'t valid.')
 
   const line = await db.query.orderLines.findFirst({ where: and(eq(orderLines.id, lineId), eq(orderLines.siteId, siteId)) })

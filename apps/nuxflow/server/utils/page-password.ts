@@ -1,12 +1,10 @@
 import { getCookie, getRequestURL, setCookie } from 'h3'
-import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { argon2Hash, argon2Verify } from './argon2'
-import { constantTimeEqualHex, hmacSha256Hex } from './webhook-crypto'
+import { signLink, verifyLink } from './signed-links'
 import { getUserSiteRole, hasSuperAdminRole, roleAtLeast, type Role } from './permissions'
 import { hasStrongAuth, isStaff2faRequired } from './two-factor-policy'
 import { useDb } from './db'
-import { httpError } from './response'
 
 /**
  * Password-protected pages (client galleries and the like): `settings.access = 'password'`
@@ -82,15 +80,8 @@ export function unlockCookieName(item: { id: string; sourceItemId?: string | nul
   return `nf_unlock_${unlockKey(item)}`
 }
 
-function secret(): string {
-  const value = useRuntimeConfig().betterAuthSecret as string | undefined
-  // Fail with a clear message rather than Web Crypto's "HMAC key length (0)".
-  if (!value) throw httpError({ status: 500, message: 'NUXT_BETTER_AUTH_SECRET is not set' })
-  return value
-}
-
-async function unlockSignature(siteId: string, item: { id: string; sourceItemId?: string | null }, expires: number, hash: string) {
-  return hmacSha256Hex(secret(), `page-unlock:${siteId}:${unlockKey(item)}:${expires}:${hash}`)
+function unlockParts(siteId: string, item: { id: string; sourceItemId?: string | null }, expires: number, hash: string) {
+  return ['page-unlock', siteId, unlockKey(item), expires, hash]
 }
 
 /** True when the request carries a valid, unexpired unlock cookie for this page's current password. */
@@ -106,7 +97,7 @@ export async function hasValidUnlock(
   if (!m) return false
   const expires = Number(m[1])
   if (expires * 1000 < Date.now()) return false
-  return constantTimeEqualHex(m[2]!, await unlockSignature(siteId, item, expires, hash))
+  return verifyLink(m[2], ...unlockParts(siteId, item, expires, hash))
 }
 
 /** Checks the password; on success sets the unlock cookie. */
@@ -119,7 +110,7 @@ export async function unlockPage(
   const hash = storedHash(item)
   if (!hash || !(await argon2Verify(hash, password))) return false
   const expires = Math.floor(Date.now() / 1000) + UNLOCK_TTL_SECONDS
-  setCookie(event, unlockCookieName(item), `${expires}.${await unlockSignature(siteId, item, expires, hash)}`, {
+  setCookie(event, unlockCookieName(item), `${expires}.${await signLink(...unlockParts(siteId, item, expires, hash))}`, {
     httpOnly: true,
     sameSite: 'lax',
     secure: getRequestURL(event).protocol === 'https:',

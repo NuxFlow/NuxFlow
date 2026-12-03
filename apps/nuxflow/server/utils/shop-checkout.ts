@@ -1,4 +1,3 @@
-import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { and, eq, gt, inArray, isNotNull, lt, sql } from 'drizzle-orm'
 import { contentItems, contentTypes, orderLines, orders, productVariants } from '@nuxflow/db/schema'
@@ -11,7 +10,7 @@ import { getStripeProvider } from './payments/resolve'
 import { bookingOrigin, bookingPaymentsReady } from './class-passes'
 import { queuePluginHook } from './plugin-hooks'
 import { normalizeEmail } from './mailing-list'
-import { hmacSha256Hex, constantTimeEqualHex } from './webhook-crypto'
+import { signLink, verifyLink } from './signed-links'
 import { absoluteUrl } from './media-url'
 import { publicPathForItem } from './seo'
 import { sendTemplatedEmail } from './email-template'
@@ -678,20 +677,13 @@ export async function releaseLapsedHolds(db: Db, now = new Date()): Promise<numb
 
 // ── The customer's own view ─────────────────────────────────────────────────
 
-function linkSecret(): string {
-  const secret = useRuntimeConfig().betterAuthSecret as string | undefined
-  if (!secret) throw new Error('betterAuthSecret is not configured')
-  return secret
-}
-
 /** Proves a link to one order was sent by this site. Nothing is stored. */
 export function orderToken(siteId: string, orderId: string): Promise<string> {
-  return hmacSha256Hex(linkSecret(), `shop-order:${siteId}:${orderId}`)
+  return signLink('shop-order', siteId, orderId)
 }
 
 export async function verifyOrderToken(siteId: string, orderId: string, token: string): Promise<boolean> {
-  if (!/^[0-9a-f]{64}$/.test(token)) return false
-  return constantTimeEqualHex(await orderToken(siteId, orderId), token)
+  return verifyLink(token, 'shop-order', siteId, orderId)
 }
 
 export async function orderLink(event: H3Event, order: Pick<OrderRow, 'id' | 'siteId'>): Promise<string> {

@@ -1,4 +1,3 @@
-import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { and, eq, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -6,6 +5,8 @@ import { siteSettings } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
 import { encryptText, decryptText } from './encryption'
 import { hmacSha256Hex } from './webhook-crypto'
+import { deploymentSecret } from './signed-links'
+import { bufferToHex } from './buffer'
 import { isSafeUrl, safeFetch } from './ssrf'
 import { withTimeout } from './timeout'
 import { errorMessage } from './errors'
@@ -31,28 +32,18 @@ export interface StoredOutgoingWebhook {
   lastError: string | null
 }
 
-function getEncryptionSecret(): string {
-  const config = useRuntimeConfig()
-  const secret = String(config.betterAuthSecret || '')
-  if (!secret) throw new Error('BETTER_AUTH_SECRET is not configured')
-  return secret
-}
-
 /** Generates a random `whsec_<48 hex chars>` signing secret. */
 export function generateWebhookSecret(): string {
-  const bytes = new Uint8Array(24)
-  crypto.getRandomValues(bytes)
-  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
-  return `whsec_${hex}`
+  return `whsec_${bufferToHex(crypto.getRandomValues(new Uint8Array(24)))}`
 }
 
 export async function encryptWebhookSecret(plain: string): Promise<string> {
-  return encryptText(plain, getEncryptionSecret())
+  return encryptText(plain, deploymentSecret())
 }
 
 export async function decryptWebhookSecret(stored: string): Promise<string> {
   try {
-    return await decryptText(stored, getEncryptionSecret())
+    return await decryptText(stored, deploymentSecret())
   }
   catch {
     return stored
