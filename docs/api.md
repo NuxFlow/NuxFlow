@@ -81,7 +81,7 @@ Authors, editors, and admins can create personal API keys under **Settings → A
 
 To notify Zapier, Make, n8n, or your own backend when something happens on your site, configure webhooks under **Settings → Webhooks** (admins only).
 
-Each webhook subscribes to one or more of the 12 site events (`content.published`, `content.updated`, `content.unpublished`, `form.submitted`, `comment.created`, `comment.approved`, `chat.lead`, `order.paid`, `booking.created`, `member.registered`, `mailing_list.subscribed`, `media.uploaded`). Deliveries send a `POST` request with a JSON payload and an `X-NuxFlow-Signature` HMAC-SHA256 header signed with the webhook's secret (shown once on creation). Use **Send test** to verify your receiver, and check each webhook's last status and error directly in the table.
+Each webhook subscribes to one or more of the 13 site events (`content.published`, `content.updated`, `content.unpublished`, `form.submitted`, `comment.created`, `comment.approved`, `chat.lead`, `order.paid`, `booking.created`, `booking.cancelled`, `member.registered`, `mailing_list.subscribed`, `media.uploaded`). Deliveries send a `POST` request with a JSON payload and an `X-NuxFlow-Signature` HMAC-SHA256 header signed with the webhook's secret (shown once on creation). Use **Send test** to verify your receiver, and check each webhook's last status and error directly in the table.
 
 ## Calling from a browser on another domain
 

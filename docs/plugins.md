@@ -217,7 +217,8 @@ Add `hook:<event>` to your permissions to be told when something happens. NuxFlo
 | `comment.approved` | A comment is approved and published | `commentId`, `itemId`, `authorName` |
 | `chat.lead` | A visitor leaves their details in the website chat | `conversationId`, `name`, `email`, `phone`, `message`, `pagePath`, `transcript` (`[{ role, text }]`) |
 | `order.paid` | An order is paid (shop, booking, pass, or one-time membership) | `orderId`, `number`, `email`, `name`, `totalMinor`, `currency` |
-| `booking.created` | An event booking is confirmed | `rsvpId`, `eventId`, `eventTitle`, `name`, `email`, `places`, `occurrenceDate` |
+| `booking.created` | An event booking or appointment is confirmed, however it happened (emailed link, card or pass payment, a waitlist place, or added by the team) | `kind: 'event'`: `rsvpId`, `eventId`, `eventTitle`, `occurrenceDate`, `name`, `email`, `seats`. `kind: 'appointment'`: `appointmentId`, `service`, `startsAt`, `endsAt`, `name`, `email` |
+| `booking.cancelled` | A confirmed event booking or appointment is cancelled (by the person or the team) | Same as `booking.created` |
 | `member.registered` | A new member registers on the site | `userId`, `name`, `email` |
 | `mailing_list.subscribed` | Someone subscribes to the mailing list | `subscriberId`, `email`, `source` |
 | `media.uploaded` | A file is uploaded to the media library | `mediaId`, `filename`, `mimeType`, `size`, `url` |

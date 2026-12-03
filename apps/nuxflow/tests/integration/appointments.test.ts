@@ -22,9 +22,10 @@ vi.mock('../../server/utils/db', () => ({
 }))
 vi.mock('../../server/utils/rate-limit', () => ({ rateLimit: vi.fn().mockResolvedValue(undefined) }))
 
-const { mockSend, stripe, mockFetchIcal, mockPlanFeature } = vi.hoisted(() => ({
+const { mockSend, stripe, mockFetchIcal, mockPlanFeature, mockHook } = vi.hoisted(() => ({
   mockSend: vi.fn().mockResolvedValue({ messageId: 'm-1' }),
   mockPlanFeature: vi.fn(),
+  mockHook: vi.fn(),
   mockFetchIcal: vi.fn(),
   stripe: {
     createPaymentCheckout: vi.fn(),
@@ -36,6 +37,10 @@ const { mockSend, stripe, mockFetchIcal, mockPlanFeature } = vi.hoisted(() => ({
 vi.mock('../../server/utils/email', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   sendEmailWithConfig: mockSend,
+}))
+vi.mock('../../server/utils/plugin-hooks', async importOriginal => ({
+  ...await importOriginal<Record<string, unknown>>(),
+  queuePluginHook: mockHook,
 }))
 vi.mock('../../server/utils/hosting-plans', async importOriginal => ({
   ...await importOriginal<typeof HostingPlans>(),
@@ -294,6 +299,15 @@ describe('appointments', () => {
     expect(subjects()).toContain('Cancelled: Massage')
     expect(subjects()).not.toContain('Booked: Massage')
     expect(await timesOn('paid', 12)).toContain('11:00')
+  })
+
+  it('tells plugins and webhooks when an appointment is booked and cancelled', async () => {
+    const answer = await book('free', at(14, '09:00'), 'hooked@visitors.test')
+    mockHook.mockClear()
+    await linkPost('confirm', answer.id)
+    expect(mockHook).toHaveBeenCalledWith(expect.anything(), SITE, 'booking.created', expect.objectContaining({ kind: 'appointment', appointmentId: answer.id, service: 'Chat', email: 'hooked@visitors.test' }))
+    await (postRoute as Handler)(ev({ userId: editorId, body: { action: 'team-cancel', id: answer.id } }))
+    expect(mockHook).toHaveBeenCalledWith(expect.anything(), SITE, 'booking.cancelled', expect.objectContaining({ appointmentId: answer.id }))
   })
 
   it('needs the plan only for new bookings, not to confirm or cancel', async () => {

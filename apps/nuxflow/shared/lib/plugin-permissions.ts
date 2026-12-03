@@ -23,7 +23,8 @@ export const PLUGIN_HOOK_EVENTS = {
   'comment.approved': 'A comment is approved and published',
   'chat.lead': 'A visitor leaves their details in the website chat (includes their name, email and the conversation)',
   'order.paid': 'An order is paid (includes customer name, email, and total)',
-  'booking.created': 'An event booking is confirmed (includes attendee name and email)',
+  'booking.created': 'An event booking or appointment is confirmed (includes the person’s name and email)',
+  'booking.cancelled': 'A confirmed event booking or appointment is cancelled (includes the person’s name and email)',
   'member.registered': 'A new member registers on the site (includes their name and email)',
   'mailing_list.subscribed': 'Someone subscribes to the mailing list (includes their email address)',
   'media.uploaded': 'A file is uploaded to the media library',
@@ -120,6 +121,7 @@ export function describePermission(permission: string): PluginPermissionInfo {
       || name === 'chat.lead'
       || name === 'order.paid'
       || name === 'booking.created'
+      || name === 'booking.cancelled'
       || name === 'member.registered'
       || name === 'mailing_list.subscribed'
     return { title: `Be told: ${label.charAt(0).toLowerCase()}${label.slice(1)}`, description: `The plugin is sent the details when this happens${personal ? ', which can include visitors’ personal details' : ''}.`, risk: personal ? 'high' : 'low' }

@@ -27,6 +27,8 @@ describe('PLUGIN_HOOK_EVENTS — expanded lifecycle events', () => {
   it('classifies personal-data hooks as high risk and media/comment approval as low risk', () => {
     expect(describePermission('hook:order.paid').risk).toBe('high')
     expect(describePermission('hook:booking.created').risk).toBe('high')
+    expect(describePermission('hook:booking.cancelled').risk).toBe('high')
+    expect(isPluginHookEvent('booking.cancelled')).toBe(true)
     expect(describePermission('hook:member.registered').risk).toBe('high')
     expect(describePermission('hook:mailing_list.subscribed').risk).toBe('high')
     expect(describePermission('hook:media.uploaded').risk).toBe('low')

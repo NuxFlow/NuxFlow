@@ -410,6 +410,7 @@ export async function promoteWaitlist(event: H3Event, itemId: string, date = '')
       .returning({ id: eventRsvps.id })
     if (!moved) break
     promoted++
+    if (!paid) announceBooking(event, item, next, 'booking.created')
     await sendRsvpEmail(event, item, next, paid ? 'offer' : 'promoted').catch((err) => {
       console.error('[event-rsvp] Waitlist email failed:', err)
     })
@@ -727,6 +728,7 @@ export async function submitRsvp(event: H3Event, item: RsvpSlot, input: RsvpInpu
   if (!withEmail) {
     const status = await placeRsvp(db, siteId, item, id, 'confirmed')
     if (status) notifyTeam(event, item, `New RSVP: ${item.title}`, `${name} (${input.seats}) ${status === 'waitlist' ? 'joined the waitlist' : 'is coming'}.`)
+    if (status === 'confirmed') announceBooking(event, item, { id, occurrenceDate: item.occurrenceDate, name, email, seats: input.seats }, 'booking.created')
     return { status: status === 'waitlist' ? 'waitlist' : 'confirmed' }
   }
 
@@ -770,6 +772,28 @@ async function rowFromLink(event: H3Event, purpose: LinkPurpose, id: string, tok
 // Paying with a pass, from a link that proved the address: credits go first, because if
 // anything then fails they can be given back, where seats given away can't be charged for.
 
+/**
+ * Tells plugins and webhooks a place was booked or given up. Every path that confirms a
+ * booking sends `booking.created`, and cancelling a confirmed one sends `booking.cancelled`.
+ */
+export function announceBooking(
+  event: H3Event,
+  item: Pick<RsvpSlot, 'id' | 'title'>,
+  row: Pick<RsvpRow, 'id' | 'occurrenceDate' | 'name' | 'email' | 'seats'>,
+  hook: 'booking.created' | 'booking.cancelled',
+): void {
+  queuePluginHook(event, requireSiteId(event), hook, {
+    kind: 'event',
+    rsvpId: row.id,
+    eventId: item.id,
+    eventTitle: item.title,
+    occurrenceDate: row.occurrenceDate,
+    name: row.name,
+    email: row.email,
+    seats: row.seats,
+  })
+}
+
 async function markPaidByPass(db: Db, siteId: string, rowId: string, holdingId: string, credits: number, now: string) {
   await db.update(eventRsvps)
     .set({ paymentMethod: 'pass', paymentStatus: 'paid', passHoldingId: holdingId, creditsSpent: credits, holdExpiresAt: null, updatedAt: now })
@@ -805,18 +829,7 @@ export async function confirmRsvp(event: H3Event, id: string, token: string): Pr
       console.error('[event-rsvp] Confirmed email failed:', err)
     })
     notifyTeam(event, item, `New booking: ${item.title}`, `${row.name} (${row.seats}) ${status === 'waitlist' ? 'joined the waitlist' : 'used a class pass'}.`)
-    if (status === 'confirmed') {
-      queuePluginHook(event, siteId, 'booking.created', {
-        kind: 'event',
-        rsvpId: row.id,
-        eventId: item.id,
-        eventTitle: item.title,
-        occurrenceDate: row.occurrenceDate,
-        name: row.name,
-        email: row.email,
-        seats: row.seats,
-      })
-    }
+    if (status === 'confirmed') announceBooking(event, item, row, 'booking.created')
     return linkResult(item, status)
   }
 
@@ -828,18 +841,7 @@ export async function confirmRsvp(event: H3Event, id: string, token: string): Pr
     console.error('[event-rsvp] Confirmed email failed:', err)
   })
   notifyTeam(event, item, `New RSVP: ${item.title}`, `${row.name} (${row.seats}) ${status === 'waitlist' ? 'joined the waitlist' : 'is coming'}.`)
-  if (status === 'confirmed') {
-    queuePluginHook(event, siteId, 'booking.created', {
-      kind: 'event',
-      rsvpId: row.id,
-      eventId: item.id,
-      eventTitle: item.title,
-      occurrenceDate: row.occurrenceDate,
-      name: row.name,
-      email: row.email,
-      seats: row.seats,
-    })
-  }
+  if (status === 'confirmed') announceBooking(event, item, row, 'booking.created')
   return linkResult(item, status, status === 'offered' ? { payUrl: await rsvpLink(event, 'pay', siteId, row.id) } : {})
 }
 
@@ -894,6 +896,15 @@ export async function payForOffer(event: H3Event, id: string, token: string, met
   if (!live && !resuming) return linkResult(item, row.status === 'confirmed' ? 'confirmed' : 'closed')
   if (rsvpIsClosed(item)) return linkResult(item, 'closed')
 
+  // Back from a checkout they didn't finish. If it was paid after all, the webhook books
+  // them; otherwise close it, so it can't take money once they've paid another way.
+  if (resuming && row.stripeSessionId) {
+    const stripe = await resolveStripeProvider(event)
+    const old = await stripe?.getCheckoutSession(row.stripeSessionId).catch(() => null)
+    if (old?.status === 'complete') return linkResult(item, 'confirmed')
+    if (old?.status === 'open') await stripe?.expireCheckoutSession(old.id).catch(() => null)
+  }
+
   if (method === 'pass') {
     if (item.eventPassesAllowed === false) validationError('This event can\'t be booked with a class pass.')
     const holdingId = await spendCredits(db, siteId, row.email, row.seats, item.eventStartAt)
@@ -909,16 +920,11 @@ export async function payForOffer(event: H3Event, id: string, token: string, met
     await markPaidByPass(db, siteId, id, holdingId, row.seats, nowIso)
     await sendRsvpEmail(event, item, row, 'paid').catch(err => console.error('[event-rsvp] Confirmed email failed:', err))
     notifyTeam(event, item, `New booking: ${item.title}`, `${row.name} (${row.seats}) used a class pass.`)
+    announceBooking(event, item, row, 'booking.created')
     return linkResult(item, 'confirmed')
   }
 
   if (!(await bookingPaymentsReady(event))) httpError({ status: 503, message: 'Online payments aren\'t available right now.' })
-  if (resuming && row.stripeSessionId) {
-    const stripe = await resolveStripeProvider(event)
-    const old = await stripe?.getCheckoutSession(row.stripeSessionId).catch(() => null)
-    if (old?.status === 'complete') return linkResult(item, 'confirmed')
-    if (old?.status === 'open') await stripe?.expireCheckoutSession(old.id).catch(() => null)
-  }
   // What's left of the offer, or long enough for the checkout if that's more.
   const offerEnd = holdEnds(row)
   await db.update(eventRsvps)
@@ -1017,6 +1023,13 @@ export async function setRsvpStatus(event: H3Event, row: RsvpRow, status: 'confi
       confirmedAt: row.confirmedAt ?? now,
     })
     .where(and(eq(eventRsvps.id, row.id), eq(eventRsvps.siteId, siteId)))
+  const announce = status === 'confirmed' && row.status !== 'confirmed' ? 'booking.created' as const
+    : status === 'cancelled' && row.status === 'confirmed' ? 'booking.cancelled' as const
+      : null
+  if (announce) {
+    const series = await getRsvpEvent(useDb(event), siteId, row.contentItemId)
+    if (series) announceBooking(event, series, row, announce)
+  }
   const hadSeats = row.status === 'confirmed' || row.status === 'held' || row.status === 'offered'
   if (hadSeats && status !== 'confirmed' && opts.promote !== false) await promoteWaitlist(event, row.contentItemId, row.occurrenceDate)
   return refund
@@ -1047,10 +1060,12 @@ export async function addRsvpByOrganiser(event: H3Event, item: RsvpSlot, input: 
     await db.update(eventRsvps)
       .set({ ...FRESH_BOOKING, name, seats: input.seats, status: 'confirmed', paymentMethod: null, startsAt: item.eventStartAt, confirmedAt: now, updatedAt: now })
       .where(and(eq(eventRsvps.id, existing.id), eq(eventRsvps.siteId, siteId)))
+    announceBooking(event, item, { id: existing.id, occurrenceDate: item.occurrenceDate, name, email, seats: input.seats }, 'booking.created')
     return existing.id
   }
   const id = ulid()
   await db.insert(eventRsvps).values({ id, siteId, contentItemId: item.id, occurrenceDate: item.occurrenceDate, startsAt: item.eventStartAt, email, name, seats: input.seats, status: 'confirmed', confirmedAt: now })
+  announceBooking(event, item, { id, occurrenceDate: item.occurrenceDate, name, email, seats: input.seats }, 'booking.created')
   return id
 }
 
@@ -1207,6 +1222,7 @@ export async function settleBookingPayment(event: H3Event, payment: { rsvpId: st
   if (settled && slot) {
     await sendRsvpEmail(event, slot, settled, 'paid').catch(err => console.error('[event-rsvp] Booked email failed:', err))
     notifyTeam(event, slot, `New booking: ${slot.title}`, `${settled.name} (${settled.seats}) has paid.`)
+    announceBooking(event, slot, settled, 'booking.created')
     return
   }
   // A redelivery of a payment already taken.
@@ -1221,6 +1237,7 @@ export async function settleBookingPayment(event: H3Event, payment: { rsvpId: st
       .returning()
     if (regained) {
       await sendRsvpEmail(event, slot, regained, 'paid').catch(err => console.error('[event-rsvp] Booked email failed:', err))
+      announceBooking(event, slot, regained, 'booking.created')
       return
     }
   }
