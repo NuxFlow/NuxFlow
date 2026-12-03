@@ -6,12 +6,13 @@ import { requireSiteId } from '../../../../../utils/site-context'
 import { streamAccountFor, streamNotConfigured, uploadStreamCaption } from '../../../../../utils/stream'
 import { httpError } from '../../../../../utils/response'
 import { assertContentLength } from '../../../../../utils/validate'
+import { writeAuditLog } from '../../../../../utils/audit'
 
 const MAX_CAPTION_BYTES = 2 * 1024 * 1024
 const LANG_RE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/i
 
 export default defineEventHandler(async (event) => {
-  await requireRole(event, 'editor')
+  const { userId } = await requireRole(event, 'editor')
   const siteId = requireSiteId(event)
   const id = getRouterParam(event, 'id')!
   const db = useDb(event)
@@ -34,5 +35,6 @@ export default defineEventHandler(async (event) => {
   }
 
   const caption = await uploadStreamCaption(account, asset.cloudflareStreamId, language, file)
+  await writeAuditLog(event, userId, { action: 'update', resource: 'video_assets', resourceId: id, after: { captionAdded: language } })
   return { caption }
 })

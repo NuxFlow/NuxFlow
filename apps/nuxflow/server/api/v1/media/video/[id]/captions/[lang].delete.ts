@@ -4,9 +4,10 @@ import { requireRole } from '../../../../../../utils/permissions'
 import { getVideoAssetByIdOrThrow } from '../../../../../../utils/resource-queries'
 import { requireSiteId } from '../../../../../../utils/site-context'
 import { deleteStreamCaption, streamAccountFor, streamNotConfigured } from '../../../../../../utils/stream'
+import { writeAuditLog } from '../../../../../../utils/audit'
 
 export default defineEventHandler(async (event) => {
-  await requireRole(event, 'editor')
+  const { userId } = await requireRole(event, 'editor')
   const siteId = requireSiteId(event)
   const id = getRouterParam(event, 'id')!
   const lang = getRouterParam(event, 'lang')!
@@ -17,5 +18,6 @@ export default defineEventHandler(async (event) => {
   if (!account) streamNotConfigured()
 
   await deleteStreamCaption(account, asset.cloudflareStreamId, lang)
+  await writeAuditLog(event, userId, { action: 'update', resource: 'video_assets', resourceId: id, after: { captionRemoved: lang } })
   return noContent(event)
 })

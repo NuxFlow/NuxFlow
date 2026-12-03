@@ -8,6 +8,7 @@ import { parseBody } from '../../../../utils/validate'
 import { getPoolCapacityConfig, setPoolCapacityConfig } from '../../../../utils/pools'
 import { eventForSite, getPrimarySite } from '../../../../utils/site-info'
 import { notFound } from '../../../../utils/response'
+import { writeAuditLog } from '../../../../utils/audit'
 
 const bodySchema = z.object({
   poolId: z.string().trim().min(1).max(64),
@@ -18,7 +19,7 @@ const bodySchema = z.object({
 /** Updates per-pool capacity limit and draining flag (Super Admin → Pools). */
 export default defineEventHandler(async (event) => {
   requireControlPlane(event)
-  await requireSuperAdmin(event)
+  const { userId } = await requireSuperAdmin(event)
   await requireHostingPlatform(event)
   const body = await parseBody(event, bodySchema)
   const db = useDb(event)
@@ -31,6 +32,9 @@ export default defineEventHandler(async (event) => {
     maxSites: body.maxSites !== undefined ? body.maxSites : (prev.maxSites ?? null),
     draining: body.draining !== undefined ? body.draining : (prev.draining ?? false),
   }
-  await setPoolCapacityConfig(eventForSite(event, primary.id), config)
+  const primaryEvent = eventForSite(event, primary.id)
+  await setPoolCapacityConfig(primaryEvent, config)
+  // Platform settings live on the primary site, so the record does too.
+  await writeAuditLog(primaryEvent, userId, { action: 'update', resource: 'pool', resourceId: body.poolId, before: prev, after: config[body.poolId] })
   return { ok: true, capacity: config }
 })
