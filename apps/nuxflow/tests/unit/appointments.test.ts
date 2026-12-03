@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { zonedToUtc } from '@nuxflow/canvas/events'
-import { formatDuration, freeTimes, isDayOff, parseAppointmentSettings, parseService, weekdayOf } from '../../shared/lib/appointments'
+import { countByDate, formatDuration, freeTimes, hidePrivateServiceProps, isDayOff, parseAppointmentSettings, parseService, weekdayOf } from '../../shared/lib/appointments'
 import { hoursFor, normalizeAppointmentSetting, findAppointmentBlock, appointmentCancelTerms } from '../../server/utils/appointments'
 
 const service = (over: Record<string, unknown> = {}) => parseService({ duration: 60, step: 30, noticeHours: 0, ...over })
@@ -123,5 +123,46 @@ describe('helpers', () => {
     expect(formatDuration(60)).toBe('1 hour')
     expect(formatDuration(90)).toBe('1 hour 30 minutes')
     expect(formatDuration(45)).toBe('45 minutes')
+  })
+})
+
+describe('where an appointment happens', () => {
+  it('keeps a short location and only an https video link', () => {
+    expect(parseService({ location: '  12 High St  ', joinLink: 'https://meet.test/abc' })).toMatchObject({ location: '12 High St', joinLink: 'https://meet.test/abc' })
+    expect(parseService({ joinLink: 'http://meet.test/abc' }).joinLink).toBeNull()
+    expect(parseService({ joinLink: 'javascript:alert(1)' }).joinLink).toBeNull()
+    expect(parseService({ location: 'x'.repeat(500) }).location).toHaveLength(200)
+    expect(parseService({})).toMatchObject({ location: '', joinLink: null })
+  })
+
+  it('takes the video link out of the page, nested blocks too, and leaves everything else', () => {
+    const content = {
+      type: 'canvas',
+      blocks: [
+        { id: 'a', type: 'canvas-appointment', props: { serviceName: 'Chat', location: 'Online', joinLink: 'https://meet.test/secret' } },
+        { id: 'c', type: 'canvas-columns', props: {}, children: { left: [{ id: 'b', type: 'canvas-appointment', props: { joinLink: 'https://meet.test/nested' } }] } },
+        { id: 'd', type: 'canvas-text', props: { joinLink: 'kept: not an appointment' } },
+      ],
+    }
+    const out = hidePrivateServiceProps(content)
+    expect(JSON.stringify(out)).not.toContain('meet.test')
+    expect(out.blocks[0]!.props).toEqual({ serviceName: 'Chat', location: 'Online' })
+    expect(out.blocks[2]!.props).toEqual({ joinLink: 'kept: not an appointment' })
+    // The stored content is untouched.
+    expect(content.blocks[0]!.props.joinLink).toBe('https://meet.test/secret')
+  })
+})
+
+describe('daily cap', () => {
+  it('reads the cap with limits, defaulting to none', () => {
+    expect(parseAppointmentSettings({}).maxPerDay).toBe(0)
+    expect(parseAppointmentSettings({ maxPerDay: 4 }).maxPerDay).toBe(4)
+    expect(parseAppointmentSettings({ maxPerDay: 999 }).maxPerDay).toBe(50)
+    expect(parseAppointmentSettings({ maxPerDay: -2 }).maxPerDay).toBe(0)
+  })
+
+  it('counts appointments by their local date', () => {
+    const counts = countByDate(['2026-05-01T23:30:00.000Z', '2026-05-02T08:00:00.000Z', '2026-05-02T10:00:00.000Z'], iso => iso.slice(0, 10))
+    expect([...counts]).toEqual([['2026-05-01', 1], ['2026-05-02', 2]])
   })
 })
