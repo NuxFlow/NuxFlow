@@ -3,7 +3,7 @@
  * admin approval on enable, in-place updates, the settings form (secret encryption), the
  * host-side capability API (storage, content, drafts, AI, notifications) and event hooks.
  *
- * Signatures are real Ed25519 (as in dynamic-plugins.test.ts). Only the KV storage layer
+ * Signatures are real ML-DSA-87 (as in dynamic-plugins.test.ts). Only the KV storage layer
  * and the plugin runtime's actual Worker Loader call are faked — every permission check,
  * scope and limit runs for real against the test database.
  */
@@ -24,6 +24,7 @@ import settingsPatchHandler from '../../server/api/v1/dynamic-plugins/[id]/setti
 import * as api from '../../server/utils/plugin-api'
 import { contentHookFor, dispatchPluginHook } from '../../server/utils/plugin-hooks'
 import { SECRET_MASK } from '../../server/utils/settings'
+import { generateMlDsaKeyPair, signMlDsa } from '../../shared/lib/ml-dsa'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
@@ -68,18 +69,15 @@ vi.mock('ai', async (importOriginal) => ({
 
 // ── Signing helpers ──────────────────────────────────────────────────────────
 
-function toBase64Url(buf: ArrayBuffer): string {
-  return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
 const toBase64 = (s: string) => btoa(unescape(encodeURIComponent(s)))
 async function sha256Hex(text: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-async function generateKeyPair() {
-  const { publicKey, privateKey } = await crypto.subtle.generateKey('Ed25519' as unknown as EcKeyGenParams, true, ['sign', 'verify']) as CryptoKeyPair
-  return { privateKey, publicKeyB64Url: toBase64Url(await crypto.subtle.exportKey('spki', publicKey)) }
+function generateKeyPair() {
+  const { privateKey, publicKey } = generateMlDsaKeyPair()
+  return { privateKey, publicKeyB64Url: publicKey }
 }
 
 interface PackageOpts {
@@ -89,7 +87,7 @@ interface PackageOpts {
   settings?: Record<string, unknown>[]
   serverCode?: string | null
   clientCode?: string
-  key: { privateKey: CryptoKey, publicKeyB64Url: string }
+  key: { privateKey: string, publicKeyB64Url: string }
   /** Replace the capabilities text after signing (checksum recomputed) — a tampering attempt. */
   tamperCapabilities?: string
 }
@@ -101,9 +99,8 @@ async function buildPackage(o: PackageOpts) {
   const serverChecksum = serverCode ? await sha256Hex(serverCode) : 'none'
   const clientChecksum = o.clientCode ? await sha256Hex(o.clientCode) : 'none'
   const capabilitiesChecksum = capabilities ? await sha256Hex(capabilities) : null
-  const lines = [capabilitiesChecksum ? 'nuxflow-plugin-v2' : 'nuxflow-plugin-v1', o.id, version, serverChecksum, clientChecksum, 'none']
-  if (capabilitiesChecksum) lines.push(capabilitiesChecksum)
-  const sig = await crypto.subtle.sign('Ed25519' as unknown as AlgorithmIdentifier, o.key.privateKey, new TextEncoder().encode(lines.join('\n')))
+  const lines = ['nuxflow-plugin-v3', o.id, version, serverChecksum, clientChecksum, 'none', capabilitiesChecksum ?? 'none']
+  const sig = signMlDsa(o.key.privateKey, new TextEncoder().encode(lines.join('\n')), 'nuxflow-plugin')
   const finalCaps = o.tamperCapabilities ?? capabilities
   return {
     id: o.id,
@@ -113,7 +110,7 @@ async function buildPackage(o: PackageOpts) {
     ...(o.clientCode ? { clientBundle: toBase64(o.clientCode), clientChecksum } : {}),
     ...(finalCaps ? { capabilities: finalCaps, capabilitiesChecksum: await sha256Hex(finalCaps) } : {}),
     publisherPublicKey: o.key.publicKeyB64Url,
-    signature: toBase64Url(sig),
+    signature: sig,
   }
 }
 

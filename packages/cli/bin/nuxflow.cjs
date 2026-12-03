@@ -303,8 +303,8 @@ function requirePicocolors() {
   return picocolors.exports;
 }
 function J2({ onlyFirst: t2 = false } = {}) {
-  const F4 = ["[\\u001B\\u009B][[\\]()#;?]*(?:(?:(?:(?:;[-a-zA-Z\\d\\/#&.:=?%@~_]+)*|[a-zA-Z\\d]+(?:;[-a-zA-Z\\d\\/#&.:=?%@~_]*)*)?(?:\\u0007|\\u001B\\u005C|\\u009C))", "(?:(?:\\d{1,4}(?:;\\d{0,4})*)?[\\dA-PR-TZcf-nq-uy=><~]))"].join("|");
-  return new RegExp(F4, t2 ? void 0 : "g");
+  const F5 = ["[\\u001B\\u009B][[\\]()#;?]*(?:(?:(?:(?:;[-a-zA-Z\\d\\/#&.:=?%@~_]+)*|[a-zA-Z\\d]+(?:;[-a-zA-Z\\d\\/#&.:=?%@~_]*)*)?(?:\\u0007|\\u001B\\u005C|\\u009C))", "(?:(?:\\d{1,4}(?:;\\d{0,4})*)?[\\dA-PR-TZcf-nq-uy=><~]))"].join("|");
+  return new RegExp(F5, t2 ? void 0 : "g");
 }
 function T$1(t2) {
   if (typeof t2 != "string") throw new TypeError(`Expected a \`string\`, got \`${typeof t2}\``);
@@ -316,7 +316,7 @@ function O2(t2) {
 function A$1(t2, u4 = {}) {
   if (typeof t2 != "string" || t2.length === 0 || (u4 = { ambiguousIsNarrow: true, ...u4 }, t2 = T$1(t2), t2.length === 0)) return 0;
   t2 = t2.replace(FD2(), "  ");
-  const F4 = u4.ambiguousIsNarrow ? 1 : 2;
+  const F5 = u4.ambiguousIsNarrow ? 1 : 2;
   let e3 = 0;
   for (const s2 of t2) {
     const i3 = s2.codePointAt(0);
@@ -327,7 +327,7 @@ function A$1(t2, u4 = {}) {
         e3 += 2;
         break;
       case "A":
-        e3 += F4;
+        e3 += F5;
         break;
       default:
         e3 += 1;
@@ -337,55 +337,55 @@ function A$1(t2, u4 = {}) {
 }
 function sD2() {
   const t2 = /* @__PURE__ */ new Map();
-  for (const [u4, F4] of Object.entries(r2)) {
-    for (const [e3, s2] of Object.entries(F4)) r2[e3] = { open: `\x1B[${s2[0]}m`, close: `\x1B[${s2[1]}m` }, F4[e3] = r2[e3], t2.set(s2[0], s2[1]);
-    Object.defineProperty(r2, u4, { value: F4, enumerable: false });
+  for (const [u4, F5] of Object.entries(r2)) {
+    for (const [e3, s2] of Object.entries(F5)) r2[e3] = { open: `\x1B[${s2[0]}m`, close: `\x1B[${s2[1]}m` }, F5[e3] = r2[e3], t2.set(s2[0], s2[1]);
+    Object.defineProperty(r2, u4, { value: F5, enumerable: false });
   }
-  return Object.defineProperty(r2, "codes", { value: t2, enumerable: false }), r2.color.close = "\x1B[39m", r2.bgColor.close = "\x1B[49m", r2.color.ansi = L$1(), r2.color.ansi256 = N2(), r2.color.ansi16m = I2(), r2.bgColor.ansi = L$1(m2), r2.bgColor.ansi256 = N2(m2), r2.bgColor.ansi16m = I2(m2), Object.defineProperties(r2, { rgbToAnsi256: { value: (u4, F4, e3) => u4 === F4 && F4 === e3 ? u4 < 8 ? 16 : u4 > 248 ? 231 : Math.round((u4 - 8) / 247 * 24) + 232 : 16 + 36 * Math.round(u4 / 255 * 5) + 6 * Math.round(F4 / 255 * 5) + Math.round(e3 / 255 * 5), enumerable: false }, hexToRgb: { value: (u4) => {
-    const F4 = /[a-f\d]{6}|[a-f\d]{3}/i.exec(u4.toString(16));
-    if (!F4) return [0, 0, 0];
-    let [e3] = F4;
+  return Object.defineProperty(r2, "codes", { value: t2, enumerable: false }), r2.color.close = "\x1B[39m", r2.bgColor.close = "\x1B[49m", r2.color.ansi = L$1(), r2.color.ansi256 = N2(), r2.color.ansi16m = I2(), r2.bgColor.ansi = L$1(m2), r2.bgColor.ansi256 = N2(m2), r2.bgColor.ansi16m = I2(m2), Object.defineProperties(r2, { rgbToAnsi256: { value: (u4, F5, e3) => u4 === F5 && F5 === e3 ? u4 < 8 ? 16 : u4 > 248 ? 231 : Math.round((u4 - 8) / 247 * 24) + 232 : 16 + 36 * Math.round(u4 / 255 * 5) + 6 * Math.round(F5 / 255 * 5) + Math.round(e3 / 255 * 5), enumerable: false }, hexToRgb: { value: (u4) => {
+    const F5 = /[a-f\d]{6}|[a-f\d]{3}/i.exec(u4.toString(16));
+    if (!F5) return [0, 0, 0];
+    let [e3] = F5;
     e3.length === 3 && (e3 = [...e3].map((i3) => i3 + i3).join(""));
     const s2 = Number.parseInt(e3, 16);
     return [s2 >> 16 & 255, s2 >> 8 & 255, s2 & 255];
   }, enumerable: false }, hexToAnsi256: { value: (u4) => r2.rgbToAnsi256(...r2.hexToRgb(u4)), enumerable: false }, ansi256ToAnsi: { value: (u4) => {
     if (u4 < 8) return 30 + u4;
     if (u4 < 16) return 90 + (u4 - 8);
-    let F4, e3, s2;
-    if (u4 >= 232) F4 = ((u4 - 232) * 10 + 8) / 255, e3 = F4, s2 = F4;
+    let F5, e3, s2;
+    if (u4 >= 232) F5 = ((u4 - 232) * 10 + 8) / 255, e3 = F5, s2 = F5;
     else {
       u4 -= 16;
       const C4 = u4 % 36;
-      F4 = Math.floor(u4 / 36) / 5, e3 = Math.floor(C4 / 6) / 5, s2 = C4 % 6 / 5;
+      F5 = Math.floor(u4 / 36) / 5, e3 = Math.floor(C4 / 6) / 5, s2 = C4 % 6 / 5;
     }
-    const i3 = Math.max(F4, e3, s2) * 2;
+    const i3 = Math.max(F5, e3, s2) * 2;
     if (i3 === 0) return 30;
-    let D3 = 30 + (Math.round(s2) << 2 | Math.round(e3) << 1 | Math.round(F4));
-    return i3 === 2 && (D3 += 60), D3;
-  }, enumerable: false }, rgbToAnsi: { value: (u4, F4, e3) => r2.ansi256ToAnsi(r2.rgbToAnsi256(u4, F4, e3)), enumerable: false }, hexToAnsi: { value: (u4) => r2.ansi256ToAnsi(r2.hexToAnsi256(u4)), enumerable: false } }), r2;
+    let D4 = 30 + (Math.round(s2) << 2 | Math.round(e3) << 1 | Math.round(F5));
+    return i3 === 2 && (D4 += 60), D4;
+  }, enumerable: false }, rgbToAnsi: { value: (u4, F5, e3) => r2.ansi256ToAnsi(r2.rgbToAnsi256(u4, F5, e3)), enumerable: false }, hexToAnsi: { value: (u4) => r2.ansi256ToAnsi(r2.hexToAnsi256(u4)), enumerable: false } }), r2;
 }
-function G2(t2, u4, F4) {
+function G2(t2, u4, F5) {
   return String(t2).normalize().replace(/\r\n/g, `
 `).split(`
-`).map((e3) => oD2(e3, u4, F4)).join(`
+`).map((e3) => oD2(e3, u4, F5)).join(`
 `);
 }
 function k$1(t2, u4) {
   if (typeof t2 == "string") return c.aliases.get(t2) === u4;
-  for (const F4 of t2) if (F4 !== void 0 && k$1(F4, u4)) return true;
+  for (const F5 of t2) if (F5 !== void 0 && k$1(F5, u4)) return true;
   return false;
 }
 function lD2(t2, u4) {
   if (t2 === u4) return;
-  const F4 = t2.split(`
+  const F5 = t2.split(`
 `), e3 = u4.split(`
 `), s2 = [];
-  for (let i3 = 0; i3 < Math.max(F4.length, e3.length); i3++) F4[i3] !== e3[i3] && s2.push(i3);
+  for (let i3 = 0; i3 < Math.max(F5.length, e3.length); i3++) F5[i3] !== e3[i3] && s2.push(i3);
   return s2;
 }
 function d$1(t2, u4) {
-  const F4 = t2;
-  F4.isTTY && F4.setRawMode(u4);
+  const F5 = t2;
+  F5.isTTY && F5.setRawMode(u4);
 }
 function ce2() {
   return import_node_process3.default.platform !== "win32" ? import_node_process3.default.env.TERM !== "linux" : !!import_node_process3.default.env.CI || !!import_node_process3.default.env.WT_SESSION || !!import_node_process3.default.env.TERMINUS_SUBLIME || import_node_process3.default.env.ConEmuTask === "{cmd::Cmder}" || import_node_process3.default.env.TERM_PROGRAM === "Terminus-Sublime" || import_node_process3.default.env.TERM_PROGRAM === "vscode" || import_node_process3.default.env.TERM === "xterm-256color" || import_node_process3.default.env.TERM === "alacritty" || import_node_process3.default.env.TERMINAL_EMULATOR === "JetBrains-JediTerm";
@@ -469,27 +469,27 @@ var init_prompt = __esm({
     (function(t2) {
       var u4 = {};
       t2.exports = u4, u4.eastAsianWidth = function(e3) {
-        var s2 = e3.charCodeAt(0), i3 = e3.length == 2 ? e3.charCodeAt(1) : 0, D3 = s2;
-        return 55296 <= s2 && s2 <= 56319 && 56320 <= i3 && i3 <= 57343 && (s2 &= 1023, i3 &= 1023, D3 = s2 << 10 | i3, D3 += 65536), D3 == 12288 || 65281 <= D3 && D3 <= 65376 || 65504 <= D3 && D3 <= 65510 ? "F" : D3 == 8361 || 65377 <= D3 && D3 <= 65470 || 65474 <= D3 && D3 <= 65479 || 65482 <= D3 && D3 <= 65487 || 65490 <= D3 && D3 <= 65495 || 65498 <= D3 && D3 <= 65500 || 65512 <= D3 && D3 <= 65518 ? "H" : 4352 <= D3 && D3 <= 4447 || 4515 <= D3 && D3 <= 4519 || 4602 <= D3 && D3 <= 4607 || 9001 <= D3 && D3 <= 9002 || 11904 <= D3 && D3 <= 11929 || 11931 <= D3 && D3 <= 12019 || 12032 <= D3 && D3 <= 12245 || 12272 <= D3 && D3 <= 12283 || 12289 <= D3 && D3 <= 12350 || 12353 <= D3 && D3 <= 12438 || 12441 <= D3 && D3 <= 12543 || 12549 <= D3 && D3 <= 12589 || 12593 <= D3 && D3 <= 12686 || 12688 <= D3 && D3 <= 12730 || 12736 <= D3 && D3 <= 12771 || 12784 <= D3 && D3 <= 12830 || 12832 <= D3 && D3 <= 12871 || 12880 <= D3 && D3 <= 13054 || 13056 <= D3 && D3 <= 19903 || 19968 <= D3 && D3 <= 42124 || 42128 <= D3 && D3 <= 42182 || 43360 <= D3 && D3 <= 43388 || 44032 <= D3 && D3 <= 55203 || 55216 <= D3 && D3 <= 55238 || 55243 <= D3 && D3 <= 55291 || 63744 <= D3 && D3 <= 64255 || 65040 <= D3 && D3 <= 65049 || 65072 <= D3 && D3 <= 65106 || 65108 <= D3 && D3 <= 65126 || 65128 <= D3 && D3 <= 65131 || 110592 <= D3 && D3 <= 110593 || 127488 <= D3 && D3 <= 127490 || 127504 <= D3 && D3 <= 127546 || 127552 <= D3 && D3 <= 127560 || 127568 <= D3 && D3 <= 127569 || 131072 <= D3 && D3 <= 194367 || 177984 <= D3 && D3 <= 196605 || 196608 <= D3 && D3 <= 262141 ? "W" : 32 <= D3 && D3 <= 126 || 162 <= D3 && D3 <= 163 || 165 <= D3 && D3 <= 166 || D3 == 172 || D3 == 175 || 10214 <= D3 && D3 <= 10221 || 10629 <= D3 && D3 <= 10630 ? "Na" : D3 == 161 || D3 == 164 || 167 <= D3 && D3 <= 168 || D3 == 170 || 173 <= D3 && D3 <= 174 || 176 <= D3 && D3 <= 180 || 182 <= D3 && D3 <= 186 || 188 <= D3 && D3 <= 191 || D3 == 198 || D3 == 208 || 215 <= D3 && D3 <= 216 || 222 <= D3 && D3 <= 225 || D3 == 230 || 232 <= D3 && D3 <= 234 || 236 <= D3 && D3 <= 237 || D3 == 240 || 242 <= D3 && D3 <= 243 || 247 <= D3 && D3 <= 250 || D3 == 252 || D3 == 254 || D3 == 257 || D3 == 273 || D3 == 275 || D3 == 283 || 294 <= D3 && D3 <= 295 || D3 == 299 || 305 <= D3 && D3 <= 307 || D3 == 312 || 319 <= D3 && D3 <= 322 || D3 == 324 || 328 <= D3 && D3 <= 331 || D3 == 333 || 338 <= D3 && D3 <= 339 || 358 <= D3 && D3 <= 359 || D3 == 363 || D3 == 462 || D3 == 464 || D3 == 466 || D3 == 468 || D3 == 470 || D3 == 472 || D3 == 474 || D3 == 476 || D3 == 593 || D3 == 609 || D3 == 708 || D3 == 711 || 713 <= D3 && D3 <= 715 || D3 == 717 || D3 == 720 || 728 <= D3 && D3 <= 731 || D3 == 733 || D3 == 735 || 768 <= D3 && D3 <= 879 || 913 <= D3 && D3 <= 929 || 931 <= D3 && D3 <= 937 || 945 <= D3 && D3 <= 961 || 963 <= D3 && D3 <= 969 || D3 == 1025 || 1040 <= D3 && D3 <= 1103 || D3 == 1105 || D3 == 8208 || 8211 <= D3 && D3 <= 8214 || 8216 <= D3 && D3 <= 8217 || 8220 <= D3 && D3 <= 8221 || 8224 <= D3 && D3 <= 8226 || 8228 <= D3 && D3 <= 8231 || D3 == 8240 || 8242 <= D3 && D3 <= 8243 || D3 == 8245 || D3 == 8251 || D3 == 8254 || D3 == 8308 || D3 == 8319 || 8321 <= D3 && D3 <= 8324 || D3 == 8364 || D3 == 8451 || D3 == 8453 || D3 == 8457 || D3 == 8467 || D3 == 8470 || 8481 <= D3 && D3 <= 8482 || D3 == 8486 || D3 == 8491 || 8531 <= D3 && D3 <= 8532 || 8539 <= D3 && D3 <= 8542 || 8544 <= D3 && D3 <= 8555 || 8560 <= D3 && D3 <= 8569 || D3 == 8585 || 8592 <= D3 && D3 <= 8601 || 8632 <= D3 && D3 <= 8633 || D3 == 8658 || D3 == 8660 || D3 == 8679 || D3 == 8704 || 8706 <= D3 && D3 <= 8707 || 8711 <= D3 && D3 <= 8712 || D3 == 8715 || D3 == 8719 || D3 == 8721 || D3 == 8725 || D3 == 8730 || 8733 <= D3 && D3 <= 8736 || D3 == 8739 || D3 == 8741 || 8743 <= D3 && D3 <= 8748 || D3 == 8750 || 8756 <= D3 && D3 <= 8759 || 8764 <= D3 && D3 <= 8765 || D3 == 8776 || D3 == 8780 || D3 == 8786 || 8800 <= D3 && D3 <= 8801 || 8804 <= D3 && D3 <= 8807 || 8810 <= D3 && D3 <= 8811 || 8814 <= D3 && D3 <= 8815 || 8834 <= D3 && D3 <= 8835 || 8838 <= D3 && D3 <= 8839 || D3 == 8853 || D3 == 8857 || D3 == 8869 || D3 == 8895 || D3 == 8978 || 9312 <= D3 && D3 <= 9449 || 9451 <= D3 && D3 <= 9547 || 9552 <= D3 && D3 <= 9587 || 9600 <= D3 && D3 <= 9615 || 9618 <= D3 && D3 <= 9621 || 9632 <= D3 && D3 <= 9633 || 9635 <= D3 && D3 <= 9641 || 9650 <= D3 && D3 <= 9651 || 9654 <= D3 && D3 <= 9655 || 9660 <= D3 && D3 <= 9661 || 9664 <= D3 && D3 <= 9665 || 9670 <= D3 && D3 <= 9672 || D3 == 9675 || 9678 <= D3 && D3 <= 9681 || 9698 <= D3 && D3 <= 9701 || D3 == 9711 || 9733 <= D3 && D3 <= 9734 || D3 == 9737 || 9742 <= D3 && D3 <= 9743 || 9748 <= D3 && D3 <= 9749 || D3 == 9756 || D3 == 9758 || D3 == 9792 || D3 == 9794 || 9824 <= D3 && D3 <= 9825 || 9827 <= D3 && D3 <= 9829 || 9831 <= D3 && D3 <= 9834 || 9836 <= D3 && D3 <= 9837 || D3 == 9839 || 9886 <= D3 && D3 <= 9887 || 9918 <= D3 && D3 <= 9919 || 9924 <= D3 && D3 <= 9933 || 9935 <= D3 && D3 <= 9953 || D3 == 9955 || 9960 <= D3 && D3 <= 9983 || D3 == 10045 || D3 == 10071 || 10102 <= D3 && D3 <= 10111 || 11093 <= D3 && D3 <= 11097 || 12872 <= D3 && D3 <= 12879 || 57344 <= D3 && D3 <= 63743 || 65024 <= D3 && D3 <= 65039 || D3 == 65533 || 127232 <= D3 && D3 <= 127242 || 127248 <= D3 && D3 <= 127277 || 127280 <= D3 && D3 <= 127337 || 127344 <= D3 && D3 <= 127386 || 917760 <= D3 && D3 <= 917999 || 983040 <= D3 && D3 <= 1048573 || 1048576 <= D3 && D3 <= 1114109 ? "A" : "N";
+        var s2 = e3.charCodeAt(0), i3 = e3.length == 2 ? e3.charCodeAt(1) : 0, D4 = s2;
+        return 55296 <= s2 && s2 <= 56319 && 56320 <= i3 && i3 <= 57343 && (s2 &= 1023, i3 &= 1023, D4 = s2 << 10 | i3, D4 += 65536), D4 == 12288 || 65281 <= D4 && D4 <= 65376 || 65504 <= D4 && D4 <= 65510 ? "F" : D4 == 8361 || 65377 <= D4 && D4 <= 65470 || 65474 <= D4 && D4 <= 65479 || 65482 <= D4 && D4 <= 65487 || 65490 <= D4 && D4 <= 65495 || 65498 <= D4 && D4 <= 65500 || 65512 <= D4 && D4 <= 65518 ? "H" : 4352 <= D4 && D4 <= 4447 || 4515 <= D4 && D4 <= 4519 || 4602 <= D4 && D4 <= 4607 || 9001 <= D4 && D4 <= 9002 || 11904 <= D4 && D4 <= 11929 || 11931 <= D4 && D4 <= 12019 || 12032 <= D4 && D4 <= 12245 || 12272 <= D4 && D4 <= 12283 || 12289 <= D4 && D4 <= 12350 || 12353 <= D4 && D4 <= 12438 || 12441 <= D4 && D4 <= 12543 || 12549 <= D4 && D4 <= 12589 || 12593 <= D4 && D4 <= 12686 || 12688 <= D4 && D4 <= 12730 || 12736 <= D4 && D4 <= 12771 || 12784 <= D4 && D4 <= 12830 || 12832 <= D4 && D4 <= 12871 || 12880 <= D4 && D4 <= 13054 || 13056 <= D4 && D4 <= 19903 || 19968 <= D4 && D4 <= 42124 || 42128 <= D4 && D4 <= 42182 || 43360 <= D4 && D4 <= 43388 || 44032 <= D4 && D4 <= 55203 || 55216 <= D4 && D4 <= 55238 || 55243 <= D4 && D4 <= 55291 || 63744 <= D4 && D4 <= 64255 || 65040 <= D4 && D4 <= 65049 || 65072 <= D4 && D4 <= 65106 || 65108 <= D4 && D4 <= 65126 || 65128 <= D4 && D4 <= 65131 || 110592 <= D4 && D4 <= 110593 || 127488 <= D4 && D4 <= 127490 || 127504 <= D4 && D4 <= 127546 || 127552 <= D4 && D4 <= 127560 || 127568 <= D4 && D4 <= 127569 || 131072 <= D4 && D4 <= 194367 || 177984 <= D4 && D4 <= 196605 || 196608 <= D4 && D4 <= 262141 ? "W" : 32 <= D4 && D4 <= 126 || 162 <= D4 && D4 <= 163 || 165 <= D4 && D4 <= 166 || D4 == 172 || D4 == 175 || 10214 <= D4 && D4 <= 10221 || 10629 <= D4 && D4 <= 10630 ? "Na" : D4 == 161 || D4 == 164 || 167 <= D4 && D4 <= 168 || D4 == 170 || 173 <= D4 && D4 <= 174 || 176 <= D4 && D4 <= 180 || 182 <= D4 && D4 <= 186 || 188 <= D4 && D4 <= 191 || D4 == 198 || D4 == 208 || 215 <= D4 && D4 <= 216 || 222 <= D4 && D4 <= 225 || D4 == 230 || 232 <= D4 && D4 <= 234 || 236 <= D4 && D4 <= 237 || D4 == 240 || 242 <= D4 && D4 <= 243 || 247 <= D4 && D4 <= 250 || D4 == 252 || D4 == 254 || D4 == 257 || D4 == 273 || D4 == 275 || D4 == 283 || 294 <= D4 && D4 <= 295 || D4 == 299 || 305 <= D4 && D4 <= 307 || D4 == 312 || 319 <= D4 && D4 <= 322 || D4 == 324 || 328 <= D4 && D4 <= 331 || D4 == 333 || 338 <= D4 && D4 <= 339 || 358 <= D4 && D4 <= 359 || D4 == 363 || D4 == 462 || D4 == 464 || D4 == 466 || D4 == 468 || D4 == 470 || D4 == 472 || D4 == 474 || D4 == 476 || D4 == 593 || D4 == 609 || D4 == 708 || D4 == 711 || 713 <= D4 && D4 <= 715 || D4 == 717 || D4 == 720 || 728 <= D4 && D4 <= 731 || D4 == 733 || D4 == 735 || 768 <= D4 && D4 <= 879 || 913 <= D4 && D4 <= 929 || 931 <= D4 && D4 <= 937 || 945 <= D4 && D4 <= 961 || 963 <= D4 && D4 <= 969 || D4 == 1025 || 1040 <= D4 && D4 <= 1103 || D4 == 1105 || D4 == 8208 || 8211 <= D4 && D4 <= 8214 || 8216 <= D4 && D4 <= 8217 || 8220 <= D4 && D4 <= 8221 || 8224 <= D4 && D4 <= 8226 || 8228 <= D4 && D4 <= 8231 || D4 == 8240 || 8242 <= D4 && D4 <= 8243 || D4 == 8245 || D4 == 8251 || D4 == 8254 || D4 == 8308 || D4 == 8319 || 8321 <= D4 && D4 <= 8324 || D4 == 8364 || D4 == 8451 || D4 == 8453 || D4 == 8457 || D4 == 8467 || D4 == 8470 || 8481 <= D4 && D4 <= 8482 || D4 == 8486 || D4 == 8491 || 8531 <= D4 && D4 <= 8532 || 8539 <= D4 && D4 <= 8542 || 8544 <= D4 && D4 <= 8555 || 8560 <= D4 && D4 <= 8569 || D4 == 8585 || 8592 <= D4 && D4 <= 8601 || 8632 <= D4 && D4 <= 8633 || D4 == 8658 || D4 == 8660 || D4 == 8679 || D4 == 8704 || 8706 <= D4 && D4 <= 8707 || 8711 <= D4 && D4 <= 8712 || D4 == 8715 || D4 == 8719 || D4 == 8721 || D4 == 8725 || D4 == 8730 || 8733 <= D4 && D4 <= 8736 || D4 == 8739 || D4 == 8741 || 8743 <= D4 && D4 <= 8748 || D4 == 8750 || 8756 <= D4 && D4 <= 8759 || 8764 <= D4 && D4 <= 8765 || D4 == 8776 || D4 == 8780 || D4 == 8786 || 8800 <= D4 && D4 <= 8801 || 8804 <= D4 && D4 <= 8807 || 8810 <= D4 && D4 <= 8811 || 8814 <= D4 && D4 <= 8815 || 8834 <= D4 && D4 <= 8835 || 8838 <= D4 && D4 <= 8839 || D4 == 8853 || D4 == 8857 || D4 == 8869 || D4 == 8895 || D4 == 8978 || 9312 <= D4 && D4 <= 9449 || 9451 <= D4 && D4 <= 9547 || 9552 <= D4 && D4 <= 9587 || 9600 <= D4 && D4 <= 9615 || 9618 <= D4 && D4 <= 9621 || 9632 <= D4 && D4 <= 9633 || 9635 <= D4 && D4 <= 9641 || 9650 <= D4 && D4 <= 9651 || 9654 <= D4 && D4 <= 9655 || 9660 <= D4 && D4 <= 9661 || 9664 <= D4 && D4 <= 9665 || 9670 <= D4 && D4 <= 9672 || D4 == 9675 || 9678 <= D4 && D4 <= 9681 || 9698 <= D4 && D4 <= 9701 || D4 == 9711 || 9733 <= D4 && D4 <= 9734 || D4 == 9737 || 9742 <= D4 && D4 <= 9743 || 9748 <= D4 && D4 <= 9749 || D4 == 9756 || D4 == 9758 || D4 == 9792 || D4 == 9794 || 9824 <= D4 && D4 <= 9825 || 9827 <= D4 && D4 <= 9829 || 9831 <= D4 && D4 <= 9834 || 9836 <= D4 && D4 <= 9837 || D4 == 9839 || 9886 <= D4 && D4 <= 9887 || 9918 <= D4 && D4 <= 9919 || 9924 <= D4 && D4 <= 9933 || 9935 <= D4 && D4 <= 9953 || D4 == 9955 || 9960 <= D4 && D4 <= 9983 || D4 == 10045 || D4 == 10071 || 10102 <= D4 && D4 <= 10111 || 11093 <= D4 && D4 <= 11097 || 12872 <= D4 && D4 <= 12879 || 57344 <= D4 && D4 <= 63743 || 65024 <= D4 && D4 <= 65039 || D4 == 65533 || 127232 <= D4 && D4 <= 127242 || 127248 <= D4 && D4 <= 127277 || 127280 <= D4 && D4 <= 127337 || 127344 <= D4 && D4 <= 127386 || 917760 <= D4 && D4 <= 917999 || 983040 <= D4 && D4 <= 1048573 || 1048576 <= D4 && D4 <= 1114109 ? "A" : "N";
       }, u4.characterLength = function(e3) {
         var s2 = this.eastAsianWidth(e3);
         return s2 == "F" || s2 == "W" || s2 == "A" ? 2 : 1;
       };
-      function F4(e3) {
+      function F5(e3) {
         return e3.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[^\uD800-\uDFFF]/g) || [];
       }
       u4.length = function(e3) {
-        for (var s2 = F4(e3), i3 = 0, D3 = 0; D3 < s2.length; D3++) i3 = i3 + this.characterLength(s2[D3]);
+        for (var s2 = F5(e3), i3 = 0, D4 = 0; D4 < s2.length; D4++) i3 = i3 + this.characterLength(s2[D4]);
         return i3;
       }, u4.slice = function(e3, s2, i3) {
         textLen = u4.length(e3), s2 = s2 || 0, i3 = i3 || 1, s2 < 0 && (s2 = textLen + s2), i3 < 0 && (i3 = textLen + i3);
-        for (var D3 = "", C4 = 0, o4 = F4(e3), E = 0; E < o4.length; E++) {
+        for (var D4 = "", C4 = 0, o4 = F5(e3), E = 0; E < o4.length; E++) {
           var a2 = o4[E], n2 = u4.length(a2);
-          if (C4 >= s2 - (n2 == 2 ? 1 : 0)) if (C4 + n2 <= i3) D3 += a2;
+          if (C4 >= s2 - (n2 == 2 ? 1 : 0)) if (C4 + n2 <= i3) D4 += a2;
           else break;
           C4 += n2;
         }
-        return D3;
+        return D4;
       };
     })(P$1);
     X2 = P$1.exports;
@@ -501,7 +501,7 @@ var init_prompt = __esm({
     m2 = 10;
     L$1 = (t2 = 0) => (u4) => `\x1B[${u4 + t2}m`;
     N2 = (t2 = 0) => (u4) => `\x1B[${38 + t2};5;${u4}m`;
-    I2 = (t2 = 0) => (u4, F4, e3) => `\x1B[${38 + t2};2;${u4};${F4};${e3}m`;
+    I2 = (t2 = 0) => (u4, F5, e3) => `\x1B[${38 + t2};2;${u4};${F5};${e3}m`;
     r2 = { modifier: { reset: [0, 0], bold: [1, 22], dim: [2, 22], italic: [3, 23], underline: [4, 24], overline: [53, 55], inverse: [7, 27], hidden: [8, 28], strikethrough: [9, 29] }, color: { black: [30, 39], red: [31, 39], green: [32, 39], yellow: [33, 39], blue: [34, 39], magenta: [35, 39], cyan: [36, 39], white: [37, 39], blackBright: [90, 39], gray: [90, 39], grey: [90, 39], redBright: [91, 39], greenBright: [92, 39], yellowBright: [93, 39], blueBright: [94, 39], magentaBright: [95, 39], cyanBright: [96, 39], whiteBright: [97, 39] }, bgColor: { bgBlack: [40, 49], bgRed: [41, 49], bgGreen: [42, 49], bgYellow: [43, 49], bgBlue: [44, 49], bgMagenta: [45, 49], bgCyan: [46, 49], bgWhite: [47, 49], bgBlackBright: [100, 49], bgGray: [100, 49], bgGrey: [100, 49], bgRedBright: [101, 49], bgGreenBright: [102, 49], bgYellowBright: [103, 49], bgBlueBright: [104, 49], bgMagentaBright: [105, 49], bgCyanBright: [106, 49], bgWhiteBright: [107, 49] } };
     Object.keys(r2.modifier);
     tD2 = Object.keys(r2.color);
@@ -518,61 +518,61 @@ var init_prompt = __esm({
     V$1 = (t2) => `${v2.values().next().value}${W$1}${t2}${R2}`;
     z2 = (t2) => `${v2.values().next().value}${y3}${t2}${w$1}`;
     ED2 = (t2) => t2.split(" ").map((u4) => A$1(u4));
-    _3 = (t2, u4, F4) => {
+    _3 = (t2, u4, F5) => {
       const e3 = [...u4];
-      let s2 = false, i3 = false, D3 = A$1(T$1(t2[t2.length - 1]));
+      let s2 = false, i3 = false, D4 = A$1(T$1(t2[t2.length - 1]));
       for (const [C4, o4] of e3.entries()) {
         const E = A$1(o4);
-        if (D3 + E <= F4 ? t2[t2.length - 1] += o4 : (t2.push(o4), D3 = 0), v2.has(o4) && (s2 = true, i3 = e3.slice(C4 + 1).join("").startsWith(y3)), s2) {
+        if (D4 + E <= F5 ? t2[t2.length - 1] += o4 : (t2.push(o4), D4 = 0), v2.has(o4) && (s2 = true, i3 = e3.slice(C4 + 1).join("").startsWith(y3)), s2) {
           i3 ? o4 === w$1 && (s2 = false, i3 = false) : o4 === R2 && (s2 = false);
           continue;
         }
-        D3 += E, D3 === F4 && C4 < e3.length - 1 && (t2.push(""), D3 = 0);
+        D4 += E, D4 === F5 && C4 < e3.length - 1 && (t2.push(""), D4 = 0);
       }
-      !D3 && t2[t2.length - 1].length > 0 && t2.length > 1 && (t2[t2.length - 2] += t2.pop());
+      !D4 && t2[t2.length - 1].length > 0 && t2.length > 1 && (t2[t2.length - 2] += t2.pop());
     };
     nD2 = (t2) => {
       const u4 = t2.split(" ");
-      let F4 = u4.length;
-      for (; F4 > 0 && !(A$1(u4[F4 - 1]) > 0); ) F4--;
-      return F4 === u4.length ? t2 : u4.slice(0, F4).join(" ") + u4.slice(F4).join("");
+      let F5 = u4.length;
+      for (; F5 > 0 && !(A$1(u4[F5 - 1]) > 0); ) F5--;
+      return F5 === u4.length ? t2 : u4.slice(0, F5).join(" ") + u4.slice(F5).join("");
     };
-    oD2 = (t2, u4, F4 = {}) => {
-      if (F4.trim !== false && t2.trim() === "") return "";
+    oD2 = (t2, u4, F5 = {}) => {
+      if (F5.trim !== false && t2.trim() === "") return "";
       let e3 = "", s2, i3;
-      const D3 = ED2(t2);
+      const D4 = ED2(t2);
       let C4 = [""];
       for (const [E, a2] of t2.split(" ").entries()) {
-        F4.trim !== false && (C4[C4.length - 1] = C4[C4.length - 1].trimStart());
+        F5.trim !== false && (C4[C4.length - 1] = C4[C4.length - 1].trimStart());
         let n2 = A$1(C4[C4.length - 1]);
-        if (E !== 0 && (n2 >= u4 && (F4.wordWrap === false || F4.trim === false) && (C4.push(""), n2 = 0), (n2 > 0 || F4.trim === false) && (C4[C4.length - 1] += " ", n2++)), F4.hard && D3[E] > u4) {
-          const B3 = u4 - n2, p2 = 1 + Math.floor((D3[E] - B3 - 1) / u4);
-          Math.floor((D3[E] - 1) / u4) < p2 && C4.push(""), _3(C4, a2, u4);
+        if (E !== 0 && (n2 >= u4 && (F5.wordWrap === false || F5.trim === false) && (C4.push(""), n2 = 0), (n2 > 0 || F5.trim === false) && (C4[C4.length - 1] += " ", n2++)), F5.hard && D4[E] > u4) {
+          const B4 = u4 - n2, p2 = 1 + Math.floor((D4[E] - B4 - 1) / u4);
+          Math.floor((D4[E] - 1) / u4) < p2 && C4.push(""), _3(C4, a2, u4);
           continue;
         }
-        if (n2 + D3[E] > u4 && n2 > 0 && D3[E] > 0) {
-          if (F4.wordWrap === false && n2 < u4) {
+        if (n2 + D4[E] > u4 && n2 > 0 && D4[E] > 0) {
+          if (F5.wordWrap === false && n2 < u4) {
             _3(C4, a2, u4);
             continue;
           }
           C4.push("");
         }
-        if (n2 + D3[E] > u4 && F4.wordWrap === false) {
+        if (n2 + D4[E] > u4 && F5.wordWrap === false) {
           _3(C4, a2, u4);
           continue;
         }
         C4[C4.length - 1] += a2;
       }
-      F4.trim !== false && (C4 = C4.map((E) => nD2(E)));
+      F5.trim !== false && (C4 = C4.map((E) => nD2(E)));
       const o4 = [...C4.join(`
 `)];
       for (const [E, a2] of o4.entries()) {
         if (e3 += a2, v2.has(a2)) {
-          const { groups: B3 } = new RegExp(`(?:\\${W$1}(?<code>\\d+)m|\\${y3}(?<uri>.*)${w$1})`).exec(o4.slice(E).join("")) || { groups: {} };
-          if (B3.code !== void 0) {
-            const p2 = Number.parseFloat(B3.code);
+          const { groups: B4 } = new RegExp(`(?:\\${W$1}(?<code>\\d+)m|\\${y3}(?<uri>.*)${w$1})`).exec(o4.slice(E).join("")) || { groups: {} };
+          if (B4.code !== void 0) {
+            const p2 = Number.parseFloat(B4.code);
             s2 = p2 === CD2 ? void 0 : p2;
-          } else B3.uri !== void 0 && (i3 = B3.uri.length === 0 ? void 0 : B3.uri);
+          } else B4.uri !== void 0 && (i3 = B4.uri.length === 0 ? void 0 : B4.uri);
         }
         const n2 = iD2.codes.get(Number(s2));
         o4[E + 1] === `
@@ -586,34 +586,34 @@ var init_prompt = __esm({
     globalThis.process.platform.startsWith("win");
     S2 = /* @__PURE__ */ Symbol("clack:cancel");
     AD2 = Object.defineProperty;
-    pD2 = (t2, u4, F4) => u4 in t2 ? AD2(t2, u4, { enumerable: true, configurable: true, writable: true, value: F4 }) : t2[u4] = F4;
-    h2 = (t2, u4, F4) => (pD2(t2, typeof u4 != "symbol" ? u4 + "" : u4, F4), F4);
+    pD2 = (t2, u4, F5) => u4 in t2 ? AD2(t2, u4, { enumerable: true, configurable: true, writable: true, value: F5 }) : t2[u4] = F5;
+    h2 = (t2, u4, F5) => (pD2(t2, typeof u4 != "symbol" ? u4 + "" : u4, F5), F5);
     x2 = class {
-      constructor(u4, F4 = true) {
+      constructor(u4, F5 = true) {
         h2(this, "input"), h2(this, "output"), h2(this, "_abortSignal"), h2(this, "rl"), h2(this, "opts"), h2(this, "_render"), h2(this, "_track", false), h2(this, "_prevFrame", ""), h2(this, "_subscribers", /* @__PURE__ */ new Map()), h2(this, "_cursor", 0), h2(this, "state", "initial"), h2(this, "error", ""), h2(this, "value");
-        const { input: e3 = import_node_process3.stdin, output: s2 = import_node_process3.stdout, render: i3, signal: D3, ...C4 } = u4;
-        this.opts = C4, this.onKeypress = this.onKeypress.bind(this), this.close = this.close.bind(this), this.render = this.render.bind(this), this._render = i3.bind(this), this._track = F4, this._abortSignal = D3, this.input = e3, this.output = s2;
+        const { input: e3 = import_node_process3.stdin, output: s2 = import_node_process3.stdout, render: i3, signal: D4, ...C4 } = u4;
+        this.opts = C4, this.onKeypress = this.onKeypress.bind(this), this.close = this.close.bind(this), this.render = this.render.bind(this), this._render = i3.bind(this), this._track = F5, this._abortSignal = D4, this.input = e3, this.output = s2;
       }
       unsubscribe() {
         this._subscribers.clear();
       }
-      setSubscriber(u4, F4) {
+      setSubscriber(u4, F5) {
         const e3 = this._subscribers.get(u4) ?? [];
-        e3.push(F4), this._subscribers.set(u4, e3);
+        e3.push(F5), this._subscribers.set(u4, e3);
       }
-      on(u4, F4) {
-        this.setSubscriber(u4, { cb: F4 });
+      on(u4, F5) {
+        this.setSubscriber(u4, { cb: F5 });
       }
-      once(u4, F4) {
-        this.setSubscriber(u4, { cb: F4, once: true });
+      once(u4, F5) {
+        this.setSubscriber(u4, { cb: F5, once: true });
       }
-      emit(u4, ...F4) {
+      emit(u4, ...F5) {
         const e3 = this._subscribers.get(u4) ?? [], s2 = [];
-        for (const i3 of e3) i3.cb(...F4), i3.once && s2.push(() => e3.splice(e3.indexOf(i3), 1));
+        for (const i3 of e3) i3.cb(...F5), i3.once && s2.push(() => e3.splice(e3.indexOf(i3), 1));
         for (const i3 of s2) i3();
       }
       prompt() {
-        return new Promise((u4, F4) => {
+        return new Promise((u4, F5) => {
           if (this._abortSignal) {
             if (this._abortSignal.aborted) return this.state = "cancel", this.close(), u4(S2);
             this._abortSignal.addEventListener("abort", () => {
@@ -621,8 +621,8 @@ var init_prompt = __esm({
             }, { once: true });
           }
           const e3 = new import_node_tty.WriteStream(0);
-          e3._write = (s2, i3, D3) => {
-            this._track && (this.value = this.rl?.line.replace(/\t/g, ""), this._cursor = this.rl?.cursor ?? 0, this.emit("value", this.value)), D3();
+          e3._write = (s2, i3, D4) => {
+            this._track && (this.value = this.rl?.line.replace(/\t/g, ""), this._cursor = this.rl?.cursor ?? 0, this.emit("value", this.value)), D4();
           }, this.input.pipe(e3), this.rl = import_node_readline2.default.createInterface({ input: this.input, output: e3, tabSize: 2, prompt: "", escapeCodeTimeout: 50 }), import_node_readline2.default.emitKeypressEvents(this.input, this.rl), this.rl.prompt(), this.opts.initialValue !== void 0 && this._track && this.rl.write(this.opts.initialValue), this.input.on("keypress", this.onKeypress), d$1(this.input, true), this.output.on("resize", this.render), this.render(), this.once("submit", () => {
             this.output.write(srcExports.cursor.show), this.output.off("resize", this.render), d$1(this.input, false), u4(this.value);
           }), this.once("cancel", () => {
@@ -630,15 +630,15 @@ var init_prompt = __esm({
           });
         });
       }
-      onKeypress(u4, F4) {
-        if (this.state === "error" && (this.state = "active"), F4?.name && (!this._track && c.aliases.has(F4.name) && this.emit("cursor", c.aliases.get(F4.name)), c.actions.has(F4.name) && this.emit("cursor", F4.name)), u4 && (u4.toLowerCase() === "y" || u4.toLowerCase() === "n") && this.emit("confirm", u4.toLowerCase() === "y"), u4 === "	" && this.opts.placeholder && (this.value || (this.rl?.write(this.opts.placeholder), this.emit("value", this.opts.placeholder))), u4 && this.emit("key", u4.toLowerCase()), F4?.name === "return") {
+      onKeypress(u4, F5) {
+        if (this.state === "error" && (this.state = "active"), F5?.name && (!this._track && c.aliases.has(F5.name) && this.emit("cursor", c.aliases.get(F5.name)), c.actions.has(F5.name) && this.emit("cursor", F5.name)), u4 && (u4.toLowerCase() === "y" || u4.toLowerCase() === "n") && this.emit("confirm", u4.toLowerCase() === "y"), u4 === "	" && this.opts.placeholder && (this.value || (this.rl?.write(this.opts.placeholder), this.emit("value", this.opts.placeholder))), u4 && this.emit("key", u4.toLowerCase()), F5?.name === "return") {
           if (this.opts.validate) {
             const e3 = this.opts.validate(this.value);
             e3 && (this.error = e3 instanceof Error ? e3.message : e3, this.state = "error", this.rl?.write(this.value));
           }
           this.state !== "error" && (this.state = "submit");
         }
-        k$1([u4, F4?.name, F4?.sequence], "cancel") && (this.state = "cancel"), (this.state === "submit" || this.state === "cancel") && this.emit("finalize"), this.render(), (this.state === "submit" || this.state === "cancel") && this.close();
+        k$1([u4, F5?.name, F5?.sequence], "cancel") && (this.state = "cancel"), (this.state === "submit" || this.state === "cancel") && this.emit("finalize"), this.render(), (this.state === "submit" || this.state === "cancel") && this.close();
       }
       close() {
         this.input.unpipe(), this.input.removeListener("keypress", this.onKeypress), this.output.write(`
@@ -654,17 +654,17 @@ var init_prompt = __esm({
         if (u4 !== this._prevFrame) {
           if (this.state === "initial") this.output.write(srcExports.cursor.hide);
           else {
-            const F4 = lD2(this._prevFrame, u4);
-            if (this.restoreCursor(), F4 && F4?.length === 1) {
-              const e3 = F4[0];
+            const F5 = lD2(this._prevFrame, u4);
+            if (this.restoreCursor(), F5 && F5?.length === 1) {
+              const e3 = F5[0];
               this.output.write(srcExports.cursor.move(0, e3)), this.output.write(srcExports.erase.lines(1));
               const s2 = u4.split(`
 `);
               this.output.write(s2[e3]), this._prevFrame = u4, this.output.write(srcExports.cursor.move(0, s2.length - e3 - 1));
               return;
             }
-            if (F4 && F4?.length > 1) {
-              const e3 = F4[0];
+            if (F5 && F5?.length > 1) {
+              const e3 = F5[0];
               this.output.write(srcExports.cursor.move(0, e3)), this.output.write(srcExports.erase.down());
               const s2 = u4.split(`
 `).slice(e3);
@@ -688,22 +688,22 @@ var init_prompt = __esm({
       constructor(u4) {
         super(u4, false), this.value = !!u4.initialValue, this.on("value", () => {
           this.value = this._value;
-        }), this.on("confirm", (F4) => {
-          this.output.write(srcExports.cursor.move(0, -1)), this.value = F4, this.state = "submit", this.close();
+        }), this.on("confirm", (F5) => {
+          this.output.write(srcExports.cursor.move(0, -1)), this.value = F5, this.state = "submit", this.close();
         }), this.on("cursor", () => {
           this.value = !this.value;
         });
       }
     };
     bD = Object.defineProperty;
-    mD = (t2, u4, F4) => u4 in t2 ? bD(t2, u4, { enumerable: true, configurable: true, writable: true, value: F4 }) : t2[u4] = F4;
-    Y3 = (t2, u4, F4) => (mD(t2, typeof u4 != "symbol" ? u4 + "" : u4, F4), F4);
+    mD = (t2, u4, F5) => u4 in t2 ? bD(t2, u4, { enumerable: true, configurable: true, writable: true, value: F5 }) : t2[u4] = F5;
+    Y3 = (t2, u4, F5) => (mD(t2, typeof u4 != "symbol" ? u4 + "" : u4, F5), F5);
     wD = class extends x2 {
       constructor(u4) {
-        super(u4, false), Y3(this, "options"), Y3(this, "cursor", 0), this.options = u4.options, this.value = [...u4.initialValues ?? []], this.cursor = Math.max(this.options.findIndex(({ value: F4 }) => F4 === u4.cursorAt), 0), this.on("key", (F4) => {
-          F4 === "a" && this.toggleAll();
-        }), this.on("cursor", (F4) => {
-          switch (F4) {
+        super(u4, false), Y3(this, "options"), Y3(this, "cursor", 0), this.options = u4.options, this.value = [...u4.initialValues ?? []], this.cursor = Math.max(this.options.findIndex(({ value: F5 }) => F5 === u4.cursorAt), 0), this.on("key", (F5) => {
+          F5 === "a" && this.toggleAll();
+        }), this.on("cursor", (F5) => {
+          switch (F5) {
             case "left":
             case "up":
               this.cursor = this.cursor === 0 ? this.options.length - 1 : this.cursor - 1;
@@ -723,20 +723,20 @@ var init_prompt = __esm({
       }
       toggleAll() {
         const u4 = this.value.length === this.options.length;
-        this.value = u4 ? [] : this.options.map((F4) => F4.value);
+        this.value = u4 ? [] : this.options.map((F5) => F5.value);
       }
       toggleValue() {
         const u4 = this.value.includes(this._value);
-        this.value = u4 ? this.value.filter((F4) => F4 !== this._value) : [...this.value, this._value];
+        this.value = u4 ? this.value.filter((F5) => F5 !== this._value) : [...this.value, this._value];
       }
     };
     SD2 = Object.defineProperty;
-    $D = (t2, u4, F4) => u4 in t2 ? SD2(t2, u4, { enumerable: true, configurable: true, writable: true, value: F4 }) : t2[u4] = F4;
-    q2 = (t2, u4, F4) => ($D(t2, typeof u4 != "symbol" ? u4 + "" : u4, F4), F4);
+    $D = (t2, u4, F5) => u4 in t2 ? SD2(t2, u4, { enumerable: true, configurable: true, writable: true, value: F5 }) : t2[u4] = F5;
+    q2 = (t2, u4, F5) => ($D(t2, typeof u4 != "symbol" ? u4 + "" : u4, F5), F5);
     jD = class extends x2 {
       constructor(u4) {
-        super(u4, false), q2(this, "options"), q2(this, "cursor", 0), this.options = u4.options, this.cursor = this.options.findIndex(({ value: F4 }) => F4 === u4.initialValue), this.cursor === -1 && (this.cursor = 0), this.changeValue(), this.on("cursor", (F4) => {
-          switch (F4) {
+        super(u4, false), q2(this, "options"), q2(this, "cursor", 0), this.options = u4.options, this.cursor = this.options.findIndex(({ value: F5 }) => F5 === u4.initialValue), this.cursor === -1 && (this.cursor = 0), this.changeValue(), this.on("cursor", (F5) => {
+          switch (F5) {
             case "left":
             case "up":
               this.cursor = this.cursor === 0 ? this.options.length - 1 : this.cursor - 1;
@@ -760,8 +760,8 @@ var init_prompt = __esm({
       get valueWithCursor() {
         if (this.state === "submit") return this.value;
         if (this.cursor >= this.value.length) return `${this.value}\u2588`;
-        const u4 = this.value.slice(0, this.cursor), [F4, ...e$1] = this.value.slice(this.cursor);
-        return `${u4}${e2.inverse(F4)}${e$1.join("")}`;
+        const u4 = this.value.slice(0, this.cursor), [F5, ...e$1] = this.value.slice(this.cursor);
+        return `${u4}${e2.inverse(F5)}${e$1.join("")}`;
       }
       get cursor() {
         return this._cursor;
@@ -3624,28 +3624,28 @@ function L(e3) {
 var W = { exports: {} };
 (function(e3) {
   var u4 = {};
-  e3.exports = u4, u4.eastAsianWidth = function(F4) {
-    var s2 = F4.charCodeAt(0), i3 = F4.length == 2 ? F4.charCodeAt(1) : 0, D3 = s2;
-    return 55296 <= s2 && s2 <= 56319 && 56320 <= i3 && i3 <= 57343 && (s2 &= 1023, i3 &= 1023, D3 = s2 << 10 | i3, D3 += 65536), D3 == 12288 || 65281 <= D3 && D3 <= 65376 || 65504 <= D3 && D3 <= 65510 ? "F" : D3 == 8361 || 65377 <= D3 && D3 <= 65470 || 65474 <= D3 && D3 <= 65479 || 65482 <= D3 && D3 <= 65487 || 65490 <= D3 && D3 <= 65495 || 65498 <= D3 && D3 <= 65500 || 65512 <= D3 && D3 <= 65518 ? "H" : 4352 <= D3 && D3 <= 4447 || 4515 <= D3 && D3 <= 4519 || 4602 <= D3 && D3 <= 4607 || 9001 <= D3 && D3 <= 9002 || 11904 <= D3 && D3 <= 11929 || 11931 <= D3 && D3 <= 12019 || 12032 <= D3 && D3 <= 12245 || 12272 <= D3 && D3 <= 12283 || 12289 <= D3 && D3 <= 12350 || 12353 <= D3 && D3 <= 12438 || 12441 <= D3 && D3 <= 12543 || 12549 <= D3 && D3 <= 12589 || 12593 <= D3 && D3 <= 12686 || 12688 <= D3 && D3 <= 12730 || 12736 <= D3 && D3 <= 12771 || 12784 <= D3 && D3 <= 12830 || 12832 <= D3 && D3 <= 12871 || 12880 <= D3 && D3 <= 13054 || 13056 <= D3 && D3 <= 19903 || 19968 <= D3 && D3 <= 42124 || 42128 <= D3 && D3 <= 42182 || 43360 <= D3 && D3 <= 43388 || 44032 <= D3 && D3 <= 55203 || 55216 <= D3 && D3 <= 55238 || 55243 <= D3 && D3 <= 55291 || 63744 <= D3 && D3 <= 64255 || 65040 <= D3 && D3 <= 65049 || 65072 <= D3 && D3 <= 65106 || 65108 <= D3 && D3 <= 65126 || 65128 <= D3 && D3 <= 65131 || 110592 <= D3 && D3 <= 110593 || 127488 <= D3 && D3 <= 127490 || 127504 <= D3 && D3 <= 127546 || 127552 <= D3 && D3 <= 127560 || 127568 <= D3 && D3 <= 127569 || 131072 <= D3 && D3 <= 194367 || 177984 <= D3 && D3 <= 196605 || 196608 <= D3 && D3 <= 262141 ? "W" : 32 <= D3 && D3 <= 126 || 162 <= D3 && D3 <= 163 || 165 <= D3 && D3 <= 166 || D3 == 172 || D3 == 175 || 10214 <= D3 && D3 <= 10221 || 10629 <= D3 && D3 <= 10630 ? "Na" : D3 == 161 || D3 == 164 || 167 <= D3 && D3 <= 168 || D3 == 170 || 173 <= D3 && D3 <= 174 || 176 <= D3 && D3 <= 180 || 182 <= D3 && D3 <= 186 || 188 <= D3 && D3 <= 191 || D3 == 198 || D3 == 208 || 215 <= D3 && D3 <= 216 || 222 <= D3 && D3 <= 225 || D3 == 230 || 232 <= D3 && D3 <= 234 || 236 <= D3 && D3 <= 237 || D3 == 240 || 242 <= D3 && D3 <= 243 || 247 <= D3 && D3 <= 250 || D3 == 252 || D3 == 254 || D3 == 257 || D3 == 273 || D3 == 275 || D3 == 283 || 294 <= D3 && D3 <= 295 || D3 == 299 || 305 <= D3 && D3 <= 307 || D3 == 312 || 319 <= D3 && D3 <= 322 || D3 == 324 || 328 <= D3 && D3 <= 331 || D3 == 333 || 338 <= D3 && D3 <= 339 || 358 <= D3 && D3 <= 359 || D3 == 363 || D3 == 462 || D3 == 464 || D3 == 466 || D3 == 468 || D3 == 470 || D3 == 472 || D3 == 474 || D3 == 476 || D3 == 593 || D3 == 609 || D3 == 708 || D3 == 711 || 713 <= D3 && D3 <= 715 || D3 == 717 || D3 == 720 || 728 <= D3 && D3 <= 731 || D3 == 733 || D3 == 735 || 768 <= D3 && D3 <= 879 || 913 <= D3 && D3 <= 929 || 931 <= D3 && D3 <= 937 || 945 <= D3 && D3 <= 961 || 963 <= D3 && D3 <= 969 || D3 == 1025 || 1040 <= D3 && D3 <= 1103 || D3 == 1105 || D3 == 8208 || 8211 <= D3 && D3 <= 8214 || 8216 <= D3 && D3 <= 8217 || 8220 <= D3 && D3 <= 8221 || 8224 <= D3 && D3 <= 8226 || 8228 <= D3 && D3 <= 8231 || D3 == 8240 || 8242 <= D3 && D3 <= 8243 || D3 == 8245 || D3 == 8251 || D3 == 8254 || D3 == 8308 || D3 == 8319 || 8321 <= D3 && D3 <= 8324 || D3 == 8364 || D3 == 8451 || D3 == 8453 || D3 == 8457 || D3 == 8467 || D3 == 8470 || 8481 <= D3 && D3 <= 8482 || D3 == 8486 || D3 == 8491 || 8531 <= D3 && D3 <= 8532 || 8539 <= D3 && D3 <= 8542 || 8544 <= D3 && D3 <= 8555 || 8560 <= D3 && D3 <= 8569 || D3 == 8585 || 8592 <= D3 && D3 <= 8601 || 8632 <= D3 && D3 <= 8633 || D3 == 8658 || D3 == 8660 || D3 == 8679 || D3 == 8704 || 8706 <= D3 && D3 <= 8707 || 8711 <= D3 && D3 <= 8712 || D3 == 8715 || D3 == 8719 || D3 == 8721 || D3 == 8725 || D3 == 8730 || 8733 <= D3 && D3 <= 8736 || D3 == 8739 || D3 == 8741 || 8743 <= D3 && D3 <= 8748 || D3 == 8750 || 8756 <= D3 && D3 <= 8759 || 8764 <= D3 && D3 <= 8765 || D3 == 8776 || D3 == 8780 || D3 == 8786 || 8800 <= D3 && D3 <= 8801 || 8804 <= D3 && D3 <= 8807 || 8810 <= D3 && D3 <= 8811 || 8814 <= D3 && D3 <= 8815 || 8834 <= D3 && D3 <= 8835 || 8838 <= D3 && D3 <= 8839 || D3 == 8853 || D3 == 8857 || D3 == 8869 || D3 == 8895 || D3 == 8978 || 9312 <= D3 && D3 <= 9449 || 9451 <= D3 && D3 <= 9547 || 9552 <= D3 && D3 <= 9587 || 9600 <= D3 && D3 <= 9615 || 9618 <= D3 && D3 <= 9621 || 9632 <= D3 && D3 <= 9633 || 9635 <= D3 && D3 <= 9641 || 9650 <= D3 && D3 <= 9651 || 9654 <= D3 && D3 <= 9655 || 9660 <= D3 && D3 <= 9661 || 9664 <= D3 && D3 <= 9665 || 9670 <= D3 && D3 <= 9672 || D3 == 9675 || 9678 <= D3 && D3 <= 9681 || 9698 <= D3 && D3 <= 9701 || D3 == 9711 || 9733 <= D3 && D3 <= 9734 || D3 == 9737 || 9742 <= D3 && D3 <= 9743 || 9748 <= D3 && D3 <= 9749 || D3 == 9756 || D3 == 9758 || D3 == 9792 || D3 == 9794 || 9824 <= D3 && D3 <= 9825 || 9827 <= D3 && D3 <= 9829 || 9831 <= D3 && D3 <= 9834 || 9836 <= D3 && D3 <= 9837 || D3 == 9839 || 9886 <= D3 && D3 <= 9887 || 9918 <= D3 && D3 <= 9919 || 9924 <= D3 && D3 <= 9933 || 9935 <= D3 && D3 <= 9953 || D3 == 9955 || 9960 <= D3 && D3 <= 9983 || D3 == 10045 || D3 == 10071 || 10102 <= D3 && D3 <= 10111 || 11093 <= D3 && D3 <= 11097 || 12872 <= D3 && D3 <= 12879 || 57344 <= D3 && D3 <= 63743 || 65024 <= D3 && D3 <= 65039 || D3 == 65533 || 127232 <= D3 && D3 <= 127242 || 127248 <= D3 && D3 <= 127277 || 127280 <= D3 && D3 <= 127337 || 127344 <= D3 && D3 <= 127386 || 917760 <= D3 && D3 <= 917999 || 983040 <= D3 && D3 <= 1048573 || 1048576 <= D3 && D3 <= 1114109 ? "A" : "N";
-  }, u4.characterLength = function(F4) {
-    var s2 = this.eastAsianWidth(F4);
+  e3.exports = u4, u4.eastAsianWidth = function(F5) {
+    var s2 = F5.charCodeAt(0), i3 = F5.length == 2 ? F5.charCodeAt(1) : 0, D4 = s2;
+    return 55296 <= s2 && s2 <= 56319 && 56320 <= i3 && i3 <= 57343 && (s2 &= 1023, i3 &= 1023, D4 = s2 << 10 | i3, D4 += 65536), D4 == 12288 || 65281 <= D4 && D4 <= 65376 || 65504 <= D4 && D4 <= 65510 ? "F" : D4 == 8361 || 65377 <= D4 && D4 <= 65470 || 65474 <= D4 && D4 <= 65479 || 65482 <= D4 && D4 <= 65487 || 65490 <= D4 && D4 <= 65495 || 65498 <= D4 && D4 <= 65500 || 65512 <= D4 && D4 <= 65518 ? "H" : 4352 <= D4 && D4 <= 4447 || 4515 <= D4 && D4 <= 4519 || 4602 <= D4 && D4 <= 4607 || 9001 <= D4 && D4 <= 9002 || 11904 <= D4 && D4 <= 11929 || 11931 <= D4 && D4 <= 12019 || 12032 <= D4 && D4 <= 12245 || 12272 <= D4 && D4 <= 12283 || 12289 <= D4 && D4 <= 12350 || 12353 <= D4 && D4 <= 12438 || 12441 <= D4 && D4 <= 12543 || 12549 <= D4 && D4 <= 12589 || 12593 <= D4 && D4 <= 12686 || 12688 <= D4 && D4 <= 12730 || 12736 <= D4 && D4 <= 12771 || 12784 <= D4 && D4 <= 12830 || 12832 <= D4 && D4 <= 12871 || 12880 <= D4 && D4 <= 13054 || 13056 <= D4 && D4 <= 19903 || 19968 <= D4 && D4 <= 42124 || 42128 <= D4 && D4 <= 42182 || 43360 <= D4 && D4 <= 43388 || 44032 <= D4 && D4 <= 55203 || 55216 <= D4 && D4 <= 55238 || 55243 <= D4 && D4 <= 55291 || 63744 <= D4 && D4 <= 64255 || 65040 <= D4 && D4 <= 65049 || 65072 <= D4 && D4 <= 65106 || 65108 <= D4 && D4 <= 65126 || 65128 <= D4 && D4 <= 65131 || 110592 <= D4 && D4 <= 110593 || 127488 <= D4 && D4 <= 127490 || 127504 <= D4 && D4 <= 127546 || 127552 <= D4 && D4 <= 127560 || 127568 <= D4 && D4 <= 127569 || 131072 <= D4 && D4 <= 194367 || 177984 <= D4 && D4 <= 196605 || 196608 <= D4 && D4 <= 262141 ? "W" : 32 <= D4 && D4 <= 126 || 162 <= D4 && D4 <= 163 || 165 <= D4 && D4 <= 166 || D4 == 172 || D4 == 175 || 10214 <= D4 && D4 <= 10221 || 10629 <= D4 && D4 <= 10630 ? "Na" : D4 == 161 || D4 == 164 || 167 <= D4 && D4 <= 168 || D4 == 170 || 173 <= D4 && D4 <= 174 || 176 <= D4 && D4 <= 180 || 182 <= D4 && D4 <= 186 || 188 <= D4 && D4 <= 191 || D4 == 198 || D4 == 208 || 215 <= D4 && D4 <= 216 || 222 <= D4 && D4 <= 225 || D4 == 230 || 232 <= D4 && D4 <= 234 || 236 <= D4 && D4 <= 237 || D4 == 240 || 242 <= D4 && D4 <= 243 || 247 <= D4 && D4 <= 250 || D4 == 252 || D4 == 254 || D4 == 257 || D4 == 273 || D4 == 275 || D4 == 283 || 294 <= D4 && D4 <= 295 || D4 == 299 || 305 <= D4 && D4 <= 307 || D4 == 312 || 319 <= D4 && D4 <= 322 || D4 == 324 || 328 <= D4 && D4 <= 331 || D4 == 333 || 338 <= D4 && D4 <= 339 || 358 <= D4 && D4 <= 359 || D4 == 363 || D4 == 462 || D4 == 464 || D4 == 466 || D4 == 468 || D4 == 470 || D4 == 472 || D4 == 474 || D4 == 476 || D4 == 593 || D4 == 609 || D4 == 708 || D4 == 711 || 713 <= D4 && D4 <= 715 || D4 == 717 || D4 == 720 || 728 <= D4 && D4 <= 731 || D4 == 733 || D4 == 735 || 768 <= D4 && D4 <= 879 || 913 <= D4 && D4 <= 929 || 931 <= D4 && D4 <= 937 || 945 <= D4 && D4 <= 961 || 963 <= D4 && D4 <= 969 || D4 == 1025 || 1040 <= D4 && D4 <= 1103 || D4 == 1105 || D4 == 8208 || 8211 <= D4 && D4 <= 8214 || 8216 <= D4 && D4 <= 8217 || 8220 <= D4 && D4 <= 8221 || 8224 <= D4 && D4 <= 8226 || 8228 <= D4 && D4 <= 8231 || D4 == 8240 || 8242 <= D4 && D4 <= 8243 || D4 == 8245 || D4 == 8251 || D4 == 8254 || D4 == 8308 || D4 == 8319 || 8321 <= D4 && D4 <= 8324 || D4 == 8364 || D4 == 8451 || D4 == 8453 || D4 == 8457 || D4 == 8467 || D4 == 8470 || 8481 <= D4 && D4 <= 8482 || D4 == 8486 || D4 == 8491 || 8531 <= D4 && D4 <= 8532 || 8539 <= D4 && D4 <= 8542 || 8544 <= D4 && D4 <= 8555 || 8560 <= D4 && D4 <= 8569 || D4 == 8585 || 8592 <= D4 && D4 <= 8601 || 8632 <= D4 && D4 <= 8633 || D4 == 8658 || D4 == 8660 || D4 == 8679 || D4 == 8704 || 8706 <= D4 && D4 <= 8707 || 8711 <= D4 && D4 <= 8712 || D4 == 8715 || D4 == 8719 || D4 == 8721 || D4 == 8725 || D4 == 8730 || 8733 <= D4 && D4 <= 8736 || D4 == 8739 || D4 == 8741 || 8743 <= D4 && D4 <= 8748 || D4 == 8750 || 8756 <= D4 && D4 <= 8759 || 8764 <= D4 && D4 <= 8765 || D4 == 8776 || D4 == 8780 || D4 == 8786 || 8800 <= D4 && D4 <= 8801 || 8804 <= D4 && D4 <= 8807 || 8810 <= D4 && D4 <= 8811 || 8814 <= D4 && D4 <= 8815 || 8834 <= D4 && D4 <= 8835 || 8838 <= D4 && D4 <= 8839 || D4 == 8853 || D4 == 8857 || D4 == 8869 || D4 == 8895 || D4 == 8978 || 9312 <= D4 && D4 <= 9449 || 9451 <= D4 && D4 <= 9547 || 9552 <= D4 && D4 <= 9587 || 9600 <= D4 && D4 <= 9615 || 9618 <= D4 && D4 <= 9621 || 9632 <= D4 && D4 <= 9633 || 9635 <= D4 && D4 <= 9641 || 9650 <= D4 && D4 <= 9651 || 9654 <= D4 && D4 <= 9655 || 9660 <= D4 && D4 <= 9661 || 9664 <= D4 && D4 <= 9665 || 9670 <= D4 && D4 <= 9672 || D4 == 9675 || 9678 <= D4 && D4 <= 9681 || 9698 <= D4 && D4 <= 9701 || D4 == 9711 || 9733 <= D4 && D4 <= 9734 || D4 == 9737 || 9742 <= D4 && D4 <= 9743 || 9748 <= D4 && D4 <= 9749 || D4 == 9756 || D4 == 9758 || D4 == 9792 || D4 == 9794 || 9824 <= D4 && D4 <= 9825 || 9827 <= D4 && D4 <= 9829 || 9831 <= D4 && D4 <= 9834 || 9836 <= D4 && D4 <= 9837 || D4 == 9839 || 9886 <= D4 && D4 <= 9887 || 9918 <= D4 && D4 <= 9919 || 9924 <= D4 && D4 <= 9933 || 9935 <= D4 && D4 <= 9953 || D4 == 9955 || 9960 <= D4 && D4 <= 9983 || D4 == 10045 || D4 == 10071 || 10102 <= D4 && D4 <= 10111 || 11093 <= D4 && D4 <= 11097 || 12872 <= D4 && D4 <= 12879 || 57344 <= D4 && D4 <= 63743 || 65024 <= D4 && D4 <= 65039 || D4 == 65533 || 127232 <= D4 && D4 <= 127242 || 127248 <= D4 && D4 <= 127277 || 127280 <= D4 && D4 <= 127337 || 127344 <= D4 && D4 <= 127386 || 917760 <= D4 && D4 <= 917999 || 983040 <= D4 && D4 <= 1048573 || 1048576 <= D4 && D4 <= 1114109 ? "A" : "N";
+  }, u4.characterLength = function(F5) {
+    var s2 = this.eastAsianWidth(F5);
     return s2 == "F" || s2 == "W" || s2 == "A" ? 2 : 1;
   };
-  function t2(F4) {
-    return F4.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[^\uD800-\uDFFF]/g) || [];
+  function t2(F5) {
+    return F5.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[^\uD800-\uDFFF]/g) || [];
   }
-  u4.length = function(F4) {
-    for (var s2 = t2(F4), i3 = 0, D3 = 0; D3 < s2.length; D3++) i3 = i3 + this.characterLength(s2[D3]);
+  u4.length = function(F5) {
+    for (var s2 = t2(F5), i3 = 0, D4 = 0; D4 < s2.length; D4++) i3 = i3 + this.characterLength(s2[D4]);
     return i3;
-  }, u4.slice = function(F4, s2, i3) {
-    textLen = u4.length(F4), s2 = s2 || 0, i3 = i3 || 1, s2 < 0 && (s2 = textLen + s2), i3 < 0 && (i3 = textLen + i3);
-    for (var D3 = "", C4 = 0, n2 = t2(F4), E = 0; E < n2.length; E++) {
+  }, u4.slice = function(F5, s2, i3) {
+    textLen = u4.length(F5), s2 = s2 || 0, i3 = i3 || 1, s2 < 0 && (s2 = textLen + s2), i3 < 0 && (i3 = textLen + i3);
+    for (var D4 = "", C4 = 0, n2 = t2(F5), E = 0; E < n2.length; E++) {
       var a2 = n2[E], o4 = u4.length(a2);
-      if (C4 >= s2 - (o4 == 2 ? 1 : 0)) if (C4 + o4 <= i3) D3 += a2;
+      if (C4 >= s2 - (o4 == 2 ? 1 : 0)) if (C4 + o4 <= i3) D4 += a2;
       else break;
       C4 += o4;
     }
-    return D3;
+    return D4;
   };
 })(W);
 var tD = W.exports;
@@ -3658,28 +3658,28 @@ function p(e3, u4 = {}) {
   if (typeof e3 != "string" || e3.length === 0 || (u4 = { ambiguousIsNarrow: true, ...u4 }, e3 = P(e3), e3.length === 0)) return 0;
   e3 = e3.replace(sD(), "  ");
   const t2 = u4.ambiguousIsNarrow ? 1 : 2;
-  let F4 = 0;
+  let F5 = 0;
   for (const s2 of e3) {
     const i3 = s2.codePointAt(0);
     if (i3 <= 31 || i3 >= 127 && i3 <= 159 || i3 >= 768 && i3 <= 879) continue;
     switch (eD.eastAsianWidth(s2)) {
       case "F":
       case "W":
-        F4 += 2;
+        F5 += 2;
         break;
       case "A":
-        F4 += t2;
+        F5 += t2;
         break;
       default:
-        F4 += 1;
+        F5 += 1;
     }
   }
-  return F4;
+  return F5;
 }
 var w = 10;
 var N = (e3 = 0) => (u4) => `\x1B[${u4 + e3}m`;
 var I = (e3 = 0) => (u4) => `\x1B[${38 + e3};5;${u4}m`;
-var R = (e3 = 0) => (u4, t2, F4) => `\x1B[${38 + e3};2;${u4};${t2};${F4}m`;
+var R = (e3 = 0) => (u4, t2, F5) => `\x1B[${38 + e3};2;${u4};${t2};${F5}m`;
 var r = { modifier: { reset: [0, 0], bold: [1, 22], dim: [2, 22], italic: [3, 23], underline: [4, 24], overline: [53, 55], inverse: [7, 27], hidden: [8, 28], strikethrough: [9, 29] }, color: { black: [30, 39], red: [31, 39], green: [32, 39], yellow: [33, 39], blue: [34, 39], magenta: [35, 39], cyan: [36, 39], white: [37, 39], blackBright: [90, 39], gray: [90, 39], grey: [90, 39], redBright: [91, 39], greenBright: [92, 39], yellowBright: [93, 39], blueBright: [94, 39], magentaBright: [95, 39], cyanBright: [96, 39], whiteBright: [97, 39] }, bgColor: { bgBlack: [40, 49], bgRed: [41, 49], bgGreen: [42, 49], bgYellow: [43, 49], bgBlue: [44, 49], bgMagenta: [45, 49], bgCyan: [46, 49], bgWhite: [47, 49], bgBlackBright: [100, 49], bgGray: [100, 49], bgGrey: [100, 49], bgRedBright: [101, 49], bgGreenBright: [102, 49], bgYellowBright: [103, 49], bgBlueBright: [104, 49], bgMagentaBright: [105, 49], bgCyanBright: [106, 49], bgWhiteBright: [107, 49] } };
 Object.keys(r.modifier);
 var iD = Object.keys(r.color);
@@ -3688,31 +3688,31 @@ var CD = Object.keys(r.bgColor);
 function rD() {
   const e3 = /* @__PURE__ */ new Map();
   for (const [u4, t2] of Object.entries(r)) {
-    for (const [F4, s2] of Object.entries(t2)) r[F4] = { open: `\x1B[${s2[0]}m`, close: `\x1B[${s2[1]}m` }, t2[F4] = r[F4], e3.set(s2[0], s2[1]);
+    for (const [F5, s2] of Object.entries(t2)) r[F5] = { open: `\x1B[${s2[0]}m`, close: `\x1B[${s2[1]}m` }, t2[F5] = r[F5], e3.set(s2[0], s2[1]);
     Object.defineProperty(r, u4, { value: t2, enumerable: false });
   }
-  return Object.defineProperty(r, "codes", { value: e3, enumerable: false }), r.color.close = "\x1B[39m", r.bgColor.close = "\x1B[49m", r.color.ansi = N(), r.color.ansi256 = I(), r.color.ansi16m = R(), r.bgColor.ansi = N(w), r.bgColor.ansi256 = I(w), r.bgColor.ansi16m = R(w), Object.defineProperties(r, { rgbToAnsi256: { value: (u4, t2, F4) => u4 === t2 && t2 === F4 ? u4 < 8 ? 16 : u4 > 248 ? 231 : Math.round((u4 - 8) / 247 * 24) + 232 : 16 + 36 * Math.round(u4 / 255 * 5) + 6 * Math.round(t2 / 255 * 5) + Math.round(F4 / 255 * 5), enumerable: false }, hexToRgb: { value: (u4) => {
+  return Object.defineProperty(r, "codes", { value: e3, enumerable: false }), r.color.close = "\x1B[39m", r.bgColor.close = "\x1B[49m", r.color.ansi = N(), r.color.ansi256 = I(), r.color.ansi16m = R(), r.bgColor.ansi = N(w), r.bgColor.ansi256 = I(w), r.bgColor.ansi16m = R(w), Object.defineProperties(r, { rgbToAnsi256: { value: (u4, t2, F5) => u4 === t2 && t2 === F5 ? u4 < 8 ? 16 : u4 > 248 ? 231 : Math.round((u4 - 8) / 247 * 24) + 232 : 16 + 36 * Math.round(u4 / 255 * 5) + 6 * Math.round(t2 / 255 * 5) + Math.round(F5 / 255 * 5), enumerable: false }, hexToRgb: { value: (u4) => {
     const t2 = /[a-f\d]{6}|[a-f\d]{3}/i.exec(u4.toString(16));
     if (!t2) return [0, 0, 0];
-    let [F4] = t2;
-    F4.length === 3 && (F4 = [...F4].map((i3) => i3 + i3).join(""));
-    const s2 = Number.parseInt(F4, 16);
+    let [F5] = t2;
+    F5.length === 3 && (F5 = [...F5].map((i3) => i3 + i3).join(""));
+    const s2 = Number.parseInt(F5, 16);
     return [s2 >> 16 & 255, s2 >> 8 & 255, s2 & 255];
   }, enumerable: false }, hexToAnsi256: { value: (u4) => r.rgbToAnsi256(...r.hexToRgb(u4)), enumerable: false }, ansi256ToAnsi: { value: (u4) => {
     if (u4 < 8) return 30 + u4;
     if (u4 < 16) return 90 + (u4 - 8);
-    let t2, F4, s2;
-    if (u4 >= 232) t2 = ((u4 - 232) * 10 + 8) / 255, F4 = t2, s2 = t2;
+    let t2, F5, s2;
+    if (u4 >= 232) t2 = ((u4 - 232) * 10 + 8) / 255, F5 = t2, s2 = t2;
     else {
       u4 -= 16;
       const C4 = u4 % 36;
-      t2 = Math.floor(u4 / 36) / 5, F4 = Math.floor(C4 / 6) / 5, s2 = C4 % 6 / 5;
+      t2 = Math.floor(u4 / 36) / 5, F5 = Math.floor(C4 / 6) / 5, s2 = C4 % 6 / 5;
     }
-    const i3 = Math.max(t2, F4, s2) * 2;
+    const i3 = Math.max(t2, F5, s2) * 2;
     if (i3 === 0) return 30;
-    let D3 = 30 + (Math.round(s2) << 2 | Math.round(F4) << 1 | Math.round(t2));
-    return i3 === 2 && (D3 += 60), D3;
-  }, enumerable: false }, rgbToAnsi: { value: (u4, t2, F4) => r.ansi256ToAnsi(r.rgbToAnsi256(u4, t2, F4)), enumerable: false }, hexToAnsi: { value: (u4) => r.ansi256ToAnsi(r.hexToAnsi256(u4)), enumerable: false } }), r;
+    let D4 = 30 + (Math.round(s2) << 2 | Math.round(F5) << 1 | Math.round(t2));
+    return i3 === 2 && (D4 += 60), D4;
+  }, enumerable: false }, rgbToAnsi: { value: (u4, t2, F5) => r.ansi256ToAnsi(r.rgbToAnsi256(u4, t2, F5)), enumerable: false }, hexToAnsi: { value: (u4) => r.ansi256ToAnsi(r.hexToAnsi256(u4)), enumerable: false } }), r;
 }
 var ED = rD();
 var d = /* @__PURE__ */ new Set(["\x1B", "\x9B"]);
@@ -3726,17 +3726,17 @@ var z = (e3) => `${d.values().next().value}${V}${e3}${G}`;
 var K = (e3) => `${d.values().next().value}${_}${e3}${y}`;
 var aD = (e3) => e3.split(" ").map((u4) => p(u4));
 var k = (e3, u4, t2) => {
-  const F4 = [...u4];
-  let s2 = false, i3 = false, D3 = p(P(e3[e3.length - 1]));
-  for (const [C4, n2] of F4.entries()) {
+  const F5 = [...u4];
+  let s2 = false, i3 = false, D4 = p(P(e3[e3.length - 1]));
+  for (const [C4, n2] of F5.entries()) {
     const E = p(n2);
-    if (D3 + E <= t2 ? e3[e3.length - 1] += n2 : (e3.push(n2), D3 = 0), d.has(n2) && (s2 = true, i3 = F4.slice(C4 + 1).join("").startsWith(_)), s2) {
+    if (D4 + E <= t2 ? e3[e3.length - 1] += n2 : (e3.push(n2), D4 = 0), d.has(n2) && (s2 = true, i3 = F5.slice(C4 + 1).join("").startsWith(_)), s2) {
       i3 ? n2 === y && (s2 = false, i3 = false) : n2 === G && (s2 = false);
       continue;
     }
-    D3 += E, D3 === t2 && C4 < F4.length - 1 && (e3.push(""), D3 = 0);
+    D4 += E, D4 === t2 && C4 < F5.length - 1 && (e3.push(""), D4 = 0);
   }
-  !D3 && e3[e3.length - 1].length > 0 && e3.length > 1 && (e3[e3.length - 2] += e3.pop());
+  !D4 && e3[e3.length - 1].length > 0 && e3.length > 1 && (e3[e3.length - 2] += e3.pop());
 };
 var hD = (e3) => {
   const u4 = e3.split(" ");
@@ -3746,25 +3746,25 @@ var hD = (e3) => {
 };
 var lD = (e3, u4, t2 = {}) => {
   if (t2.trim !== false && e3.trim() === "") return "";
-  let F4 = "", s2, i3;
-  const D3 = aD(e3);
+  let F5 = "", s2, i3;
+  const D4 = aD(e3);
   let C4 = [""];
   for (const [E, a2] of e3.split(" ").entries()) {
     t2.trim !== false && (C4[C4.length - 1] = C4[C4.length - 1].trimStart());
     let o4 = p(C4[C4.length - 1]);
-    if (E !== 0 && (o4 >= u4 && (t2.wordWrap === false || t2.trim === false) && (C4.push(""), o4 = 0), (o4 > 0 || t2.trim === false) && (C4[C4.length - 1] += " ", o4++)), t2.hard && D3[E] > u4) {
-      const c3 = u4 - o4, f3 = 1 + Math.floor((D3[E] - c3 - 1) / u4);
-      Math.floor((D3[E] - 1) / u4) < f3 && C4.push(""), k(C4, a2, u4);
+    if (E !== 0 && (o4 >= u4 && (t2.wordWrap === false || t2.trim === false) && (C4.push(""), o4 = 0), (o4 > 0 || t2.trim === false) && (C4[C4.length - 1] += " ", o4++)), t2.hard && D4[E] > u4) {
+      const c3 = u4 - o4, f3 = 1 + Math.floor((D4[E] - c3 - 1) / u4);
+      Math.floor((D4[E] - 1) / u4) < f3 && C4.push(""), k(C4, a2, u4);
       continue;
     }
-    if (o4 + D3[E] > u4 && o4 > 0 && D3[E] > 0) {
+    if (o4 + D4[E] > u4 && o4 > 0 && D4[E] > 0) {
       if (t2.wordWrap === false && o4 < u4) {
         k(C4, a2, u4);
         continue;
       }
       C4.push("");
     }
-    if (o4 + D3[E] > u4 && t2.wordWrap === false) {
+    if (o4 + D4[E] > u4 && t2.wordWrap === false) {
       k(C4, a2, u4);
       continue;
     }
@@ -3774,7 +3774,7 @@ var lD = (e3, u4, t2 = {}) => {
   const n2 = [...C4.join(`
 `)];
   for (const [E, a2] of n2.entries()) {
-    if (F4 += a2, d.has(a2)) {
+    if (F5 += a2, d.has(a2)) {
       const { groups: c3 } = new RegExp(`(?:\\${V}(?<code>\\d+)m|\\${_}(?<uri>.*)${y})`).exec(n2.slice(E).join("")) || { groups: {} };
       if (c3.code !== void 0) {
         const f3 = Number.parseFloat(c3.code);
@@ -3783,15 +3783,15 @@ var lD = (e3, u4, t2 = {}) => {
     }
     const o4 = ED.codes.get(Number(s2));
     n2[E + 1] === `
-` ? (i3 && (F4 += K("")), s2 && o4 && (F4 += z(o4))) : a2 === `
-` && (s2 && o4 && (F4 += z(s2)), i3 && (F4 += K(i3)));
+` ? (i3 && (F5 += K("")), s2 && o4 && (F5 += z(o4))) : a2 === `
+` && (s2 && o4 && (F5 += z(s2)), i3 && (F5 += K(i3)));
   }
-  return F4;
+  return F5;
 };
 function Y(e3, u4, t2) {
   return String(e3).normalize().replace(/\r\n/g, `
 `).split(`
-`).map((F4) => lD(F4, u4, t2)).join(`
+`).map((F5) => lD(F5, u4, t2)).join(`
 `);
 }
 var xD = ["up", "down", "left", "right", "space", "enter", "cancel"];
@@ -3804,9 +3804,9 @@ function $(e3, u4) {
 function BD(e3, u4) {
   if (e3 === u4) return;
   const t2 = e3.split(`
-`), F4 = u4.split(`
+`), F5 = u4.split(`
 `), s2 = [];
-  for (let i3 = 0; i3 < Math.max(t2.length, F4.length); i3++) t2[i3] !== F4[i3] && s2.push(i3);
+  for (let i3 = 0; i3 < Math.max(t2.length, F5.length); i3++) t2[i3] !== F5[i3] && s2.push(i3);
   return s2;
 }
 var AD = globalThis.process.platform.startsWith("win");
@@ -3818,13 +3818,13 @@ function m(e3, u4) {
   const t2 = e3;
   t2.isTTY && t2.setRawMode(u4);
 }
-function fD({ input: e3 = import_node_process.stdin, output: u4 = import_node_process.stdout, overwrite: t2 = true, hideCursor: F4 = true } = {}) {
+function fD({ input: e3 = import_node_process.stdin, output: u4 = import_node_process.stdout, overwrite: t2 = true, hideCursor: F5 = true } = {}) {
   const s2 = g.createInterface({ input: e3, output: u4, prompt: "", tabSize: 1 });
   g.emitKeypressEvents(e3, s2), e3.isTTY && e3.setRawMode(true);
-  const i3 = (D3, { name: C4, sequence: n2 }) => {
-    const E = String(D3);
+  const i3 = (D4, { name: C4, sequence: n2 }) => {
+    const E = String(D4);
     if ($([E, C4, n2], "cancel")) {
-      F4 && u4.write(import_sisteransi.cursor.show), process.exit(0);
+      F5 && u4.write(import_sisteransi.cursor.show), process.exit(0);
       return;
     }
     if (!t2) return;
@@ -3835,8 +3835,8 @@ function fD({ input: e3 = import_node_process.stdin, output: u4 = import_node_pr
       });
     });
   };
-  return F4 && u4.write(import_sisteransi.cursor.hide), e3.once("keypress", i3), () => {
-    e3.off("keypress", i3), F4 && u4.write(import_sisteransi.cursor.show), e3.isTTY && !AD && e3.setRawMode(false), s2.terminal = false, s2.close();
+  return F5 && u4.write(import_sisteransi.cursor.hide), e3.once("keypress", i3), () => {
+    e3.off("keypress", i3), F5 && u4.write(import_sisteransi.cursor.show), e3.isTTY && !AD && e3.setRawMode(false), s2.terminal = false, s2.close();
   };
 }
 var gD = Object.defineProperty;
@@ -3845,15 +3845,15 @@ var h = (e3, u4, t2) => (vD(e3, typeof u4 != "symbol" ? u4 + "" : u4, t2), t2);
 var x = class {
   constructor(u4, t2 = true) {
     h(this, "input"), h(this, "output"), h(this, "_abortSignal"), h(this, "rl"), h(this, "opts"), h(this, "_render"), h(this, "_track", false), h(this, "_prevFrame", ""), h(this, "_subscribers", /* @__PURE__ */ new Map()), h(this, "_cursor", 0), h(this, "state", "initial"), h(this, "error", ""), h(this, "value");
-    const { input: F4 = import_node_process.stdin, output: s2 = import_node_process.stdout, render: i3, signal: D3, ...C4 } = u4;
-    this.opts = C4, this.onKeypress = this.onKeypress.bind(this), this.close = this.close.bind(this), this.render = this.render.bind(this), this._render = i3.bind(this), this._track = t2, this._abortSignal = D3, this.input = F4, this.output = s2;
+    const { input: F5 = import_node_process.stdin, output: s2 = import_node_process.stdout, render: i3, signal: D4, ...C4 } = u4;
+    this.opts = C4, this.onKeypress = this.onKeypress.bind(this), this.close = this.close.bind(this), this.render = this.render.bind(this), this._render = i3.bind(this), this._track = t2, this._abortSignal = D4, this.input = F5, this.output = s2;
   }
   unsubscribe() {
     this._subscribers.clear();
   }
   setSubscriber(u4, t2) {
-    const F4 = this._subscribers.get(u4) ?? [];
-    F4.push(t2), this._subscribers.set(u4, F4);
+    const F5 = this._subscribers.get(u4) ?? [];
+    F5.push(t2), this._subscribers.set(u4, F5);
   }
   on(u4, t2) {
     this.setSubscriber(u4, { cb: t2 });
@@ -3862,8 +3862,8 @@ var x = class {
     this.setSubscriber(u4, { cb: t2, once: true });
   }
   emit(u4, ...t2) {
-    const F4 = this._subscribers.get(u4) ?? [], s2 = [];
-    for (const i3 of F4) i3.cb(...t2), i3.once && s2.push(() => F4.splice(F4.indexOf(i3), 1));
+    const F5 = this._subscribers.get(u4) ?? [], s2 = [];
+    for (const i3 of F5) i3.cb(...t2), i3.once && s2.push(() => F5.splice(F5.indexOf(i3), 1));
     for (const i3 of s2) i3();
   }
   prompt() {
@@ -3874,10 +3874,10 @@ var x = class {
           this.state = "cancel", this.close();
         }, { once: true });
       }
-      const F4 = new import_node_stream.Writable();
-      F4._write = (s2, i3, D3) => {
-        this._track && (this.value = this.rl?.line.replace(/\t/g, ""), this._cursor = this.rl?.cursor ?? 0, this.emit("value", this.value)), D3();
-      }, this.input.pipe(F4), this.rl = import_node_readline.default.createInterface({ input: this.input, output: F4, tabSize: 2, prompt: "", escapeCodeTimeout: 50, terminal: true }), import_node_readline.default.emitKeypressEvents(this.input, this.rl), this.rl.prompt(), this.opts.initialValue !== void 0 && this._track && this.rl.write(this.opts.initialValue), this.input.on("keypress", this.onKeypress), m(this.input, true), this.output.on("resize", this.render), this.render(), this.once("submit", () => {
+      const F5 = new import_node_stream.Writable();
+      F5._write = (s2, i3, D4) => {
+        this._track && (this.value = this.rl?.line.replace(/\t/g, ""), this._cursor = this.rl?.cursor ?? 0, this.emit("value", this.value)), D4();
+      }, this.input.pipe(F5), this.rl = import_node_readline.default.createInterface({ input: this.input, output: F5, tabSize: 2, prompt: "", escapeCodeTimeout: 50, terminal: true }), import_node_readline.default.emitKeypressEvents(this.input, this.rl), this.rl.prompt(), this.opts.initialValue !== void 0 && this._track && this.rl.write(this.opts.initialValue), this.input.on("keypress", this.onKeypress), m(this.input, true), this.output.on("resize", this.render), this.render(), this.once("submit", () => {
         this.output.write(import_sisteransi.cursor.show), this.output.off("resize", this.render), m(this.input, false), u4(this.value);
       }), this.once("cancel", () => {
         this.output.write(import_sisteransi.cursor.show), this.output.off("resize", this.render), m(this.input, false), u4(S);
@@ -3887,8 +3887,8 @@ var x = class {
   onKeypress(u4, t2) {
     if (this.state === "error" && (this.state = "active"), t2?.name && (!this._track && B.aliases.has(t2.name) && this.emit("cursor", B.aliases.get(t2.name)), B.actions.has(t2.name) && this.emit("cursor", t2.name)), u4 && (u4.toLowerCase() === "y" || u4.toLowerCase() === "n") && this.emit("confirm", u4.toLowerCase() === "y"), u4 === "	" && this.opts.placeholder && (this.value || (this.rl?.write(this.opts.placeholder), this.emit("value", this.opts.placeholder))), u4 && this.emit("key", u4.toLowerCase()), t2?.name === "return") {
       if (this.opts.validate) {
-        const F4 = this.opts.validate(this.value);
-        F4 && (this.error = F4 instanceof Error ? F4.message : F4, this.state = "error", this.rl?.write(this.value));
+        const F5 = this.opts.validate(this.value);
+        F5 && (this.error = F5 instanceof Error ? F5.message : F5, this.state = "error", this.rl?.write(this.value));
       }
       this.state !== "error" && (this.state = "submit");
     }
@@ -3910,18 +3910,18 @@ var x = class {
       else {
         const t2 = BD(this._prevFrame, u4);
         if (this.restoreCursor(), t2 && t2?.length === 1) {
-          const F4 = t2[0];
-          this.output.write(import_sisteransi.cursor.move(0, F4)), this.output.write(import_sisteransi.erase.lines(1));
+          const F5 = t2[0];
+          this.output.write(import_sisteransi.cursor.move(0, F5)), this.output.write(import_sisteransi.erase.lines(1));
           const s2 = u4.split(`
 `);
-          this.output.write(s2[F4]), this._prevFrame = u4, this.output.write(import_sisteransi.cursor.move(0, s2.length - F4 - 1));
+          this.output.write(s2[F5]), this._prevFrame = u4, this.output.write(import_sisteransi.cursor.move(0, s2.length - F5 - 1));
           return;
         }
         if (t2 && t2?.length > 1) {
-          const F4 = t2[0];
-          this.output.write(import_sisteransi.cursor.move(0, F4)), this.output.write(import_sisteransi.erase.down());
+          const F5 = t2[0];
+          this.output.write(import_sisteransi.cursor.move(0, F5)), this.output.write(import_sisteransi.erase.down());
           const s2 = u4.split(`
-`).slice(F4);
+`).slice(F5);
           this.output.write(s2.join(`
 `)), this._prevFrame = u4;
           return;
@@ -3955,8 +3955,8 @@ var RD = class extends x {
   get valueWithCursor() {
     if (this.state === "submit") return this.value;
     if (this.cursor >= this.value.length) return `${this.value}\u2588`;
-    const u4 = this.value.slice(0, this.cursor), [t2, ...F4] = this.value.slice(this.cursor);
-    return `${u4}${import_picocolors.default.inverse(t2)}${F4.join("")}`;
+    const u4 = this.value.slice(0, this.cursor), [t2, ...F5] = this.value.slice(this.cursor);
+    return `${u4}${import_picocolors.default.inverse(t2)}${F5.join("")}`;
   }
   get cursor() {
     return this._cursor;
@@ -4067,12 +4067,12 @@ var Y2 = ({ indicator: t2 = "dots" } = {}) => {
   let s2, c3, a2 = false, l3 = "", $2, g4 = performance.now();
   const p2 = (m3) => {
     const h3 = m3 > 1 ? "Something went wrong" : "Canceled";
-    a2 && N4(h3, m3);
+    a2 && N5(h3, m3);
   }, v3 = () => p2(2), f3 = () => p2(1), j2 = () => {
     process.on("uncaughtExceptionMonitor", v3), process.on("unhandledRejection", v3), process.on("SIGINT", f3), process.on("SIGTERM", f3), process.on("exit", p2);
   }, E = () => {
     process.removeListener("uncaughtExceptionMonitor", v3), process.removeListener("unhandledRejection", v3), process.removeListener("SIGINT", f3), process.removeListener("SIGTERM", f3), process.removeListener("exit", p2);
-  }, B3 = () => {
+  }, B4 = () => {
     if ($2 === void 0) return;
     i3 && process.stdout.write(`
 `);
@@ -4088,7 +4088,7 @@ var Y2 = ({ indicator: t2 = "dots" } = {}) => {
     let h3 = 0, w3 = 0;
     j2(), c3 = setInterval(() => {
       if (i3 && l3 === $2) return;
-      B3(), $2 = l3;
+      B4(), $2 = l3;
       const I4 = import_picocolors2.default.magenta(n2[h3]);
       if (i3) process.stdout.write(`${I4}  ${l3}...`);
       else if (t2 === "timer") process.stdout.write(`${I4}  ${l3} ${O4(g4)}`);
@@ -4098,14 +4098,14 @@ var Y2 = ({ indicator: t2 = "dots" } = {}) => {
       }
       h3 = h3 + 1 < n2.length ? h3 + 1 : 0, w3 = w3 < n2.length ? w3 + 0.125 : 0;
     }, r4);
-  }, N4 = (m3 = "", h3 = 0) => {
-    a2 = false, clearInterval(c3), B3();
+  }, N5 = (m3 = "", h3 = 0) => {
+    a2 = false, clearInterval(c3), B4();
     const w3 = h3 === 0 ? import_picocolors2.default.green(C) : h3 === 1 ? import_picocolors2.default.red(L2) : import_picocolors2.default.red(W2);
     l3 = R4(m3 ?? l3), t2 === "timer" ? process.stdout.write(`${w3}  ${l3} ${O4(g4)}
 `) : process.stdout.write(`${w3}  ${l3}
 `), E(), s2();
   };
-  return { start: H, stop: N4, message: (m3 = "") => {
+  return { start: H, stop: N5, message: (m3 = "") => {
     l3 = R4(m3 ?? l3);
   } };
 };
@@ -4936,8 +4936,8 @@ var o3 = new Proxy(r3, { get(e3, s2) {
   const E = i();
   return s2 in E || s2 in r3;
 }, set(e3, s2, E) {
-  const B3 = i(true);
-  return B3[s2] = E, true;
+  const B4 = i(true);
+  return B4[s2] = E, true;
 }, deleteProperty(e3, s2) {
   if (!s2) return false;
   const E = i(true);
@@ -5306,10 +5306,1418 @@ var import_promises = require("node:fs/promises");
 var import_node_fs = require("node:fs");
 var import_node_path2 = require("node:path");
 
+// ../../node_modules/.pnpm/@noble+hashes@2.4.0/node_modules/@noble/hashes/utils.js
+function isBytes(a2) {
+  return a2 instanceof Uint8Array || ArrayBuffer.isView(a2) && a2.constructor.name === "Uint8Array" && "BYTES_PER_ELEMENT" in a2 && a2.BYTES_PER_ELEMENT === 1;
+}
+var atitle = (title) => title ? `"${title}" ` : "";
+function anumber(n2, title = "") {
+  if (typeof n2 !== "number")
+    throw new TypeError(atitle(title) + "expected number, got " + typeof n2);
+  if (!Number.isSafeInteger(n2) || n2 < 0)
+    throw new RangeError(atitle(title) + "expected integer >= 0, got " + n2);
+  return n2;
+}
+function abool(value, title = "") {
+  if (typeof value !== "boolean")
+    throw new TypeError(atitle(title) + "expected boolean, got type=" + typeof value);
+  return value;
+}
+function abytes(value, length, title = "") {
+  if (isBytes(value) && (length === void 0 || value.length === length))
+    return value;
+  if (length !== void 0)
+    anumber(length, "length");
+  const bytes = isBytes(value);
+  const ofLen = length !== void 0 ? ` of length ${length}` : "";
+  const got = bytes ? `length=${value.length}` : `type=${typeof value}`;
+  const message = atitle(title) + "expected Uint8Array" + ofLen + ", got " + got;
+  if (!bytes)
+    throw new TypeError(message);
+  throw new RangeError(message);
+}
+function ahash(h3) {
+  if (typeof h3 !== "function" || typeof h3.create !== "function")
+    throw new TypeError("expected hash wrapped by utils.createHasher");
+  anumber(h3.outputLen);
+  anumber(h3.blockLen);
+  if (h3.outputLen < 1 || h3.blockLen < 1)
+    throw new Error("hash blockLen / outputLen must be >= 1");
+}
+var aobject = (value, label) => {
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    throw new TypeError((label === "object" ? "" : `"${label}" `) + "expected object, got type=" + typeof value);
+};
+var aopts = (value, label) => {
+  aobject(value, label);
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null)
+    throw new TypeError(`"${label}" expected plain object`);
+  if (Object.hasOwn(value, "__proto__"))
+    throw new TypeError(`"${label}.__proto__" is not allowed`);
+};
+function aexists(instance, checkFinished = true) {
+  if (instance.destroyed)
+    throw new Error("hash was destroyed");
+  if (checkFinished && instance.finished)
+    throw new Error("digest() was already called");
+}
+function aoutput(out, instance) {
+  abytes(out, void 0, "output");
+  const min = instance.outputLen;
+  if (!(out.length >= min)) {
+    throw new RangeError('"output" expected length >= ' + min);
+  }
+}
+function u32(arr) {
+  return new Uint32Array(arr.buffer, arr.byteOffset, Math.floor(arr.byteLength / 4));
+}
+function clean(...arrays) {
+  for (let i3 = 0; i3 < arrays.length; i3++) {
+    arrays[i3].fill(0);
+  }
+}
+var isLE = /* @__PURE__ */ (() => new Uint8Array(new Uint32Array([287454020]).buffer)[0] === 68)();
+function byteSwap(word) {
+  return word << 24 & 4278190080 | word << 8 & 16711680 | word >>> 8 & 65280 | word >>> 24 & 255;
+}
+function byteSwap32(arr) {
+  for (let i3 = 0; i3 < arr.length; i3++) {
+    arr[i3] = byteSwap(arr[i3]);
+  }
+  return arr;
+}
+var swap32IfBE = isLE ? (u4) => u4 : byteSwap32;
+var hasHexBuiltin = /* @__PURE__ */ (() => (
+  // @ts-ignore
+  typeof Uint8Array.from([]).toHex === "function" && typeof Uint8Array.fromHex === "function"
+))();
+var hexes = /* @__PURE__ */ Array.from({ length: 256 }, (_5, i3) => i3.toString(16).padStart(2, "0"));
+function bytesToHex(bytes) {
+  abytes(bytes);
+  if (hasHexBuiltin)
+    return bytes.toHex();
+  let hex = "";
+  for (let i3 = 0; i3 < bytes.length; i3++) {
+    hex += hexes[bytes[i3]];
+  }
+  return hex;
+}
+function concatBytes(...arrays) {
+  let sum = 0;
+  for (let i3 = 0; i3 < arrays.length; i3++) {
+    const a2 = arrays[i3];
+    abytes(a2);
+    sum += a2.length;
+  }
+  const res = new Uint8Array(sum);
+  for (let i3 = 0, pad = 0; i3 < arrays.length; i3++) {
+    const a2 = arrays[i3];
+    res.set(a2, pad);
+    pad += a2.length;
+  }
+  return res;
+}
+function checkOpts(defaults, opts, title = "opts") {
+  aopts(defaults, "defaults");
+  if (opts !== void 0)
+    aopts(opts, title);
+  const merged = Object.assign(/* @__PURE__ */ Object.create(null), defaults, opts);
+  return merged;
+}
+function createHasher(hashCons, info = {}) {
+  if (typeof hashCons !== "function")
+    throw new TypeError('"hashCons" expected function, got type=' + typeof hashCons);
+  info = checkOpts({}, info, "info");
+  const hashC = (msg, opts) => hashCons(opts).update(msg).digest();
+  const tmp = hashCons(void 0);
+  hashC.outputLen = tmp.outputLen;
+  hashC.blockLen = tmp.blockLen;
+  hashC.canXOF = tmp.canXOF;
+  hashC.create = (opts) => hashCons(opts);
+  Object.assign(hashC, info);
+  return Object.freeze(hashC);
+}
+function randomBytes(bytesLength = 32) {
+  anumber(bytesLength, "bytesLength");
+  const cr = typeof globalThis === "object" ? globalThis.crypto : null;
+  if (typeof cr?.getRandomValues !== "function")
+    throw new Error("crypto.getRandomValues must be defined");
+  if (bytesLength > 65536)
+    throw new RangeError(`"bytesLength" expected <= 65536, got ${bytesLength}`);
+  return cr.getRandomValues(new Uint8Array(bytesLength));
+}
+var oidNist = (suffix) => ({
+  // Current NIST hashAlgs suffixes used here fit in one DER subidentifier octet.
+  // Larger suffix values would need base-128 OID encoding and a different length byte.
+  oid: Uint8Array.from([6, 9, 96, 134, 72, 1, 101, 3, 4, 2, suffix])
+});
+
+// ../../node_modules/.pnpm/@noble+curves@2.4.0/node_modules/@noble/curves/utils.js
+function aobject2(value, title = "object") {
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    throw new TypeError(title === "object" ? "expected valid options object" : `"${title}" expected object, got type=${typeof value}`);
+  return value;
+}
+var atitle2 = (title) => title ? `"${title}" ` : "";
+function abool2(value, title = "") {
+  if (typeof value !== "boolean")
+    throw new TypeError(atitle2(title) + "expected boolean, got type=" + typeof value);
+  return value;
+}
+function validateObject(object, fields = {}, optFields = {}, title = "object") {
+  aobject2(object, title);
+  aobject2(fields, "fields");
+  aobject2(optFields, "optFields");
+  function checkField(fieldName, expectedType, isOpt) {
+    const label = title === "object" ? `param "${String(fieldName)}"` : `"${title}.${String(fieldName)}"`;
+    const val = object[fieldName];
+    if (!Object.hasOwn(object, fieldName) && (isOpt ? val !== void 0 : expectedType !== "function")) {
+      throw new TypeError(`${label} is invalid: expected own property`);
+    }
+    if (isOpt && val === void 0)
+      return;
+    const current = typeof val;
+    if (current !== expectedType || val === null)
+      throw new TypeError(`${label} is invalid: expected ${expectedType}, got ${current}`);
+  }
+  const iter = (f3, isOpt) => Object.entries(f3).forEach(([k4, v3]) => checkField(k4, v3, isOpt));
+  iter(fields, false);
+  iter(optFields, true);
+}
+
+// ../../node_modules/.pnpm/@noble+hashes@2.4.0/node_modules/@noble/hashes/_u64.js
+var U32_MASK64 = /* @__PURE__ */ (() => BigInt(2 ** 32 - 1))();
+var _32n = /* @__PURE__ */ BigInt(32);
+function fromBig(n2, le3 = false) {
+  if (le3)
+    return { h: Number(n2 & U32_MASK64), l: Number(n2 >> _32n & U32_MASK64) };
+  return { h: Number(n2 >> _32n & U32_MASK64) | 0, l: Number(n2 & U32_MASK64) | 0 };
+}
+function split(lst, le3 = false) {
+  const len = lst.length;
+  let Ah = new Uint32Array(len);
+  let Al = new Uint32Array(len);
+  for (let i3 = 0; i3 < len; i3++) {
+    const { h: h3, l: l3 } = fromBig(lst[i3], le3);
+    [Ah[i3], Al[i3]] = [h3, l3];
+  }
+  return [Ah, Al];
+}
+
+// ../../node_modules/.pnpm/@noble+hashes@2.4.0/node_modules/@noble/hashes/sha3.js
+var _0n = BigInt(0);
+var _1n = BigInt(1);
+var _2n = BigInt(2);
+var _7n = BigInt(7);
+var _256n = BigInt(256);
+var _0x71n = BigInt(113);
+var SHA3_PI = [];
+var SHA3_ROTL = [];
+var _SHA3_IOTA = [];
+for (let round = 0, R4 = _1n, x4 = 1, y5 = 0; round < 24; round++) {
+  [x4, y5] = [y5, (2 * x4 + 3 * y5) % 5];
+  SHA3_PI.push(2 * (5 * y5 + x4));
+  SHA3_ROTL.push((round + 1) * (round + 2) / 2 % 64);
+  let t2 = _0n;
+  for (let j2 = 0; j2 < 7; j2++) {
+    R4 = (R4 << _1n ^ (R4 >> _7n) * _0x71n) % _256n;
+    if (R4 & _2n)
+      t2 ^= _1n << (_1n << BigInt(j2)) - _1n;
+  }
+  _SHA3_IOTA.push(t2);
+}
+var IOTAS = split(_SHA3_IOTA, true);
+var SHA3_IOTA_H = IOTAS[0];
+var SHA3_IOTA_L = IOTAS[1];
+var rotlSH = (h3, l3, s2) => h3 << s2 | l3 >>> 32 - s2;
+var rotlSL = (h3, l3, s2) => l3 << s2 | h3 >>> 32 - s2;
+var rotlBH = (h3, l3, s2) => l3 << s2 - 32 | h3 >>> 64 - s2;
+var rotlBL = (h3, l3, s2) => h3 << s2 - 32 | l3 >>> 64 - s2;
+var rotlH = (h3, l3, s2) => s2 > 32 ? rotlBH(h3, l3, s2) : rotlSH(h3, l3, s2);
+var rotlL = (h3, l3, s2) => s2 > 32 ? rotlBL(h3, l3, s2) : rotlSL(h3, l3, s2);
+var B3 = new Uint32Array(5 * 2);
+function keccakP(s2, rounds = 24) {
+  if (!(s2 instanceof Uint32Array))
+    throw new TypeError('"s" expected Uint32Array(50), got type=' + typeof s2);
+  if (s2.length !== 50)
+    throw new RangeError('"s" expected Uint32Array(50), got length=' + s2.length);
+  anumber(rounds, "rounds");
+  if (rounds < 1 || rounds > 24)
+    throw new Error('"rounds" expected integer 1..24');
+  for (let round = 24 - rounds; round < 24; round++) {
+    for (let x4 = 0; x4 < 10; x4++)
+      B3[x4] = s2[x4] ^ s2[x4 + 10] ^ s2[x4 + 20] ^ s2[x4 + 30] ^ s2[x4 + 40];
+    for (let x4 = 0; x4 < 10; x4 += 2) {
+      const idx1 = (x4 + 8) % 10;
+      const idx0 = (x4 + 2) % 10;
+      const B0 = B3[idx0];
+      const B1 = B3[idx0 + 1];
+      const Th = rotlH(B0, B1, 1) ^ B3[idx1];
+      const Tl = rotlL(B0, B1, 1) ^ B3[idx1 + 1];
+      for (let y5 = 0; y5 < 50; y5 += 10) {
+        s2[x4 + y5] ^= Th;
+        s2[x4 + y5 + 1] ^= Tl;
+      }
+    }
+    let curH = s2[2];
+    let curL = s2[3];
+    for (let t2 = 0; t2 < 24; t2++) {
+      const shift = SHA3_ROTL[t2];
+      const Th = rotlH(curH, curL, shift);
+      const Tl = rotlL(curH, curL, shift);
+      const PI = SHA3_PI[t2];
+      curH = s2[PI];
+      curL = s2[PI + 1];
+      s2[PI] = Th;
+      s2[PI + 1] = Tl;
+    }
+    for (let y5 = 0; y5 < 50; y5 += 10) {
+      const b0 = s2[y5], b1 = s2[y5 + 1], b22 = s2[y5 + 2], b32 = s2[y5 + 3];
+      s2[y5] ^= ~s2[y5 + 2] & s2[y5 + 4];
+      s2[y5 + 1] ^= ~s2[y5 + 3] & s2[y5 + 5];
+      s2[y5 + 2] ^= ~s2[y5 + 4] & s2[y5 + 6];
+      s2[y5 + 3] ^= ~s2[y5 + 5] & s2[y5 + 7];
+      s2[y5 + 4] ^= ~s2[y5 + 6] & s2[y5 + 8];
+      s2[y5 + 5] ^= ~s2[y5 + 7] & s2[y5 + 9];
+      s2[y5 + 6] ^= ~s2[y5 + 8] & b0;
+      s2[y5 + 7] ^= ~s2[y5 + 9] & b1;
+      s2[y5 + 8] ^= ~b0 & b22;
+      s2[y5 + 9] ^= ~b1 & b32;
+    }
+    s2[0] ^= SHA3_IOTA_H[round];
+    s2[1] ^= SHA3_IOTA_L[round];
+  }
+  clean(B3);
+}
+var Keccak = class _Keccak {
+  state;
+  pos = 0;
+  posOut = 0;
+  finished = false;
+  state32;
+  destroyed = false;
+  blockLen;
+  suffix;
+  outputLen;
+  canXOF;
+  enableXOF = false;
+  rounds;
+  // NOTE: we accept arguments in bytes instead of bits here.
+  constructor(blockLen, suffix, outputLen, enableXOF = false, rounds = 24) {
+    anumber(blockLen, "blockLen");
+    anumber(suffix, "suffix");
+    anumber(rounds, "rounds");
+    abool(enableXOF, "enableXOF");
+    this.blockLen = blockLen;
+    this.suffix = suffix;
+    this.outputLen = outputLen;
+    this.enableXOF = enableXOF;
+    this.canXOF = enableXOF;
+    this.rounds = rounds;
+    anumber(outputLen, "outputLen");
+    if (!(0 < blockLen && blockLen < 200))
+      throw new Error('"blockLen" must be 1..199');
+    this.state = new Uint8Array(200);
+    this.state32 = u32(this.state);
+  }
+  clone() {
+    return this._cloneInto();
+  }
+  keccak() {
+    swap32IfBE(this.state32);
+    keccakP(this.state32, this.rounds);
+    swap32IfBE(this.state32);
+    this.posOut = 0;
+    this.pos = 0;
+  }
+  update(data) {
+    aexists(this);
+    abytes(data);
+    const { blockLen, state, state32 } = this;
+    const len = data.length;
+    const canUseU32 = blockLen % 4 === 0 && data.byteOffset % 4 === 0;
+    const blockLen32 = blockLen / 4;
+    const data32 = canUseU32 && len >= blockLen ? u32(data) : void 0;
+    for (let pos = 0; pos < len; ) {
+      if (data32 !== void 0 && this.pos === 0 && pos % 4 === 0 && len - pos >= blockLen) {
+        for (let i3 = 0, o4 = pos / 4; i3 < blockLen32; i3++)
+          state32[i3] ^= data32[o4 + i3];
+        pos += blockLen;
+        this.pos = blockLen;
+        this.keccak();
+        continue;
+      }
+      const take = Math.min(blockLen - this.pos, len - pos);
+      for (let i3 = 0; i3 < take; i3++)
+        state[this.pos++] ^= data[pos++];
+      if (this.pos === blockLen)
+        this.keccak();
+    }
+    return this;
+  }
+  finish() {
+    if (this.finished)
+      return;
+    this.finished = true;
+    const { state, suffix, pos, blockLen } = this;
+    state[pos] ^= suffix;
+    if ((suffix & 128) !== 0 && pos === blockLen - 1)
+      this.keccak();
+    state[blockLen - 1] ^= 128;
+    this.keccak();
+  }
+  writeInto(out) {
+    aexists(this, false);
+    abytes(out);
+    this.finish();
+    const bufferOut = this.state;
+    const { blockLen } = this;
+    for (let pos = 0, len = out.length; pos < len; ) {
+      if (this.posOut >= blockLen)
+        this.keccak();
+      const take = Math.min(blockLen - this.posOut, len - pos);
+      out.set(bufferOut.subarray(this.posOut, this.posOut + take), pos);
+      this.posOut += take;
+      pos += take;
+    }
+    return out;
+  }
+  xofInto(out) {
+    if (!this.enableXOF)
+      throw new Error("XOF is not enabled");
+    return this.writeInto(out);
+  }
+  xof(bytes) {
+    anumber(bytes);
+    return this.xofInto(new Uint8Array(bytes));
+  }
+  digestInto(out) {
+    aoutput(out, this);
+    if (this.finished)
+      throw new Error("digest() was already called");
+    this.writeInto(out.length === this.outputLen ? out : out.subarray(0, this.outputLen));
+    this.destroy();
+  }
+  digest() {
+    const out = new Uint8Array(this.outputLen);
+    this.digestInto(out);
+    return out;
+  }
+  destroy() {
+    this.destroyed = true;
+    clean(this.state);
+  }
+  _cloneInto(to) {
+    const { blockLen, suffix, outputLen, rounds, enableXOF } = this;
+    to ||= new _Keccak(blockLen, suffix, outputLen, enableXOF, rounds);
+    to.blockLen = blockLen;
+    to.state32.set(this.state32);
+    to.pos = this.pos;
+    to.posOut = this.posOut;
+    to.finished = this.finished;
+    to.rounds = rounds;
+    to.suffix = suffix;
+    to.outputLen = outputLen;
+    to.enableXOF = enableXOF;
+    to.canXOF = this.canXOF;
+    to.destroyed = this.destroyed;
+    return to;
+  }
+};
+var genShake = (suffix, blockLen, outputLen, info = {}) => createHasher((opts = {}) => {
+  opts = checkOpts({}, opts);
+  return new Keccak(blockLen, suffix, opts.dkLen === void 0 ? outputLen : opts.dkLen, true);
+}, info);
+var shake128 = /* @__PURE__ */ genShake(31, 168, 16, /* @__PURE__ */ oidNist(11));
+var shake256 = /* @__PURE__ */ genShake(31, 136, 32, /* @__PURE__ */ oidNist(12));
+
+// ../../node_modules/.pnpm/@noble+curves@2.4.0/node_modules/@noble/curves/abstract/fft.js
+function checkU32(n2, title = "n") {
+  if (typeof n2 !== "number")
+    throw new TypeError(`wrong u32 integer "${title}": expected number, got type=${typeof n2}`);
+  if (!Number.isSafeInteger(n2) || n2 < 0 || n2 > 4294967295)
+    throw new RangeError(`wrong u32 integer "${title}": expected 0..4294967295, got ${n2}`);
+  return n2;
+}
+function isPowerOfTwo(x4) {
+  checkU32(x4, "x");
+  return (x4 & x4 - 1) === 0 && x4 !== 0;
+}
+function reverseBits(n2, bits) {
+  checkU32(n2);
+  if (typeof bits !== "number")
+    throw new TypeError('"bits" expected number, got type=' + typeof bits);
+  if (!Number.isSafeInteger(bits) || bits < 0 || bits > 32)
+    throw new Error(`expected integer 0 <= bits <= 32, got ${bits}`);
+  let reversed = 0;
+  for (let i3 = 0; i3 < bits; i3++, n2 >>>= 1)
+    reversed = reversed << 1 | n2 & 1;
+  return reversed >>> 0;
+}
+function log2(n2) {
+  checkU32(n2);
+  return 31 - Math.clz32(n2);
+}
+function bitReversalInplace(values) {
+  if (!values || typeof values !== "object" || typeof values.length !== "number")
+    throw new TypeError('"values" expected array-like, got type=' + typeof values);
+  const n2 = values.length;
+  if (!isPowerOfTwo(n2))
+    throw new Error("expected positive power-of-two length, got " + n2);
+  const bits = log2(n2);
+  for (let i3 = 0; i3 < n2; i3++) {
+    const j2 = reverseBits(i3, bits);
+    if (i3 < j2) {
+      const tmp = values[i3];
+      values[i3] = values[j2];
+      values[j2] = tmp;
+    }
+  }
+  return values;
+}
+var FFTCore = (F5, coreOpts) => {
+  validateObject(coreOpts, { N: "number", roots: "object", dit: "boolean" }, { invertButterflies: "boolean", skipStages: "number", brp: "boolean" }, "coreOpts");
+  const { N: N5, roots, dit, invertButterflies = false, skipStages = 0, brp = true } = coreOpts;
+  checkU32(N5, "coreOpts.N");
+  const bits = log2(N5);
+  if (!isPowerOfTwo(N5))
+    throw new Error("FFT: Polynomial size should be power of two");
+  checkU32(skipStages, "coreOpts.skipStages");
+  const maxSkipStages = bits === 0 ? 0 : bits - 1;
+  if (skipStages > maxSkipStages)
+    throw new Error(`FFT: wrong skipStages: expected 0 <= skipStages <= ${maxSkipStages}`);
+  if (roots.length !== N5)
+    throw new Error(`FFT: wrong roots length: expected ${N5}, got ${roots.length}`);
+  const isDit = dit !== invertButterflies;
+  return (values) => {
+    if (values.length !== N5)
+      throw new Error("FFT: wrong Polynomial length");
+    if (dit && brp)
+      bitReversalInplace(values);
+    for (let i3 = 0, g4 = 1; i3 < bits - skipStages; i3++) {
+      const s2 = dit ? i3 + 1 + skipStages : bits - i3;
+      const m3 = 1 << s2;
+      const m22 = m3 >> 1;
+      const stride = N5 >> s2;
+      for (let k4 = 0; k4 < N5; k4 += m3) {
+        for (let j2 = 0, grp = g4++; j2 < m22; j2++) {
+          const rootPos = invertButterflies ? dit ? N5 - grp : grp : j2 * stride;
+          const i0 = k4 + j2;
+          const i1 = k4 + j2 + m22;
+          const omega = roots[rootPos];
+          const b4 = values[i1];
+          const a2 = values[i0];
+          if (isDit) {
+            const t2 = F5.mul(b4, omega);
+            values[i0] = F5.add(a2, t2);
+            values[i1] = F5.sub(a2, t2);
+          } else if (invertButterflies) {
+            values[i0] = F5.add(b4, a2);
+            values[i1] = F5.mul(F5.sub(b4, a2), omega);
+          } else {
+            values[i0] = F5.add(a2, b4);
+            values[i1] = F5.mul(F5.sub(a2, b4), omega);
+          }
+        }
+      }
+    }
+    if (!dit && brp)
+      bitReversalInplace(values);
+    return values;
+  };
+};
+
+// ../../node_modules/.pnpm/@noble+post-quantum@0.7.1/node_modules/@noble/post-quantum/utils.js
+var abytesDoc = abytes;
+var randomBytes2 = randomBytes;
+function aarray2(item, title, inner = () => {
+}) {
+  if (!Array.isArray(item))
+    throw new TypeError(`"${title}" expected array, got type=${typeof item}`);
+  for (let i3 = 0; i3 < item.length; i3++)
+    inner(item[i3], `${title}[${i3}]`);
+  return item;
+}
+function aobject3(value, title = "object") {
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    throw new TypeError(title === "object" ? "expected valid options object" : `"${title}" expected object, got type=${typeof value}`);
+  return value;
+}
+function equalBytes(a2, b4) {
+  a2 = abytes(a2);
+  b4 = abytes(b4);
+  if (a2.length !== b4.length)
+    return false;
+  let diff = 0;
+  for (let i3 = 0; i3 < a2.length; i3++)
+    diff |= a2[i3] ^ b4[i3];
+  return diff === 0;
+}
+function validateOpts(opts) {
+  if (isBytes(opts))
+    throw new TypeError('"opts" expected object, got Uint8Array');
+  aobject3(opts, "opts");
+  const proto = Object.getPrototypeOf(opts);
+  if (proto !== null && proto !== Object.prototype)
+    throw new TypeError('"opts" expected a plain object');
+}
+var VER_OPT_KEYS = /* @__PURE__ */ Object.freeze([
+  "context"
+]);
+var SIG_OPT_KEYS = /* @__PURE__ */ Object.freeze([
+  "context",
+  "extraEntropy"
+]);
+function checkOptKeys(opts, allowed) {
+  validateOpts(opts);
+  const normalized = Object.assign(/* @__PURE__ */ Object.create(null), opts);
+  for (const [k4, v3] of Object.entries(normalized)) {
+    if (v3 === void 0)
+      continue;
+    if (!allowed.includes(k4))
+      throw new TypeError('unexpected option "' + String(k4) + '"; expected one of: ' + allowed.join(", "));
+  }
+  return Object.freeze(normalized);
+}
+function validateVerOpts(opts, allowed = VER_OPT_KEYS) {
+  const normalized = checkOptKeys(opts, allowed);
+  if (normalized.context !== void 0)
+    abytes(normalized.context, void 0, "opts.context");
+  return normalized;
+}
+function validateSigOpts(opts, allowed = SIG_OPT_KEYS) {
+  const normalized = checkOptKeys(opts, allowed);
+  if (normalized.context !== void 0)
+    abytes(normalized.context, void 0, "opts.context");
+  if (normalized.extraEntropy !== false && normalized.extraEntropy !== void 0)
+    abytes(normalized.extraEntropy, void 0, "opts.extraEntropy");
+  return normalized;
+}
+function splitCoder(label, ...lengths) {
+  const getLength = (c3) => typeof c3 === "number" ? c3 : c3.bytesLen;
+  const bytesLen = lengths.reduce((sum, a2) => sum + getLength(a2), 0);
+  return {
+    bytesLen,
+    encode: (bufs) => {
+      const res = new Uint8Array(bytesLen);
+      for (let i3 = 0, pos = 0; i3 < lengths.length; i3++) {
+        const c3 = lengths[i3];
+        const l3 = getLength(c3);
+        const b4 = typeof c3 === "number" ? bufs[i3] : c3.encode(bufs[i3]);
+        abytes(b4, l3, label);
+        res.set(b4, pos);
+        if (typeof c3 !== "number")
+          b4.fill(0);
+        pos += l3;
+      }
+      return res;
+    },
+    decode: (buf) => {
+      abytes(buf, bytesLen, label);
+      const res = [];
+      for (const c3 of lengths) {
+        const l3 = getLength(c3);
+        const b4 = buf.subarray(0, l3);
+        res.push(typeof c3 === "number" ? b4 : c3.decode(b4));
+        buf = buf.subarray(l3);
+      }
+      return res;
+    }
+  };
+}
+function vecCoder(c3, vecLen) {
+  const coder = c3;
+  const bytesLen = vecLen * coder.bytesLen;
+  return {
+    bytesLen,
+    encode: (u4) => {
+      const uArr = aarray2(u4, "u");
+      if (uArr.length !== vecLen)
+        throw new RangeError(`vecCoder.encode: wrong length=${uArr.length}. Expected: ${vecLen}`);
+      const res = new Uint8Array(bytesLen);
+      for (let i3 = 0, pos = 0; i3 < uArr.length; i3++) {
+        const b4 = coder.encode(uArr[i3]);
+        res.set(b4, pos);
+        b4.fill(0);
+        pos += b4.length;
+      }
+      return res;
+    },
+    decode: (a2) => {
+      abytes(a2, bytesLen);
+      const r4 = [];
+      for (let i3 = 0; i3 < a2.length; i3 += coder.bytesLen)
+        r4.push(coder.decode(a2.subarray(i3, i3 + coder.bytesLen)));
+      return r4;
+    }
+  };
+}
+function cleanBytes(...list) {
+  for (const t2 of list) {
+    if (Array.isArray(t2))
+      for (const b4 of t2)
+        b4.fill(0);
+    else
+      t2.fill(0);
+  }
+}
+function getMask(bits) {
+  anumber(bits, "bits");
+  if (bits > 32)
+    throw new RangeError('"bits" expected <= 32, got ' + bits);
+  return bits === 32 ? 4294967295 : ~(-1 << bits) >>> 0;
+}
+var EMPTY = /* @__PURE__ */ Uint8Array.of();
+function getMessage(msg, ctx = EMPTY) {
+  abytes(msg, void 0, "msg");
+  abytes(ctx, void 0, "ctx");
+  if (ctx.length > 255)
+    throw new RangeError("context should be 255 bytes or less");
+  return concatBytes(new Uint8Array([0, ctx.length]), ctx, msg);
+}
+var oidNistP = /* @__PURE__ */ Uint8Array.from([6, 9, 96, 134, 72, 1, 101, 3, 4, 2]);
+var XOF_OID_OUTPUT_LEN = /* @__PURE__ */ (() => ({
+  "060960864801650304020b": 32,
+  // id-shake128, SHAKE128(M, 256)
+  "060960864801650304020c": 64
+  // id-shake256, SHAKE256(M, 512)
+}))();
+function checkHash(hash, requiredStrength = 0) {
+  if (typeof hash !== "function" || typeof hash.create !== "function")
+    throw new TypeError('"hash" expected hash function, got type=' + typeof hash);
+  ahash(hash);
+  anumber(requiredStrength, "requiredStrength");
+  const oid = hash.oid;
+  abytes(oid, void 0, "hash.oid");
+  if (!equalBytes(oid.subarray(0, 10), oidNistP))
+    throw new Error('"hash.oid" is invalid: expected NIST hash');
+  const xofLen = XOF_OID_OUTPUT_LEN[bytesToHex(oid)];
+  if (xofLen !== void 0 && hash.outputLen !== xofLen) {
+    throw new Error("Pre-hash XOF output length must be " + xofLen + " bytes for this OID, got: " + hash.outputLen);
+  }
+  const collisionResistance = hash.outputLen * 8 / 2;
+  if (requiredStrength > collisionResistance) {
+    throw new Error("Pre-hash security strength too low: " + collisionResistance + ", required: " + requiredStrength);
+  }
+}
+function getMessagePrehash(hash, msg, ctx = EMPTY) {
+  checkHash(hash);
+  abytes(msg, void 0, "msg");
+  abytes(ctx, void 0, "ctx");
+  if (ctx.length > 255)
+    throw new RangeError("context should be 255 bytes or less");
+  const hashed = hash(msg);
+  return concatBytes(new Uint8Array([1, ctx.length]), ctx, hash.oid, hashed);
+}
+
+// ../../node_modules/.pnpm/@noble+post-quantum@0.7.1/node_modules/@noble/post-quantum/_crystals.js
+var genCrystals = (opts) => {
+  const { newPoly: newPoly2, N: N5, Q: Q3, F: F5, ROOT_OF_UNITY: ROOT_OF_UNITY2, brvBits, isKyber } = opts;
+  const mod = (a2, modulo = Q3) => {
+    const result = a2 % modulo | 0;
+    return (result >= 0 ? result | 0 : modulo + result | 0) | 0;
+  };
+  const smod = (a2, modulo = Q3) => {
+    const r4 = mod(a2, modulo) | 0;
+    return (r4 > modulo >> 1 ? r4 - modulo | 0 : r4) | 0;
+  };
+  function getZettas() {
+    const out = newPoly2(N5);
+    for (let i3 = 0; i3 < N5; i3++) {
+      const b4 = reverseBits(i3, brvBits);
+      const p2 = BigInt(ROOT_OF_UNITY2) ** BigInt(b4) % BigInt(Q3);
+      out[i3] = Number(p2) | 0;
+    }
+    return out;
+  }
+  const nttZetas = getZettas();
+  const inv = (_a2) => {
+    throw new Error("not implemented");
+  };
+  const field = isKyber ? {
+    add: (a2, b4) => {
+      const r4 = a2 + b4 | 0;
+      return r4 >= Q3 ? r4 - Q3 | 0 : r4;
+    },
+    sub: (a2, b4) => {
+      const r4 = a2 - b4 | 0;
+      return r4 < 0 ? r4 + Q3 | 0 : r4;
+    },
+    mul: (a2, b4) => mod((a2 | 0) * (b4 | 0)) | 0,
+    inv
+  } : {
+    add: (a2, b4) => mod((a2 | 0) + (b4 | 0)) | 0,
+    sub: (a2, b4) => mod((a2 | 0) - (b4 | 0)) | 0,
+    mul: (a2, b4) => mod((a2 | 0) * (b4 | 0)) | 0,
+    inv
+  };
+  const nttOpts = {
+    N: N5,
+    roots: nttZetas,
+    invertButterflies: true,
+    skipStages: isKyber ? 1 : 0,
+    brp: false
+  };
+  const dif = FFTCore(field, { dit: false, ...nttOpts });
+  const dit = FFTCore(field, { dit: true, ...nttOpts });
+  const NTT = {
+    encode: (r4) => {
+      return dif(r4);
+    },
+    decode: (r4) => {
+      dit(r4);
+      for (let i3 = 0; i3 < r4.length; i3++)
+        r4[i3] = mod(F5 * r4[i3]);
+      return r4;
+    }
+  };
+  const bitsCoder = (d4, c3) => {
+    for (let i3 = 0, bufLen = 0; i3 < N5; i3++) {
+      bufLen += d4;
+      if (bufLen > 32)
+        getMask(bufLen);
+      bufLen %= 8;
+    }
+    const mask = getMask(d4);
+    const bytesLen = d4 * (N5 / 8);
+    return {
+      bytesLen,
+      encode: (poly_) => {
+        const poly = poly_;
+        const r4 = new Uint8Array(bytesLen);
+        for (let i3 = 0, buf = 0, bufLen = 0, pos = 0; i3 < poly.length; i3++) {
+          buf |= (c3.encode(poly[i3]) & mask) << bufLen;
+          bufLen += d4;
+          for (; bufLen >= 8; bufLen -= 8, buf >>= 8)
+            r4[pos++] = buf & 255;
+        }
+        return r4;
+      },
+      decode: (bytes) => {
+        const r4 = newPoly2(N5);
+        for (let i3 = 0, buf = 0, bufLen = 0, pos = 0; i3 < bytes.length; i3++) {
+          buf |= bytes[i3] << bufLen;
+          bufLen += 8;
+          for (; bufLen >= d4; bufLen -= d4, buf >>= d4)
+            r4[pos++] = c3.decode(buf & mask);
+        }
+        return r4;
+      }
+    };
+  };
+  return {
+    mod,
+    smod,
+    nttZetas,
+    NTT: {
+      encode: (r4) => NTT.encode(r4),
+      decode: (r4) => NTT.decode(r4)
+    },
+    bitsCoder
+  };
+};
+var createXofShake = (shake) => (seed, blockLen) => {
+  if (!blockLen)
+    blockLen = shake.blockLen;
+  const _seed = new Uint8Array(seed.length + 2);
+  _seed.set(seed);
+  const seedLen = seed.length;
+  const buf = new Uint8Array(blockLen);
+  let h3 = shake.create({});
+  let calls = 0;
+  let xofs = 0;
+  return {
+    stats: () => ({ calls, xofs }),
+    get: (x4, y5) => {
+      _seed[seedLen + 0] = x4;
+      _seed[seedLen + 1] = y5;
+      h3.destroy();
+      h3 = shake.create({}).update(_seed);
+      calls++;
+      return () => {
+        xofs++;
+        return h3.xofInto(buf);
+      };
+    },
+    clean: () => {
+      h3.destroy();
+      cleanBytes(buf, _seed);
+    }
+  };
+};
+var XOF128 = /* @__PURE__ */ createXofShake(shake128);
+var XOF256 = /* @__PURE__ */ createXofShake(shake256);
+
+// ../../node_modules/.pnpm/@noble+post-quantum@0.7.1/node_modules/@noble/post-quantum/ml-dsa.js
+var INTERNAL_SIG_OPT_KEYS = /* @__PURE__ */ Object.freeze([
+  "extraEntropy",
+  "externalMu"
+]);
+var INTERNAL_VER_OPT_KEYS = /* @__PURE__ */ Object.freeze(["externalMu"]);
+function validateInternalOpts(opts, allowed) {
+  const normalized = checkOptKeys(opts, allowed);
+  if (normalized.externalMu !== void 0)
+    abool2(normalized.externalMu, "opts.externalMu");
+  return normalized;
+}
+var N4 = 256;
+var Q2 = 8380417;
+var ROOT_OF_UNITY = 1753;
+var F4 = 8347681;
+var D3 = 13;
+var GAMMA2_1 = Math.floor((Q2 - 1) / 88) | 0;
+var GAMMA2_2 = Math.floor((Q2 - 1) / 32) | 0;
+var PARAMS = /* @__PURE__ */ (() => Object.freeze({
+  2: Object.freeze({
+    K: 4,
+    L: 4,
+    D: D3,
+    GAMMA1: 2 ** 17,
+    GAMMA2: GAMMA2_1,
+    TAU: 39,
+    ETA: 2,
+    OMEGA: 80
+  }),
+  3: Object.freeze({
+    K: 6,
+    L: 5,
+    D: D3,
+    GAMMA1: 2 ** 19,
+    GAMMA2: GAMMA2_2,
+    TAU: 49,
+    ETA: 4,
+    OMEGA: 55
+  }),
+  5: Object.freeze({
+    K: 8,
+    L: 7,
+    D: D3,
+    GAMMA1: 2 ** 19,
+    GAMMA2: GAMMA2_2,
+    TAU: 60,
+    ETA: 2,
+    OMEGA: 75
+  })
+}))();
+var newPoly = (n2) => new Int32Array(n2);
+var crystals = /* @__PURE__ */ genCrystals({
+  N: N4,
+  Q: Q2,
+  F: F4,
+  ROOT_OF_UNITY,
+  newPoly,
+  isKyber: false,
+  brvBits: 8
+});
+var id = (n2) => n2;
+var polyCoder = (d4, compress = id, verify = id) => crystals.bitsCoder(d4, {
+  encode: (i3) => compress(verify(i3)),
+  decode: (i3) => verify(compress(i3))
+});
+var polyAdd = (a_, b_) => {
+  const a2 = a_;
+  const b4 = b_;
+  for (let i3 = 0; i3 < a2.length; i3++)
+    a2[i3] = crystals.mod(a2[i3] + b4[i3]);
+  return a2;
+};
+var polySub = (a_, b_) => {
+  const a2 = a_;
+  const b4 = b_;
+  for (let i3 = 0; i3 < a2.length; i3++)
+    a2[i3] = crystals.mod(a2[i3] - b4[i3]);
+  return a2;
+};
+var polyShiftl = (p_) => {
+  const p2 = p_;
+  for (let i3 = 0; i3 < N4; i3++)
+    p2[i3] <<= D3;
+  return p2;
+};
+var polyChknorm = (p_, B4) => {
+  const p2 = p_;
+  for (let i3 = 0; i3 < N4; i3++)
+    if (Math.abs(crystals.smod(p2[i3])) >= B4)
+      return true;
+  return false;
+};
+var MultiplyNTTs = (a_, b_) => {
+  const a2 = a_;
+  const b4 = b_;
+  const c3 = newPoly(N4);
+  for (let i3 = 0; i3 < a2.length; i3++)
+    c3[i3] = crystals.mod(a2[i3] * b4[i3]);
+  return c3;
+};
+function RejNTTPoly(xof_) {
+  const xof = xof_;
+  const r4 = newPoly(N4);
+  for (let j2 = 0; j2 < N4; ) {
+    const b4 = xof();
+    if (b4.length % 3)
+      throw new Error("RejNTTPoly: unaligned block");
+    for (let i3 = 0; j2 < N4 && i3 <= b4.length - 3; i3 += 3) {
+      const t2 = (b4[i3 + 0] | b4[i3 + 1] << 8 | b4[i3 + 2] << 16) & 8388607;
+      if (t2 < Q2)
+        r4[j2++] = t2;
+    }
+  }
+  return r4;
+}
+function getDilithium(opts_) {
+  const opts = opts_;
+  const { K: K3, L: L5, GAMMA1, GAMMA2, TAU, ETA, OMEGA } = opts;
+  const { CRH_BYTES, TR_BYTES, C_TILDE_BYTES, XOF128: XOF1282, XOF256: XOF2562, securityLevel } = opts;
+  if (![2, 4].includes(ETA))
+    throw new Error("Wrong ETA");
+  if (![1 << 17, 1 << 19].includes(GAMMA1))
+    throw new Error("Wrong GAMMA1");
+  if (![GAMMA2_1, GAMMA2_2].includes(GAMMA2))
+    throw new Error("Wrong GAMMA2");
+  const BETA = TAU * ETA;
+  const decompose = (r4) => {
+    const rPlus = crystals.mod(r4);
+    const r0 = crystals.smod(rPlus, 2 * GAMMA2) | 0;
+    if (rPlus - r0 === Q2 - 1)
+      return { r1: 0 | 0, r0: r0 - 1 | 0 };
+    const r1 = Math.floor((rPlus - r0) / (2 * GAMMA2)) | 0;
+    return { r1, r0 };
+  };
+  const HighBits = (r4) => decompose(r4).r1;
+  const LowBits = (r4) => decompose(r4).r0;
+  const MakeHint = (z3, r4) => {
+    const res0 = z3 <= GAMMA2 || z3 > Q2 - GAMMA2 || z3 === Q2 - GAMMA2 && r4 === 0 ? 0 : 1;
+    return res0;
+  };
+  const HINT_M = Math.floor((Q2 - 1) / (2 * GAMMA2));
+  const UseHint = (h3, r4) => {
+    const { r1, r0 } = decompose(r4);
+    if (h3 === 1)
+      return r0 > 0 ? crystals.mod(r1 + 1, HINT_M) | 0 : crystals.mod(r1 - 1, HINT_M) | 0;
+    return r1 | 0;
+  };
+  const Power2Round = (r4) => {
+    const rPlus = crystals.mod(r4);
+    const r0 = crystals.smod(rPlus, 2 ** D3) | 0;
+    return { r1: Math.floor((rPlus - r0) / 2 ** D3) | 0, r0 };
+  };
+  const hintCoder = {
+    bytesLen: OMEGA + K3,
+    encode: (h_) => {
+      const h3 = h_;
+      if (h3 === false)
+        throw new Error("hint.encode: hint is false");
+      const res = new Uint8Array(OMEGA + K3);
+      for (let i3 = 0, k4 = 0; i3 < K3; i3++) {
+        for (let j2 = 0; j2 < N4; j2++)
+          if (h3[i3][j2] !== 0)
+            res[k4++] = j2;
+        res[OMEGA + i3] = k4;
+      }
+      return res;
+    },
+    decode: (buf) => {
+      const h3 = [];
+      let k4 = 0;
+      for (let i3 = 0; i3 < K3; i3++) {
+        const hi = newPoly(N4);
+        if (buf[OMEGA + i3] < k4 || buf[OMEGA + i3] > OMEGA)
+          return false;
+        for (let j2 = k4; j2 < buf[OMEGA + i3]; j2++) {
+          if (j2 > k4 && buf[j2] <= buf[j2 - 1])
+            return false;
+          hi[buf[j2]] = 1;
+        }
+        k4 = buf[OMEGA + i3];
+        h3.push(hi);
+      }
+      for (let j2 = k4; j2 < OMEGA; j2++)
+        if (buf[j2] !== 0)
+          return false;
+      return h3;
+    }
+  };
+  const ETACoder = polyCoder(ETA === 2 ? 3 : 4, (i3) => ETA - i3, (i3) => {
+    if (!(-ETA <= i3 && i3 <= ETA))
+      throw new Error(`malformed key s1/s3 ${i3} outside of ETA range [${-ETA}, ${ETA}]`);
+    return i3;
+  });
+  const T0Coder = polyCoder(13, (i3) => (1 << D3 - 1) - i3);
+  const T1Coder = polyCoder(10);
+  const ZCoder = polyCoder(GAMMA1 === 1 << 17 ? 18 : 20, (i3) => crystals.smod(GAMMA1 - i3));
+  const W1Coder = polyCoder(GAMMA2 === GAMMA2_1 ? 6 : 4);
+  const W1Vec = vecCoder(W1Coder, K3);
+  const publicCoder = splitCoder("publicKey", 32, vecCoder(T1Coder, K3));
+  const secretCoder = splitCoder("secretKey", 32, 32, TR_BYTES, vecCoder(ETACoder, L5), vecCoder(ETACoder, K3), vecCoder(T0Coder, K3));
+  const sigCoder = splitCoder("signature", C_TILDE_BYTES, vecCoder(ZCoder, L5), hintCoder);
+  const CoefFromHalfByte = ETA === 2 ? (n2) => n2 < 15 ? 2 - n2 % 5 : false : (n2) => n2 < 9 ? 4 - n2 : false;
+  function RejBoundedPoly(xof_) {
+    const xof = xof_;
+    const r4 = newPoly(N4);
+    for (let j2 = 0; j2 < N4; ) {
+      const b4 = xof();
+      for (let i3 = 0; j2 < N4 && i3 < b4.length; i3 += 1) {
+        const d1 = CoefFromHalfByte(b4[i3] & 15);
+        const d22 = CoefFromHalfByte(b4[i3] >> 4 & 15);
+        if (d1 !== false)
+          r4[j2++] = d1;
+        if (j2 < N4 && d22 !== false)
+          r4[j2++] = d22;
+      }
+    }
+    return r4;
+  }
+  const SampleInBall = (seed) => {
+    const pre = newPoly(N4);
+    const s2 = shake256.create({}).update(seed);
+    const buf = new Uint8Array(shake256.blockLen);
+    s2.xofInto(buf);
+    const masks = buf.slice(0, 8);
+    for (let i3 = N4 - TAU, pos = 8, maskPos = 0, maskBit = 0; i3 < N4; i3++) {
+      let b4 = i3 + 1;
+      for (; b4 > i3; ) {
+        b4 = buf[pos++];
+        if (pos < shake256.blockLen)
+          continue;
+        s2.xofInto(buf);
+        pos = 0;
+      }
+      pre[i3] = pre[b4];
+      pre[b4] = 1 - ((masks[maskPos] >> maskBit++ & 1) << 1);
+      if (maskBit >= 8) {
+        maskPos++;
+        maskBit = 0;
+      }
+    }
+    return pre;
+  };
+  const polyPowerRound = (p_) => {
+    const p2 = p_;
+    const res0 = newPoly(N4);
+    const res1 = newPoly(N4);
+    for (let i3 = 0; i3 < p2.length; i3++) {
+      const { r0, r1 } = Power2Round(p2[i3]);
+      res0[i3] = r0;
+      res1[i3] = r1;
+    }
+    return { r0: res0, r1: res1 };
+  };
+  const polyUseHint = (u_, h_) => {
+    const u4 = u_;
+    const h3 = h_;
+    for (let i3 = 0; i3 < N4; i3++)
+      u4[i3] = UseHint(h3[i3], u4[i3]);
+    return u4;
+  };
+  const polyMakeHint = (a_, b_) => {
+    const a2 = a_;
+    const b4 = b_;
+    const v3 = newPoly(N4);
+    let cnt = 0;
+    for (let i3 = 0; i3 < N4; i3++) {
+      const h3 = MakeHint(a2[i3], b4[i3]);
+      v3[i3] = h3;
+      cnt += h3;
+    }
+    return { v: v3, cnt };
+  };
+  const signRandBytes = 32;
+  const seedCoder = splitCoder("seed", 32, 64, 32);
+  const internal = Object.freeze({
+    info: Object.freeze({ type: "internal-ml-dsa" }),
+    lengths: Object.freeze({
+      secretKey: secretCoder.bytesLen,
+      publicKey: publicCoder.bytesLen,
+      seed: 32,
+      signature: sigCoder.bytesLen,
+      signRand: signRandBytes
+    }),
+    keygen: (seed) => {
+      const seedDst = new Uint8Array(32 + 2);
+      const randSeed = seed === void 0;
+      if (randSeed)
+        seed = randomBytes2(32);
+      abytesDoc(seed, 32, "seed");
+      seedDst.set(seed);
+      if (randSeed)
+        cleanBytes(seed);
+      seedDst[32] = K3;
+      seedDst[33] = L5;
+      const [rho, rhoPrime, K_] = seedCoder.decode(shake256(seedDst, { dkLen: seedCoder.bytesLen }));
+      const xofPrime = XOF2562(rhoPrime);
+      const s1 = [];
+      for (let i3 = 0; i3 < L5; i3++)
+        s1.push(RejBoundedPoly(xofPrime.get(i3 & 255, i3 >> 8 & 255)));
+      const s2 = [];
+      for (let i3 = L5; i3 < L5 + K3; i3++)
+        s2.push(RejBoundedPoly(xofPrime.get(i3 & 255, i3 >> 8 & 255)));
+      const s1Hat = s1.map((i3) => crystals.NTT.encode(i3.slice()));
+      const t0 = [];
+      const t1 = [];
+      const xof = XOF1282(rho);
+      const t2 = newPoly(N4);
+      for (let i3 = 0; i3 < K3; i3++) {
+        cleanBytes(t2);
+        for (let j2 = 0; j2 < L5; j2++) {
+          const aij = RejNTTPoly(xof.get(j2, i3));
+          polyAdd(t2, MultiplyNTTs(aij, s1Hat[j2]));
+        }
+        crystals.NTT.decode(t2);
+        const { r0, r1 } = polyPowerRound(polyAdd(t2, s2[i3]));
+        t0.push(r0);
+        t1.push(r1);
+      }
+      const publicKey = publicCoder.encode([rho, t1]);
+      const tr = shake256(publicKey, { dkLen: TR_BYTES });
+      const secretKey = secretCoder.encode([rho, K_, tr, s1, s2, t0]);
+      xof.clean();
+      xofPrime.clean();
+      cleanBytes(rho, rhoPrime, K_, s1, s2, s1Hat, t2, t0, t1, tr, seedDst);
+      return {
+        publicKey,
+        secretKey
+      };
+    },
+    getPublicKey: (secretKey) => {
+      const [rho, _K, _tr, s1, s2, _t0] = secretCoder.decode(secretKey);
+      const xof = XOF1282(rho);
+      const s1Hat = s1.map((p2) => crystals.NTT.encode(p2.slice()));
+      const t1 = [];
+      const tmp = newPoly(N4);
+      for (let i3 = 0; i3 < K3; i3++) {
+        tmp.fill(0);
+        for (let j2 = 0; j2 < L5; j2++) {
+          const aij = RejNTTPoly(xof.get(j2, i3));
+          polyAdd(tmp, MultiplyNTTs(aij, s1Hat[j2]));
+        }
+        crystals.NTT.decode(tmp);
+        polyAdd(tmp, s2[i3]);
+        const { r1 } = polyPowerRound(tmp);
+        t1.push(r1);
+      }
+      xof.clean();
+      cleanBytes(tmp, s1Hat, _t0, s1, s2);
+      return publicCoder.encode([rho, t1]);
+    },
+    // NOTE: random is optional.
+    sign: (msg, secretKey, opts2 = {}) => {
+      opts2 = validateSigOpts(opts2, INTERNAL_SIG_OPT_KEYS);
+      opts2 = validateInternalOpts(opts2, INTERNAL_SIG_OPT_KEYS);
+      const { extraEntropy: random, externalMu = false } = opts2;
+      if (externalMu)
+        abytesDoc(msg, CRH_BYTES, "mu");
+      const ownRnd = random === false || random === void 0;
+      const rnd = random === false ? new Uint8Array(32) : random === void 0 ? randomBytes2(signRandBytes) : random;
+      abytesDoc(rnd, 32, "extraEntropy");
+      const decoded = (() => {
+        try {
+          return secretCoder.decode(secretKey);
+        } catch (error) {
+          if (ownRnd)
+            cleanBytes(rnd);
+          throw error;
+        }
+      })();
+      const [rho, _K, tr, s1, s2, t0] = decoded;
+      const A5 = [];
+      const xof = XOF1282(rho);
+      for (let i3 = 0; i3 < K3; i3++) {
+        const pv = [];
+        for (let j2 = 0; j2 < L5; j2++)
+          pv.push(RejNTTPoly(xof.get(j2, i3)));
+        A5.push(pv);
+      }
+      xof.clean();
+      for (let i3 = 0; i3 < L5; i3++)
+        crystals.NTT.encode(s1[i3]);
+      for (let i3 = 0; i3 < K3; i3++) {
+        crystals.NTT.encode(s2[i3]);
+        crystals.NTT.encode(t0[i3]);
+      }
+      const mu = externalMu ? msg : (
+        // 6: µ ← H(tr||M, 512)
+        //    ▷ Compute message representative µ
+        shake256.create({ dkLen: CRH_BYTES }).update(tr).update(msg).digest()
+      );
+      const rhoprime = shake256.create({ dkLen: CRH_BYTES }).update(_K).update(rnd).update(mu).digest();
+      if (ownRnd)
+        cleanBytes(rnd);
+      abytesDoc(rhoprime, CRH_BYTES);
+      const x256 = XOF2562(rhoprime, ZCoder.bytesLen);
+      main_loop: for (let kappa = 0; ; ) {
+        const y5 = [];
+        for (let i3 = 0; i3 < L5; i3++, kappa++)
+          y5.push(ZCoder.decode(x256.get(kappa & 255, kappa >> 8)()));
+        const z3 = y5.map((i3) => crystals.NTT.encode(i3.slice()));
+        const w3 = [];
+        for (let i3 = 0; i3 < K3; i3++) {
+          const wi = newPoly(N4);
+          for (let j2 = 0; j2 < L5; j2++)
+            polyAdd(wi, MultiplyNTTs(A5[i3][j2], z3[j2]));
+          crystals.NTT.decode(wi);
+          w3.push(wi);
+        }
+        const w1 = w3.map((j2) => j2.map(HighBits));
+        const cTilde = shake256.create({ dkLen: C_TILDE_BYTES }).update(mu).update(W1Vec.encode(w1)).digest();
+        const cHat = crystals.NTT.encode(SampleInBall(cTilde));
+        const cs1 = s1.map((i3) => MultiplyNTTs(i3, cHat));
+        for (let i3 = 0; i3 < L5; i3++) {
+          polyAdd(crystals.NTT.decode(cs1[i3]), y5[i3]);
+          if (polyChknorm(cs1[i3], GAMMA1 - BETA)) {
+            cleanBytes(cTilde, cs1, cHat, w1, w3, z3, y5);
+            continue main_loop;
+          }
+        }
+        let cnt = 0;
+        const h3 = [];
+        for (let i3 = 0; i3 < K3; i3++) {
+          const cs2 = crystals.NTT.decode(MultiplyNTTs(s2[i3], cHat));
+          const r0 = polySub(w3[i3], cs2).map(LowBits);
+          if (polyChknorm(r0, GAMMA2 - BETA)) {
+            cleanBytes(cTilde, cs1, cHat, w1, w3, z3, y5, h3, cs2, r0);
+            continue main_loop;
+          }
+          const ct0 = crystals.NTT.decode(MultiplyNTTs(t0[i3], cHat));
+          if (polyChknorm(ct0, GAMMA2)) {
+            cleanBytes(cTilde, cs1, cHat, w1, w3, z3, y5, h3, cs2, r0, ct0);
+            continue main_loop;
+          }
+          polyAdd(r0, ct0);
+          const hint = polyMakeHint(r0, w1[i3]);
+          h3.push(hint.v);
+          cnt += hint.cnt;
+        }
+        if (cnt > OMEGA) {
+          cleanBytes(cTilde, cs1, cHat, w1, w3, z3, y5, h3);
+          continue;
+        }
+        x256.clean();
+        const res = sigCoder.encode([cTilde, cs1, h3]);
+        cleanBytes(cTilde, cs1, h3, cHat, w1, w3, z3, y5, rhoprime, s1, s2, t0, ...A5);
+        if (!externalMu)
+          cleanBytes(mu);
+        return res;
+      }
+      throw new Error("Unreachable code path reached, report this error");
+    },
+    verify: (sig, msg, publicKey, opts2 = {}) => {
+      opts2 = validateInternalOpts(opts2, INTERNAL_VER_OPT_KEYS);
+      const { externalMu = false } = opts2;
+      if (externalMu)
+        abytesDoc(msg, CRH_BYTES, "mu");
+      const [rho, t1] = publicCoder.decode(publicKey);
+      const tr = shake256(publicKey, { dkLen: TR_BYTES });
+      if (sig.length !== sigCoder.bytesLen)
+        return false;
+      const [cTilde, z3, h3] = sigCoder.decode(sig);
+      if (h3 === false)
+        return false;
+      for (let i3 = 0; i3 < L5; i3++)
+        if (polyChknorm(z3[i3], GAMMA1 - BETA))
+          return false;
+      const mu = externalMu ? msg : (
+        // 7: µ ← H(tr||M, 512)
+        shake256.create({ dkLen: CRH_BYTES }).update(tr).update(msg).digest()
+      );
+      const c3 = crystals.NTT.encode(SampleInBall(cTilde));
+      const zNtt = z3.map((i3) => i3.slice());
+      for (let i3 = 0; i3 < L5; i3++)
+        crystals.NTT.encode(zNtt[i3]);
+      const wTick1 = [];
+      const xof = XOF1282(rho);
+      for (let i3 = 0; i3 < K3; i3++) {
+        const ct12d = MultiplyNTTs(crystals.NTT.encode(polyShiftl(t1[i3])), c3);
+        const Az = newPoly(N4);
+        for (let j2 = 0; j2 < L5; j2++) {
+          const aij = RejNTTPoly(xof.get(j2, i3));
+          polyAdd(Az, MultiplyNTTs(aij, zNtt[j2]));
+        }
+        const wApprox = crystals.NTT.decode(polySub(Az, ct12d));
+        wTick1.push(polyUseHint(wApprox, h3[i3]));
+      }
+      xof.clean();
+      const c22 = shake256.create({ dkLen: C_TILDE_BYTES }).update(mu).update(W1Vec.encode(wTick1)).digest();
+      for (const t2 of h3) {
+        const sum = t2.reduce((acc, i3) => acc + i3, 0);
+        if (!(sum <= OMEGA))
+          return false;
+      }
+      for (const t2 of z3)
+        if (polyChknorm(t2, GAMMA1 - BETA))
+          return false;
+      return equalBytes(cTilde, c22);
+    }
+  });
+  return Object.freeze({
+    info: Object.freeze({ type: "ml-dsa" }),
+    internal,
+    securityLevel,
+    keygen: internal.keygen,
+    lengths: internal.lengths,
+    getPublicKey: internal.getPublicKey,
+    sign: (msg, secretKey, opts2 = {}) => {
+      opts2 = validateSigOpts(opts2);
+      const M2 = getMessage(msg, opts2.context);
+      const res = internal.sign(M2, secretKey, {
+        extraEntropy: opts2.extraEntropy,
+        externalMu: false
+      });
+      cleanBytes(M2);
+      return res;
+    },
+    verify: (sig, msg, publicKey, opts2 = {}) => {
+      opts2 = validateVerOpts(opts2);
+      abytesDoc(sig, void 0, "signature");
+      return internal.verify(sig, getMessage(msg, opts2.context), publicKey, { externalMu: false });
+    },
+    prehash: (hash) => {
+      checkHash(hash, securityLevel);
+      const rawHash = hash;
+      return Object.freeze({
+        info: Object.freeze({ type: "hashml-dsa" }),
+        securityLevel,
+        lengths: internal.lengths,
+        keygen: internal.keygen,
+        getPublicKey: internal.getPublicKey,
+        sign: (msg, secretKey, opts2 = {}) => {
+          opts2 = validateSigOpts(opts2);
+          const M2 = getMessagePrehash(rawHash, msg, opts2.context);
+          const res = internal.sign(M2, secretKey, {
+            extraEntropy: opts2.extraEntropy,
+            externalMu: false
+          });
+          cleanBytes(M2);
+          return res;
+        },
+        verify: (sig, msg, publicKey, opts2 = {}) => {
+          opts2 = validateVerOpts(opts2);
+          abytesDoc(sig, void 0, "signature");
+          return internal.verify(sig, getMessagePrehash(rawHash, msg, opts2.context), publicKey, {
+            externalMu: false
+          });
+        }
+      });
+    }
+  });
+}
+var ml_dsa87 = /* @__PURE__ */ (() => getDilithium({
+  ...PARAMS[5],
+  CRH_BYTES: 64,
+  TR_BYTES: 64,
+  C_TILDE_BYTES: 64,
+  XOF128,
+  XOF256,
+  securityLevel: 256
+}))();
+
 // src/utils/signing.ts
-function toBase64Url(buffer) {
+var PUBLIC_KEY_PREFIX = "mldsa87:";
+var PRIVATE_KEY_PREFIX = "mldsa87-seed:";
+var SEED_BYTES = 32;
+var CONTEXT = new TextEncoder().encode("nuxflow-plugin");
+function toBase64Url(bytes) {
   let binary = "";
-  const bytes = new Uint8Array(buffer);
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 }
@@ -5319,56 +6727,51 @@ function fromBase64Url(s2) {
   const binary = atob(padded);
   const bytes = new Uint8Array(binary.length);
   for (let i3 = 0; i3 < binary.length; i3++) bytes[i3] = binary.charCodeAt(i3);
-  return bytes.buffer;
+  return bytes;
 }
 function toHex(buffer) {
   return Array.from(new Uint8Array(buffer)).map((b4) => b4.toString(16).padStart(2, "0")).join("");
 }
 function canonicalInput(payload) {
-  const lines = [
-    payload.capabilitiesChecksum ? "nuxflow-plugin-v2" : "nuxflow-plugin-v1",
+  return new TextEncoder().encode([
+    "nuxflow-plugin-v3",
     payload.id,
     payload.version,
     payload.serverChecksum,
     payload.clientChecksum,
-    payload.definitionsChecksum
-  ];
-  if (payload.capabilitiesChecksum) lines.push(payload.capabilitiesChecksum);
-  return new TextEncoder().encode(lines.join("\n")).buffer;
+    payload.definitionsChecksum,
+    payload.capabilitiesChecksum || "none"
+  ].join("\n"));
 }
 async function computeSha256(data) {
   const buffer = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(data));
   return toHex(buffer);
 }
+function isCurrentPublicKey(publicKey) {
+  return typeof publicKey === "string" && publicKey.startsWith(PUBLIC_KEY_PREFIX);
+}
+function seedFrom(privateKey) {
+  if (!privateKey.startsWith(PRIVATE_KEY_PREFIX)) {
+    throw new Error("This private key is from before NuxFlow moved plugin signing to ML-DSA-87. Run `nuxflow plugin keygen` to make a new key pair.");
+  }
+  const seed = fromBase64Url(privateKey.slice(PRIVATE_KEY_PREFIX.length));
+  if (seed.length !== SEED_BYTES) throw new Error("The private key is damaged (wrong length).");
+  return seed;
+}
 async function generateKeyPair() {
-  const keyPair = await crypto.subtle.generateKey(
-    { name: "Ed25519" },
-    true,
-    ["sign", "verify"]
-  );
-  const [privateKeyBuffer, publicKeyBuffer] = await Promise.all([
-    crypto.subtle.exportKey("pkcs8", keyPair.privateKey),
-    crypto.subtle.exportKey("spki", keyPair.publicKey)
-  ]);
+  const seed = crypto.getRandomValues(new Uint8Array(SEED_BYTES));
+  const { publicKey } = ml_dsa87.keygen(seed);
   return {
-    privateKey: toBase64Url(privateKeyBuffer),
-    publicKey: toBase64Url(publicKeyBuffer)
+    privateKey: PRIVATE_KEY_PREFIX + toBase64Url(seed),
+    publicKey: PUBLIC_KEY_PREFIX + toBase64Url(publicKey)
   };
 }
-async function signPayload(privateKeyB64Url, payload) {
-  const privateKey = await crypto.subtle.importKey(
-    "pkcs8",
-    fromBase64Url(privateKeyB64Url),
-    { name: "Ed25519" },
-    false,
-    ["sign"]
-  );
-  const signature = await crypto.subtle.sign(
-    { name: "Ed25519" },
-    privateKey,
-    canonicalInput(payload)
-  );
-  return toBase64Url(signature);
+function publicKeyFor(privateKey) {
+  return PUBLIC_KEY_PREFIX + toBase64Url(ml_dsa87.keygen(seedFrom(privateKey)).publicKey);
+}
+async function signPayload(privateKey, payload) {
+  const { secretKey } = ml_dsa87.keygen(seedFrom(privateKey));
+  return toBase64Url(ml_dsa87.sign(canonicalInput(payload), secretKey, { context: CONTEXT }));
 }
 
 // src/utils/validate.ts
@@ -5653,7 +7056,7 @@ async function buildPlugin(pluginDir, pluginId) {
 // src/utils/scaffold-plugin.ts
 var import_fs_extra = __toESM(require_lib(), 1);
 var import_node_path3 = require("node:path");
-async function scaffoldPlugin(dir, id, name, description) {
+async function scaffoldPlugin(dir, id2, name, description) {
   const files = {
     ".gitignore": `# Keep your publisher private key out of git!
 .nuxflow-private-key
@@ -5662,7 +7065,7 @@ node_modules/
 .DS_Store
 `,
     "nuxflow.plugin.json": JSON.stringify({
-      id,
+      id: id2,
       name,
       version: "0.1.0",
       description,
@@ -5755,7 +7158,7 @@ export function nuxflowUser(request: Request): { id: string, role: string | null
 }
 `,
     "src/server.ts": `// Server-side Cloudflare Worker for the "${name}" plugin.
-// NuxFlow routes /_nuxflow/ext/${id}/* to this handler (prefix already stripped).
+// NuxFlow routes /_nuxflow/ext/${id2}/* to this handler (prefix already stripped).
 //
 // It runs in its own sandbox: no database, no cookies, and no network access unless
 // nuxflow.plugin.json asks for "network:<host>" permissions. Everything it can do on the
@@ -5789,7 +7192,7 @@ export default {
 `,
     "src/blocks.json": JSON.stringify([
       {
-        id: `${id}/example`,
+        id: `${id2}/example`,
         name: "Example Block",
         description: `Starter block from the ${name} plugin.`,
         icon: "i-lucide-box",
@@ -5841,7 +7244,7 @@ interface Props {
 // Vue component for the given block id (matching an id declared in blocks.json),
 // or null if this plugin doesn't know that id.
 export function renderBlock(blockId: string, vue: VueLike): unknown {
-  if (blockId !== '${id}/example') return null
+  if (blockId !== '${id2}/example') return null
 
   const { defineComponent, ref, onMounted, h } = vue
 
@@ -5854,12 +7257,12 @@ export function renderBlock(blockId: string, vue: VueLike): unknown {
     },
     setup(props: Props) {
       // Example: fetch extra data from the plugin's own server route (src/server.ts).
-      // Server routes are served at /_nuxflow/ext/${id}/{path} and never receive the
+      // Server routes are served at /_nuxflow/ext/${id2}/{path} and never receive the
       // site visitor's cookies \u2014 this is a cross-origin fetch from inside the sandbox.
       const extra = ref<string | null>(null)
 
       onMounted(async () => {
-        const res = await fetch('/_nuxflow/ext/${id}/hello').catch(() => null)
+        const res = await fetch('/_nuxflow/ext/${id2}/hello').catch(() => null)
         if (res?.ok) {
           const data = await res.json() as { message?: string }
           extra.value = data.message ?? null
@@ -5893,7 +7296,7 @@ export function renderBlock(blockId: string, vue: VueLike): unknown {
       include: ["src"]
     }, null, 2) + "\n",
     "package.json": JSON.stringify({
-      name: id,
+      name: id2,
       version: "0.1.0",
       type: "module",
       private: true,
@@ -5910,7 +7313,7 @@ A NuxFlow dynamic plugin.
 ## Quick start
 
 \`\`\`bash
-# 1. Generate your Ed25519 publisher keypair (required before building)
+# 1. Generate your ML-DSA-87 publisher keypair (required before building)
 nuxflow plugin keygen
 
 # 2. Edit the plugin source
@@ -5942,7 +7345,7 @@ nuxflow plugin build && nuxflow plugin update
 | File | Runtime | Purpose |
 |---|---|---|
 | \`nuxflow.plugin.json\` | Read by the CLI and the site | Id, version, **permissions** and **settings** form |
-| \`src/server.ts\` | Cloudflare Worker (sandboxed) | Handles \`/_nuxflow/ext/${id}/*\` requests and event hooks |
+| \`src/server.ts\` | Cloudflare Worker (sandboxed) | Handles \`/_nuxflow/ext/${id2}/*\` requests and event hooks |
 | \`src/nuxflow.ts\` | \u2014 | Types for \`env.NUXFLOW\`, what the site lets the plugin do |
 | \`src/blocks.json\` | Read directly by the trusted app | Block metadata \u2014 name, icon, fields, defaultProps |
 | \`src/client.ts\` | Sandboxed iframe (no cookie/session access) | Renders the actual Vue component for each block |
@@ -5973,7 +7376,7 @@ An update that asks for a new permission is switched off until an admin approves
 
 | ID | Description |
 |---|---|
-| \`${id}/example\` | Starter example \u2014 replace with your own |
+| \`${id2}/example\` | Starter example \u2014 replace with your own |
 
 Enable this plugin in the NuxFlow admin \u2192 Plugins after deploying.
 `
@@ -6010,6 +7413,7 @@ async function readDistJson(dir) {
   if (!(0, import_node_fs2.existsSync)(p2)) throw new Error("dist/plugin.json not found \u2014 run `nuxflow plugin build` first");
   return JSON.parse(await (0, import_promises3.readFile)(p2, "utf-8"));
 }
+var OLD_KEY_MESSAGE = "This plugin's publisher key is an old Ed25519 key, which NuxFlow no longer accepts. Run `nuxflow plugin keygen --yes` to make an ML-DSA-87 key pair, then build and deploy again. Sites that already have this plugin need its trust record reset by a super admin (the key changed).";
 async function readPrivateKey(dir) {
   const p2 = (0, import_node_path5.join)(dir, ".nuxflow-private-key");
   if (!(0, import_node_fs2.existsSync)(p2)) throw new Error(".nuxflow-private-key not found \u2014 run `nuxflow plugin keygen` first");
@@ -6034,6 +7438,10 @@ async function prepareSignedPackage(dir) {
     consola.error("No publisher public key in nuxflow.plugin.json \u2014 run `nuxflow plugin keygen` first.");
     process.exit(1);
   }
+  if (!isCurrentPublicKey(manifest.publisherPublicKey)) {
+    consola.error(OLD_KEY_MESSAGE);
+    process.exit(1);
+  }
   try {
     validatePluginManifest(manifest);
     assertDistMatchesManifest(manifest, dist);
@@ -6042,7 +7450,16 @@ async function prepareSignedPackage(dir) {
     process.exit(1);
   }
   const privateKey = await orExit(readPrivateKey(dir));
-  const signature = await signPayload(privateKey, buildSigningPayload(manifest, dist));
+  let signature;
+  try {
+    if (publicKeyFor(privateKey) !== manifest.publisherPublicKey) {
+      throw new Error(".nuxflow-private-key does not belong to the publisherPublicKey in nuxflow.plugin.json.");
+    }
+    signature = await signPayload(privateKey, buildSigningPayload(manifest, dist));
+  } catch (e3) {
+    consola.error(e3.message);
+    process.exit(1);
+  }
   return {
     manifest,
     payload: {
@@ -6071,8 +7488,8 @@ var pluginCommand = defineCommand({
           return;
         }
         const displayName = rawName.trim();
-        const id = toKebab(displayName);
-        if (!id) {
+        const id2 = toKebab(displayName);
+        if (!id2) {
           consola.error("Invalid plugin name");
           process.exit(1);
         }
@@ -6090,13 +7507,13 @@ var pluginCommand = defineCommand({
           }
           description = typeof rawDesc === "string" ? rawDesc.trim() : "";
         }
-        const outDir = (0, import_node_path5.resolve)(process.cwd(), id);
+        const outDir = (0, import_node_path5.resolve)(process.cwd(), id2);
         if ((0, import_node_fs2.existsSync)(outDir)) {
           consola.error(`Directory already exists: ${outDir}`);
           process.exit(1);
         }
         if (!args.yes) {
-          const ok = await ye({ message: `Create plugin "${displayName}" (${id}) in ./${id}/` });
+          const ok = await ye({ message: `Create plugin "${displayName}" (${id2}) in ./${id2}/` });
           if (pD(ok) || !ok) {
             Se("Cancelled");
             return;
@@ -6104,13 +7521,13 @@ var pluginCommand = defineCommand({
         }
         const s2 = Y2();
         s2.start("Generating plugin files\u2026");
-        await scaffoldPlugin(outDir, id, displayName, description);
+        await scaffoldPlugin(outDir, id2, displayName, description);
         s2.stop("Plugin files created.");
         Se(`
-  Plugin ready at ./${id}/
+  Plugin ready at ./${id2}/
 
   Next steps:
-    cd ${id}
+    cd ${id2}
     nuxflow plugin keygen          # generate your publisher keypair first
     # Edit src/server.ts  (Cloudflare Worker API)
     # Edit src/client.ts  (Canvas block registration)
@@ -6121,7 +7538,7 @@ var pluginCommand = defineCommand({
     }),
     // ── nuxflow plugin keygen ───────────────────────────────────────────────
     keygen: defineCommand({
-      meta: { description: "Generate an Ed25519 publisher keypair for this plugin" },
+      meta: { description: "Generate an ML-DSA-87 publisher keypair for this plugin" },
       args: {
         yes: { type: "boolean", alias: "y", description: "Overwrite existing keypair without prompting" }
       },
@@ -6140,7 +7557,7 @@ var pluginCommand = defineCommand({
           }
         }
         const s2 = Y2();
-        s2.start("Generating Ed25519 keypair\u2026");
+        s2.start("Generating ML-DSA-87 keypair\u2026");
         const { privateKey, publicKey } = await generateKeyPair();
         await (0, import_promises3.writeFile)((0, import_node_path5.join)(dir, ".nuxflow-private-key"), privateKey + "\n", { mode: 384 });
         const updatedManifest = { ...manifest, publisherPublicKey: publicKey };
@@ -6171,6 +7588,10 @@ var pluginCommand = defineCommand({
         const manifest = await orExit(readManifest2(dir));
         if (!manifest.publisherPublicKey) {
           consola.error("No publisher keypair found. Run `nuxflow plugin keygen` before building.");
+          process.exit(1);
+        }
+        if (!isCurrentPublicKey(manifest.publisherPublicKey)) {
+          consola.error(OLD_KEY_MESSAGE);
           process.exit(1);
         }
         try {
@@ -7567,3 +8988,13 @@ var main = defineCommand({
   }
 });
 runMain(main);
+/*! Bundled license information:
+
+@noble/curves/utils.js:
+  (*! noble-curves - MIT License (c) 2022 Paul Miller (paulmillr.com) *)
+
+@noble/post-quantum/utils.js:
+@noble/post-quantum/_crystals.js:
+@noble/post-quantum/ml-dsa.js:
+  (*! noble-post-quantum - MIT License (c) 2024 Paul Miller (paulmillr.com) *)
+*/

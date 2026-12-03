@@ -1,13 +1,13 @@
 /**
  * Integration tests for the dynamic-plugins install/enable/disable/delete/trust routes —
- * the actual Ed25519-signature-verified trust boundary described in CLAUDE.md. Previously
+ * the actual ML-DSA-87-signature-verified trust boundary described in CLAUDE.md. Previously
  * this was only exercised indirectly via backup-restore.test.ts (which deliberately mocks
  * plugin-signing.ts with a deterministic stand-in, see that file), and only
  * plugin-signing.test.ts exercised the crypto functions in isolation — the route-level
  * wiring (does an install request with a bad signature actually get rejected by these HTTP
  * routes, with the exact payload they construct) was never confirmed end-to-end.
  *
- * Real Ed25519 keys/signatures are used throughout (no plugin-signing.ts mock) so this
+ * Real ML-DSA-87 keys/signatures are used throughout (no plugin-signing.ts mock) so this
  * exercises the genuine cryptographic verification path, not just "the route calls some
  * function and trusts its mocked return value."
  */
@@ -18,6 +18,7 @@ import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole } from '../helpers/seed'
 import { dynamicPlugins, dynamicPluginTrust, auditLogs } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
+import { generateMlDsaKeyPair, signMlDsa } from '../../shared/lib/ml-dsa'
 import installHandler from '../../server/api/v1/dynamic-plugins/index.post'
 import listHandler from '../../server/api/v1/dynamic-plugins/index.get'
 import enableHandler from '../../server/api/v1/dynamic-plugins/[id]/enable.post'
@@ -45,13 +46,8 @@ vi.mock('../../server/utils/cf-plugin-kv', () => ({
 }))
 
 // ---------------------------------------------------------------------------
-// Real Ed25519 key/signature helpers — same approach as plugin-signing.test.ts
+// Real ML-DSA-87 key/signature helpers — same approach as plugin-signing.test.ts
 // ---------------------------------------------------------------------------
-
-function toBase64Url(buf: ArrayBuffer): string {
-  return btoa(String.fromCharCode(...new Uint8Array(buf)))
-    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
 
 function toBase64(str: string): string {
   return btoa(unescape(encodeURIComponent(str)))
@@ -62,20 +58,15 @@ async function sha256Hex(text: string): Promise<string> {
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('')
 }
 
-async function generateKeyPair() {
-  const { publicKey, privateKey } = await crypto.subtle.generateKey(
-    'Ed25519' as unknown as EcKeyGenParams,
-    true,
-    ['sign', 'verify'],
-  ) as CryptoKeyPair
-  const spki = await crypto.subtle.exportKey('spki', publicKey)
-  return { privateKey, publicKeyB64Url: toBase64Url(spki) }
+function generateKeyPair() {
+  const { privateKey, publicKey } = generateMlDsaKeyPair()
+  return { privateKey, publicKeyB64Url: publicKey }
 }
 
-async function signCanonical(privateKey: CryptoKey, payload: { id: string; version: string; serverChecksum: string; clientChecksum: string; definitionsChecksum: string }): Promise<string> {
-  const canonical = ['nuxflow-plugin-v1', payload.id, payload.version, payload.serverChecksum, payload.clientChecksum, payload.definitionsChecksum].join('\n')
-  const sig = await crypto.subtle.sign('Ed25519' as unknown as AlgorithmIdentifier, privateKey, new TextEncoder().encode(canonical))
-  return toBase64Url(sig)
+// Built by hand (not with pluginSigningInput) so a change to the server's signed input fails here.
+async function signCanonical(privateKey: string, payload: { id: string; version: string; serverChecksum: string; clientChecksum: string; definitionsChecksum: string }): Promise<string> {
+  const canonical = ['nuxflow-plugin-v3', payload.id, payload.version, payload.serverChecksum, payload.clientChecksum, payload.definitionsChecksum, 'none'].join('\n')
+  return signMlDsa(privateKey, new TextEncoder().encode(canonical), 'nuxflow-plugin')
 }
 
 interface BuildOpts {
@@ -84,7 +75,7 @@ interface BuildOpts {
   name?: string
   serverCode?: string
   clientCode?: string
-  privateKey: CryptoKey
+  privateKey: string
   publicKeyB64Url: string
 }
 
@@ -111,8 +102,8 @@ const SITE = 'site-plugins-01'
 let adminId: string
 let authorId: string
 let superAdminId: string
-let keyA: { privateKey: CryptoKey; publicKeyB64Url: string }
-let keyB: { privateKey: CryptoKey; publicKeyB64Url: string }
+let keyA: { privateKey: string; publicKeyB64Url: string }
+let keyB: { privateKey: string; publicKeyB64Url: string }
 
 beforeAll(async () => {
   await initTestDb()
@@ -199,6 +190,12 @@ describe('POST /api/v1/dynamic-plugins (install)', () => {
     const body = await buildInstallBody({ id: 'plugin-badkey', serverCode: 'export default { fetch() {} }', privateKey: keyA.privateKey, publicKeyB64Url: keyA.publicKeyB64Url })
     body.publisherPublicKey = 'not-a-real-key'
     await expect((installHandler as HandlerFn)(mkEvent(adminId, body))).rejects.toMatchObject({ statusCode: 400 })
+  })
+
+  it('rejects an old Ed25519 publisher key and says how to fix it', async () => {
+    const body = await buildInstallBody({ id: 'plugin-oldkey', serverCode: 'export default { fetch() {} }', privateKey: keyA.privateKey, publicKeyB64Url: keyA.publicKeyB64Url })
+    body.publisherPublicKey = 'MCowBQYDK2VwAyEAACK3-jhAe181gyLH3ia0NMdXRwKM3ktFPgYPNXjx6To'
+    await expect((installHandler as HandlerFn)(mkEvent(adminId, body))).rejects.toMatchObject({ statusCode: 400, message: expect.stringMatching(/ML-DSA-87.*keygen/) })
   })
 
   it('installs a plugin with a genuinely valid signature and checksums, inactive by default', async () => {

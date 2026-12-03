@@ -1,13 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import type * as MediaProviders from '../../server/utils/media-providers/index'
 import type { H3Event } from 'h3'
-import { createHash, webcrypto } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
 import { contentItems, media, menus, siteSettings, starterInstalls, themes } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole, seedSetting } from '../helpers/seed'
 import { catalogSigningInput } from '../../shared/lib/starters'
+import { generateMlDsaKeyPair, signMlDsa } from '../../shared/lib/ml-dsa'
 import { buildStarter, catalogPayload } from '../../scripts/starters/lib'
 import type * as CfEnv from '../../server/utils/cf-env'
 
@@ -109,11 +110,10 @@ async function publishCatalog() {
     sha256,
   )
   for (const f of built.files) files.set(new URL(f.key, CATALOG_URL).toString(), f.bytes)
-  const pair = await webcrypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']) as CryptoKeyPair
-  const publicKey = Buffer.from(await webcrypto.subtle.exportKey('spki', pair.publicKey)).toString('base64url')
+  const { privateKey, publicKey } = generateMlDsaKeyPair()
   const payload = JSON.stringify(catalogPayload([built.entry]))
-  const signature = Buffer.from(await webcrypto.subtle.sign({ name: 'Ed25519' }, pair.privateKey, catalogSigningInput(payload))).toString('base64url')
-  catalogText = JSON.stringify({ format: 'nuxflow-starter-catalog', version: 1, payload, signature })
+  const signature = signMlDsa(privateKey, catalogSigningInput(payload), 'nuxflow-starter-catalog')
+  catalogText = JSON.stringify({ format: 'nuxflow-starter-catalog', version: 2, payload, signature })
 
   const original = globalThis.useRuntimeConfig
   globalThis.useRuntimeConfig = (() => ({ ...original(), startersCatalogUrl: CATALOG_URL, startersPublicKey: publicKey })) as typeof globalThis.useRuntimeConfig

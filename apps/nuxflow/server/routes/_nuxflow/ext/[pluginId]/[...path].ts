@@ -16,7 +16,7 @@ const PLUGIN_REQUESTS_PER_MINUTE = 120
 
 // Headers safe to forward into untrusted plugin code. Deliberately an allowlist, not a
 // denylist: `getHeaders(event)` includes `Cookie` and `Authorization`, and a plugin only
-// needs a self-signed Ed25519 key to be installed (proves authorship consistency, not that
+// needs a self-signed ML-DSA-87 key to be installed (proves authorship consistency, not that
 // the code is benign) — forwarding those would hand every installed plugin the caller's
 // live session/API-key credentials. Worker Loader instances are cached and reused across
 // requests, so a plugin could also stash a captured header in module-level state on one

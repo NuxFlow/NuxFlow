@@ -68,9 +68,9 @@ API keys, email provider keys, payment provider secrets, and other sensitive set
 
 Third-party dynamic plugins have both a server component (`src/server.ts`) and a client component (`src/client.ts`, rendering Canvas blocks). The security model has four layers. Signing proves the code wasn't tampered with in transit. Isolation constrains what it can do once it runs, on the server and in the browser. Approved capabilities are the only doors out of the server sandbox.
 
-### Code Signing (Ed25519)
+### Code Signing (ML-DSA-87)
 
-Every plugin bundle must be signed with the author's Ed25519 private key before it can be installed. NuxFlow verifies the signature:
+Every plugin bundle must be signed with the author's ML-DSA-87 private key before it can be installed. ML-DSA (FIPS 204) is the US standard post-quantum signature scheme, and 87 is its strongest setting, the one the NSA's CNSA 2.0 suite requires. NuxFlow used Ed25519 until December 2026, when the NSA's post-quantum advisory listed EdDSA among the algorithms to move off; Ed25519 keys and signatures are no longer accepted. The starter-site catalog is signed the same way. NuxFlow verifies the signature:
 - **On install** — the server rejects the bundle if the signature does not match the author's registered public key or if any SHA-256 checksum is wrong
 - **Before running** — the code read from KV is checked against the signed checksums before a plugin Worker is loaded from it, preventing silent tampering after installation
 

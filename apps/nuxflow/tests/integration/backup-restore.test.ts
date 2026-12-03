@@ -41,7 +41,7 @@ vi.mock('../../server/utils/cf-plugin-kv', () => ({
   putPluginClientBundle: async (_event: unknown, siteId: string, pluginId: string, bundle: string) => { kvStore.set(`plugin:${siteId}:${pluginId}:client`, bundle) },
 }))
 
-// Deterministic stand-ins for real Ed25519/SHA-256 so tests can flip a signature "invalid"
+// Deterministic stand-ins for real ML-DSA-87/SHA-256 so tests can flip a signature "invalid"
 // without generating real keys — plugin-signing.ts itself is exercised by its own unit tests.
 vi.mock('../../server/utils/plugin-signing', () => ({
   computeSha256: async (data: string) => `sha-${data}`,

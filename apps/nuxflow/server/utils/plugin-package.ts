@@ -1,7 +1,7 @@
 // Verifies a signed plugin package — shared by install (POST /api/v1/dynamic-plugins),
 // update (PUT /api/v1/dynamic-plugins/:id) and backup restore, so all three apply exactly
 // the same checks. Nothing in a package is trusted until it passes: every artifact must
-// match its checksum, and the Ed25519 signature must cover id + version + every checksum
+// match its checksum, and the ML-DSA-87 signature must cover id + version + every checksum
 // (including the capabilities, so permissions can't be added to a signed plugin).
 import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
@@ -39,9 +39,9 @@ export const pluginPackageSchema = z.object({
   capabilities: z.string().min(1).max(100_000).optional(),
   /** SHA-256 hex of the raw capabilities text. */
   capabilitiesChecksum: z.string().min(1).optional(),
-  /** base64url SPKI Ed25519 public key of the plugin publisher. */
+  /** The plugin publisher's ML-DSA-87 public key (`mldsa87:…`, shared/lib/ml-dsa.ts). */
   publisherPublicKey: z.string().min(1, 'publisherPublicKey and signature are required — build with `nuxflow plugin build` and deploy with `nuxflow plugin deploy`'),
-  /** base64url Ed25519 signature of the canonical payload (id + version + checksums). */
+  /** base64url ML-DSA-87 signature of the canonical payload (id + version + checksums). */
   signature: z.string().min(1, 'publisherPublicKey and signature are required — build with `nuxflow plugin build` and deploy with `nuxflow plugin deploy`'),
 }).superRefine((body, ctx) => {
   if (!body.serverModule && !body.clientBundle) {
@@ -153,8 +153,9 @@ export async function verifyArtifacts(a: DecodedArtifacts): Promise<void> {
       definitionsChecksum: a.definitionsChecksum ?? 'none',
       ...(a.capabilitiesChecksum ? { capabilitiesChecksum: a.capabilitiesChecksum } : {}),
     }, a.signature)
-  } catch {
-    throw badRequest('Invalid publisherPublicKey format')
+  } catch (err) {
+    // Most likely a key from before the move to ML-DSA (Dec 2026) — say how to fix it.
+    throw badRequest(`Invalid publisherPublicKey: ${(err as Error).message}. Make a new key with \`nuxflow plugin keygen\` (latest CLI) and rebuild.`)
   }
   if (!valid) {
     throw badRequest('Plugin signature verification failed — the payload was not signed by the declared publisher key')

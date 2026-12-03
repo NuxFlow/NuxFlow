@@ -3,7 +3,7 @@ export interface PluginManifest {
   name: string
   version: string
   description?: string
-  publisherPublicKey?: string // base64url SPKI — present after `nuxflow plugin keygen`
+  publisherPublicKey?: string // ML-DSA-87 `mldsa87:…` — present after `nuxflow plugin keygen`
   permissions?: string[]
   settings?: Record<string, unknown>[]
 }

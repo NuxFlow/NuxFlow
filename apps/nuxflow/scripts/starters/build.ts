@@ -13,10 +13,11 @@
 // an R2 custom domain). Files sit under <id>/<version>/, so a new version never changes
 // what an install already under way is downloading.
 import { spawnSync } from 'node:child_process'
-import { createHash, webcrypto } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { catalogSigningInput, type StarterCatalogFile } from '../../shared/lib/starters'
+import { generateMlDsaKeyPair, publicKeyFor, signMlDsa } from '../../shared/lib/ml-dsa'
 import { APP_DIR, REPO_ROOT, fail, heading, runMain } from '../release/shell'
 import { parseStarterDemo } from '../../server/utils/starters/demo'
 import { CATALOG_CACHE, buildStarter, catalogPayload, readStarterMeta, type OutputFile, type SourceFile } from './lib'
@@ -24,8 +25,6 @@ import { CATALOG_CACHE, buildStarter, catalogPayload, readStarterMeta, type Outp
 // `pnpm starters:build` from the repo root runs this inside apps/nuxflow (pnpm -C); pnpm keeps
 // the folder it was started from in INIT_CWD, so relative paths mean what the user typed.
 const CALLER_DIR = process.env.INIT_CWD || process.cwd()
-
-const b64url = (bytes: ArrayBuffer | Uint8Array) => Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).toString('base64url')
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`)
@@ -68,19 +67,18 @@ function readJson(path: string): unknown {
 
 async function keygen(file: string) {
   if (existsSync(file)) fail(`${file} already exists — not overwriting a signing key`)
-  const pair = await webcrypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']) as CryptoKeyPair
-  const priv = b64url(await webcrypto.subtle.exportKey('pkcs8', pair.privateKey))
-  const pub = b64url(await webcrypto.subtle.exportKey('spki', pair.publicKey))
-  writeFileSync(file, `# NuxFlow starter catalog signing key. KEEP PRIVATE. Never commit.\n# Public key: ${pub}\n${priv}\n`)
-  console.log(`Wrote ${file}\nPublic key: ${pub}`)
+  const { privateKey, publicKey } = generateMlDsaKeyPair()
+  writeFileSync(file, `# NuxFlow starter catalog signing key (ML-DSA-87). KEEP PRIVATE. Never commit.\n# Public key: ${publicKey}\n${privateKey}\n`)
+  console.log(`Wrote ${file}\nPublic key: ${publicKey}`)
 }
 
 async function sign(payload: string, keyFile: string): Promise<string> {
   if (!existsSync(keyFile)) fail(`Signing key not found at ${keyFile} (use --key, or --keygen to make one)`)
   const line = readFileSync(keyFile, 'utf8').split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#')).pop()
   if (!line) fail(`${keyFile} has no key in it`)
-  const key = await webcrypto.subtle.importKey('pkcs8', Buffer.from(line, 'base64url'), { name: 'Ed25519' }, false, ['sign'])
-  return b64url(await webcrypto.subtle.sign({ name: 'Ed25519' }, key, catalogSigningInput(payload)))
+  if (!line.startsWith('mldsa87-seed:')) fail(`${keyFile} holds an old Ed25519 key — make an ML-DSA-87 one with --keygen <new file>`)
+  console.log(`Signing with public key ${publicKeyFor(line).slice(0, 40)}…`)
+  return signMlDsa(line, catalogSigningInput(payload), 'nuxflow-starter-catalog')
 }
 
 /**
@@ -143,7 +141,7 @@ async function main() {
   })
 
   const payload = JSON.stringify(catalogPayload(built.map(b => b.entry)))
-  const catalog: StarterCatalogFile = { format: 'nuxflow-starter-catalog', version: 1, payload, signature: await sign(payload, keyFile) }
+  const catalog: StarterCatalogFile = { format: 'nuxflow-starter-catalog', version: 2, payload, signature: await sign(payload, keyFile) }
   const catalogFile: OutputFile = {
     key: 'catalog.json',
     bytes: new TextEncoder().encode(JSON.stringify(catalog, null, 2)),

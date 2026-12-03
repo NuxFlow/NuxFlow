@@ -71,7 +71,7 @@ export async function deletePluginAssets(event: H3Event, siteId: string, pluginI
   } while (cursor)
 }
 
-// A plugin is third-party code: Ed25519-signature-verified and checksum-matched at
+// A plugin is third-party code: ML-DSA-87-signature-verified and checksum-matched at
 // install/request time (see assertCodeIntegrity() call sites), which proves *authorship
 // consistency*, not that the code is benign or bug-free. Without an explicit `limits`, a
 // dynamic Worker runs under the parent request's own plan-standard CPU/subrequest budget —

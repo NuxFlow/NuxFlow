@@ -5,7 +5,7 @@
 // second row can't reuse the same id on this site, and a different id would use a
 // different KV namespace entirely, i.e. not actually be a restore of this plugin. So
 // conflictMode 'archive' behaves like 'skip' here, and only 'overwrite' can touch an
-// existing install. Every restored plugin is re-verified (checksum + Ed25519 signature,
+// existing install. Every restored plugin is re-verified (checksum + ML-DSA-87 signature,
 // capabilities included, + publisher-key trust pinning) with the same verifyArtifacts()
 // the install endpoint uses — a backup.json is user-editable before upload, so nothing
 // about its embedded code or permissions is trusted until it re-proves the signature.

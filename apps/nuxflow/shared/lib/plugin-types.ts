@@ -13,7 +13,7 @@ export interface AdminDynamicPlugin {
   hasClient: boolean
   installedAt: string
   updatedAt: string | null
-  /** Short SHA-256 fingerprint of the pinned Ed25519 publisher key, or null when unsigned. */
+  /** Short SHA-256 fingerprint of the pinned ML-DSA-87 publisher key, or null when unsigned. */
   keyFingerprint: string | null
   /** Total bytes and key count stored in plugin_storage for this plugin on this site. */
   storageBytes: number
