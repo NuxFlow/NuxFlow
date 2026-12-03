@@ -156,6 +156,11 @@ export const ALLOWLIST: AllowlistEntry[] = [
     reason: 'dueReminders(): the hourly day-before reminders for confirmed appointments on every open site.',
   },
   {
+    file: 'server/scheduled/appointment-busy-sync.ts',
+    tables: ['site_settings', 'sites'],
+    reason: 'syncAppointmentBusyCalendars(): the hourly refresh of every site’s linked appointments calendar that is due.',
+  },
+  {
     file: 'server/utils/availability.ts',
     match: /from "availability_feeds" "availabilityFeeds" where \(\("availabilityFeeds"\."last_synced_at" is null or/,
     tables: ['availability_feeds', 'sites'],

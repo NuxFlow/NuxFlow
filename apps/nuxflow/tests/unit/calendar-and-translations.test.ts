@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseIcalBusyTimes } from '../../shared/lib/ical-import'
+import { parseIcalBusyTimes } from '../../shared/lib/ical-busy'
 import {
   localizeSeoDefaults,
   localizeSiteName,

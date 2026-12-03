@@ -100,7 +100,7 @@ export default defineNuxtConfig({
       '*/5 * * * *': ['shop-holds', 'chatbot-index', 'search-index-rebuild'],
       // Staggered hourly groups so each group gets its own 1,000 D1-query budget.
       '0 * * * *': ['event-bookings', 'appointment-reminders', 'reconcile-stuck-videos'],
-      '15 * * * *': ['availability-sync', 'custom-domain-check'],
+      '15 * * * *': ['availability-sync', 'appointment-busy-sync', 'custom-domain-check'],
       '30 * * * *': ['video-usage', 'plan-usage-alerts', 'pool-directory-sync'],
       // Staggered nightly groups (2:00 / 3:00 / 3:30 / 4:00 UTC) so heavy tasks never share a 1,000-query or 128 MB RAM budget.
       '0 2 * * *': ['usage-snapshot'],

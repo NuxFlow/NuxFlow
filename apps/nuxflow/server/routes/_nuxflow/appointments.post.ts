@@ -8,7 +8,8 @@ import { requirePlanFeature } from '../../utils/hosting-plans'
 import { rateLimit } from '../../utils/rate-limit'
 import { verifyTurnstile } from '../../utils/turnstile'
 import { getClientIp } from '../../utils/client-ip'
-import { bookAppointment, bookAppointmentByTeam, cancelAppointmentByLink, cancelAppointmentByTeam, confirmAppointment, confirmAppointmentByTeam, eraseAppointmentByTeam, resolveService, syncStaffBusyCalendar } from '../../utils/appointments'
+import { bookAppointment, bookAppointmentByTeam, cancelAppointmentByLink, cancelAppointmentByTeam, confirmAppointment, confirmAppointmentByTeam, eraseAppointmentByTeam, resolveService } from '../../utils/appointments'
+import { syncBusyCalendarFromAdmin } from '../../utils/appointment-busy-calendar'
 import { getIntakeForm, intakeFields } from '../../utils/booking-intake'
 import { checkFormAnswers, saveFormSubmission } from '../../utils/form-submission'
 import { isDemoMode } from '../../utils/demo-mode'
@@ -69,7 +70,7 @@ export default defineEventHandler(async (event) => {
 
   if (body.action === 'team-sync-calendar') {
     const { userId } = await requireRole(event, 'editor')
-    const result = await syncStaffBusyCalendar(event, siteId, body.url ?? '')
+    const result = await syncBusyCalendarFromAdmin(event, body.url ?? '')
     await writeAuditLog(event, userId, { action: 'update', resource: 'appointments', after: { busyCalendarUrl: result.busyCalendarUrl, importedBusyCount: result.importedBusyCount } })
     return result
   }
