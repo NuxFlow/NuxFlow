@@ -19,7 +19,7 @@ import { publicPathForItem } from './seo'
 import { requireSiteId } from './site-context'
 import { waitUntil } from './cf-env'
 import { hmacSha256Hex, constantTimeEqualHex } from './webhook-crypto'
-import { getStripeProvider } from './payments/resolve'
+import { getStripeProvider, resolveStripeProvider } from './payments/resolve'
 import { bookingOrigin, bookingPaymentsReady } from './class-passes'
 import { refundPayment, withPendingOrder } from './orders'
 import { httpError, notFound, validationError } from './response'
@@ -61,8 +61,11 @@ export type { AppointmentLinkResult, BookingAnswer, PublicService }
 export const APPOINTMENT_SETTINGS_KEY = 'appointments.settings'
 export const APPOINTMENT_BLOCK = 'canvas-appointment'
 
-/** How long a free booking keeps its slot while waiting for the emailed link. */
-const CONFIRM_HOLD_MS = 60 * 60_000
+/**
+ * How long a free booking keeps its slot while waiting for the emailed link. Short, because
+ * anyone can type any address: a longer hold let a bot keep a diary looking full.
+ */
+const CONFIRM_HOLD_MS = 15 * 60_000
 /** How long a visitor has at Stripe (its minimum is 30 minutes). */
 const CHECKOUT_MINUTES = 31
 const CHECKOUT_HOLD_MS = (CHECKOUT_MINUTES + 5) * 60_000
@@ -458,7 +461,7 @@ async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, kind: A
     confirm: {
       subject: `Confirm your appointment: ${row.serviceName}`,
       heading: 'Please confirm your appointment',
-      body: `Someone (hopefully you) asked to book ${row.serviceName}. One more click and it's done. We're keeping the time for you for the next hour.`,
+      body: `Someone (hopefully you) asked to book ${row.serviceName}. One more click and it's done. We're keeping the time for you for the next 15 minutes.`,
       action: { label: 'Yes, confirm my appointment', url: await appointmentLink(event, 'confirm', siteId, row.id) },
       footnote: 'If you didn\'t ask for this, ignore this email and nothing will happen.',
     },
@@ -580,6 +583,12 @@ async function cancelWithRefund(event: H3Event, row: AppointmentRow, refund: boo
   if (refund && row.paymentStatus === 'paid' && row.stripePaymentIntentId) {
     await refundPayment(event, { paymentIntentId: row.stripePaymentIntentId, idempotencyKey: `appointment-cancel-${row.id}`, reason })
     refunded = true
+  }
+  // Someone leaving part-way through paying: close the checkout, so it can't still take their
+  // money for a time they've given up. If it was paid after all, the webhook refunds it.
+  if (row.status === 'held' && row.stripeSessionId) {
+    const stripe = await resolveStripeProvider(event)
+    await stripe?.expireCheckoutSession(row.stripeSessionId).catch(() => null)
   }
   const now = new Date().toISOString()
   await db.update(appointments)
@@ -752,7 +761,10 @@ export async function bookAppointmentByTeam(event: H3Event, input: ManualBooking
 
 // ── Stripe ──────────────────────────────────────────────────────────────────
 
-/** The webhook: a paid checkout becomes a booking, or a refund if the time has gone. Safe twice. */
+/**
+ * The webhook: a paid checkout becomes a booking, or a refund if the time has gone or the
+ * booking was cancelled meanwhile (a cancelled booking is never brought back). Safe twice.
+ */
 export async function settleAppointmentPayment(event: H3Event, payment: { appointmentId: string; sessionId: string; paymentIntentId: string | null; amount: number; currency: string }): Promise<void> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
@@ -764,20 +776,26 @@ export async function settleAppointmentPayment(event: H3Event, payment: { appoin
     .where(and(eq(appointments.id, row.id), eq(appointments.siteId, siteId)))
   const paidRow = { ...row, paymentStatus: 'paid' as const, stripePaymentIntentId: payment.paymentIntentId }
 
-  if (await claim(db, siteId, row.id, ['held', 'pending', 'cancelled'], 'confirmed', null)) {
+  if (row.status !== 'cancelled' && await claim(db, siteId, row.id, ['held', 'pending'], 'confirmed', null)) {
     const place = await placeFor(event, paidRow)
     await sendAppointmentEmail(event, { ...paidRow, status: 'confirmed' }, 'booked', place).catch(err => console.error('[appointments] Booked email failed:', err))
     notifyTeam(event, `New appointment: ${row.serviceName}`, `${row.name} paid for ${whenText(row, place.timeZone, place.locale)}.`)
     return
   }
-  // Paid after the time had gone to someone else.
+  // Paid after the booking was cancelled, or after the time had gone to someone else.
+  const wasCancelled = row.status === 'cancelled'
   if (payment.paymentIntentId) {
-    await refundPayment(event, { paymentIntentId: payment.paymentIntentId, idempotencyKey: `appointment-taken-${row.id}`, reason: 'The time was no longer free' })
+    await refundPayment(event, {
+      paymentIntentId: payment.paymentIntentId,
+      idempotencyKey: `appointment-taken-${row.id}`,
+      reason: wasCancelled ? 'The appointment had been cancelled' : 'The time was no longer free',
+    })
   }
   await db.update(appointments)
-    .set({ status: 'cancelled', cancelledAt: now, paymentStatus: 'refunded', updatedAt: now })
+    .set({ status: 'cancelled', cancelledAt: sql`coalesce(${appointments.cancelledAt}, ${now})`, holdExpiresAt: null, paymentStatus: 'refunded', updatedAt: now })
     .where(and(eq(appointments.id, row.id), eq(appointments.siteId, siteId)))
-  await sendAppointmentEmail(event, paidRow, 'no_slot_refunded').catch(err => console.error('[appointments] Refund email failed:', err))
+  const email = wasCancelled ? sendAppointmentEmail(event, paidRow, 'cancelled', undefined, true) : sendAppointmentEmail(event, paidRow, 'no_slot_refunded')
+  await email.catch(err => console.error('[appointments] Refund email failed:', err))
 }
 
 /** A checkout closed unpaid: the slot is let go. */
@@ -847,6 +865,8 @@ export async function dueReminders(db: Db, limit = 200): Promise<AppointmentRow[
       sql`${appointments.reminderSentAt} is null`,
       gte(appointments.startsAt, now.toISOString()),
       lt(appointments.startsAt, new Date(now.getTime() + REMINDER_MS).toISOString()),
+      // Booked less than 12 hours before it starts: the "booked" email was the reminder.
+      sql`julianday(${appointments.startsAt}) - julianday(coalesce(${appointments.confirmedAt}, ${appointments.createdAt})) > 0.5`,
       notInArray(appointments.siteId, closed),
     ),
     orderBy: [asc(appointments.startsAt)],

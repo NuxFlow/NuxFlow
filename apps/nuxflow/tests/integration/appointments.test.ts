@@ -4,6 +4,7 @@
  * webhook, refunds on cancelling, the team's list and the day-before reminders. Stripe and
  * the email provider are the only things not real here.
  */
+import type * as HostingPlans from '../../server/utils/hosting-plans'
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import type * as SettingsModule from '../../server/utils/settings'
@@ -21,8 +22,9 @@ vi.mock('../../server/utils/db', () => ({
 }))
 vi.mock('../../server/utils/rate-limit', () => ({ rateLimit: vi.fn().mockResolvedValue(undefined) }))
 
-const { mockSend, stripe, mockFetchIcal } = vi.hoisted(() => ({
+const { mockSend, stripe, mockFetchIcal, mockPlanFeature } = vi.hoisted(() => ({
   mockSend: vi.fn().mockResolvedValue({ messageId: 'm-1' }),
+  mockPlanFeature: vi.fn(),
   mockFetchIcal: vi.fn(),
   stripe: {
     createPaymentCheckout: vi.fn(),
@@ -34,6 +36,10 @@ const { mockSend, stripe, mockFetchIcal } = vi.hoisted(() => ({
 vi.mock('../../server/utils/email', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   sendEmailWithConfig: mockSend,
+}))
+vi.mock('../../server/utils/hosting-plans', async importOriginal => ({
+  ...await importOriginal<typeof HostingPlans>(),
+  requirePlanFeature: mockPlanFeature,
 }))
 vi.mock('../../server/utils/availability', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -130,6 +136,8 @@ beforeEach(() => {
   for (const fn of Object.values(stripe)) fn.mockReset()
   stripe.createPaymentCheckout.mockImplementation(async () => ({ id: `cs_${++seq}`, url: `https://checkout.stripe.test/${seq}` }))
   stripe.refundPayment.mockResolvedValue({ id: 're_1' })
+  stripe.expireCheckoutSession.mockResolvedValue({ status: 'expired' })
+  mockPlanFeature.mockReset().mockResolvedValue(undefined)
 })
 
 describe('appointments', () => {
@@ -242,11 +250,59 @@ describe('appointments', () => {
     await db().insert(appointments).values({
       id, siteId: SITE, contentItemId: 'x', blockId: 'free', serviceName: 'Chat', email: 'soon@visitors.test', name: 'Soon',
       startsAt: start.toISOString(), endsAt: new Date(start.getTime() + 3_600_000).toISOString(), blockedUntil: new Date(start.getTime() + 3_600_000).toISOString(),
-      status: 'confirmed',
+      status: 'confirmed', confirmedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
     })
     expect(await sendAppointmentReminders()).toEqual({ reminded: 1 })
     expect(await sendAppointmentReminders()).toEqual({ reminded: 0 })
     expect(subjects()).toContain('Reminder: Chat')
+  })
+
+  it('sends no reminder for an appointment booked less than 12 hours before it starts', async () => {
+    const start = new Date(Date.now() + 6 * 3_600_000)
+    await db().insert(appointments).values({
+      id: `appt-${++seq}`, siteId: SITE, contentItemId: 'x', blockId: 'free', serviceName: 'Late', email: 'late@visitors.test', name: 'Late',
+      startsAt: start.toISOString(), endsAt: new Date(start.getTime() + 3_600_000).toISOString(), blockedUntil: new Date(start.getTime() + 3_600_000).toISOString(),
+      status: 'confirmed', confirmedAt: new Date(Date.now() - 3_600_000).toISOString(),
+    })
+    expect(await sendAppointmentReminders()).toEqual({ reminded: 0 })
+    expect(subjects()).not.toContain('Reminder: Late')
+  })
+
+  it('holds an unconfirmed free booking for 15 minutes', async () => {
+    const answer = await book('free', at(11, '09:00'))
+    const row = await rowOf(answer.id)
+    const left = Date.parse(row.holdExpiresAt!) - Date.now()
+    expect(left).toBeGreaterThan(14 * 60_000)
+    expect(left).toBeLessThanOrEqual(15 * 60_000)
+  })
+
+  it('closes the checkout when a held booking is cancelled, and refunds a payment that lands anyway', async () => {
+    const answer = await book('paid', at(12, '11:00'))
+    const held = await rowOf(answer.id)
+    const args = stripe.createPaymentCheckout.mock.calls[0]![0] as { metadata: Record<string, string> }
+
+    await (postRoute as Handler)(ev({ userId: editorId, body: { action: 'team-cancel', id: answer.id } }))
+    expect(stripe.expireCheckoutSession).toHaveBeenCalledWith(held.stripeSessionId)
+
+    // The visitor had already paid: the cancelled booking isn't brought back.
+    mockSend.mockClear()
+    await handleOneOffCheckoutCompleted(ev(), {
+      id: held.stripeSessionId!, mode: 'payment', payment_status: 'paid', payment_intent: 'pi_appt_after_cancel', amount_total: 5000, currency: 'gbp', metadata: args.metadata,
+    })
+    expect(await rowOf(answer.id)).toMatchObject({ status: 'cancelled', paymentStatus: 'refunded' })
+    expect(stripe.refundPayment).toHaveBeenCalled()
+    expect(subjects()).toContain('Cancelled: Massage')
+    expect(subjects()).not.toContain('Booked: Massage')
+    expect(await timesOn('paid', 12)).toContain('11:00')
+  })
+
+  it('needs the plan only for new bookings, not to confirm or cancel', async () => {
+    const answer = await book('free', at(13, '09:00'))
+    mockPlanFeature.mockRejectedValue(Object.assign(new Error('Not on your plan'), { statusCode: 403 }))
+    await expect(book('free', at(13, '10:00'))).rejects.toMatchObject({ statusCode: 403 })
+    await expect((postRoute as Handler)(ev({ userId: editorId, body: { action: 'team-book', serviceName: 'X', date: addDays(today, 13), time: '12:00', duration: 30, name: 'X' } }))).rejects.toMatchObject({ statusCode: 403 })
+    expect((await linkPost('confirm', answer.id)).status).toBe('confirmed')
+    expect((await linkPost('cancel', answer.id)).status).toBe('cancelled')
   })
 
   it('lets staff confirm a pending appointment and add a phone booking by hand without double-booking', async () => {
