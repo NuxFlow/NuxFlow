@@ -50,3 +50,23 @@ test('adds and edits menu items, and saves them', async ({ page }) => {
   const menu = await res.json() as { items: Array<{ label: string; url?: string }> }
   expect(menu.items.map(i => [i.label, i.url])).toEqual([['About us', '/about'], ['Blog', '/blog']])
 })
+
+test('flags a link to a page the site hides, and shows its current address', async ({ page }) => {
+  const slug = `menu-draft-${run}`
+  const created = await page.request.post('/api/v1/content', {
+    data: { title: 'Menu draft page', slug, status: 'draft', content: { type: 'canvas', blocks: [] } },
+  })
+  expect(created.ok(), await created.text()).toBe(true)
+  const contentId = (await created.json() as { id: string }).id
+  // Stored with an old slug: the editor shows where the page is now.
+  const patched = await page.request.patch(`/api/v1/menus/${menuId}`, {
+    data: { items: [{ id: 'd1', label: 'Draft page', type: 'page', contentId, slug: 'old-address', target: '_self', children: [] }] },
+  })
+  expect(patched.ok(), await patched.text()).toBe(true)
+
+  await gotoHydrated(page, `/admin/menus/${menuId}`)
+  await expect(page.getByTestId('menu-link-hidden')).toHaveText('Hidden until published (draft)')
+  await expect(page.getByText(`/${slug}`)).toBeVisible()
+
+  await page.request.delete(`/api/v1/content/${contentId}`)
+})
