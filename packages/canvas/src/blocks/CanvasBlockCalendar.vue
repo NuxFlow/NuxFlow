@@ -6,6 +6,8 @@ import { spacingToCss } from '../utils/spacing'
 import { addDays, eventDays, formatEventWhen, eventDay, todayIn, utcToZoned } from '../utils/event-dates'
 import { useCanvasHost, type CanvasEventItem, type CanvasEventList } from '../host'
 import { useBlockData } from '../composables/useBlockData'
+import { useSiteLocale } from '../composables/useSiteLocale'
+import { formatAmount } from '../utils/money-format'
 
 const props = withDefaults(defineProps<{
   title?: string
@@ -45,6 +47,8 @@ const containerStyle = computed(() => {
 })
 
 const host = useCanvasHost()
+// The site's language, not the visitor's: this block is server-rendered (see useSiteLocale).
+const locale = useSiteLocale()
 
 
 // Most events one month of the grid asks for.
@@ -121,8 +125,8 @@ const weekDays = computed(() => {
     const label = new Date(`${date}T00:00:00.000Z`)
     return {
       date,
-      weekday: label.toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' }),
-      day: label.toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+      weekday: label.toLocaleDateString(locale.value, { weekday: 'short', timeZone: 'UTC' }),
+      day: label.toLocaleDateString(locale.value, { day: 'numeric', month: 'short', timeZone: 'UTC' }),
       isToday: date === today,
       events: events.value
         .filter(e => dayOf(e) === date && (!activeTerm.value || e.terms?.some(t => t.slug === activeTerm.value)))
@@ -132,7 +136,7 @@ const weekDays = computed(() => {
 })
 
 const weekLabel = computed(() => {
-  const format = (day: string) => new Date(`${day}T00:00:00.000Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  const format = (day: string) => new Date(`${day}T00:00:00.000Z`).toLocaleDateString(locale.value, { day: 'numeric', month: 'short', timeZone: 'UTC' })
   return `${format(weekStart.value)} – ${format(addDays(weekStart.value, 6))}`
 })
 
@@ -156,12 +160,7 @@ function statusText(event: CanvasEventItem): string {
 
 function priceLabel(event: CanvasEventItem): string {
   if (!event.price) return ''
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: event.currency || 'USD', minimumFractionDigits: Number.isInteger(event.price) ? 0 : 2 }).format(event.price)
-  }
-  catch {
-    return `${event.price} ${event.currency ?? ''}`
-  }
+  return formatAmount(event.price, event.currency || 'USD', locale.value)
 }
 
 // Once the site's zone is known, the week might be a different one from the guess above.
@@ -174,7 +173,7 @@ watch(timeZone, useSiteWeek)
 watch(() => props.weekStartsOn, () => { weekStart.value = weekContaining(weekStart.value) })
 
 function when(event: CanvasEventItem) {
-  return formatEventWhen(event, timeZone.value)
+  return formatEventWhen(event, timeZone.value, locale.value)
 }
 
 function dayOf(event: CanvasEventItem) {
@@ -186,7 +185,7 @@ function getEventDay(event: CanvasEventItem) {
 }
 
 function getEventMonth(event: CanvasEventItem) {
-  return new Date(`${dayOf(event)}T00:00:00.000Z`).toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' })
+  return new Date(`${dayOf(event)}T00:00:00.000Z`).toLocaleDateString(locale.value, { month: 'short', timeZone: 'UTC' })
 }
 
 // webcal:// opens the visitor's calendar app and offers to subscribe. Built in the browser:
@@ -198,12 +197,12 @@ const subscribeUrl = computed(() => (pageHost.value && feedUrl.value && props.sh
 // ── Calendar Month View State & Logic ──────────────────────────────────────────
 
 const monthLabel = computed(() =>
-  new Date(currentYear.value, currentMonth.value, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+  new Date(Date.UTC(currentYear.value, currentMonth.value, 1)).toLocaleDateString(locale.value, { month: 'long', year: 'numeric', timeZone: 'UTC' }),
 )
 
 const weekdays = computed(() => {
   // 2023-01-01 was a Sunday.
-  return Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2023, 0, 1 + i)).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' }).slice(0, 2))
+  return Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2023, 0, 1 + i)).toLocaleDateString(locale.value, { weekday: 'short', timeZone: 'UTC' }).slice(0, 2))
 })
 
 const daysWithEvents = computed(() => {
@@ -251,7 +250,7 @@ const monthEvents = computed(() => {
 })
 
 const selectedLabel = computed(() => selectedDate.value
-  ? new Date(`${selectedDate.value}T00:00:00.000Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' })
+  ? new Date(`${selectedDate.value}T00:00:00.000Z`).toLocaleDateString(locale.value, { day: 'numeric', month: 'long', timeZone: 'UTC' })
   : '')
 </script>
 

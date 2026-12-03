@@ -4,6 +4,8 @@ import type { SpacingValue } from '../types'
 import { spacingToCss } from '../utils/spacing'
 import { useCanvasHost, type CanvasClassPass } from '../host'
 import { useBlockData } from '../composables/useBlockData'
+import { useSiteLocale } from '../composables/useSiteLocale'
+import { formatAmount } from '../utils/money-format'
 
 const props = withDefaults(defineProps<{
   title?: string
@@ -40,13 +42,9 @@ const containerStyle = computed(() => ({
   padding: spacingToCss(props.padding, '60px 24px'),
 }))
 
+const locale = useSiteLocale()
 function price(pass: CanvasClassPass): string {
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: pass.currency, minimumFractionDigits: Number.isInteger(pass.price) ? 0 : 2 }).format(pass.price)
-  }
-  catch {
-    return `${pass.price} ${pass.currency}`
-  }
+  return formatAmount(pass.price, pass.currency, locale.value)
 }
 
 function sessions(pass: CanvasClassPass): string {

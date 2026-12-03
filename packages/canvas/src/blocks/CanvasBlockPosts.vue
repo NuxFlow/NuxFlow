@@ -5,6 +5,7 @@ import { spacingToCss } from '../utils/spacing'
 import NuxImage from './NuxImage.vue'
 import { useCanvasHost, type CanvasPostFilter, type CanvasPostItem, type CanvasPostsQuery } from '../host'
 import { useBlockData } from '../composables/useBlockData'
+import { useSiteLocale } from '../composables/useSiteLocale'
 
 const props = withDefaults(defineProps<{
   title?: string
@@ -113,9 +114,10 @@ const filterList = useBlockData<CanvasPostFilter[]>(
 )
 const filterDefs = computed(() => filterList.data.value ?? [])
 
-// timeZone: 'UTC' keeps the date identical wherever it renders.
+// The site's language and timeZone: 'UTC' keep the date identical wherever it renders.
+const locale = useSiteLocale()
 function formatDate(d: string) {
-  return new Date(d).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return new Date(d).toLocaleDateString(locale.value, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
 }
 </script>
 

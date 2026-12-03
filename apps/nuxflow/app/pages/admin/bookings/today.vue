@@ -55,12 +55,7 @@ const totals = computed(() => {
 })
 
 function money(amount: number, currency: string | null): string {
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: currency || 'GBP' }).format(amount)
-  }
-  catch {
-    return amount.toFixed(2)
-  }
+  return formatPrice(amount, currency || 'GBP')
 }
 
 function payment(p: DayListPerson): { label: string; color: 'success' | 'warning' | 'neutral' } | null {

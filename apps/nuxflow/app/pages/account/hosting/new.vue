@@ -33,13 +33,7 @@ watch(interval, () => {
   if (selected.value && priceFor(selected.value) == null) planId.value = ''
 })
 
-function money(amount: number, currency: string): string {
-  try {
-    return new Intl.NumberFormat('en-GB', { style: 'currency', currency: currency.toUpperCase(), minimumFractionDigits: Number.isInteger(amount) ? 0 : 2 }).format(amount)
-  } catch {
-    return `${amount} ${currency.toUpperCase()}`
-  }
-}
+const money = formatPrice
 
 function gb(bytes: number): string {
   const v = bytes / 1024 ** 3

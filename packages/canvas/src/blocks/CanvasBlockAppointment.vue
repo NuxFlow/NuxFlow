@@ -5,6 +5,8 @@ import { spacingToCss } from '../utils/spacing'
 import { blockIdKey } from '../utils/block-context'
 import { useCanvasHost } from '../host'
 import { canvasApiKey } from '../editor/canvasApi'
+import { useSiteLocale } from '../composables/useSiteLocale'
+import { formatAmount } from '../utils/money-format'
 
 // Theme hooks: .canvas-appointment, .canvas-appointment-days, .canvas-appointment-day[aria-pressed],
 // .canvas-appointment-times, .canvas-appointment-time[aria-pressed], .canvas-appointment-form.
@@ -38,18 +40,14 @@ const props = withDefaults(defineProps<{
 })
 
 const host = useCanvasHost()
+const locale = useSiteLocale()
 const blockId = inject(blockIdKey, '')
 const inEditor = inject(canvasApiKey, null) !== null
 
 const priceText = computed(() => {
   const n = Number(props.price)
   if (!props.price || !Number.isFinite(n) || n <= 0) return 'Free'
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: props.currency || 'GBP' }).format(n)
-  }
-  catch {
-    return `${n} ${props.currency}`
-  }
+  return formatAmount(n, props.currency || 'GBP', locale.value)
 })
 
 const containerStyle = computed(() => ({

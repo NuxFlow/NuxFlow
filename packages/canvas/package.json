@@ -12,6 +12,7 @@
     "./events": "./src/utils/event-dates.ts",
     "./stays": "./src/utils/stay-enquiry.ts",
     "./business": "./src/utils/business-hours.ts",
+    "./money": "./src/utils/money-format.ts",
     "./menu": "./src/utils/menu.ts",
     "./types": "./src/types.ts",
     "./ai": "./src/ai/index.ts"
