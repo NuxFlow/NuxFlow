@@ -74,3 +74,64 @@ export function cloneWithNewIds(block: CanvasBlockData, uuid: () => string = () 
   }
   return clone
 }
+
+// ── Walking stored page JSON (server and app) ──────────────────────────────
+// Stored content is untrusted shape-wise (older formats, imports, hand-edited backups), so
+// these take `unknown` and skip anything that isn't a block object.
+
+/** A block as read from stored JSON: every field optional. */
+export interface StoredBlock {
+  id?: string
+  type?: string
+  props?: Record<string, unknown>
+  children?: Record<string, unknown>
+}
+
+function rootBlocks(contentOrBlocks: unknown): unknown {
+  return Array.isArray(contentOrBlocks)
+    ? contentOrBlocks
+    : (contentOrBlocks as { blocks?: unknown } | null | undefined)?.blocks
+}
+
+/**
+ * Calls `visit` for every block in a Canvas document (`{ blocks }`) or block list, depth
+ * first, slots (columns, containers) included. Return `false` from `visit` to stop early.
+ */
+export function eachBlock(contentOrBlocks: unknown, visit: (block: StoredBlock) => unknown): void {
+  const walk = (list: unknown): boolean => {
+    if (!Array.isArray(list)) return true
+    for (const b of list) {
+      if (!b || typeof b !== 'object') continue
+      const block = b as StoredBlock
+      if (visit(block) === false) return false
+      if (block.children && typeof block.children === 'object') {
+        for (const kids of Object.values(block.children)) {
+          if (!walk(kids)) return false
+        }
+      }
+    }
+    return true
+  }
+  walk(rootBlocks(contentOrBlocks))
+}
+
+/** The block with this id (and, when given, this type) anywhere in the document. */
+export function findBlock(contentOrBlocks: unknown, id: string, type?: string): StoredBlock | null {
+  let found: StoredBlock | null = null
+  eachBlock(contentOrBlocks, (b) => {
+    if (b.id === id && (type === undefined || b.type === type)) {
+      found = b
+      return false
+    }
+  })
+  return found
+}
+
+/** Every block of this type, in document order. */
+export function blocksOfType(contentOrBlocks: unknown, type: string): StoredBlock[] {
+  const out: StoredBlock[] = []
+  eachBlock(contentOrBlocks, (b) => {
+    if (b.type === type) out.push(b)
+  })
+  return out
+}

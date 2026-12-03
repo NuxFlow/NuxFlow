@@ -1,6 +1,6 @@
 import { defineEventHandler } from 'h3'
 import { z } from 'zod'
-import { and, desc, eq, gte, inArray, or, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, sql } from 'drizzle-orm'
 import { mailingListSubscribers, siteUsageDaily } from '@nuxflow/db/schema'
 import { paginate, countRows } from '@nuxflow/db/queries'
 import { useDb } from '../../../utils/db'
@@ -11,6 +11,7 @@ import { canSendListEmail, subscriberCounts } from '../../../utils/mailing-list'
 import { requireSiteId } from '../../../utils/site-context'
 import { utcDay } from '../../../utils/utc-day'
 import type { MailingListResponse } from '../../../../shared/lib/mailing-list-types'
+import { containsText } from '../../../utils/db-helpers'
 
 const querySchema = z.object({
   status: z.enum(['pending', 'subscribed', 'unsubscribed']).optional(),
@@ -28,17 +29,10 @@ export default defineEventHandler(async (event) => {
   const query = parseQuery(event, querySchema)
   const { page, perPage, limit, offset } = parsePagination(query)
 
-  // '!' as the LIKE escape character, so % and _ typed in the search box match literally.
-  const search = query.q ? `%${query.q.toLowerCase().replace(/[!%_]/g, '!$&')}%` : null
   const where = and(
     eq(mailingListSubscribers.siteId, siteId),
     query.status ? eq(mailingListSubscribers.status, query.status) : undefined,
-    search
-      ? or(
-          sql`${mailingListSubscribers.email} LIKE ${search} ESCAPE '!'`,
-          sql`lower(${mailingListSubscribers.name}) LIKE ${search} ESCAPE '!'`,
-        )
-      : undefined,
+    containsText([mailingListSubscribers.email, mailingListSubscribers.name], query.q),
   )
 
   const since = new Date(Date.now() - STATS_DAYS * 86_400_000)

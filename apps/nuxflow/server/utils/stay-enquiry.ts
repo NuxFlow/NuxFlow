@@ -11,6 +11,7 @@ import { STAYS_MAILBOX_LOCAL_PART, makeSnippet } from './inbound-email'
 import { notifySiteRole } from './notify'
 import { notFound, validationError } from './response'
 import { nightsBetween, parseStayEnquiry, stayProblem } from '@nuxflow/canvas/stays'
+import { findBlock, type StoredBlock } from '@nuxflow/canvas/tree'
 
 // Holiday-let enquiries: a visitor picks nights on an Availability calendar block that has
 // enquiries switched on and sends their details. The enquiry lands in Admin → Inbox
@@ -19,23 +20,9 @@ import { nightsBetween, parseStayEnquiry, stayProblem } from '@nuxflow/canvas/st
 
 const AVAILABILITY_BLOCK = 'canvas-availability'
 
-interface BlockLike { id?: string; type?: string; props?: Record<string, unknown>; children?: Record<string, unknown> }
-
 /** The Availability calendar block with this id on a page, looking inside columns too. */
-export function findAvailabilityBlock(content: unknown, blockId: string): BlockLike | null {
-  const walk = (list: unknown): BlockLike | null => {
-    if (!Array.isArray(list)) return null
-    for (const b of list as BlockLike[]) {
-      if (!b || typeof b !== 'object') continue
-      if (b.id === blockId && b.type === AVAILABILITY_BLOCK) return b
-      for (const kids of Object.values(b.children ?? {})) {
-        const found = walk(kids)
-        if (found) return found
-      }
-    }
-    return null
-  }
-  return walk((content as { blocks?: unknown } | null)?.blocks)
+export function findAvailabilityBlock(content: unknown, blockId: string): StoredBlock | null {
+  return findBlock(content, blockId, AVAILABILITY_BLOCK)
 }
 
 export interface StayEnquiryInput {

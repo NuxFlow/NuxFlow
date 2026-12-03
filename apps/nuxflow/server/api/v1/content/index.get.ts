@@ -6,9 +6,9 @@ import { parsePagination } from '../../../utils/pagination'
 import { hasApiKeyScope, isSiteTeamMember } from '../../../utils/permissions'
 import { paginate, countRows } from '@nuxflow/db/queries'
 import { contentItems, contentTaxonomyTerms, productVariants, taxonomies, taxonomyTerms, users } from '@nuxflow/db/schema'
-import { and, asc, eq, desc, gt, inArray, or, sql } from 'drizzle-orm'
+import { and, asc, eq, desc, gt, inArray } from 'drizzle-orm'
 import { chunk } from '../../../../shared/lib/array'
-import { IN_LIST_CHUNK } from '../../../utils/db-helpers'
+import { IN_LIST_CHUNK, containsText } from '../../../utils/db-helpers'
 import { requireSiteId } from '../../../utils/site-context'
 import { parseQuery } from '../../../utils/validate'
 import { getShopSettings } from '../../../utils/shop'
@@ -98,11 +98,7 @@ export default defineEventHandler(async (event) => {
   // %, _ and \ typed in are matched literally (escaped), not as LIKE wildcards.
   const q = isTeam ? query.q : undefined
   if (q) {
-    const pattern = `%${q.replace(/[\\%_]/g, ch => `\\${ch}`)}%`
-    conditions.push(or(
-      sql`${contentItems.title} LIKE ${pattern} ESCAPE '\\'`,
-      sql`${contentItems.slug} LIKE ${pattern} ESCAPE '\\'`,
-    )!)
+    conditions.push(containsText([contentItems.title, contentItems.slug], q)!)
   }
   if (isTeam && query.author) conditions.push(eq(contentItems.authorId, query.author))
 

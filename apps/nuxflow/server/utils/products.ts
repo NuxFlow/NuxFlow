@@ -1,7 +1,7 @@
-import { IN_LIST_CHUNK } from './db-helpers'
+import { IN_LIST_CHUNK, containsText } from './db-helpers'
 import { chunk } from '../../shared/lib/array'
 import type { H3Event } from 'h3'
-import { and, asc, desc, eq, inArray, isNull, like, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { z } from 'zod'
 import { contentItems, contentTaxonomyTerms, contentTypes, products, productVariants, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
@@ -307,7 +307,7 @@ export async function listProductPage(db: Db, siteId: string, opts: ProductListQ
   }
   // The cheapest active variant: what a product is sorted by, and whether it's on sale at all.
   const fromPrice = sql<number | null>`(select min(${productVariants.priceMinor}) from ${productVariants} where ${productVariants.contentItemId} = ${contentItems.id} and ${productVariants.siteId} = ${siteId} and ${productVariants.isActive} = 1)`
-  const words = (opts.search ?? '').replace(/[%_]/g, '').trim().split(/\s+/).filter(Boolean).slice(0, 5)
+  const words = (opts.search ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 5)
   const where = and(
     eq(contentItems.siteId, siteId),
     eq(contentItems.typeId, type.id),
@@ -317,7 +317,7 @@ export async function listProductPage(db: Db, siteId: string, opts: ProductListQ
     sql`${fromPrice} is not null`,
     opts.slugs?.length ? inArray(contentItems.slug, opts.slugs) : undefined,
     termIds ? inArray(contentItems.id, db.select({ id: contentTaxonomyTerms.contentItemId }).from(contentTaxonomyTerms).where(inArray(contentTaxonomyTerms.termId, termIds))) : undefined,
-    ...words.map(w => or(like(contentItems.title, `%${w}%`), like(contentItems.excerpt, `%${w}%`))),
+    ...words.map(w => containsText([contentItems.title, contentItems.excerpt], w)),
   )
   const order = {
     'newest': [desc(contentItems.publishedAt), desc(contentItems.id)],

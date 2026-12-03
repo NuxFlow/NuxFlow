@@ -1,6 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { canvasTemplates } from '@nuxflow/db/schema'
 import type { Db } from './db'
+import { blocksOfType } from '@nuxflow/canvas/tree'
 
 interface BlockLike {
   id?: string
@@ -10,15 +11,8 @@ interface BlockLike {
 }
 
 function collectGlobalIds(blocks: unknown, out: Set<string>): void {
-  if (!Array.isArray(blocks)) return
-  for (const b of blocks as BlockLike[]) {
-    if (!b || typeof b !== 'object') continue
-    if (b.type === 'canvas-global' && typeof b.props?.templateId === 'string' && b.props.templateId) {
-      out.add(b.props.templateId)
-    }
-    if (b.children && typeof b.children === 'object') {
-      for (const slot of Object.values(b.children)) collectGlobalIds(slot, out)
-    }
+  for (const b of blocksOfType(blocks, 'canvas-global')) {
+    if (typeof b.props?.templateId === 'string' && b.props.templateId) out.add(b.props.templateId)
   }
 }
 

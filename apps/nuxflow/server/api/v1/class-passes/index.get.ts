@@ -1,6 +1,6 @@
 import { defineEventHandler, setHeader } from 'h3'
 import { z } from 'zod'
-import { and, desc, eq, like, or } from 'drizzle-orm'
+import { and, desc, eq } from 'drizzle-orm'
 import { classPasses, classPassHoldings, contentItems, eventRsvps } from '@nuxflow/db/schema'
 import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
@@ -8,6 +8,7 @@ import { requireSiteId } from '../../../utils/site-context'
 import { writeAuditLog } from '../../../utils/audit'
 import type { AdminClassPass } from '../../../../shared/lib/membership-types'
 import type { ClassPassHolding } from '../../../../shared/lib/booking-types'
+import { containsText } from '../../../utils/db-helpers'
 
 const querySchema = z.object({
   // Part of a holder's name or address.
@@ -49,14 +50,12 @@ export default defineEventHandler(async (event) => {
     return { usage }
   }
 
-  const pattern = search ? `%${search.replace(/[%_]/g, '')}%` : null
-
   const [passes, holdings] = await Promise.all([
     db.query.classPasses.findMany({ where: eq(classPasses.siteId, siteId), orderBy: [desc(classPasses.createdAt)] }),
     db.query.classPassHoldings.findMany({
       where: and(
         eq(classPassHoldings.siteId, siteId),
-        pattern ? or(like(classPassHoldings.email, pattern), like(classPassHoldings.name, pattern)) : undefined,
+        containsText([classPassHoldings.email, classPassHoldings.name], search),
       ),
       orderBy: [desc(classPassHoldings.createdAt)],
       limit: format === 'csv' ? 5_000 : 500,

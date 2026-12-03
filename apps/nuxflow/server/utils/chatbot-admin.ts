@@ -5,6 +5,7 @@ import { chatConversations, chatKnowledge, chatMessages } from '@nuxflow/db/sche
 import type { Db } from './db'
 import { getWorkersAiBinding } from './cf-env'
 import { httpError, notFound, validationError } from './response'
+import { containsText, likeContains } from './db-helpers'
 import {
   CHAT_DOCUMENT_LIMITS, CHAT_DOCUMENT_TYPES, chatDocumentExtension,
   type ChatConversationSummary, type ChatInsightItem, type ChatInsightsResponse, type ChatKnowledgeEntry, type ChatKnowledgeKind, type ChatTranscriptMessage,
@@ -85,14 +86,17 @@ function csvCell(value: string | number | null | undefined): string {
 
 /** Recent visitor conversations, newest first (tests from the admin's "Try it" left out). */
 export async function listConversations(db: Db, siteId: string, opts: { leadsOnly: boolean; q?: string; limit: number; offset: number }): Promise<{ conversations: ChatConversationSummary[]; total: number }> {
-  const searchPattern = opts.q ? `%${opts.q.replace(/[\\%_]/g, ch => `\\${ch}`)}%` : null
+  const q = opts.q?.trim()
   const where = and(
     eq(chatConversations.siteId, siteId),
     eq(chatConversations.isTest, false),
     sql`(${chatConversations.messageCount} > 0 OR ${chatConversations.leadAt} IS NOT NULL)`,
     opts.leadsOnly ? sql`${chatConversations.leadAt} IS NOT NULL` : undefined,
-    searchPattern
-      ? sql`(${chatConversations.leadName} LIKE ${searchPattern} ESCAPE '\\' OR ${chatConversations.leadEmail} LIKE ${searchPattern} ESCAPE '\\' OR ${chatConversations.pagePath} LIKE ${searchPattern} ESCAPE '\\' OR EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id = ${chatConversations.id} AND m.text LIKE ${searchPattern} ESCAPE '\\'))`
+    q
+      ? or(
+          containsText([chatConversations.leadName, chatConversations.leadEmail, chatConversations.pagePath], q),
+          sql`EXISTS (SELECT 1 FROM chat_messages m WHERE m.conversation_id = ${chatConversations.id} AND ${likeContains(sql.raw('m.text'), q)})`,
+        )
       : undefined,
   )
   const first = db.select({ text: chatMessages.text }).from(chatMessages)

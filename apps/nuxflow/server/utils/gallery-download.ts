@@ -10,6 +10,7 @@ import { isSafeUrl, safeFetch } from './ssrf'
 import { findPublishedPage, parseLocalePath } from './public-page'
 import { checkContentAccess } from './content-access'
 import { base64ToBytes } from '../../shared/lib/base64'
+import { findBlock, type StoredBlock } from '@nuxflow/canvas/tree'
 
 /**
  * Downloads for a Gallery block that has "Allow downloads" switched on (client galleries):
@@ -24,28 +25,13 @@ import { base64ToBytes } from '../../shared/lib/base64'
 export const MAX_GALLERY_ZIP_BYTES = 2 * 1024 * 1024 * 1024
 export const MAX_GALLERY_ZIP_FILES = 500
 
-interface CanvasBlock { id?: unknown; type?: unknown; props?: Record<string, unknown>; children?: Record<string, unknown> }
-
 /** Finds a Gallery block by id anywhere in a Canvas document (including inside Columns/Container slots). */
-export function findGalleryBlock(content: unknown, blockId: string): CanvasBlock | null {
-  const blocks = (content as { blocks?: unknown } | null)?.blocks
-  const walk = (list: unknown): CanvasBlock | null => {
-    if (!Array.isArray(list)) return null
-    for (const b of list as CanvasBlock[]) {
-      if (!b || typeof b !== 'object') continue
-      if (b.id === blockId && b.type === 'canvas-gallery') return b
-      for (const kids of Object.values(b.children ?? {})) {
-        const found = walk(kids)
-        if (found) return found
-      }
-    }
-    return null
-  }
-  return walk(blocks)
+export function findGalleryBlock(content: unknown, blockId: string): StoredBlock | null {
+  return findBlock(content, blockId, 'canvas-gallery')
 }
 
 /** The gallery's image URLs, in gallery order. */
-export function galleryImageUrls(block: CanvasBlock): string[] {
+export function galleryImageUrls(block: StoredBlock): string[] {
   let list: unknown
   try {
     list = JSON.parse(String(block.props?.images ?? '[]'))
