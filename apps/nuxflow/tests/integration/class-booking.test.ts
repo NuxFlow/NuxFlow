@@ -292,6 +292,45 @@ describe('repeating events', () => {
   })
 })
 
+describe('booking cut-off and event status', () => {
+  it('closes each date of a series the set number of hours before it starts', async () => {
+    const id = await seedClass({
+      eventStartAt: inDays(-7),
+      eventEndAt: inDays(-7, 'T19:00:00.000Z'),
+      eventRecurrence: { freq: 'daily', interval: 1 },
+      eventRsvpCloseHours: 48,
+      eventPrice: null,
+    })
+    const { dates } = await (rsvpGet as Handler)(ev({ params: { id } })) as { dates: Array<{ date: string }> }
+    const offered = dates.map(d => d.date)
+    // Tomorrow 18:00 UTC is always under 48 hours away; three days on is always over.
+    expect(offered).not.toContain(addDays(today, 1))
+    expect(offered).toContain(addDays(today, 3))
+    await expect(book(id, { email: email('a'), date: addDays(today, 1) })).rejects.toMatchObject({ statusCode: 409 })
+    expect((await book(id, { email: email('b'), date: addDays(today, 3) })).status).toBe('pending')
+  })
+
+  it('closes a one-off the set number of hours before it starts', async () => {
+    const id = await seedClass({ eventStartAt: inDays(1), eventEndAt: null, eventRsvpCloseHours: 48, eventPrice: null })
+    await expect(book(id, { email: email('a') })).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('takes no bookings for a postponed or cancelled event, and says so on public surfaces', async () => {
+    const postponed = await seedClass({ eventStatus: 'postponed', eventPrice: null })
+    const cancelled = await seedClass({ eventStatus: 'cancelled', eventPrice: null, eventStartAt: inDays(11), eventEndAt: null })
+    await expect(book(postponed, { email: email('a') })).rejects.toMatchObject({ statusCode: 409 })
+    await expect(book(cancelled, { email: email('a') })).rejects.toMatchObject({ statusCode: 409 })
+
+    const { events } = await (eventsHandler as Handler)(ev({ query: { from: floatingDate(today), to: floatingDate(addDays(today, 15)), limit: '100' } })) as { events: Array<{ id: string; status: string; rsvp: boolean }> }
+    expect(events.find(e => e.id === postponed)).toMatchObject({ status: 'postponed', rsvp: false })
+    expect(events.find(e => e.id === cancelled)).toMatchObject({ status: 'cancelled', rsvp: false })
+
+    const ics = await (feedHandler as Handler)(ev()) as string
+    expect(ics).toContain('STATUS:CANCELLED')
+    expect(ics).toContain('STATUS:TENTATIVE')
+  })
+})
+
 describe('paying by card', () => {
   it('holds the place and sends the visitor to Stripe, with no email step', async () => {
     const id = await seedClass({ eventRsvpCapacity: 5 })
@@ -614,6 +653,13 @@ describe('calling off a date, and changing an event', () => {
     await db().update(contentItems).set({ eventRecurrence: { freq: 'daily', interval: 7 } }).where(eq(contentItems.id, id))
     await reconcileBookings(ev(), id, { timesChanged: true, placeChanged: false })
     expect(await row(id, a, addDays(today, 10))).toMatchObject({ status: 'confirmed', paymentStatus: 'paid' })
+  })
+
+  it('marks a one-off as cancelled when the organiser cancels it', async () => {
+    const id = await seedClass()
+    await (addOrCancel as Handler)(ev({ userId: editorId, body: { action: 'cancel-date', event: id } }))
+    const item = await db().query.contentItems.findFirst({ where: eq(contentItems.id, id) })
+    expect(item).toMatchObject({ eventStatus: 'cancelled', eventRsvpEnabled: false })
   })
 
   it('refuses to delete an event with paid bookings still to come', async () => {

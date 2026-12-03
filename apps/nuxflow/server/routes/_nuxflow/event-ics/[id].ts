@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
           eq(contentItems.status, 'published'),
           eq(contentItems.visibility, 'public'),
         ),
-        columns: { id: true, slug: true, title: true, excerpt: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRecurrence: true, updatedAt: true },
+        columns: { id: true, slug: true, title: true, excerpt: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRecurrence: true, eventStatus: true, updatedAt: true },
       }),
       db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { domain: true, timezone: true, locale: true } }),
     ])

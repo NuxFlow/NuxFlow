@@ -56,6 +56,8 @@ export interface BackupContentItem {
   eventRsvpEnabled?: boolean | null
   eventRsvpCapacity?: number | null
   eventRsvpClosesAt?: string | null
+  eventRsvpCloseHours?: number | null
+  eventStatus?: 'scheduled' | 'postponed' | 'cancelled' | null
   eventRecurrence?: { freq: 'daily' | 'weekly' | 'monthly'; interval: number; weekdays?: number[]; until?: string | null; skip?: string[] } | null
   eventPrice?: number | null
   eventCurrency?: string | null
@@ -424,6 +426,8 @@ const backupContentItemSchema = z.object({
   eventRsvpEnabled: z.boolean().nullable().optional(),
   eventRsvpCapacity: z.number().int().nullable().optional(),
   eventRsvpClosesAt: z.string().nullable().optional(),
+  eventRsvpCloseHours: z.number().int().min(0).max(720).nullable().optional(),
+  eventStatus: z.enum(['scheduled', 'postponed', 'cancelled']).nullable().optional(),
   eventRecurrence: z.object({
     freq: z.enum(['daily', 'weekly', 'monthly']),
     interval: z.number().int().min(1).max(52),

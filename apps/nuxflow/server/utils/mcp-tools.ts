@@ -222,6 +222,8 @@ const DATE_INPUT_PROPERTIES = {
   },
   eventPrice: { type: 'number', description: 'Events: price per place in major units (12.50), paid by card through Stripe. Leave out or 0 for free RSVPs.' },
   eventCurrency: { type: 'string', description: 'Events: three-letter currency code for the price, such as GBP.' },
+  eventRsvpCloseHours: { type: 'number', description: 'Events: bookings close this many hours before each date starts (works for repeating events too). Leave out or 0 to stay open until it starts.' },
+  eventStatus: { type: 'string', enum: ['scheduled', 'postponed', 'cancelled'], description: 'Events: "postponed" or "cancelled" shows that on the page, in listings and calendar files, and stops new bookings. It doesn’t refund anyone: that’s Cancel event on the attendee list in the admin.' },
   eventCancelHours: { type: 'number', description: 'Events: paid bookings cancelled at least this many hours before the start get their money or credits back. Leave out for any time before it starts.' },
   eventPassesAllowed: { type: 'boolean', description: 'Events: whether a paid event can be booked with a class pass. Defaults to yes.' },
 }
@@ -706,6 +708,8 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     eventRsvpEnabled: parsed.data.eventRsvpEnabled ?? null,
     eventRsvpCapacity: parsed.data.eventRsvpCapacity ?? null,
     eventRsvpClosesAt: parsed.data.eventRsvpClosesAt ?? null,
+    eventRsvpCloseHours: parsed.data.eventRsvpCloseHours || null,
+    eventStatus: parsed.data.eventStatus && parsed.data.eventStatus !== 'scheduled' ? parsed.data.eventStatus : null,
     eventRecurrence: parsed.data.eventRecurrence ?? null,
     eventPrice: parsed.data.eventPrice ?? null,
     eventCurrency: parsed.data.eventCurrency ?? null,
@@ -816,9 +820,9 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (dateCheck.problem !== undefined) return textResult(`Error: ${dateCheck.problem}`)
   const updateImageProblem = inlineImageProblem(parsedUpdate.data)
   if (updateImageProblem) return textResult(`Error: ${updateImageProblem}`)
-  const { scheduledAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed } = parsedUpdate.data
+  const { scheduledAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed } = parsedUpdate.data
   Object.assign(updates, dateCheck.dates)
-  for (const [key, value] of Object.entries({ scheduledAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed })) {
+  for (const [key, value] of Object.entries({ scheduledAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed })) {
     if (value !== undefined) Object.assign(updates, { [key]: value })
   }
 

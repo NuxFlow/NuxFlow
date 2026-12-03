@@ -149,6 +149,11 @@ function startTime(event: CanvasEventItem): string {
   return utcToZoned(event.eventStartAt, timeZone.value).slice(11)
 }
 
+/** "Cancelled" / "Postponed" next to an event's title; empty when it's going ahead. */
+function statusText(event: CanvasEventItem): string {
+  return event.status === 'cancelled' ? 'Cancelled' : event.status === 'postponed' ? 'Postponed' : ''
+}
+
 function priceLabel(event: CanvasEventItem): string {
   if (!event.price) return ''
   try {
@@ -309,7 +314,7 @@ const selectedLabel = computed(() => selectedDate.value
               class="canvas-timetable-class block rounded-lg bg-primary-50 dark:bg-primary-950/30 hover:ring-1 hover:ring-primary-500 p-2 mb-1.5 transition-shadow"
             >
               <span class="block text-xs font-bold text-primary-600 dark:text-primary-400">{{ startTime(event) }}</span>
-              <span class="block text-sm font-semibold leading-snug text-gray-900 dark:text-white">{{ event.title }}</span>
+              <span class="block text-sm font-semibold leading-snug text-gray-900 dark:text-white">{{ event.title }}<span v-if="statusText(event)" class="canvas-event-status ml-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" :data-status="event.status">{{ statusText(event) }}</span></span>
               <span v-if="event.eventLocation" class="block text-xs text-gray-500 dark:text-gray-400">{{ event.eventLocation }}</span>
               <span v-if="event.price" class="block text-xs text-gray-500 dark:text-gray-400">{{ priceLabel(event) }}</span>
             </a>
@@ -402,6 +407,7 @@ const selectedLabel = computed(() => selectedDate.value
             <h4 class="font-bold text-gray-900 dark:text-white">
               <a v-if="event.path" :href="event.path" class="hover:text-primary-500">{{ event.title }}</a>
               <template v-else>{{ event.title }}</template>
+              <span v-if="statusText(event)" class="canvas-event-status ml-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" :data-status="event.status">{{ statusText(event) }}</span>
             </h4>
             <p class="text-xs text-primary-500 font-semibold mt-1">{{ when(event) }}</p>
             <p v-if="event.eventLocation" class="text-xs text-gray-400 mt-0.5 flex items-center gap-1">
@@ -478,6 +484,7 @@ const selectedLabel = computed(() => selectedDate.value
               <h3 class="text-xl font-bold text-gray-900 dark:text-white leading-snug">
                 <a v-if="event.path" :href="event.path" class="hover:text-primary-500">{{ event.title }}</a>
                 <template v-else>{{ event.title }}</template>
+                <span v-if="statusText(event)" class="canvas-event-status ml-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" :data-status="event.status">{{ statusText(event) }}</span>
               </h3>
               <p class="text-xs font-semibold text-gray-400 dark:text-gray-500 flex flex-wrap items-center gap-3">
                 <span class="flex items-center gap-1">🕒 {{ when(event) }}</span>

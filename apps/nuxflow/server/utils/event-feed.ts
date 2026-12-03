@@ -28,7 +28,7 @@ export function eventTimeframe(which: 'upcoming' | 'past', now: Date, timeZone: 
 
 /** What a calendar file needs from a row, with the link pointing at the event's own page. */
 export function toIcsEvent(
-  row: { id: string; title: string; excerpt: string | null; eventStartAt: string | null; eventEndAt: string | null; eventAllDay: boolean | null; eventLocation: string | null; eventUrl: string | null; updatedAt: string | null },
+  row: { id: string; title: string; excerpt: string | null; eventStartAt: string | null; eventEndAt: string | null; eventAllDay: boolean | null; eventLocation: string | null; eventUrl: string | null; updatedAt: string | null; eventStatus?: string | null },
   pageUrl: string,
 ): IcsEvent {
   return {
@@ -41,6 +41,8 @@ export function toIcsEvent(
     eventLocation: row.eventLocation,
     url: pageUrl || row.eventUrl,
     updatedAt: row.updatedAt,
+    // Postponed: the date is no longer firm. Calendar apps show a cancelled one struck through.
+    status: row.eventStatus === 'cancelled' ? 'CANCELLED' : row.eventStatus === 'postponed' ? 'TENTATIVE' : null,
   }
 }
 

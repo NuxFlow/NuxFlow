@@ -18,6 +18,15 @@ const eventPrice = defineModel<number | null>('eventPrice', { required: true })
 const eventCurrency = defineModel<string>('eventCurrency', { required: true })
 const eventCancelHours = defineModel<number | null>('eventCancelHours', { required: true })
 const eventPassesAllowed = defineModel<boolean>('eventPassesAllowed', { required: true })
+// Bookings close this many hours before each date; null = when it starts.
+const eventRsvpCloseHours = defineModel<number | null>('eventRsvpCloseHours', { required: true })
+// Going ahead, postponed or cancelled: shown on the page, in listings and to Google.
+const eventStatus = defineModel<'scheduled' | 'postponed' | 'cancelled'>('eventStatus', { required: true })
+const STATUS_OPTIONS = [
+  { label: 'Going ahead', value: 'scheduled' },
+  { label: 'Postponed (new date to follow)', value: 'postponed' },
+  { label: 'Cancelled', value: 'cancelled' },
+]
 // A Form Builder form people fill in before their booking goes through (a waiver, a health
 // questionnaire) — server/utils/booking-intake.ts. Kept in the item's settings.
 const intakeFormId = defineModel<string>('intakeFormId', { required: true })
@@ -154,6 +163,14 @@ const cancelHoursText = computed({
   },
 })
 
+const closeHoursText = computed({
+  get: () => (eventRsvpCloseHours.value ? String(eventRsvpCloseHours.value) : ''),
+  set: (value: string | number) => {
+    const n = Number(value)
+    eventRsvpCloseHours.value = String(value).trim() === '' || !Number.isInteger(n) || n <= 0 ? null : Math.min(n, 720)
+  },
+})
+
 const capacityText = computed({
   get: () => (eventRsvpCapacity.value == null ? '' : String(eventRsvpCapacity.value)),
   set: (value: string | number) => {
@@ -192,6 +209,14 @@ const capacityText = computed({
       <p v-if="!eventAllDay" class="text-xs text-gray-400">
         Times are in {{ timeZone }}, the site's time zone (Settings → General).
       </p>
+      <div v-if="!isTranslation">
+        <UFormField label="Status" class="text-xs">
+          <USelect v-model="eventStatus" :items="STATUS_OPTIONS" class="w-full text-sm" />
+        </UFormField>
+        <p v-if="eventStatus !== 'scheduled'" class="mt-1 text-xs text-amber-700 dark:text-amber-400">
+          Shown on the page, in calendars and to Google, and new bookings stop. Nobody is emailed or refunded: to do that, use <strong>Cancel event</strong> on the attendee list.
+        </p>
+      </div>
       <div v-if="!isTranslation" class="space-y-2">
         <UFormField label="Repeat" class="text-xs">
           <USelect v-model="repeat" :items="REPEAT_OPTIONS" class="w-full text-sm" />
@@ -276,6 +301,9 @@ const capacityText = computed({
               type="datetime-local"
               class="text-sm"
             />
+          </UFormField>
+          <UFormField label="Bookings close (hours before)" :hint="eventRecurrence ? 'For each date' : 'Blank: when it starts'" class="text-xs">
+            <UInput v-model="closeHoursText" type="number" min="0" max="720" placeholder="When it starts" class="text-sm" />
           </UFormField>
           <p class="text-xs text-gray-400">When it's full, people join a waitlist and move up if someone cancels.</p>
           <UFormField

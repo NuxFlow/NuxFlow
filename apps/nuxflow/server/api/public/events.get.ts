@@ -44,6 +44,7 @@ const COLUMNS = {
   eventRecurrence: true,
   eventPrice: true,
   eventCurrency: true,
+  eventStatus: true,
 } as const
 
 async function loadEvents(event: H3Event, siteId: string) {
@@ -118,14 +119,16 @@ async function loadEvents(event: H3Event, siteId: string) {
 
   const termsById = taxonomy ? await loadTerms(db, siteId, taxonomy, [...new Set(merged.map(row => row.id))]) : null
   const locale = site?.locale || 'en'
-  const events = merged.map(({ eventRsvpEnabled, eventRecurrence: _rule, eventPrice, eventCurrency, ...row }) => {
+  const events = merged.map(({ eventRsvpEnabled, eventRecurrence: _rule, eventPrice, eventCurrency, eventStatus, ...row }) => {
     const paid = (eventPrice ?? 0) > 0
+    const status = eventStatus === 'postponed' || eventStatus === 'cancelled' ? eventStatus : 'scheduled'
     const query = row.date ? `?date=${row.date}` : ''
     return {
       ...row,
       path: `${publicPathForItem({ slug: row.slug }, locale)}${query}`,
       icsUrl: `${eventIcsPath(row.id)}${query}`,
-      rsvp: Boolean(eventRsvpEnabled),
+      rsvp: Boolean(eventRsvpEnabled) && status === 'scheduled',
+      status,
       price: paid ? eventPrice : null,
       currency: paid ? eventCurrency || 'USD' : null,
       ...(termsById ? { terms: termsById.get(row.id) ?? [] } : {}),
