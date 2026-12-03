@@ -5,7 +5,7 @@ import { contentToMarkdown } from '../../server/utils/markdown'
 import { buildPageJsonLd } from '../../app/utils/seo'
 import { TUS_CHUNK_BYTES, useVideoUploadXhr } from '../../app/composables/useVideoUploadXhr'
 import { tusMetadata, streamCustomerCode, signStreamToken } from '../../server/utils/stream'
-import { isoDateTime, isoDuration } from '../../server/utils/video-seo'
+import { addVimeoGalleryThumbnails, isoDateTime, isoDuration } from '../../server/utils/video-seo'
 import { base64ToBytes } from '../../shared/lib/base64'
 
 describe('parseVideoUrl', () => {
@@ -254,5 +254,37 @@ describe('videos anywhere on a page', () => {
     expect(contentToMarkdown({ type: 'doc', content: [{ type: 'video', attrs: { url: 'https://vimeo.com/1/abcdef12', caption: 'Film' } }] })).toContain('[Film](https://vimeo.com/1/abcdef12)')
     expect(contentToMarkdown({ type: 'canvas', blocks: [{ id: 'g', type: 'canvas-video-gallery', props: { videos: 'https://youtu.be/dQw4w9WgXcQ | Reel' } }] }))
       .toContain('[Reel](https://www.youtube.com/watch?v=dQw4w9WgXcQ)')
+  })
+})
+
+describe('addVimeoGalleryThumbnails', () => {
+  const page = () => ({
+    type: 'canvas',
+    blocks: [{
+      id: 'cols',
+      type: 'canvas-columns',
+      props: {},
+      children: { left: [{ id: 'vg', type: 'canvas-video-gallery', props: { videos: 'https://vimeo.com/11 | One\nhttps://youtu.be/dQw4w9WgXcQ\nhttps://vimeo.com/22' } }] },
+    }],
+  })
+
+  it('adds each Vimeo video\'s thumbnail to a copy, one lookup per video', async () => {
+    const fetcher = vi.fn(async (url: string | URL | Request) => {
+      const id = String(url).includes('11') ? '11' : '22'
+      return new Response(JSON.stringify(id === '11' ? { thumbnail_url: 'https://i.vimeocdn.com/11.jpg' } : {}))
+    }) as unknown as typeof fetch
+    const content = page()
+    const out = await addVimeoGalleryThumbnails(content, fetcher)
+    const gallery = (out.blocks[0]!.children.left[0]!.props as Record<string, unknown>)
+    expect(gallery.vimeoThumbnails).toEqual({ 11: 'https://i.vimeocdn.com/11.jpg' })
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect('vimeoThumbnails' in content.blocks[0]!.children.left[0]!.props).toBe(false)
+  })
+
+  it('returns the same object when no gallery has a Vimeo video', async () => {
+    const content = { type: 'canvas', blocks: [{ id: 'v', type: 'canvas-video-gallery', props: { videos: 'https://youtu.be/dQw4w9WgXcQ' } }] }
+    const fetcher = vi.fn() as unknown as typeof fetch
+    expect(await addVimeoGalleryThumbnails(content, fetcher)).toBe(content)
+    expect(fetcher).not.toHaveBeenCalled()
   })
 })

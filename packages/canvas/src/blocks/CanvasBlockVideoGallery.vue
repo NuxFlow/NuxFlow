@@ -18,6 +18,8 @@ const props = withDefaults(defineProps<{
   padding?: SpacingValue
   /** Set by the public page API, never stored: Stream ids here that need a signed link. */
   privateVideos?: string[]
+  /** Set by the public page API, never stored: Vimeo id → thumbnail URL. */
+  vimeoThumbnails?: Record<string, string>
 }>(), {
   videos: '',
   columns: '3',
@@ -27,6 +29,7 @@ const props = withDefaults(defineProps<{
   rounded: true,
   padding: undefined,
   privateVideos: undefined,
+  vimeoThumbnails: undefined,
 })
 
 interface Item { ref: VideoRef; title: string; needsLookup: boolean }
@@ -55,17 +58,20 @@ const tileAspect = computed(() => (props.aspectRatio ?? '16:9').replace(':', '/'
 
 // ── Thumbnails ───────────────────────────────────────────────────────────────
 // YouTube and public Stream videos have one at a fixed address; Vimeo's comes from its
-// public oEmbed endpoint. A private Stream video shows a plain tile (its thumbnail needs a
-// signed link too).
+// public oEmbed endpoint — looked up by the page API on a published page (so it's in the
+// cached HTML), and by the browser only in the editor. A private Stream video shows a plain
+// tile (its thumbnail needs a signed link too).
 const vimeoThumbs = reactive<Record<string, string>>({})
 
 function thumbnail(item: Item): string | null {
   if (item.needsLookup) return null
-  if (item.ref.provider === 'vimeo') return vimeoThumbs[item.ref.id] ?? null
+  if (item.ref.provider === 'vimeo') return props.vimeoThumbnails?.[item.ref.id] ?? vimeoThumbs[item.ref.id] ?? null
   return videoThumbnailUrl(item.ref)
 }
 
 onMounted(() => {
+  // The page API already asked Vimeo; a video it got nothing for stays a plain tile.
+  if (props.vimeoThumbnails) return
   for (const item of items.value) {
     if (item.ref.provider !== 'vimeo' || vimeoThumbs[item.ref.id]) continue
     fetch(`https://vimeo.com/api/oembed.json?url=${encodeURIComponent(videoWatchUrl(item.ref))}&width=640`, { credentials: 'omit' })

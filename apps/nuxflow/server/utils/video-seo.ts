@@ -1,6 +1,7 @@
 import { and, eq, inArray } from 'drizzle-orm'
 import { contentItems, videoAssets } from '@nuxflow/db/schema'
-import { findVideoEmbeds, videoEmbedUrl, videoThumbnailUrl, videoWatchUrl, type VideoRef } from '@nuxflow/canvas/video'
+import { findVideoEmbeds, parseVideoList, parseVideoUrl, videoEmbedUrl, videoThumbnailUrl, videoWatchUrl, type VideoRef } from '@nuxflow/canvas/video'
+import { blocksOfType } from '@nuxflow/canvas/tree'
 import type { Db } from './db'
 import { createIsolateCache } from './isolate-cache'
 import type { IndexableEntry } from './sitemap-entries'
@@ -58,6 +59,20 @@ export async function vimeoInfo(ref: VideoRef, fetcher: typeof fetch = fetch, al
   const cached = vimeoCache.get(key)
   if (cached) return cached
   if (!allowFetch) return null
+  // The page API asks for the same video twice at once (structured data and gallery tiles).
+  const pending = vimeoLookups.get(key)
+  if (pending) return pending
+  const lookup = fetchVimeoInfo(ref, fetcher).then((info) => {
+    vimeoCache.set(key, info)
+    return info
+  }).finally(() => vimeoLookups.delete(key))
+  vimeoLookups.set(key, lookup)
+  return lookup
+}
+
+const vimeoLookups = new Map<string, Promise<VimeoInfo>>()
+
+async function fetchVimeoInfo(ref: VideoRef, fetcher: typeof fetch): Promise<VimeoInfo> {
   let info: VimeoInfo = { thumbnailUrl: null, duration: null, uploadDate: null, title: null }
   try {
     const res = await fetcher(`https://vimeo.com/api/oembed.json?url=${encodeURIComponent(videoWatchUrl(ref))}&width=1280`, { signal: AbortSignal.timeout(3000) })
@@ -73,8 +88,40 @@ export async function vimeoInfo(ref: VideoRef, fetcher: typeof fetch = fetch, al
   } catch {
     // Unreachable or slow: no thumbnail this time (cached, so a page isn't slowed again).
   }
-  vimeoCache.set(key, info)
   return info
+}
+
+/** Vimeo lookups one gallery may start on a page render; the rest show a plain tile. */
+const MAX_GALLERY_VIMEO_LOOKUPS = 12
+
+/** The Vimeo videos in a Video Gallery block's list, as many as one render may look up. */
+function galleryVimeoRefs(props: Record<string, unknown> | undefined): VideoRef[] {
+  return parseVideoList(props?.videos)
+    .map(v => parseVideoUrl(v.url))
+    .filter((r): r is VideoRef => r?.provider === 'vimeo')
+    .slice(0, MAX_GALLERY_VIMEO_LOOKUPS)
+}
+
+/**
+ * A copy of `content` whose Video Gallery blocks carry `vimeoThumbnails` (Vimeo id →
+ * thumbnail URL, never stored), so their tiles are in the server-rendered, cached page
+ * instead of each visitor's browser asking Vimeo. `content` itself is never changed.
+ */
+export async function addVimeoGalleryThumbnails<T>(content: T, fetcher: typeof fetch = fetch): Promise<T> {
+  if (!blocksOfType(content, 'canvas-video-gallery').some(b => galleryVimeoRefs(b.props).length)) return content
+  const copy = structuredClone(content)
+  for (const block of blocksOfType(copy, 'canvas-video-gallery')) {
+    const refs = galleryVimeoRefs(block.props)
+    if (!refs.length || !block.props) continue
+    const infos = await Promise.all(refs.map(r => vimeoInfo(r, fetcher)))
+    const thumbs: Record<string, string> = {}
+    refs.forEach((r, i) => {
+      const url = infos[i]?.thumbnailUrl
+      if (url) thumbs[r.id] = url
+    })
+    block.props.vimeoThumbnails = thumbs
+  }
+  return copy
 }
 
 type LibraryRow = Pick<typeof videoAssets.$inferSelect, 'cloudflareStreamId' | 'title' | 'duration' | 'thumbnailUrl' | 'isPrivate' | 'watchPaused' | 'createdAt'>
