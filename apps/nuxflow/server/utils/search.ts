@@ -1,6 +1,9 @@
-import { sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
+import { contentItems } from '@nuxflow/db/schema'
 import type { Db } from './db'
 import { extractPlainText } from './tiptap-text'
+import { IN_LIST_CHUNK } from './db-helpers'
+import { chunk } from '../../shared/lib/array'
 
 const MAX_SEARCH_BODY_CHARS = 20_000
 
@@ -104,26 +107,64 @@ export function extractContentSearchText(
  * Updates the FTS5 `search_index` row for a content item with its full extracted body text.
  * Called after content create/update so full page text is searchable alongside the DB triggers.
  */
-export async function syncSearchIndex(
-  db: Db,
-  item: {
-    id: string
-    siteId: string
-    title: string
-    content?: unknown
-    excerpt?: string | null
-    seoDescription?: string | null
-    status: string
-    visibility: string
-  },
-): Promise<void> {
-  await db.run(sql`DELETE FROM search_index WHERE content_item_id = ${item.id}`)
-  if (item.status !== 'published' || item.visibility !== 'public') return
-  const body = extractContentSearchText(item.content, item.excerpt, item.seoDescription)
-  await db.run(sql`
-    INSERT INTO search_index (content_item_id, site_id, title, body)
-    VALUES (${item.id}, ${item.siteId}, ${item.title}, ${body})
-  `)
+export interface SearchIndexItem {
+  id: string
+  siteId: string
+  title: string
+  content?: unknown
+  excerpt?: string | null
+  seoDescription?: string | null
+  status: string
+  visibility: string
+}
+
+export async function syncSearchIndex(db: Db, item: SearchIndexItem): Promise<void> {
+  await writeSearchRows(db, [item.id], [item])
+}
+
+/**
+ * Re-indexes items from what's stored, for write paths that don't have the full row at hand
+ * (scheduled publishing, imports, seeding, bulk status changes). The SQLite triggers only
+ * index the excerpt: any path that can leave an item published must call this or
+ * syncSearchIndex(), or the page's body text isn't searchable.
+ */
+export async function reindexContentItems(db: Db, siteId: string, ids: readonly string[]): Promise<void> {
+  for (const part of chunk([...new Set(ids)], IN_LIST_CHUNK)) {
+    const rows = await db.select(SEARCH_ROW_COLUMNS)
+      .from(contentItems)
+      .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, part)))
+    await writeSearchRows(db, part, rows)
+  }
+}
+
+/** The columns syncSearchIndex() needs, for selects that feed it. */
+export const SEARCH_ROW_COLUMNS = {
+  id: contentItems.id,
+  siteId: contentItems.siteId,
+  title: contentItems.title,
+  content: contentItems.content,
+  excerpt: contentItems.excerpt,
+  seoDescription: contentItems.seoDescription,
+  status: contentItems.status,
+  visibility: contentItems.visibility,
+}
+
+/** Rows per multi-row INSERT: 4 bound parameters each, under D1's 100-parameter cap. */
+const SEARCH_INSERT_CHUNK = 20
+
+/**
+ * Replaces the index rows of `ids` (at most IN_LIST_CHUNK) with `rows`, in one DELETE: the
+ * index's content_item_id is UNINDEXED, so each DELETE scans the whole index — one per
+ * batch rather than one per item.
+ */
+export async function writeSearchRows(db: Db, ids: readonly string[], rows: readonly SearchIndexItem[]): Promise<void> {
+  if (!ids.length) return
+  await db.run(sql`DELETE FROM search_index WHERE content_item_id IN (${sql.join(ids.map(id => sql`${id}`), sql`, `)})`)
+  const live = rows.filter(r => r.status === 'published' && r.visibility === 'public')
+  for (const part of chunk(live, SEARCH_INSERT_CHUNK)) {
+    const values = part.map(r => sql`(${r.id}, ${r.siteId}, ${r.title}, ${extractContentSearchText(r.content, r.excerpt, r.seoDescription)})`)
+    await db.run(sql`INSERT INTO search_index (content_item_id, site_id, title, body) VALUES ${sql.join(values, sql`, `)}`)
+  }
 }
 
 /**

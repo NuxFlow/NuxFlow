@@ -13,6 +13,7 @@ import { generateSitePrivacyPolicy } from '../../utils/gdpr-policy'
 import { writeAuditLog } from '../../utils/audit'
 import { waitUntil } from '../../utils/cf-env'
 import { purgeAllPublicPages } from '../../utils/edge-cache'
+import { reindexContentItems } from '../../utils/search'
 import { conflict, forbidden, notFound } from '../../utils/response'
 
 const bodySchema = z.discriminatedUnion('action', [
@@ -73,6 +74,8 @@ export default defineEventHandler(async (event) => {
       version: existing.version + 1,
     }).where(and(eq(contentItems.id, existing.id), eq(contentItems.siteId, siteId)))
 
+    // Content changes don't run the search_index trigger — index the new text.
+    await reindexContentItems(db, siteId, [existing.id])
     await writeAuditLog(event, userId, { action: 'update', resource: 'content_item', resourceId: existing.id, after: { generatedPrivacyPolicy: true } })
     waitUntil(event, purgeAllPublicPages(event, siteId).catch(() => {}))
     return { id: existing.id, slug: 'privacy', updated: true }
@@ -92,6 +95,7 @@ export default defineEventHandler(async (event) => {
     content,
     publishedAt: now,
   })
+  await reindexContentItems(db, siteId, [id])
   await writeAuditLog(event, userId, { action: 'create', resource: 'content_item', resourceId: id, after: { generatedPrivacyPolicy: true } })
   waitUntil(event, purgeAllPublicPages(event, siteId).catch(() => {}))
   return { id, slug: 'privacy', updated: false }

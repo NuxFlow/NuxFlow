@@ -8,7 +8,7 @@ import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedContentType, seedContentItem } from '../helpers/seed'
 import { contentItems } from '@nuxflow/db/schema'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { publishScheduled } from '../../server/scheduled/publish-scheduled'
 
 vi.mock('../../server/utils/db', () => ({
@@ -56,6 +56,7 @@ beforeAll(async () => {
     status: 'scheduled',
     scheduledAt: past,
     publishedAt: null,
+    content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Only the body mentions axolotls.' }] }] },
   })
 
   futureItemId = await seedContentItem(db, SITE, typeId, {
@@ -91,6 +92,11 @@ describe('publishScheduled()', () => {
       where: eq(contentItems.id, dueItemId),
     })
     expect(item!.status).toBe('published')
+  })
+
+  it('indexes the published item’s body text for keyword search, not just its excerpt', async () => {
+    const rows = await getCurrentTestDb().all<{ id: string }>(sql`SELECT content_item_id AS id FROM search_index WHERE search_index MATCH 'axolotls'`)
+    expect(rows.map(r => r.id)).toEqual([dueItemId])
   })
 
   it('sets publishedAt on the newly published item', async () => {

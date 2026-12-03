@@ -185,7 +185,7 @@ export const ALLOWLIST: AllowlistEntry[] = [
   {
     file: 'server/scheduled/search-index-rebuild.ts',
     tables: ['content_items', 'sites'],
-    reason: 'Every-minute job that re-embeds every site\'s published pages into the shared Vectorize index after it changes (each vector is namespaced by its own site).',
+    reason: 'Every-minute job that re-embeds every site\'s published pages into the shared Vectorize index after it changes (each vector is namespaced by its own site), and once backfills every site\'s full page text into the keyword search index.',
   },
   {
     file: 'server/api/v1/admin/search-index/index.get.ts',

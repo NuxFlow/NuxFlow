@@ -5,6 +5,7 @@ import type { Db } from './db'
 import { getPrivacyPageContent } from './setup-templates'
 import { getBuiltinStarter } from './starters/builtin'
 import { createPendingInstall } from './starters/install'
+import { reindexContentItems } from './search'
 
 /** A starter site id: one of the built-in ones, or one from the starter catalog. */
 export type SiteTemplate = string
@@ -58,6 +59,7 @@ export async function seedNewSite(db: Db, opts: { siteId: string; siteName: stri
   // from Admin → Taxonomies if a site wants them there too.
   const categoryTaxId = ulid()
   const tagTaxId = ulid()
+  const privacyId = ulid()
 
   await db.batch([
     db.insert(contentTypes).values([
@@ -70,7 +72,7 @@ export async function seedNewSite(db: Db, opts: { siteId: string; siteName: stri
     // Seeded unconditionally regardless of starter — see getPrivacyPageContent()'s doc
     // comment in setup-templates.ts for why this page needs to exist on every fresh site.
     db.insert(contentItems).values({
-      id: ulid(),
+      id: privacyId,
       siteId,
       typeId: pageTypeId,
       authorId,
@@ -92,6 +94,9 @@ export async function seedNewSite(db: Db, opts: { siteId: string; siteName: stri
       { taxonomyId: tagTaxId, contentTypeId: postTypeId },
     ]),
   ])
+
+  // The insert trigger indexes only the excerpt; seeded pages are searchable by their text.
+  await reindexContentItems(db, siteId, [...items.map(i => i.id), privacyId])
 
   if (!builtin) {
     await createPendingInstall(db, { siteId, userId: authorId, starterId: template, mode: 'fresh' })

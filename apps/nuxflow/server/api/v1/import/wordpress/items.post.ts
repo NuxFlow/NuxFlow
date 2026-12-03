@@ -15,6 +15,7 @@ import { chunk } from '../../../../../shared/lib/array'
 import { requireSiteId } from '../../../../utils/site-context'
 import { argon2Hash } from '../../../../utils/argon2'
 import { makePageVideosPrivate } from '../../../../utils/stream'
+import { syncSearchIndex } from '../../../../utils/search'
 
 const commentSchema = z.object({
   id: z.string().min(1).max(64),
@@ -198,6 +199,11 @@ export default defineEventHandler(async (event) => {
     })
     existingSlugs.add(item.slug)
     await makePageVideosPrivate(event, siteId, { content: contentVal, visibility })
+    // The insert trigger indexes only the excerpt; imported posts are searchable by their text.
+    await syncSearchIndex(db, {
+      id: itemId, siteId, title: item.title || '(Untitled)', content: contentVal,
+      excerpt: item.excerpt || null, seoDescription: item.seoDescription || null, status: item.status, visibility,
+    })
 
     const termIds = [...new Set(item.termIds)].filter(id => validTermIds.has(id))
     if (termIds.length > 0) {

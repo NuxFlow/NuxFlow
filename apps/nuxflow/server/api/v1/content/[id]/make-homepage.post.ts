@@ -13,6 +13,7 @@ import { indexablePathsForItems, submitToIndexNow } from '../../../../utils/inde
 import { queueContentHook } from '../../../../utils/plugin-hooks'
 import { queueContentPublishedPush } from '../../../../utils/push-content'
 import { requireSiteId } from '../../../../utils/site-context'
+import { reindexContentItems } from '../../../../utils/search'
 
 /**
  * Publishes an item as the site's homepage — the Generate with AI review screen's
@@ -70,6 +71,9 @@ export default defineEventHandler(async (event) => {
     before: { slug: item.slug, status: item.status },
     after: { slug: 'home', status: 'published', reason: 'made homepage' },
   }))
+
+  // The status change ran the search_index trigger (excerpt only) — index the full body.
+  await reindexContentItems(db, siteId, [id])
 
   // A page that was already live keeps its inbound links: its old address 301s to /.
   if (item.status === 'published') await redirectMovedPaths(db, siteId, [{ from: `/${item.slug}`, to: '/' }])

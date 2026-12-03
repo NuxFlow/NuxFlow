@@ -1,8 +1,7 @@
 /**
- * Integration tests for GET /api/v1/search and the search_index sync triggers
- * added in migrations/0001_search.sql. The FTS5 index has no application-level
- * indexing code — it's maintained entirely by SQLite triggers on content_items, so
- * these tests exercise the triggers indirectly via ordinary content writes.
+ * Integration tests for GET /api/v1/search and the keyword index behind it: the SQLite
+ * triggers in migrations/0001_search.sql (title + excerpt, on every write) and the
+ * application code in server/utils/search.ts that writes each page's full body text.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { H3Event } from 'h3'
@@ -12,7 +11,9 @@ import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedContentType, seedContentItem } from '../helpers/seed'
 import handler from '../../server/api/v1/search.get'
-import { extractContentSearchText, syncSearchIndex } from '../../server/utils/search'
+import { extractContentSearchText, reindexContentItems, syncSearchIndex } from '../../server/utils/search'
+import { runKeywordIndexBackfill } from '../../server/utils/keyword-index-backfill'
+import type * as CfEnv from '../../server/utils/cf-env'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
@@ -25,6 +26,19 @@ vi.mock('../../server/utils/db', () => ({
 // integration test covering a rate-limited route (see ai-routes.test.ts, webhooks.test.ts).
 // search.get.ts previously had no rate limit at all; one was added after an audit found
 // this unauthenticated, D1-hitting route was the only public endpoint without one.
+const kvStore = new Map<string, string>()
+vi.mock('../../server/utils/cf-env', async importOriginal => ({
+  ...(await importOriginal<typeof CfEnv>()),
+  getCfBindings: () => ({
+    kv: {
+      get: async (key: string) => (kvStore.has(key) ? JSON.parse(kvStore.get(key)!) : null),
+      put: async (key: string, value: string) => { kvStore.set(key, value) },
+    },
+    loader: null,
+    r2: null,
+  }),
+}))
+
 vi.mock('../../server/utils/rate-limit', () => ({
   rateLimit: vi.fn().mockResolvedValue(undefined),
 }))
@@ -252,5 +266,56 @@ describe('GET /api/v1/search', () => {
     }
     expect(frenchOnly.total).toBe(1)
     expect(frenchOnly.results[0]).toMatchObject({ id: p2, locale: 'fr' })
+  })
+})
+
+describe('full body text', () => {
+  const body = (word: string) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: `All about ${word} in the body.` }] }] })
+
+  it('reindexContentItems() indexes the body of an item published by a status-only update', async () => {
+    const db = getCurrentTestDb()
+    // How the scheduler publishes: a plain status update, which runs the trigger (excerpt only).
+    const id = await seedContentItem(db, SITE, typeId, { title: 'Scheduled', slug: 'scheduled-body', status: 'scheduled', content: body('quokkas') })
+    await db.update(contentItems).set({ status: 'published' }).where(eq(contentItems.id, id))
+    expect((await (handler as HandlerFn)(mkEvent('quokkas'))).results).toHaveLength(0)
+
+    await reindexContentItems(db, SITE, [id])
+    const result = await (handler as HandlerFn)(mkEvent('quokkas'))
+    expect(result.results).toHaveLength(1)
+  })
+
+  it('reindexContentItems() drops text a content-only change removed', async () => {
+    const db = getCurrentTestDb()
+    const id = await seedContentItem(db, SITE, typeId, { title: 'Changing', slug: 'changing-body', status: 'published', content: body('wombats') })
+    await reindexContentItems(db, SITE, [id])
+    expect((await (handler as HandlerFn)(mkEvent('wombats'))).results).toHaveLength(1)
+
+    await db.update(contentItems).set({ content: body('echidnas') }).where(eq(contentItems.id, id))
+    await reindexContentItems(db, SITE, [id])
+    expect((await (handler as HandlerFn)(mkEvent('wombats'))).results).toHaveLength(0)
+    expect((await (handler as HandlerFn)(mkEvent('echidnas'))).results).toHaveLength(1)
+  })
+
+  it('reindexContentItems() ignores ids from another site', async () => {
+    const db = getCurrentTestDb()
+    await seedSite(db, { id: 'site-search-other', domain: 'other-search.localhost' })
+    const otherType = await seedContentType(db, 'site-search-other')
+    const id = await seedContentItem(db, 'site-search-other', otherType, { title: 'Other', slug: 'other-body', status: 'published', content: body('platypuses') })
+    await reindexContentItems(db, SITE, [id])
+    const other = await (handler as HandlerFn)(createMockEvent({ siteId: 'site-search-other', query: { q: 'platypuses' } }) as unknown as H3Event)
+    expect(other.results).toHaveLength(0)
+  })
+
+  it('the backfill indexes the body of every published page once, then stops', async () => {
+    const db = getCurrentTestDb()
+    const id = await seedContentItem(db, SITE, typeId, { title: 'Old', slug: 'old-body', status: 'published', content: body('numbats') })
+    expect((await (handler as HandlerFn)(mkEvent('numbats'))).results).toHaveLength(0)
+
+    const event = createMockEvent({}) as unknown as H3Event
+    let state = await runKeywordIndexBackfill(event, db)
+    while (state && !state.done) state = await runKeywordIndexBackfill(event, db)
+    expect(state?.done).toBe(true)
+    expect((await (handler as HandlerFn)(mkEvent('numbats'))).results.map(r => (r as { id: string }).id)).toEqual([id])
+    expect(await runKeywordIndexBackfill(event, db)).toBeNull()
   })
 })
