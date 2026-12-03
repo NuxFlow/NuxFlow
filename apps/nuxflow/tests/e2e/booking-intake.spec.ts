@@ -59,9 +59,14 @@ test('booking waits for the waiver, and the answers reach the form', async ({ pa
   await box.getByRole('button', { name: 'Save my place' }).click()
   await expect(box.getByRole('status')).toBeVisible()
 
+  // Saved once the booking is confirmed, just after the response (booking-intake.ts).
   const admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: ADMIN_STORAGE_STATE_PATH })
-  const list = await admin.get(`/api/v1/forms/${formId}/submissions`)
-  const { submissions } = await list.json() as { submissions: Array<{ data: Record<string, unknown> }> }
+  type Submissions = { submissions: Array<{ data: Record<string, unknown> }> }
+  let submissions: Submissions['submissions'] = []
+  await expect.poll(async () => {
+    submissions = (await (await admin.get(`/api/v1/forms/${formId}/submissions`)).json() as Submissions).submissions
+    return submissions.length
+  }).toBeGreaterThan(0)
   expect(submissions[0]!.data).toMatchObject({ injuries: 'no', agree: 'Sam Visitor', 'Booked by': `Sam Visitor <sam-${stamp}@example.test>` })
   expect(String(submissions[0]!.data.Booking)).toContain('Morning yoga')
   await admin.dispose()

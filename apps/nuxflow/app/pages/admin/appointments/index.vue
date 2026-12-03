@@ -50,6 +50,22 @@ async function syncBusyCalendar(urlOverride?: string) {
   }
 }
 
+// The feed shows clients' details: if the link gets out, replace it. Calendars subscribed
+// to the old one stop updating and need the new link.
+async function newFeedLink() {
+  const ok = await confirm({
+    title: 'Make a new calendar link?',
+    description: 'The old link stops working at once. Calendars using it stop updating until you add the new one.',
+    confirmLabel: 'Make a new link',
+  })
+  if (!ok) return
+  const res = await run(() => $fetch<{ calendarFeedUrl: string }>('/_nuxflow/appointments', {
+    method: 'POST',
+    body: { action: 'team-new-feed-link' },
+  }), { successTitle: 'New calendar link made', errorTitle: "Couldn't make a new link", key: 'new-feed' })
+  if (res) await refresh()
+}
+
 const STATUS: Record<AdminAppointment['status'], { label: string; color: 'success' | 'warning' | 'neutral' | 'info' }> = {
   confirmed: { label: 'Booked', color: 'success' },
   pending: { label: 'Waiting for email confirmation', color: 'warning' },
@@ -189,7 +205,9 @@ async function erase(a: AdminAppointment) {
           <div class="flex items-center gap-2">
             <UInput :model-value="data?.calendarFeedUrl ?? ''" readonly class="flex-1 font-mono text-xs" aria-label="Calendar feed URL" />
             <UButton size="sm" variant="outline" icon="i-lucide-copy" :disabled="!data?.calendarFeedUrl" @click="copyFeedUrl">Copy link</UButton>
+            <UButton v-if="isAdmin" size="sm" variant="ghost" color="neutral" icon="i-lucide-rotate-ccw" :loading="isRunning('new-feed')" @click="newFeedLink">Make a new link</UButton>
           </div>
+          <p class="text-xs text-gray-500">The link shows your clients' names and contact details. If it gets into the wrong hands, make a new one.</p>
         </div>
 
         <div class="border-t border-gray-100 dark:border-gray-800 pt-4 space-y-2">

@@ -4,6 +4,7 @@ import type { H3Event } from 'h3'
 import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, lte, notInArray, or } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { ulid } from 'ulid'
+import { todayIn } from '@nuxflow/canvas/events'
 import { availabilityBlocks, availabilityFeeds, contentItems, sites } from '@nuxflow/db/schema'
 import { useDb } from './db'
 import { isSafeUrl, safeFetch } from './ssrf'
@@ -331,7 +332,9 @@ export async function publicAvailability(event: H3Event, siteId: string, path: s
   const gate = await checkContentAccess(event, { id: page.id, sourceItemId: page.sourceItemId, visibility: page.visibility, settings: page.settings as Record<string, unknown> | null }, siteId)
   if (gate?.blocked) throw notFound()
 
-  const today = todayUtc()
+  // The site's own today, not UTC's: far from UTC they differ for hours each day.
+  const site = await db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { timezone: true } })
+  const today = todayIn(site?.timezone || 'UTC')
   const rows = await db.query.availabilityBlocks.findMany({
     where: and(
       eq(availabilityBlocks.siteId, siteId),

@@ -3,14 +3,13 @@ import { z } from 'zod'
 import { rateLimit } from '../../../utils/rate-limit'
 import { verifyTurnstile } from '../../../utils/turnstile'
 import { getClientIp } from '../../../utils/client-ip'
-import { ulid } from 'ulid'
 import { formatEventWhen } from '@nuxflow/canvas/events'
 import { getPublicRsvpEvent, RSVP_MAX_SEATS, slotOf, submitRsvp } from '../../../utils/event-rsvp'
 import { useDb } from '../../../utils/db'
 import { requireSiteId } from '../../../utils/site-context'
 import { requirePlanFeature } from '../../../utils/hosting-plans'
-import { getIntakeForm, intakeFields } from '../../../utils/booking-intake'
-import { checkFormAnswers, saveFormSubmission } from '../../../utils/form-submission'
+import { getIntakeForm, holdIntake, intakeFields } from '../../../utils/booking-intake'
+import { checkFormAnswers } from '../../../utils/form-submission'
 
 const bodySchema = z.object({
   name: z.string().trim().min(1, 'Please enter your name').max(100),
@@ -47,16 +46,14 @@ export default defineEventHandler(async (event) => {
   const form = await getIntakeForm(useDb(event), requireSiteId(event), item.id)
   const answers = form ? checkFormAnswers(intakeFields(form), body.intake ?? {}) : null
 
-  const result = await submitRsvp(event, slot, { name: body.name, email: body.email, seats: body.seats, method: body.method })
-
+  // Kept on the booking and saved as an ordinary submission of that form, labelled with the
+  // booking it belongs to, once the booking is confirmed (booking-intake.ts).
+  let intake = null
   if (form && answers) {
-    // Saved as an ordinary submission of that form, labelled with the booking it belongs to.
     const when = formatEventWhen({ eventStartAt: slot.eventStartAt ?? '', eventEndAt: slot.eventEndAt, eventAllDay: slot.eventAllDay }, slot.timeZone, slot.locale)
-    await saveFormSubmission(event, form, {
-      id: ulid(),
-      data: { ...answers, 'Booking': `${slot.title} · ${when}`, 'Booked by': `${body.name} <${body.email}>` },
-      ip,
-    })
+    const userId = (await getAuthSession(event).catch(() => null))?.user.id ?? null
+    intake = holdIntake(form, { ...answers, 'Booking': `${slot.title} · ${when}`, 'Booked by': `${body.name} <${body.email}>` }, ip, userId)
   }
-  return result
+
+  return submitRsvp(event, slot, { name: body.name, email: body.email, seats: body.seats, method: body.method, intake })
 })

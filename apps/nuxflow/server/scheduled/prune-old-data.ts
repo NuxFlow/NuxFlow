@@ -261,6 +261,16 @@ export const pruneOldData = async () => {
         or(isNull(appointments.holdExpiresAt), sql`datetime(${appointments.holdExpiresAt}) < datetime(${sqliteNow(1)})`),
       )),
   )
+  // Intake answers held on a booking that never went through (booking-intake.ts): cancelled,
+  // or its date has passed while still pending, on a waitlist or unpaid. Health and waiver
+  // answers aren't kept for a booking that doesn't exist.
+  const clearedHeldIntake = changesCount(
+    await db.update(eventRsvps).set({ intake: null })
+      .where(and(isNotNull(eventRsvps.intake), or(eq(eventRsvps.status, 'cancelled'), sql`datetime(${eventRsvps.startsAt}) < datetime('now')`))),
+  ) + changesCount(
+    await db.update(appointments).set({ intake: null })
+      .where(and(isNotNull(appointments.intake), or(eq(appointments.status, 'cancelled'), sql`datetime(${appointments.startsAt}) < datetime('now')`))),
+  )
   const prunedPendingSignups = changesCount(
     await db.delete(mailingListSubscribers)
       .where(and(eq(mailingListSubscribers.status, 'pending'), sql`datetime(${mailingListSubscribers.createdAt}) < datetime(${sqliteNow(30)})`)),
@@ -388,6 +398,7 @@ export const pruneOldData = async () => {
     prunedPendingRsvps,
     prunedPendingAppointments,
     prunedPendingSignups,
+    clearedHeldIntake,
     prunedStarterInstalls,
     prunedSiteMoves,
     prunedConsentLogs,

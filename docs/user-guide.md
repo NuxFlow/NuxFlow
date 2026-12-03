@@ -325,7 +325,7 @@ Switch on **Let visitors RSVP on this page** to show a form on the event's page.
 - **RSVPs close** is optional. Otherwise they close when the event starts.
 - **Bookings close (hours before)** is optional too, such as 2 for “closes 2 hours before”. For a repeating class, each date closes that long before its own start.
 
-A visitor enters their name, email and how many places they want (up to 10), then gets an email with a link to confirm. A place is only taken once they confirm, so made-up addresses can't fill an event. Every email has a link to cancel.
+A visitor enters their name, email and how many places they want (up to 10), then gets an email with a link to confirm. A place is only taken once they confirm, so made-up addresses can't fill an event. Every email has a link to cancel, which works until the event starts. After that, only you can change the booking.
 
 When an event is full, people join a waitlist. If someone cancels, or you add more places, the person who has waited longest gets the place and an email telling them so.
 
@@ -335,7 +335,7 @@ If your site has no email provider set up, RSVPs take effect straight away, with
 
 For a health waiver, a "before your first session" questionnaire or anything else you need from everyone who books, build the form under **Admin → Forms** and choose it under **Form to fill in when booking** in the event's settings. The questions then appear in the booking box on the event page, and **nobody can book or pay until the required ones are answered**. "Show only when…" questions and signatures work as they do on any form; file uploads aren't offered here.
 
-Each person's answers are saved as a submission of that form, so you'll find them in its **Submissions** inbox with two extra columns: **Booking** (the event and date) and **Booked by** (their name and email). The form's notification email and any plugins listening for form submissions are triggered as usual. For a repeating class, the same form is used for every date.
+Each person's answers are saved as a submission of that form once their booking is confirmed (a checkout never finished or a confirm link never pressed leaves nothing behind), so you'll find them in its **Submissions** inbox with two extra columns: **Booking** (the event and date) and **Booked by** (their name and email). The form's notification email and any plugins listening for form submissions are triggered as usual. For a repeating class, the same form is used for every date.
 
 The day before an event, everyone coming gets a reminder. If you change an event's time or place they're told, and if you call a date off they're told and refunded. (**Cancel event** or **Cancel this date** on the attendee list.)
 
@@ -371,7 +371,7 @@ A class pass is a block of sessions bought in one go. Set them up in **Sales →
 
 No account is needed. A pass belongs to the email address it was bought with. To use it, a visitor chooses **Use my class pass** on a class and enters that address, and we email a link to confirm. That link is what stops someone else spending their sessions by typing their address.
 
-- One session is used per place. Cancelling in time puts it back.
+- One session is used per place. Cancelling in time puts it back. If the pass has run out or been refunded by then, the booking says the session can't be used again.
 - A pass has to be valid on the date of the class, not just on the day they book.
 - Where someone has several passes, the one that runs out first is used first.
 - Turn off **Can be booked with a class pass** on any event that shouldn't take them.
@@ -382,7 +382,7 @@ Visitors can see their bookings and passes (and any shop orders) at `/booking/my
 
 Pass holders are personal data your site holds. They, and the attendee lists, aren't in site backups yet (the passes you sell are), and Stripe's tax features aren't switched on, so check what you need to charge. Mention both lists in your privacy policy.
 
-To see who is coming, open the event and select **View attendees** (editors and above). From there you can export a CSV, email all confirmed attendees, add someone by hand (including pay-at-the-door bookings), move or cancel a booking (the person is emailed), and erase someone's details if they ask you to. Attendee lists are personal data that your site holds: mention them in your privacy policy. They aren't included in site backups yet.
+To see who is coming, open the event and select **View attendees** (editors and above). From there you can export a CSV, email all confirmed attendees (for a repeating class, those booked on one date, or with no date chosen everyone booked on a date still to come), add someone by hand (including pay-at-the-door bookings), move or cancel a booking (the person is emailed), and erase someone's details if they ask you to. Attendee lists are personal data that your site holds: mention them in your privacy policy. They aren't included in site backups yet.
 
 ### 2. Events Calendar Block
 To display events on your website:
@@ -909,7 +909,7 @@ How a booking goes through:
 - **Paid:** the visitor pays straight away. The time is kept while they're paying; if a payment arrives after the time has gone to someone else, it's refunded automatically.
 - Once booked they get an email with an **Add to my calendar** link and a link to cancel, plus a reminder the day before (not when they booked less than 12 hours ahead: the booking email does that job). Their appointments also show on **My bookings** (`/booking/my`).
 
-You see every booking in **Admin → Appointments**, and get a notification for each new one. From there you can also add a manual booking for a customer, confirm pending bookings, block specific hours or days off, or copy your private staff calendar `.ics` feed to sync appointments into Apple Calendar, Google Calendar, or Outlook. Going the other way, paste your own calendar's private iCal address (Google's "Secret address in iCal format", iCloud's public calendar link, or Outlook's published ICS link) under **Import busy times**: anything you're busy with there can't be booked. Repeating meetings, time zones and all-day events are all understood, and the calendar is checked again every hour, so a meeting you add today blocks its time within the hour (press **Sync now** to do it at once). Events marked "free" in your calendar don't block anything. Cancelling a booking there always refunds what was paid and emails the customer. To ask questions before a booking (a health questionnaire, a waiver), choose a form under **Form to fill in when booking** in the page's **Appointments** panel in the editor; answers go to that form's Submissions.
+You see every booking in **Admin → Appointments**, and get a notification for each new one. From there you can also add a manual booking for a customer, confirm pending bookings, block specific hours or days off, or copy your private staff calendar `.ics` feed to sync appointments into Apple Calendar, Google Calendar, or Outlook. The feed shows your clients' names and contact details, so if the link gets into the wrong hands, press **Make a new link** (admins): the old one stops working, and you add the new one to your calendar. Going the other way, paste your own calendar's private iCal address (Google's "Secret address in iCal format", iCloud's public calendar link, or Outlook's published ICS link) under **Import busy times**: anything you're busy with there can't be booked. Repeating meetings, time zones and all-day events are all understood, and the calendar is checked again every hour, so a meeting you add today blocks its time within the hour (press **Sync now** to do it at once). Events marked "free" in your calendar don't block anything. Cancelling a booking there always refunds what was paid and emails the customer. To ask questions before a booking (a health questionnaire, a waiver), choose a form under **Form to fill in when booking** in the page's **Appointments** panel in the editor; answers go to that form's Submissions once the appointment is confirmed.
 
 #### Availability Calendar block (holiday lets)
 

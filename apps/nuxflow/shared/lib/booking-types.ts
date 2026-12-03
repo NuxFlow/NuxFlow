@@ -44,7 +44,8 @@ export interface RsvpAnswer {
 
 /** What a confirm, cancel or pay link did. */
 export interface RsvpLinkResult {
-  status: RsvpStatus | 'closed' | 'no_pass' | 'checkout'
+  /** `started`: a cancel link used once the event (that date) has begun. */
+  status: RsvpStatus | 'closed' | 'no_pass' | 'checkout' | 'started'
   title: string
   when: string
   path: string
@@ -62,6 +63,8 @@ export interface CancelTerms {
   tooLate: boolean
   /** Last moment to cancel for a refund, when that's before the start. */
   deadline: string | null
+  /** Paid with a pass that has since expired or been refunded: its sessions can't be reused. */
+  passExpired?: boolean
 }
 
 /** What the cancel and pay pages show before anything is pressed (describeRsvpLink()). */

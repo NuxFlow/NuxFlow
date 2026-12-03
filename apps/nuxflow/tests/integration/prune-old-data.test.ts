@@ -167,3 +167,25 @@ describe('pruneOldData() people’s unconfirmed requests and expired sign-in sta
     expect((await db.query.sessions.findMany()).map(r => r.id)).toEqual(['sess-live'])
   })
 })
+
+describe('pruneOldData() intake answers held on bookings that never happened', () => {
+  it('clears them on cancelled or past bookings, and keeps them on ones still waiting', async () => {
+    const db = getCurrentTestDb()
+    const typeId = await seedContentType(db, SITE, { slug: `event-${ulid()}`, name: 'Events', singularName: 'Event' })
+    const eventId = await seedContentItem(db, SITE, typeId, { slug: `intake-event-${ulid()}`, title: 'Event' })
+    const intake = { formId: 'f', data: { sign: 'X' } }
+    const future = new Date(Date.now() + 7 * 86_400_000).toISOString()
+    const past = new Date(Date.now() - 86_400_000).toISOString()
+    await db.insert(eventRsvps).values([
+      { id: 'intake-cancelled', siteId: SITE, contentItemId: eventId, email: 'c@x.test', name: 'C', status: 'cancelled', startsAt: future, intake },
+      { id: 'intake-past', siteId: SITE, contentItemId: eventId, email: 'p@x.test', name: 'P', status: 'waitlist', startsAt: past, intake },
+      { id: 'intake-waiting', siteId: SITE, contentItemId: eventId, email: 'w@x.test', name: 'W', status: 'pending', startsAt: future, intake },
+    ])
+
+    const result = await pruneOldData()
+    expect(result.clearedHeldIntake).toBe(2)
+    const rows = await db.query.eventRsvps.findMany({ columns: { id: true, intake: true } })
+    const held = Object.fromEntries(rows.filter(r => r.id.startsWith('intake-')).map(r => [r.id, r.intake]))
+    expect(held).toEqual({ 'intake-cancelled': null, 'intake-past': null, 'intake-waiting': intake })
+  })
+})

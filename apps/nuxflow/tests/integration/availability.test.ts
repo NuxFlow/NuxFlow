@@ -6,7 +6,8 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { and, eq, isNull } from 'drizzle-orm'
-import { availabilityBlocks, availabilityFeeds } from '@nuxflow/db/schema'
+import { availabilityBlocks, availabilityFeeds, sites } from '@nuxflow/db/schema'
+import { todayIn } from '@nuxflow/canvas/events'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole, seedContentType, seedContentItem } from '../helpers/seed'
@@ -151,5 +152,16 @@ describe('availability', () => {
     await post({ action: 'remove-feed', id: feed!.id })
     const rows = await getCurrentTestDb().select().from(availabilityBlocks).where(and(eq(availabilityBlocks.siteId, SITE), isNull(availabilityBlocks.feedId)))
     expect((await publicNights()).booked).toHaveLength(rows.length)
+  })
+
+  it('starts the calendar on the site’s own today, not UTC’s', async () => {
+    // UTC+14: a different date from UTC for ten hours of every day.
+    await getCurrentTestDb().update(sites).set({ timezone: 'Pacific/Kiritimati' }).where(eq(sites.id, SITE))
+    try {
+      expect((await publicNights()).today).toBe(todayIn('Pacific/Kiritimati'))
+    }
+    finally {
+      await getCurrentTestDb().update(sites).set({ timezone: 'UTC' }).where(eq(sites.id, SITE))
+    }
   })
 })

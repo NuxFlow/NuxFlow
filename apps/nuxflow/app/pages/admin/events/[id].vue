@@ -272,7 +272,7 @@ async function cancelDate() {
     <UModal
       v-model:open="emailOpen"
       title="Email attendees"
-      :description="data?.dates && date ? `Sends to everyone confirmed for ${chosenWhen}.` : 'Sends to everyone confirmed for this event.'"
+      :description="data?.dates && date ? `Sends to everyone confirmed for ${chosenWhen}.` : data?.dates ? 'Sends to everyone confirmed for a date still to come.' : 'Sends to everyone confirmed for this event.'"
     >
       <template #body>
         <form id="email-attendees" class="space-y-3" @submit.prevent="sendAttendeeEmail">

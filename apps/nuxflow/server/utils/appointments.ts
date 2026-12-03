@@ -3,10 +3,13 @@ import type { H3Event } from 'h3'
 import { and, asc, desc, eq, gt, gte, inArray, lt, ne, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { appointments, contentItems, sites } from '@nuxflow/db/schema'
+import type { HeldIntake } from '@nuxflow/db/schema'
+import { releaseHeldIntake } from './booking-intake'
 import { addDays, formatEventWhen, todayIn, utcToZoned, zonedToUtc } from '@nuxflow/canvas/events'
 import { slotsOn, type BusinessInfo } from '@nuxflow/canvas/business'
 import { useDb, type Db } from './db'
-import { resolveSetting } from './settings'
+import { resolveSetting, resolveStringSetting, saveSetting } from './settings'
+import { randomToken } from '../../shared/lib/base64'
 import { getBusyCalendar } from './appointment-busy-calendar'
 import { getBusinessInfo } from './business'
 import { findPublishedPage, parseLocalePath } from './public-page'
@@ -134,17 +137,31 @@ export async function appointmentIcsLink(event: H3Event, siteId: string, id: str
   return `${bookingOrigin(event)}/_nuxflow/appointment-ics/${id}?token=${await appointmentToken('ics', siteId, id)}`
 }
 
-export function staffCalendarToken(siteId: string): Promise<string> {
-  return hmacSha256Hex(linkSecret(), `appointments-staff-ics:${siteId}`)
+/**
+ * The staff feed lists clients' names, emails, phones and notes, so its link can be replaced:
+ * the token includes a stored key (`STAFF_FEED_KEY`, empty until the first "Make a new
+ * link", so links made before it existed keep working).
+ */
+const STAFF_FEED_KEY = 'appointments.staff_feed_key'
+
+async function staffCalendarToken(event: H3Event, siteId: string): Promise<string> {
+  const key = await resolveStringSetting(event, STAFF_FEED_KEY)
+  return hmacSha256Hex(linkSecret(), key ? `appointments-staff-ics:${siteId}:${key}` : `appointments-staff-ics:${siteId}`)
 }
 
-export async function verifyStaffCalendarToken(siteId: string, token: string): Promise<boolean> {
+export async function verifyStaffCalendarToken(event: H3Event, siteId: string, token: string): Promise<boolean> {
   if (!/^[0-9a-f]{64}$/.test(token)) return false
-  return constantTimeEqualHex(await staffCalendarToken(siteId), token)
+  return constantTimeEqualHex(await staffCalendarToken(event, siteId), token)
 }
 
 export async function staffCalendarLink(event: H3Event, siteId: string): Promise<string> {
-  return `${bookingOrigin(event)}/_nuxflow/appointments.ics?token=${await staffCalendarToken(siteId)}`
+  return `${bookingOrigin(event)}/_nuxflow/appointments.ics?token=${await staffCalendarToken(event, siteId)}`
+}
+
+/** "Make a new link": the old staff feed link stops working at once. */
+export async function rotateStaffCalendarLink(event: H3Event, siteId: string): Promise<string> {
+  await saveSetting(event, STAFF_FEED_KEY, randomToken(16))
+  return staffCalendarLink(event, siteId)
 }
 
 // ── The service on a page ───────────────────────────────────────────────────
@@ -311,6 +328,7 @@ function notifyTeam(event: H3Event, title: string, body: string): void {
  * one sends `booking.created`, and cancelling a confirmed one sends `booking.cancelled`.
  */
 function announceAppointment(event: H3Event, row: Pick<AppointmentRow, 'id' | 'siteId' | 'serviceName' | 'startsAt' | 'endsAt' | 'name' | 'email'>, hook: 'booking.created' | 'booking.cancelled'): void {
+  if (hook === 'booking.created') releaseHeldIntake(event, 'appointment', row.siteId, row.id)
   queuePluginHook(event, row.siteId, hook, {
     kind: 'appointment',
     appointmentId: row.id,
@@ -328,6 +346,8 @@ export interface BookingInput {
   email: string
   phone?: string
   note?: string
+  /** Intake-form answers, saved as a submission once the appointment is confirmed. */
+  intake?: HeldIntake | null
 }
 
 /** Books a time. The start must be one the block offers; the slot is taken atomically. */
@@ -373,6 +393,7 @@ export async function bookAppointment(event: H3Event, ctx: ServiceContext, input
     price: service.price,
     currency: paid ? service.currency : null,
     cancelHours: service.cancelHours,
+    intake: input.intake ?? null,
   })
 
   const target = paid ? 'held' : withEmail ? 'pending' : 'confirmed'

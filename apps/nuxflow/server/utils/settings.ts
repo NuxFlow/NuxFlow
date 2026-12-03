@@ -75,6 +75,8 @@ export const SENSITIVE_SETTING_KEYS = new Set([
   'auth.github_client_secret',
   // Reads every site's visitor analytics (analytics.ts) — operator's account token.
   'analytics.cf_api_token',
+  // Part of the staff appointments feed link's token (appointments.ts).
+  'appointments.staff_feed_key',
 ])
 
 export const SECRET_MASK = '••••••••••••••••'
@@ -201,6 +203,9 @@ export const SERVER_MANAGED_SETTING_KEYS: ReadonlySet<string> = new Set([
   // from it (appointment-busy-calendar.ts). Its own key, so saving the appointment hours
   // can never drop it; synced hourly; not restored (the link is private to the account).
   'appointments.busy_calendar',
+  // Part of the staff appointments feed's token (appointments.ts), changed by "Make a new link"
+  // so a leaked link stops working. Not restored: a restored site gets its own link.
+  'appointments.staff_feed_key',
 ])
 
 /**

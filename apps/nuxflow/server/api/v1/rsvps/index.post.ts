@@ -1,6 +1,6 @@
 import { defineEventHandler } from 'h3'
 import { z } from 'zod'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { eventRsvps } from '@nuxflow/db/schema'
 import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
@@ -12,6 +12,7 @@ import { addRsvpByOrganiser, cancelEventDate, getRsvpEvent, slotOf } from '../..
 import { sendTemplatedEmail } from '../../../utils/email-template'
 import { siteNotificationEmail } from '../../../utils/notify'
 import { rateLimit } from '../../../utils/rate-limit'
+import { chunk } from '../../../../shared/lib/array'
 
 const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
 
@@ -44,6 +45,8 @@ const bodySchema = z.discriminatedUnion('action', [
   }),
 ])
 
+const EMAIL_BATCH = 10
+
 // One address rather than two: the route count is what tips `nuxt typecheck` over its depth
 // limit (see CLAUDE.md, Events system).
 export default defineEventHandler(async (event) => {
@@ -73,30 +76,35 @@ export default defineEventHandler(async (event) => {
         eq(eventRsvps.contentItemId, item.id),
         inArray(eventRsvps.status, statuses),
         body.date ? eq(eventRsvps.occurrenceDate, body.date) : undefined,
+        // A series with no date chosen: the people booked on a date still to come, not
+        // everyone who ever came to one. A one-off has one date, past or not.
+        item.eventRecurrence && !body.date ? sql`datetime(${eventRsvps.startsAt}) > datetime('now')` : undefined,
       ))
     const recipients = [...new Set(rows.map(r => r.email.trim().toLowerCase()).filter(Boolean))]
     const replyTo = await siteNotificationEmail(event, siteId) || undefined
     const paragraphs = body.message.split(/\r?\n[ \t]*\r?\n/).map(p => p.trim()).filter(Boolean)
 
+    // A few at a time rather than one by one, so a big list doesn't run the request long.
     let sent = 0
     let failed = 0
-    for (const to of recipients) {
-      try {
-        await sendTemplatedEmail(event, {
-          to,
-          subject: body.subject,
-          category: 'event_rsvp',
-          ...(replyTo ? { replyTo } : {}),
-          template: {
-            heading: body.subject,
-            paragraphs,
-            footnote: `Sent regarding ${item.title}${body.date ? ` (${body.date})` : ''}.`,
-          },
-        })
-        sent++
-      } catch (err) {
-        console.error('[rsvps] Attendee email failed:', err)
-        failed++
+    for (const batch of chunk(recipients, EMAIL_BATCH)) {
+      const results = await Promise.allSettled(batch.map(to => sendTemplatedEmail(event, {
+        to,
+        subject: body.subject,
+        category: 'event_rsvp',
+        ...(replyTo ? { replyTo } : {}),
+        template: {
+          heading: body.subject,
+          paragraphs,
+          footnote: `Sent regarding ${item.title}${body.date ? ` (${body.date})` : ''}.`,
+        },
+      })))
+      for (const r of results) {
+        if (r.status === 'fulfilled') sent++
+        else {
+          console.error('[rsvps] Attendee email failed:', r.reason)
+          failed++
+        }
       }
     }
 
