@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { tierIntervalLabel, type AccountMembership, type TierSummary } from '#shared/lib/membership-types'
-import Paywall from '~/components/memberships/Paywall.vue'
 // This site's side of "My account": membership, notifications and post-by-email for the
 // site you're on. The account's own sign-in settings are at the bottom — on a site's
 // own domain under central sign-in, only a link to the accounts origin (see useAccounts).
@@ -204,7 +203,7 @@ async function cancelSubscription() {
 
         <template v-if="upgradeTiers.length">
           <USeparator />
-          <Paywall
+          <MembershipsPaywall
             :tiers="upgradeTiers"
             heading="Switch or upgrade plan"
             subheading="Choose another plan to upgrade your membership."
@@ -221,7 +220,7 @@ async function cancelSubscription() {
           title="Previous membership cancelled"
           :description="subscription.cancelledAt ? `Your${tier ? ` ${tier.name}` : ''} membership was cancelled on ${formatDate(subscription.cancelledAt)}.` : 'Your previous membership has ended.'"
         />
-        <Paywall
+        <MembershipsPaywall
           :tiers="tiersOnSale"
           :heading="subscription?.status === 'cancelled' ? 'Resubscribe' : 'No membership yet'"
           subheading="Choose a plan to unlock members-only pages."

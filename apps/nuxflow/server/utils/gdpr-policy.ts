@@ -12,14 +12,7 @@ import { parseSignupSettings } from '../../shared/lib/signup-prompt'
 import { SHOP_ENABLED_KEY } from './shop'
 import { settingToBoolean } from './settings'
 import { getAnalyticsEngine } from './cf-env'
-
-interface TipTapNode {
-  type: string
-  attrs?: Record<string, unknown>
-  content?: TipTapNode[]
-  text?: string
-  marks?: Array<{ type: string; attrs?: Record<string, unknown> }>
-}
+import type { TipTapNode } from '../../shared/lib/render-tiptap'
 
 const h = (level: number, text: string): TipTapNode => ({
   type: 'heading',

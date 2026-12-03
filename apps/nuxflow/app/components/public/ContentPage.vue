@@ -2,7 +2,6 @@
 import { localizeSeoDefaults, localizeSiteName, localizeTaxonomyName, localizeTermName } from '#shared/lib/site-translations'
 import type { PublicSite } from '#shared/lib/public-site-types'
 import type { TierSummary } from '#shared/lib/membership-types'
-import Paywall from '~/components/memberships/Paywall.vue'
 import { imageVariantsMapKey, NuxImage } from '@nuxflow/canvas'
 import type { PublicSiteInfo } from '~/utils/seo'
 import type { PublicPage, PublicTerm } from '#shared/lib/public-page-types'
@@ -279,7 +278,7 @@ onMounted(async () => {
         <p class="font-semibold text-gray-900 dark:text-white">Thanks — setting up your membership</p>
         <p class="text-sm text-gray-500">This page opens as soon as your payment is confirmed. It usually takes a few seconds.</p>
       </div>
-      <Paywall v-else :tiers="gated.tiers" :reason="gated.reason" :required-tier="gated.requiredTier" :signups-paused="gated.signupsPaused" />
+      <MembershipsPaywall v-else :tiers="gated.tiers" :reason="gated.reason" :required-tier="gated.requiredTier" :signups-paused="gated.signupsPaused" />
     </div>
 
     <!-- Password-protected page: 401 response -->
