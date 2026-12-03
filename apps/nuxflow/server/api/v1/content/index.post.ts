@@ -5,18 +5,11 @@ import { useDb } from '../../../utils/db'
 import { requireRole, roleAtLeast, AUTHOR_SETTABLE_STATUSES, getUserSiteRole, type Role } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { aiAssistSchema, aiAuditDetails, auditAction } from '../../../utils/ai-provenance'
-import { getContentTypeBySlugOrThrow, getContentItemOrThrow, deriveVisibilityFromSettings, archiveReplacedTranslations } from '../../../utils/content-queries'
+import { getContentTypeBySlugOrThrow, getContentItemOrThrow, deriveVisibilityFromSettings, getContentItem } from '../../../utils/content-queries'
 import { created } from '../../../utils/response'
 import { assertWithinPlan, requirePlanFeature } from '../../../utils/hosting-plans'
-import { purgeContentCache } from '../../../utils/edge-cache'
-import { makePageVideosPrivate } from '../../../utils/stream'
-import { indexablePathsForItems, submitToIndexNow } from '../../../utils/indexnow'
-import { waitUntil } from '../../../utils/cf-env'
-import { upsertContentEmbedding } from '../../../utils/embeddings'
-import { syncSearchIndex } from '../../../utils/search'
-import { assertContentSlugAvailable, getTermRefsWithAncestors, replaceContentTermsStatements, validateSiteTermIds } from '../../../utils/taxonomy'
-import { queueContentHook } from '../../../utils/plugin-hooks'
-import { queueContentPublishedPush } from '../../../utils/push-content'
+import { afterContentWrite } from '../../../utils/content-after-write'
+import { assertContentSlugAvailable, replaceContentTermsStatements, validateSiteTermIds } from '../../../utils/taxonomy'
 import { contentItems } from '@nuxflow/db/schema'
 import { PAGE_PASSWORD_MAX_LENGTH, resolvePageSettings } from '../../../utils/page-password'
 import { sql } from 'drizzle-orm'
@@ -184,65 +177,13 @@ export default defineEventHandler(async (event) => {
   // Only the inserts — a brand-new item has no assignments to clear.
   await batchWithAudit(db, [itemInsert, ...replaceContentTermsStatements(db, id, termIds).slice(1), ...(productPlan?.statements ?? [])], auditInsert)
 
-  if (body.status === 'published') {
-    await archiveReplacedTranslations(db, siteId, { id, sourceItemId: body.sourceItemId, locale: body.locale })
-  }
-
-  // A brand-new slug can't already be cached, but the site-wide views (blog index,
-  // sitemaps, feeds) and the archives of its terms that could now list it might be.
-  await purgeContentCache(event, { published: body.status === 'published', slugs: [body.slug], taxonomyTerms: await getTermRefsWithAncestors(db, siteId, termIds) })
-
-  // A password or members-only page makes its library videos private (signed links only).
-  // Authors saving a draft can only flip videos they uploaded themselves.
-  await makePageVideosPrivate(
-    event,
-    siteId,
-    { content: body.content, visibility: deriveVisibilityFromSettings(body.settings) },
-    roleAtLeast(role, 'editor') ? undefined : { onlyUploadedBy: userId },
-  )
-
-  // Index full TipTap/Canvas page text in FTS5 (triggers only have excerpt/SEO description).
-  if (body.status === 'published' && deriveVisibilityFromSettings(body.settings) === 'public' && body.content) {
-    await syncSearchIndex(db, {
-      id,
-      siteId,
-      title: body.title,
-      content: body.content,
-      excerpt: body.excerpt,
-      seoDescription: body.seoDescription,
-      status: body.status,
-      visibility: deriveVisibilityFromSettings(body.settings),
-    })
-  }
-
-  waitUntil(event, upsertContentEmbedding(event, {
-    contentItemId: id,
-    siteId,
-    title: body.title,
-    excerpt: body.excerpt,
-    seoDescription: body.seoDescription,
-    status: body.status,
-    visibility: deriveVisibilityFromSettings(body.settings),
-  }))
-
-  if (body.status === 'published' && deriveVisibilityFromSettings(body.settings) === 'public') {
-    waitUntil(event, (async () => {
-      const paths = await indexablePathsForItems(db, siteId, [{
-        slug: body.slug,
-        locale: body.locale || siteLocale,
-        sourceItemId: body.sourceItemId || null,
-        typeId: type.id,
-      }])
-      await submitToIndexNow(db, siteId, paths)
-    })().catch(err => console.error('[indexnow] Content create notification failed:', err)))
-  }
-
-  queueContentHook(event, siteId, null, { status: body.status, visibility: deriveVisibilityFromSettings(body.settings) }, {
-    id, typeId: type.id, title: body.title, slug: body.slug, locale: body.locale || siteLocale, sourceItemId: body.sourceItemId || null,
-    publishedAt: body.status === 'published' ? new Date().toISOString() : null,
-  })
-  queueContentPublishedPush(event, siteId, null, { status: body.status, visibility: deriveVisibilityFromSettings(body.settings) }, {
-    title: body.title, slug: body.slug, locale: body.locale || siteLocale, sourceItemId: body.sourceItemId || null,
+  // Read back so the follow-up sees the stored row (server-set columns included).
+  const createdItem = await getContentItem(db, siteId, id)
+  await afterContentWrite(event, db, siteId, null, createdItem ?? null, {
+    actorUserId: userId,
+    termIds,
+    // Authors saving a draft can only make videos they uploaded themselves private.
+    videosOnlyUploadedBy: roleAtLeast(role, 'editor') ? undefined : userId,
   })
 
   return created(event, { id })

@@ -1,27 +1,22 @@
 import { defineEventHandler, getRouterParam } from 'h3'
-import { notifyReviewChange } from '../../../utils/review-notify'
+import { afterContentWrite } from '../../../utils/content-after-write'
 import { z } from 'zod'
 import { assertDemoAllowsContent } from '../../../utils/demo-mode'
 import { useDb } from '../../../utils/db'
 import { requireRole, roleAtLeast, AUTHOR_SETTABLE_STATUSES, assertCanEditContentItem, getUserSiteRole, type Role } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { aiAssistSchema, aiAuditDetails, auditAction } from '../../../utils/ai-provenance'
-import { queueContentPublishedPush } from '../../../utils/push-content'
-import { getContentItemOrThrow, deriveVisibilityFromSettings, archiveReplacedTranslations } from '../../../utils/content-queries'
+import { getContentItemOrThrow, deriveVisibilityFromSettings, getContentItem } from '../../../utils/content-queries'
 import { contentItems, contentRevisions, contentTypes } from '@nuxflow/db/schema'
 import { planProductSave, productInputSchema } from '../../../utils/products'
 import { deleteShopFiles } from '../../../utils/shop-downloads'
 import { and, eq, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { scopedById } from '../../../utils/db-helpers'
-import { purgeContentCache } from '../../../utils/edge-cache'
-import { makePageVideosPrivate } from '../../../utils/stream'
-import { assertContentSlugAvailable, getContentTermIds, getTermRefsWithAncestors, replaceContentTermsStatements, validateSiteTermIds } from '../../../utils/taxonomy'
+import { assertContentSlugAvailable, getContentTermIds, replaceContentTermsStatements, validateSiteTermIds } from '../../../utils/taxonomy'
 import { waitUntil } from '../../../utils/cf-env'
 import { upsertContentEmbedding } from '../../../utils/embeddings'
 import { syncSearchIndex } from '../../../utils/search'
-import { contentUrlMoves, notifyIndexNow, redirectContentMoves } from '../../../utils/content-url-moves'
-import { queueContentHook } from '../../../utils/plugin-hooks'
 import { PAGE_PASSWORD_MAX_LENGTH, resolvePageSettings } from '../../../utils/page-password'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { requireSiteId } from '../../../utils/site-context'
@@ -320,88 +315,14 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  // Publishing a translation retires any other live one in its language (an AI
-  // re-translation of a live page is a separate draft until this moment).
-  if ((updateFields.status ?? existing.status) === 'published') {
-    await archiveReplacedTranslations(db, siteId, {
-      id,
-      sourceItemId: updateFields.sourceItemId !== undefined ? updateFields.sourceItemId : existing.sourceItemId,
-      locale: updateFields.locale ?? existing.locale,
-    })
-  }
-
-  // Public URL bookkeeping. A translation is served at /{locale}/{source slug}, and a
-  // source item's slug change moves every one of its translations' URLs with it.
-  const nextItem = {
-    slug: updateFields.slug ?? existing.slug,
-    locale: updateFields.locale ?? existing.locale,
-    sourceItemId: updateFields.sourceItemId !== undefined ? updateFields.sourceItemId : existing.sourceItemId,
-  }
-  const { oldPath, newPath, moves } = await contentUrlMoves(db, siteId, existing, nextItem)
-  await redirectContentMoves(db, siteId, existing.status === 'published', moves)
-
-  // Old and new terms (plus their parents, whose archives roll sub-terms up) — any of
-  // those archives can list this item differently after this edit.
-  const termRefs = await getTermRefsWithAncestors(db, siteId, [...new Set([...previousTermIds, ...nextTermIds])])
-  await purgeContentCache(event, {
-    published: existing.status === 'published' || (updateFields.status ?? existing.status) === 'published',
-    slugs: [existing.slug, updateFields.slug].filter((s): s is string => Boolean(s)),
-    taxonomyTerms: termRefs,
-    extraPaths: [oldPath, newPath, ...moves.flatMap(m => [m.from, m.to])],
+  // Read back so the follow-up compares stored rows (server-set columns included).
+  const updated = await getContentItem(db, siteId, id)
+  await afterContentWrite(event, db, siteId, existing, updated ?? null, {
+    actorUserId: userId,
+    // Old and new terms: any of those archives can list this item differently now.
+    termIds: [...previousTermIds, ...nextTermIds],
+    videosOnlyUploadedBy: roleAtLeast(role, 'editor') ? undefined : userId,
   })
-
-  const nextStatus = updateFields.status ?? existing.status
-  const nextVisibility = visibility ?? existing.visibility
-  notifyIndexNow(event, db, siteId, existing, {
-    ...nextItem,
-    id,
-    typeId: existing.typeId,
-    status: nextStatus,
-    visibility: nextVisibility,
-    metaRobots: updateFields.metaRobots !== undefined ? updateFields.metaRobots : existing.metaRobots,
-  }, { newPath, moves })
-
-  // Keep full TipTap/Canvas body text synced in FTS5 whenever any searchable field changes.
-  if (contentChanged || titleChanged || visibilityChanged || changedFields.has('status') || changedFields.has('excerpt') || changedFields.has('seoDescription')) {
-    await syncSearchIndex(db, {
-      id,
-      siteId,
-      title: updateFields.title ?? existing.title,
-      content: updateFields.content !== undefined ? updateFields.content : existing.content,
-      excerpt: updateFields.excerpt !== undefined ? updateFields.excerpt : existing.excerpt,
-      seoDescription: updateFields.seoDescription ?? existing.seoDescription,
-      status: nextStatus,
-      visibility: nextVisibility,
-    })
-  }
-
-  // Re-embed with the fully-merged state (fields not touched by this PATCH keep their
-  // existing value) — not just updateFields, which would otherwise treat every untouched
-  // field as blank and silently regress a previously-good embedding. Only when something
-  // the embedding depends on changed: each one is a Workers AI call plus a Vectorize write,
-  // and most autosaves only touch the body.
-  const embeddingInputChanged = visibilityChanged
-    || ['title', 'excerpt', 'seoDescription', 'status'].some(key => changedFields.has(key as keyof typeof updateFields))
-  if (embeddingInputChanged) waitUntil(event, upsertContentEmbedding(event, {
-    contentItemId: id,
-    siteId,
-    title: updateFields.title ?? existing.title,
-    excerpt: updateFields.excerpt !== undefined ? updateFields.excerpt : existing.excerpt,
-    seoDescription: updateFields.seoDescription ?? existing.seoDescription,
-    status: updateFields.status ?? existing.status,
-    visibility: visibility !== undefined ? visibility : existing.visibility,
-  }))
-
-  // A password or members-only page makes its library videos private (signed links only),
-  // or a forwarded video address would get round the page's gate.
-  if (contentChanged || visibilityChanged) {
-    await makePageVideosPrivate(
-      event,
-      siteId,
-      { content: updateFields.content !== undefined ? updateFields.content : existing.content, visibility: nextVisibility },
-      roleAtLeast(role, 'editor') ? undefined : { onlyUploadedBy: userId },
-    )
-  }
 
   // More places (or RSVPs switched on) can let people in off the waitlist.
   if (changedFields.has('eventRsvpCapacity') || changedFields.has('eventRsvpEnabled')) {
@@ -415,24 +336,6 @@ export default defineEventHandler(async (event) => {
   if (timesChanged || placeChanged) {
     waitUntil(event, reconcileBookings(event, id, { timesChanged, placeChanged }).catch(err => console.error('[event-rsvp] Updating bookings failed:', err)))
   }
-
-  // Plugins granted content hooks hear about public items going live, changing, or leaving.
-  // Sent for review, or out of review by an editor: the people waiting on it hear.
-  waitUntil(event, notifyReviewChange(event, siteId, existing, { id, title: updateFields.title ?? existing.title, status: nextStatus, authorId: existing.authorId }, userId))
-  queueContentHook(event, siteId, existing, { status: nextStatus, visibility: nextVisibility }, {
-    id,
-    typeId: existing.typeId,
-    title: updateFields.title ?? existing.title,
-    slug: nextItem.slug,
-    locale: nextItem.locale,
-    sourceItemId: nextItem.sourceItemId,
-    publishedAt: existing.publishedAt ?? (nextStatus === 'published' ? new Date().toISOString() : null),
-  })
-
-  queueContentPublishedPush(event, siteId, existing, { status: nextStatus, visibility: nextVisibility }, {
-    title: updateFields.title ?? existing.title,
-    ...nextItem,
-  })
 
   return { id, version: nextVersion }
 })
