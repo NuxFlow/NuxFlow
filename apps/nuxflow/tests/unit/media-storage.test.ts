@@ -95,13 +95,6 @@ describe('R2Provider', () => {
     expect(new R2Provider({ bucket: fakeBucket }).servedByWorker).toBe(true)
     expect(new R2Provider({ bucket: fakeBucket, publicUrl: 'https://m.example.com' }).servedByWorker).toBe(false)
   })
-
-  it('checks object existence with head()', async () => {
-    const head = vi.fn().mockResolvedValueOnce({}).mockResolvedValueOnce(null)
-    const provider = new R2Provider({ bucket: { head } as unknown as R2Bucket })
-    expect(await provider.exists('a/b.png')).toBe(true)
-    expect(await provider.exists('a/c.png')).toBe(false)
-  })
 })
 
 describe('media URL helpers', () => {

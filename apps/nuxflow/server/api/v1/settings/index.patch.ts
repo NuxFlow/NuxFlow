@@ -26,7 +26,7 @@ import { isMemberPool, POOL_PLATFORM_SETTINGS, requireControlPlane } from '../..
 import { pushSettingsToPools } from '../../../utils/pools'
 import { assertDemoAllowsSettings } from '../../../utils/demo-mode'
 import { inlineImageProblem } from '../../../utils/inline-images'
-import { normalizeR2BaseUrl, rewriteR2PublicUrl } from '../../../utils/media-migration'
+import { normalizeR2BaseUrl, rewriteR2PublicUrl } from '../../../utils/media-references'
 import { parseSiteTranslations, SITE_TRANSLATIONS_KEY } from '../../../../shared/lib/site-translations'
 import { assertSiteMayReopen } from '../../../utils/hosting-hold'
 import { BUSINESS_SETTING_KEY, normalizeBusinessSetting } from '../../../utils/business'
@@ -48,7 +48,7 @@ const bodySchema = z.object({
   settings: z.record(z.string(), z.unknown()).optional(),
   // Set when the person is applying a change the admin AI helper suggested (ai-provenance.ts).
   aiAssist: aiAssistSchema.optional(),
-  // AI settings compatibility
+  // AI settings (Settings → AI saves these on their own)
   ai: z.object({
     enabled: z.boolean().optional(),
     provider: z.string().optional(),

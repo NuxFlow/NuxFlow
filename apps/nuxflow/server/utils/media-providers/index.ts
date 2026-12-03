@@ -17,13 +17,6 @@ export interface MediaProvider {
   upload(file: File, key: string, siteId: string): Promise<UploadResult>
   delete(storageKey: string): Promise<void>
   getUrl(storageKey: string): string
-  /**
-   * Optional cheap existence check for a just-uploaded object (R2 implements it via
-   * head()). Used by the move-to-storage migration (media-migration.ts) to confirm a
-   * copy really landed before the database copy is dropped; providers without it are
-   * verified by fetching their public URL instead.
-   */
-  exists?(storageKey: string): Promise<boolean>
 }
 
 // Percent-encodes a storage key for safe inclusion in a URL path, one segment at a time

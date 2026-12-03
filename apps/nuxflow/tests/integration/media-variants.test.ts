@@ -11,7 +11,7 @@ import deleteMediaHandler from '../../server/api/v1/media/[id].delete'
 import missingVariantsHandler from '../../server/api/v1/media/variants/missing.get'
 import attachVariantsHandler from '../../server/api/v1/media/[id]/variants.post'
 import publicPageHandler from '../../server/api/public/pages/[...slug].get'
-import { rewriteR2PublicUrl } from '../../server/utils/media-migration'
+import { rewriteR2PublicUrl } from '../../server/utils/media-references'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),

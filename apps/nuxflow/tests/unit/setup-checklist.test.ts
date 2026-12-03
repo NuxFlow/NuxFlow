@@ -3,7 +3,6 @@ import { buildSetupChecklist, type ChecklistInputs } from '../../server/utils/se
 
 const healthy: ChecklistInputs = {
   storageProvider: 'r2',
-  localMediaCount: 0,
   emailProvider: 'cloudflare',
   hasEmailBinding: true,
   lastEmail: { status: 'sent', error: null, createdAt: '2026-09-27 10:00:00' },
@@ -33,11 +32,8 @@ describe('buildSetupChecklist', () => {
     expect(items.filter(i => i.tier === 'essential').map(i => i.id)).toEqual(['storage', 'email', 'domain', 'secret', 'seo'])
   })
 
-  it('flags database image storage, and leftover database files once storage is connected', () => {
+  it('flags a site with no file storage', () => {
     expect(status(buildSetupChecklist({ ...healthy, storageProvider: 'none' }), 'storage')).toMatchObject({ status: 'todo', title: 'Connect file storage' })
-    const leftover = status(buildSetupChecklist({ ...healthy, localMediaCount: 3 }), 'storage')
-    expect(leftover.status).toBe('todo')
-    expect(leftover.detail).toContain('3 files are still stored in the database')
   })
 
   it('treats the console email provider as not sending, and surfaces a missing binding or a failed send', () => {

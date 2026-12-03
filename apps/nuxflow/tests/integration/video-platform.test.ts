@@ -245,10 +245,10 @@ describe('hosted customers and the platform Stream account', () => {
     expect(row?.streamAccount).toBe('site')
   })
 
-  it('refuses to register an upload stamped with another site', async () => {
+  it('refuses to finish an upload this site never started', async () => {
     streamVideos.set(UID(30), { creator: OWN, state: 'ready' })
     await expect((registerHandler as Handler)(ev({ session: user(authorId), body: { uid: UID(30) } })))
-      .rejects.toMatchObject({ statusCode: 403 })
+      .rejects.toMatchObject({ statusCode: 404 })
   })
 })
 

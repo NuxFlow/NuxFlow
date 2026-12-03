@@ -194,9 +194,8 @@ export const dynamicPlugins = sqliteTable('dynamic_plugins', {
   signature: text('signature').notNull().default(''),
   installedAt: text('installed_at').notNull().default(sql`(datetime('now'))`),
   // What the plugin asks to be allowed to do (permissions) and the settings form it wants
-  // the admin to fill in — the raw JSON text exactly as signed (`nuxflow-plugin-v2`, see
-  // plugin-signing.ts), so a restore can re-verify it byte for byte. Null = a plugin that
-  // asks for nothing (signed under the older `nuxflow-plugin-v1` input).
+  // the admin to fill in — the raw JSON text exactly as signed (see plugin-signing.ts), so a
+  // restore can re-verify it byte for byte. Null = a plugin that asks for nothing.
   capabilities: text('capabilities'),
   capabilitiesChecksum: text('capabilities_checksum'),
   // The permissions an admin approved when enabling the plugin. The runtime only ever

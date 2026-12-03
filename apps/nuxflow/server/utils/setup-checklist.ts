@@ -1,6 +1,6 @@
 import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
-import { auditLogs, emailLog, forms, media, passkeys, sites, siteSettings } from '@nuxflow/db/schema'
+import { auditLogs, emailLog, forms, passkeys, sites, siteSettings } from '@nuxflow/db/schema'
 import { and, count, desc, eq, inArray } from 'drizzle-orm'
 import { useDb } from './db'
 import { resolveStringSetting } from './settings'
@@ -20,7 +20,7 @@ import { parseStoredDate } from '@nuxflow/canvas/events'
 /**
  * The admin dashboard's "Finish setting up your site" card (GET /api/v1/site-checklist,
  * AdminSetupChecklist.vue). NuxFlow keeps working when something isn't configured —
- * images fall back to the database, email falls back to the server log — so a
+ * uploads are refused, email falls back to the server log — so a
  * half-configured site looks fine until a password reset never arrives. This checks the
  * things every installation should have, live, and links to where each is fixed. It
  * mirrors the "After-installation checklist" in docs/installation.md; keep the two in step.
@@ -31,7 +31,6 @@ import { parseStoredDate } from '@nuxflow/canvas/events'
 
 export interface ChecklistInputs {
   storageProvider: string
-  localMediaCount: number
   emailProvider: string
   hasEmailBinding: boolean
   lastEmail: { status: 'sent' | 'failed'; error: string | null; createdAt: string } | null
@@ -76,13 +75,6 @@ export function buildSetupChecklist(i: ChecklistInputs): ChecklistItem[] {
       title: 'Connect file storage',
       detail: 'Images and files can\'t be uploaded until this site has file storage. Create an R2 bucket (the MEDIA_BUCKET binding) and redeploy; there\'s nothing to fill in afterwards.',
       fixUrl: '/admin/settings?tab=Media', fixLabel: 'Open media settings', docsAnchor: 'media-storage',
-    })
-  } else if (i.localMediaCount > 0) {
-    items.push({
-      id: 'storage', tier: 'essential', status: 'todo',
-      title: 'Move old images out of the database',
-      detail: `File storage is connected, but ${i.localMediaCount} file${i.localMediaCount === 1 ? ' is' : 's are'} still stored in the database from before. One click moves them and updates every page that uses them.`,
-      fixUrl: '/admin/settings?tab=Media', fixLabel: 'Move files',
     })
   } else {
     items.push({ id: 'storage', tier: 'essential', status: 'done', title: 'File storage connected', detail: 'New uploads go to real file storage.' })
@@ -286,7 +278,7 @@ export async function gatherSetupChecklistInputs(event: H3Event, userId: string)
   const db = useDb(event)
   const siteId = requireSiteId(event)
 
-  const [provider, emailProvider, aiProviderSetting, turnstileSiteKey, seo, aiModel, site, localMedia, formRows, lastEmail, passkeyRows, lastBackup, siteCountRow] = await Promise.all([
+  const [provider, emailProvider, aiProviderSetting, turnstileSiteKey, seo, aiModel, site, formRows, lastEmail, passkeyRows, lastBackup, siteCountRow] = await Promise.all([
     findMediaProvider(event),
     loadEmailConfig(event).then(c => c.emailProvider),
     resolveStringSetting(event, 'ai.provider', 'aiProvider'),
@@ -294,7 +286,6 @@ export async function gatherSetupChecklistInputs(event: H3Event, userId: string)
     getSeoSettings(db, siteId),
     getAiSdkModel(event, 'fast').catch(() => null),
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { domain: true } }),
-    db.select({ n: count() }).from(media).where(and(eq(media.siteId, siteId), eq(media.storageProvider, 'local'))),
     db.select({ n: count() }).from(forms).where(eq(forms.siteId, siteId)),
     db.query.emailLog.findFirst({ where: eq(emailLog.siteId, siteId), orderBy: [desc(emailLog.createdAt)], columns: { status: true, error: true, createdAt: true } }),
     db.select({ n: count() }).from(passkeys).where(eq(passkeys.userId, userId)),
@@ -313,7 +304,6 @@ export async function gatherSetupChecklistInputs(event: H3Event, userId: string)
 
   return {
     storageProvider: provider?.name ?? 'none',
-    localMediaCount: localMedia[0]?.n ?? 0,
     emailProvider: (emailProvider as string) || 'console',
     hasEmailBinding: Boolean(getEmailBinding(event)),
     lastEmail: lastEmail ?? null,

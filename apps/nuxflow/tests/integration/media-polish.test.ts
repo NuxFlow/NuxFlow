@@ -7,7 +7,7 @@ import { createMockEvent } from '../helpers/event'
 import { seedContentItem, seedContentType, seedMedia, seedRole, seedSite, seedUser } from '../helpers/seed'
 import getMediaHandler from '../../server/api/v1/media/[id].get'
 import patchMediaHandler from '../../server/api/v1/media/[id].patch'
-import { normalizeR2BaseUrl, rewriteR2PublicUrl } from '../../server/utils/media-migration'
+import { normalizeR2BaseUrl, rewriteR2PublicUrl } from '../../server/utils/media-references'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),

@@ -5,7 +5,7 @@ import { requireRole } from '../../../utils/permissions'
 import { resolveSetting, resolveStringSetting } from '../../../utils/settings'
 import { useDb } from '../../../utils/db'
 import { requireSiteId } from '../../../utils/site-context'
-import { CUSTOMIZER_VALUES_KEY, readStoredCustomizerValues } from '../../../utils/theme-customizer'
+import { CUSTOMIZER_VALUES_KEY } from '../../../utils/theme-customizer'
 import { type CustomizerState, parseColorMode, parseCustomizerValues } from '../../../../shared/lib/theme-customizer'
 
 export default defineEventHandler(async (event): Promise<CustomizerState> => {
@@ -23,7 +23,7 @@ export default defineEventHandler(async (event): Promise<CustomizerState> => {
     resolveStringSetting(event, 'theme.font_heading'),
     resolveStringSetting(event, 'theme.customizer_theme_id'),
   ])
-  const saved = readStoredCustomizerValues(stored)
+  const saved = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {}
   const values = parseCustomizerValues({
     ...saved,
     ...(darkMode ? { colorMode: parseColorMode(darkMode) } : {}),

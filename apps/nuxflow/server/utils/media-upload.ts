@@ -142,7 +142,7 @@ export async function storeMediaFile(
     width: dimensions?.width,
     height: dimensions?.height,
     url,
-    storageProvider: provider.name as 'cloudflare' | 'local' | 'r2',
+    storageProvider: provider.name as 'cloudflare' | 'r2',
     storageKey,
     ...(opts.altText ? { altText: opts.altText } : {}),
     ...(variantsValue ? { variants: variantsValue, variantBytes } : {}),

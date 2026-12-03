@@ -236,7 +236,7 @@ async function imagesStep(event: H3Event, db: Db, row: InstallRow, manifest: Non
       width: dims?.width ?? null,
       height: dims?.height ?? null,
       url: uploaded.url,
-      storageProvider: provider.name as 'cloudflare' | 'local' | 'r2',
+      storageProvider: provider.name as 'cloudflare' | 'r2',
       storageKey: uploaded.storageKey || storageKey,
     })
     urls[image.ref] = uploaded.url

@@ -162,7 +162,7 @@ describe('GET /api/v1/themes/customizer', () => {
 
   it('returns saved customizer values when they exist', async () => {
     const db = getCurrentTestDb()
-    await seedSetting(db, SITE, 'theme.customizer_values', JSON.stringify(SAMPLE_VALUES))
+    await seedSetting(db, SITE, 'theme.customizer_values', SAMPLE_VALUES)
 
     const result = await (getHandler as Handler)(adminEvent()) as { values: typeof SAMPLE_VALUES; customizerThemeId: null }
 
@@ -296,14 +296,14 @@ describe('POST /api/v1/themes/customizer', () => {
       siteId: site,
       session: { user: { id: admin, name: 'Css Admin', email: 'admin-css@test.com' } },
       body: {
-        values: { ...SAMPLE_VALUES, primaryColor: 'red;}body{display:none', borderRadius: 'full', spacing: 'huge' },
+        values: { ...SAMPLE_VALUES, primaryColor: 'red;}body{display:none', borderRadius: 'xl', spacing: 'huge' },
         css: 'body{display:none}',
       },
     }) as unknown as H3Event
     const result = await (postHandler as Handler)(event) as { themeId: string; values: Record<string, unknown> }
 
     expect(result.values.primaryColor).toBe('#00dc82') // invalid → default
-    expect(result.values.borderRadius).toBe('xl') // old 'full' maps across
+    expect(result.values.borderRadius).toBe('xl')
     expect(result.values.spacing).toBe('normal')
     const css = putThemeCSSMock.mock.calls[0]![3] as string
     expect(css).not.toContain('display:none')

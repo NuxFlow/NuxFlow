@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { addToBasket, basketTotals, deliveryOptionsFor, deliveryOptionsProblem, deliveryPrice, legacyDeliveryOption, MAX_LINE_QUANTITY, optionCombinations, priceLabel, productProblem, sameOptions, stockMessage, stockState, variantLabel } from '../../shared/lib/shop'
+import { addToBasket, basketTotals, deliveryOptionsFor, deliveryOptionsProblem, deliveryPrice, MAX_LINE_QUANTITY, optionCombinations, priceLabel, productProblem, sameOptions, stockMessage, stockState, variantLabel } from '../../shared/lib/shop'
 
 const v = (options: string[], over: Partial<{ sku: string | null; priceMinor: number; compareAtMinor: number | null }> = {}) => ({ options, sku: null, priceMinor: 1000, compareAtMinor: null, ...over })
 
@@ -89,12 +89,6 @@ describe('the basket', () => {
     expect(deliveryOptionsProblem({ ...shop, shippingCountries: ['GB', 'US', 'IE', 'FR'] })).toMatch(/No delivery option covers FR/)
     expect(deliveryOptionsProblem({ ...shop, shippingCountries: ['GB'] })).toMatch(/isn't one of the countries you post to/)
     expect(deliveryOptionsProblem({ shippingCountries: ['GB'], deliveryOptions: [shop.deliveryOptions[0]!, shop.deliveryOptions[0]!] })).toMatch(/same id/)
-  })
-
-  it('reads an older shop\'s one flat delivery price as its one option', () => {
-    expect(legacyDeliveryOption({ shippingLabel: 'Royal Mail', shippingRateMinor: 395, freeShippingOverMinor: 5000 }))
-      .toEqual({ id: 'standard', label: 'Royal Mail', countries: [], rateMinor: 395, perKgMinor: 0, freeOverMinor: 5000 })
-    expect(legacyDeliveryOption({})).toBeNull()
   })
 
   it('merges the same variant into one line, within the most allowed', () => {

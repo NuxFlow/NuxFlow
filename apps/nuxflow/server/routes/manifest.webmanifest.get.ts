@@ -14,19 +14,15 @@ export default defineEventHandler(async (event) => {
   return withEdgeCache(event, 3600, async () => {
     const siteId = event.context.siteId
     const site = siteId ? await getSiteInfo(event, siteId) : null
-    const [primaryColor, seoDesc, legacyDesc, appearanceIcon, legacyIcon] = siteId
+    const [primaryColor, siteDescription, siteIcon] = siteId
       ? await Promise.all([
           resolveStringSetting(event, 'theme.primary_color'),
           resolveStringSetting(event, 'seo.description'),
-          resolveStringSetting(event, 'seo.site_description'),
           resolveStringSetting(event, 'appearance.favicon_url'),
-          resolveStringSetting(event, 'site.favicon'),
         ])
-      : ['', '', '', '', '']
+      : ['', '', '']
 
     const name = site?.name || 'NuxFlow'
-    const siteDescription = seoDesc || legacyDesc
-    const siteIcon = appearanceIcon || legacyIcon
     const themeColor = /^#[0-9a-f]{3,8}$/i.test(primaryColor) ? primaryColor : '#0f172a'
 
     const icons: Array<{ src: string; sizes: string; type?: string }> = []

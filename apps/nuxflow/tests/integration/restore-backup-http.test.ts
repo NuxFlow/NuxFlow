@@ -313,31 +313,36 @@ describe('POST /api/v1/restore (real HTTP handler)', () => {
     expect(item).toBeTruthy()
   })
 
-  // Also: a file from the old database-storage fallback (a data: URI in the backup) goes to
-  // file storage on restore, never back into the database.
   it('(c.2) never takes a media storage key from the backup (it could name another tenant\'s file)', async () => {
+    const pixel = new Uint8Array([0x89, 0x50, 0x4E, 0x47, 5, 6, 7, 8])
     const backup = minimalBackup({
       media: [{
         id: 'm1',
-        originalName: 'site-victim/their-photo.jpg',
+        originalName: 'site-victim/their-photo.png',
         mimeType: 'image/png',
-        size: 4,
+        size: pixel.byteLength,
         width: null,
         height: null,
         altText: null,
         caption: null,
-        url: 'data:image/png;base64,AAAA',
-        zipPath: null,
+        url: 'https://old.example/site-victim/their-photo.png',
+        zipPath: 'images/m1.png',
       }],
     })
-    const event = mkRestoreEvent(RESTORE_JSON_SITE, new TextEncoder().encode(JSON.stringify(backup)))
+    const event = mkRestoreEvent(RESTORE_JSON_SITE, zipOf(backup, { 'images/m1.png': pixel })) as unknown as H3Event & { context: Record<string, unknown> }
+    const bucket = {
+      put: vi.fn(async () => {}),
+      head: vi.fn(async () => ({})),
+      get: vi.fn(async () => null),
+      delete: vi.fn(async () => {}),
+    }
+    event.context.cloudflare = { env: { MEDIA_BUCKET: bucket } }
     await (restorePostHandler as HandlerFn)(event)
 
     const row = await getCurrentTestDb().query.media.findFirst({
-      where: and(eq(media.siteId, RESTORE_JSON_SITE), eq(media.originalName, 'site-victim/their-photo.jpg')),
+      where: and(eq(media.siteId, RESTORE_JSON_SITE), eq(media.originalName, 'site-victim/their-photo.png')),
     })
     expect(row?.storageProvider).toBe('r2')
-    expect(row?.url.startsWith('data:')).toBe(false)
     expect(row?.storageKey.startsWith(`${RESTORE_JSON_SITE}/`)).toBe(true)
   })
 

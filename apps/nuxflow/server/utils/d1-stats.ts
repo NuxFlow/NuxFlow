@@ -86,15 +86,11 @@ async function computeD1SizeStats(event: H3Event): Promise<D1SizeStats> {
       FROM content_revisions cr JOIN content_items ci ON cr.item_id = ci.id
       GROUP BY ci.site_id
     `).all<{ siteId: string; count: number; bytes: number }>()),
-    // LENGTH(url) captures what actually matters here: a provider-hosted media row's
-    // url is a short link, while an old base64-data-URI fallback row's url IS the file —
-    // this single column tells us both the byte cost and (via the local-provider count
-    // below) whether a site is relying on that fallback at all.
+    // Media files live in R2 / Cloudflare Images; only the row (mostly its url) is in D1.
     labeledD1Query('media size scan', d1.prepare(`
-      SELECT site_id as siteId, COUNT(*) as count, COALESCE(SUM(LENGTH(CAST(url AS BLOB))), 0) as bytes,
-        SUM(CASE WHEN storage_provider = 'local' THEN 1 ELSE 0 END) as localCount
+      SELECT site_id as siteId, COUNT(*) as count, COALESCE(SUM(LENGTH(CAST(url AS BLOB))), 0) as bytes
       FROM media GROUP BY site_id
-    `).all<{ siteId: string; count: number; bytes: number; localCount: number }>()),
+    `).all<{ siteId: string; count: number; bytes: number }>()),
     Promise.all([
       labeledD1Query('email_messages size scan', d1.prepare('SELECT site_id as siteId, COALESCE(SUM(LENGTH(CAST(text_body AS BLOB))), 0) + COALESCE(SUM(LENGTH(CAST(html_body AS BLOB))), 0) as bytes FROM email_messages GROUP BY site_id').all<{ siteId: string; bytes: number }>()),
       labeledD1Query('form_submissions size scan', d1.prepare('SELECT site_id as siteId, COALESCE(SUM(LENGTH(CAST(data AS BLOB))), 0) as bytes FROM form_submissions GROUP BY site_id').all<{ siteId: string; bytes: number }>()),
@@ -130,7 +126,7 @@ async function computeD1SizeStats(event: H3Event): Promise<D1SizeStats> {
   const sites: SiteSizeStats[] = sitesResult.results.map((site) => {
     const contentStats = contentBySite.get(site.id) ?? { count: 0, bytes: 0 }
     const revisionStats = revisionBySite.get(site.id) ?? { count: 0, bytes: 0 }
-    const mediaStats = mediaBySite.get(site.id) ?? { count: 0, bytes: 0, localCount: 0 }
+    const mediaStats = mediaBySite.get(site.id) ?? { count: 0, bytes: 0 }
     return {
       siteId: site.id,
       siteName: site.name,
@@ -141,7 +137,6 @@ async function computeD1SizeStats(event: H3Event): Promise<D1SizeStats> {
       revisionBytes: revisionStats.bytes,
       mediaCount: mediaStats.count,
       mediaBytes: mediaStats.bytes,
-      localFallbackMediaCount: mediaStats.localCount,
       storageProvider: providerBySite.get(site.id) ?? 'unknown',
       approxTotalBytes: contentStats.bytes + revisionStats.bytes + mediaStats.bytes + (extraBySite.get(site.id) ?? 0),
     }

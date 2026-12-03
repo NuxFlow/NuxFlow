@@ -15,23 +15,13 @@ const capUsageColor = computed(() => {
   return 'success'
 })
 
-// Two different situations, worded differently: a site with no media storage connected
-// at all (new uploads are still landing in the database), versus a site that HAS storage
-// now but still has files from before it was connected — those just need moving.
+// Sites with no media storage connected, where every upload is refused.
 const sitesWithoutStorage = computed(() => (stats.value?.sites ?? []).filter(s => s.storageProvider === 'none'))
-const sitesWithLeftovers = computed(() => (stats.value?.sites ?? []).filter(s => s.storageProvider !== 'none' && s.localFallbackMediaCount > 0))
 
 const CONTROL_PLANE_POOL_HINT_THRESHOLD = 10
 const controlPlaneSiteCount = computed(() => (stats.value?.sites ?? []).filter(s => !s.poolId).length)
 const hasConnectedPools = computed(() => (stats.value?.pools?.length ?? 0) > 1)
 const showPoolRecommendation = computed(() => !hasConnectedPools.value && controlPlaneSiteCount.value >= CONTROL_PLANE_POOL_HINT_THRESHOLD)
-
-function mediaSettingsUrl(domain: string): string {
-  const here = import.meta.client ? window.location : null
-  const path = '/admin/settings?tab=Media'
-  if (here && here.hostname === domain) return path
-  return `https://${domain}${path}`
-}
 
 const sizeColumns = [
   { accessorKey: 'siteName', header: 'Site' },
@@ -167,28 +157,6 @@ async function downloadExport() {
         </template>
       </UAlert>
 
-      <!-- Media storage: connected, but older files still in the database -->
-      <UAlert
-        v-if="sitesWithLeftovers.length"
-        class="mt-4"
-        icon="i-lucide-database"
-        color="info"
-        variant="soft"
-        title="Older files are still stored in the database"
-      >
-        <template #description>
-          <div class="space-y-1 text-gray-800 dark:text-gray-200">
-            <p>These sites have media storage connected, but still have files from before it was set up. Moving them frees up database space; nothing on the site changes.</p>
-            <ul class="list-disc pl-5">
-              <li v-for="s in sitesWithLeftovers" :key="s.siteId">
-                <strong>{{ s.siteDomain }}</strong> — {{ s.localFallbackMediaCount }} file{{ s.localFallbackMediaCount === 1 ? '' : 's' }}
-                · <a :href="mediaSettingsUrl(s.siteDomain)" class="underline">Move them to storage</a>
-              </li>
-            </ul>
-          </div>
-        </template>
-      </UAlert>
-
       <!-- Pool recommendation when many sites share the control plane D1 -->
       <UAlert
         v-if="showPoolRecommendation"
@@ -224,7 +192,6 @@ async function downloadExport() {
           <template #media-cell="{ row }">
             <span class="text-sm text-gray-600 dark:text-gray-300">
               {{ row.original.mediaCount }} · {{ formatBytes(row.original.mediaBytes) }}
-              <UBadge v-if="row.original.localFallbackMediaCount" :color="row.original.storageProvider === 'none' ? 'warning' : 'info'" variant="subtle" size="xs" class="ml-1">{{ row.original.localFallbackMediaCount }} in database</UBadge>
             </span>
           </template>
           <template #approxTotalBytes-cell="{ row }">

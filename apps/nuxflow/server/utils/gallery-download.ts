@@ -9,14 +9,13 @@ import { workerMediaKey } from './media-url'
 import { isSafeUrl, safeFetch } from './ssrf'
 import { findPublishedPage, parseLocalePath } from './public-page'
 import { checkContentAccess } from './content-access'
-import { base64ToBytes } from '../../shared/lib/base64'
 import { findBlock, type StoredBlock } from '@nuxflow/canvas/tree'
 
 /**
  * Downloads for a Gallery block that has "Allow downloads" switched on (client galleries):
  * the whole gallery as a zip, or one photo. Anyone who can see the page can download —
  * the same gate as the page itself (password, members, tier). Only files from the site's
- * own media library (or inline data: images) are served; an external URL pasted into a
+ * own media library are served; an external URL (or inline data: image) pasted into a
  * gallery is left out rather than fetched, so this can't be used to make the Worker fetch
  * arbitrary addresses.
  */
@@ -58,8 +57,6 @@ export function uniqueFileNames(names: string[]): string[] {
     return candidate
   })
 }
-
-const MIME_EXT: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/avif': '.avif', 'image/svg+xml': '.svg' }
 
 export interface GalleryFile {
   url: string
@@ -110,16 +107,11 @@ export async function prepareGalleryDownload(event: H3Event, siteId: string, pat
   const byUrl = new Map(rows.map(r => [r.url, r]))
 
   const files: Array<Omit<GalleryFile, 'name'> & { baseName: string }> = []
-  urls.forEach((url, i) => {
-    if (url.startsWith('data:')) {
-      const mimeType = /^data:([^;,]+)/.exec(url)?.[1] ?? 'application/octet-stream'
-      files.push({ url, baseName: `photo-${i + 1}${MIME_EXT[mimeType] ?? ''}`, mimeType, size: null, storageProvider: 'local', storageKey: null })
-      return
-    }
+  for (const url of urls) {
     const row = byUrl.get(url)
-    if (!row) return // not in this site's library — never fetched
+    if (!row) continue // not in this site's library — never fetched
     files.push({ url, baseName: row.originalName, mimeType: row.mimeType, size: row.size, storageProvider: row.storageProvider, storageKey: row.storageKey })
-  })
+  }
 
   const names = uniqueFileNames(files.map(f => f.baseName))
   return {
@@ -129,22 +121,8 @@ export async function prepareGalleryDownload(event: H3Event, siteId: string, pat
   }
 }
 
-function bytesStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
-  return new ReadableStream({ start(controller) { controller.enqueue(bytes); controller.close() } })
-}
-
 /** Opens one gallery file for reading; null when it can't be read (left out of the zip). */
 export async function openGalleryFile(event: H3Event, siteId: string, file: GalleryFile): Promise<ReadableStream<Uint8Array> | null> {
-  if (file.url.startsWith('data:')) {
-    const comma = file.url.indexOf(',')
-    if (comma < 0 || !file.url.slice(0, comma).endsWith(';base64')) return null
-    try {
-      return bytesStream(base64ToBytes(file.url.slice(comma + 1)))
-    }
-    catch {
-      return null
-    }
-  }
   const { r2 } = getCfBindings(event)
   // Worker-served R2 URLs, and R2 rows generally, are read from the binding (never another
   // site's key) rather than over the network.
