@@ -77,6 +77,11 @@ export interface AppointmentService {
    * on the page: the public page API leaves it out (`hidePrivateServiceProps()`).
    */
   joinLink: string | null
+  /**
+   * Online services: show free times in each visitor's own time zone (the block's switch),
+   * and add their time to the booking emails.
+   */
+  visitorTime: boolean
 }
 
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
@@ -150,6 +155,7 @@ export function parseService(props: Record<string, unknown> | null | undefined, 
     cancelHours: clampInt(p.cancelHours, 0, 24 * 30, 24),
     location: typeof p.location === 'string' ? p.location.trim().slice(0, 200) : '',
     joinLink: safeJoinLink(p.joinLink),
+    visitorTime: p.visitorTime === true || p.visitorTime === 'true',
   }
 }
 

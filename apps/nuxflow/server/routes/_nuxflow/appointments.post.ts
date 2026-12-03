@@ -34,6 +34,8 @@ const bodySchema = z.discriminatedUnion('action', [
     website: z.string().max(500).optional(),
     // Answers to the page's intake form, when it has one (server/utils/booking-intake.ts).
     intake: z.record(z.string(), z.unknown()).optional(),
+    // The visitor's browser time zone, kept for an online service's emails (`visitorTime`).
+    timeZone: z.string().max(64).optional(),
   }),
   z.object({ action: z.literal('confirm'), ...link }),
   z.object({ action: z.literal('cancel'), ...link }),

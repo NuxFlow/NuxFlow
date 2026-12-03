@@ -806,6 +806,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
       { key: 'serviceName', label: 'What is being booked', type: 'text', placeholder: 'Initial consultation' },
       { key: 'location', label: 'Where (address, or e.g. "Online video call")', type: 'text', placeholder: '12 High Street, Bristol' },
       { key: 'joinLink', label: 'Video call link (only sent in the booking emails, never shown on the page)', type: 'url', placeholder: 'https://meet.example.com/…', translatable: false },
+      { key: 'visitorTime', label: "Show times in each visitor's own time zone (for online appointments)", type: 'toggle' },
       { key: 'duration', label: 'Length (minutes)', type: 'number', min: 5, max: 480, step: 5 },
       { key: 'price', label: 'Price (blank for free; paid by card through Stripe)', type: 'number', min: 0, step: 0.01 },
       { key: 'currency', label: 'Currency', type: 'text', placeholder: 'GBP', translatable: false },

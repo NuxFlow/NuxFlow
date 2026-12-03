@@ -10,6 +10,7 @@ import { slotsOn, type BusinessInfo } from '@nuxflow/canvas/business'
 import { useDb, type Db } from './db'
 import { resolveSetting, resolveStringSetting, saveSetting } from './settings'
 import { randomToken } from '../../shared/lib/base64'
+import { isValidTimeZone } from '../../shared/lib/site-locale'
 import { getBusyCalendar } from './appointment-busy-calendar'
 import { getBusinessInfo } from './business'
 import { findPublishedPage, parseLocalePath } from './public-page'
@@ -275,6 +276,7 @@ export async function listFreeTimes(event: H3Event, ctx: ServiceContext, from?: 
     cancelHours: ctx.service.cancelHours,
     canPayByCard: ctx.service.price ? await bookingPaymentsReady(event) : false,
     location: ctx.service.location,
+    visitorTime: ctx.service.visitorTime,
   }
   return {
     service,
@@ -391,6 +393,8 @@ export interface BookingInput {
   note?: string
   /** Intake-form answers, saved as a submission once the appointment is confirmed. */
   intake?: HeldIntake | null
+  /** The visitor's browser time zone; kept only for a `visitorTime` (online) service. */
+  timeZone?: string
 }
 
 /** Books a time. The start must be one the block offers; the slot is taken atomically. */
@@ -437,6 +441,7 @@ export async function bookAppointment(event: H3Event, ctx: ServiceContext, input
     currency: paid ? service.currency : null,
     cancelHours: service.cancelHours,
     intake: input.intake ?? null,
+    visitorTimeZone: service.visitorTime && input.timeZone && isValidTimeZone(input.timeZone) && input.timeZone !== ctx.timeZone ? input.timeZone : null,
   })
 
   const target = paid ? 'held' : withEmail ? 'pending' : 'confirmed'
@@ -542,7 +547,9 @@ export async function placeFor(event: H3Event, row: Pick<AppointmentRow, 'siteId
 async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, kind: AppointmentEmail, place?: EmailPlace, refunded = false): Promise<void> {
   const where = place ?? await placeFor(event, row)
   const siteId = row.siteId
-  const when = whenText(row, where.timeZone, where.locale)
+  // An online service booked from another time zone: their own time too, so nobody does sums.
+  const theirs = row.visitorTimeZone && row.visitorTimeZone !== where.timeZone ? whenText(row, row.visitorTimeZone, where.locale) : ''
+  const when = `${whenText(row, where.timeZone, where.locale)}${theirs ? ` (${theirs} your time)` : ''}`
   const origin = bookingOrigin(event)
   const pageUrl = where.slug ? `${origin}${publicPathForItem({ slug: where.slug }, where.locale)}` : origin
   const view = { label: 'View the details', url: pageUrl }

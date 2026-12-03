@@ -1,0 +1,1 @@
+ALTER TABLE `appointments` ADD `visitor_time_zone` text;

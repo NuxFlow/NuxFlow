@@ -902,6 +902,7 @@ For one-to-one bookings: a massage, a consultation, a lesson. Visitors pick a da
 - **What is being booked**, its **length**, and how often start times are offered (every 30 minutes, every hour…).
 - **Where**: an address, or something like "Online video call". It's shown on the block and in every email and calendar file.
 - **Video call link** (Zoom, Google Meet, Teams…): sent in the booking email, the reminder and the calendar file once the time is booked. It's never shown on the page, so only people who've booked get it.
+- **Show times in each visitor's own time zone**: for online appointments with people in other countries. The booking box shows the free times on the visitor's own clock (they can switch back to yours), and their booking emails give both times, such as "Tue 4 Feb, 14:00 – 15:00 GMT (09:00 – 10:00 EST your time)". Leave it off for appointments in person.
 - **Gap after each appointment**: time kept free to tidy up or travel.
 - **Notice needed** and **how far ahead** people can book.
 - **Price**: leave it blank for a free booking. A price is paid by card through Stripe (set up in **Settings → Payments**, webhook included), and **Refund if cancelled at least … hours before** sets your cancellation rule.
