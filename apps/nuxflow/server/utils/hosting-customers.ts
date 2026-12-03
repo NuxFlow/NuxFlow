@@ -10,6 +10,7 @@ import { chunk } from '../../shared/lib/array'
 import { IN_LIST_CHUNK } from './db-helpers'
 import type { SiteBillingSummary, SiteListing, SiteOwnerSummary } from '../../shared/lib/admin-site-types'
 import type { AdminCustomersResponse, CustomerSubscriptionRow, CustomersSummary } from '../../shared/lib/super-admin-types'
+import { parseStoredDate } from '@nuxflow/canvas/events'
 
 const ENDED_STATUS_SET = new Set(ENDED_SUBSCRIPTION_STATUSES)
 const ABANDONED_STATUS_SET = new Set(['checkout', 'incomplete', 'incomplete_expired'])
@@ -17,10 +18,7 @@ const DAY_MS = 86_400_000
 
 /** Parses a SQLite datetime ('YYYY-MM-DD HH:MM:SS') or ISO timestamp to epoch ms, or null. */
 export function parseDbTimestamp(value: string | null | undefined): number | null {
-  if (!value) return null
-  const normalized = value.includes('T') ? value : `${value.replace(' ', 'T')}Z`
-  const ms = Date.parse(normalized)
-  return Number.isNaN(ms) ? null : ms
+  return parseStoredDate(value)?.getTime() ?? null
 }
 
 /**

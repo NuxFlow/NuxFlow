@@ -6,6 +6,8 @@
 // whose close is at or before its open runs past midnight (a bar's 18:00–02:00); "24:00"
 // closes at midnight.
 
+import { addDays } from './event-dates'
+
 export const BUSINESS_DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
 export type BusinessDay = typeof BUSINESS_DAYS[number]
 
@@ -144,14 +146,20 @@ export function hasAnyHours(info: BusinessInfo | null | undefined): boolean {
 
 // ── Time arithmetic ─────────────────────────────────────────────────────────
 
-function minutes(hhmm: string): number {
+/** Minutes since midnight for "HH:MM" ("24:00" is 1440). */
+export function minutesOfDay(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number)
   return h! * 60 + m!
 }
 
+/** "HH:MM" for minutes since midnight. */
+export function clockTime(total: number): string {
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
+}
+
 /** Whether a slot runs past midnight into the next day. */
 function overnight(s: HoursSlot): boolean {
-  return s.close !== '24:00' && minutes(s.close) <= minutes(s.open)
+  return s.close !== '24:00' && minutesOfDay(s.close) <= minutesOfDay(s.open)
 }
 
 /** The site's wall clock at `now`: date, day and minute of the day. */
@@ -166,12 +174,6 @@ export function siteClock(now: Date, timeZone: string): { date: string; day: Bus
   const get = (t: string) => parts.find(p => p.type === t)?.value ?? ''
   const day = get('weekday').slice(0, 3).toLowerCase() as BusinessDay
   return { date: `${get('year')}-${get('month')}-${get('day')}`, day, minute: Number(get('hour')) * 60 + Number(get('minute')) }
-}
-
-function addDays(date: string, n: number): string {
-  const d = new Date(`${date}T12:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + n)
-  return d.toISOString().slice(0, 10)
 }
 
 function dayOf(date: string): BusinessDay {
@@ -198,17 +200,17 @@ export function openStatus(info: BusinessInfo, timeZone: string, now: Date): Ope
 
   // Still inside last night's late slot?
   for (const s of slotsOn(info, addDays(clock.date, -1)).slots) {
-    if (overnight(s) && clock.minute < minutes(s.close)) return { open: true, closesAt: s.close }
+    if (overnight(s) && clock.minute < minutesOfDay(s.close)) return { open: true, closesAt: s.close }
   }
   for (const s of slotsOn(info, clock.date).slots) {
-    const end = s.close === '24:00' || overnight(s) ? 24 * 60 : minutes(s.close)
-    if (clock.minute >= minutes(s.open) && clock.minute < end) return { open: true, closesAt: s.close }
+    const end = s.close === '24:00' || overnight(s) ? 24 * 60 : minutesOfDay(s.close)
+    if (clock.minute >= minutesOfDay(s.open) && clock.minute < end) return { open: true, closesAt: s.close }
   }
   for (let ahead = 0; ahead <= 14; ahead++) {
     const date = addDays(clock.date, ahead)
     const next = slotsOn(info, date).slots
-      .filter(s => ahead > 0 || minutes(s.open) > clock.minute)
-      .sort((a, b) => minutes(a.open) - minutes(b.open))[0]
+      .filter(s => ahead > 0 || minutesOfDay(s.open) > clock.minute)
+      .sort((a, b) => minutesOfDay(a.open) - minutesOfDay(b.open))[0]
     if (next) return { open: false, opensAt: { date, time: next.open, daysAhead: ahead } }
   }
   return { open: false, opensAt: null }

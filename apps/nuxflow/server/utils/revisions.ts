@@ -1,6 +1,7 @@
 import { desc, eq, inArray, and } from 'drizzle-orm'
 import { contentRevisions, taxonomyTerms, type RevisionKind, type RevisionSnapshot } from '@nuxflow/db/schema'
 import type { Db } from './db'
+import { parseStoredDate } from '@nuxflow/canvas/events'
 
 /** Autosaves by the same author within this window coalesce instead of inserting a row every 10s. */
 export const AUTOSAVE_COALESCE_MS = 10 * 60 * 1000
@@ -47,10 +48,7 @@ export function buildRevisionSnapshot(
 
 /** Parses a SQLite `datetime('now')` (`YYYY-MM-DD HH:MM:SS`) or ISO timestamp into epoch ms. */
 export function parseSqliteDateMs(raw: string | null | undefined): number {
-  if (!raw) return 0
-  const iso = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`
-  const ms = Date.parse(iso)
-  return Number.isFinite(ms) ? ms : 0
+  return parseStoredDate(raw)?.getTime() ?? 0
 }
 
 /**
