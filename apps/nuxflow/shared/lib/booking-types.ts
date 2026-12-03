@@ -88,6 +88,8 @@ export interface PublicService {
   currency: string
   cancelHours: number
   canPayByCard: boolean
+  /** Where it happens ('' when not given). The video link is never sent to the page. */
+  location: string
 }
 
 /** One day's free start times. */

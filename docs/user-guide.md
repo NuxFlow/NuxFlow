@@ -337,7 +337,9 @@ For a health waiver, a "before your first session" questionnaire or anything els
 
 Each person's answers are saved as a submission of that form, so you'll find them in its **Submissions** inbox with two extra columns: **Booking** (the event and date) and **Booked by** (their name and email). The form's notification email and any plugins listening for form submissions are triggered as usual. For a repeating class, the same form is used for every date.
 
-The day before an event, everyone coming gets a reminder. If you change an event's time or place they're told, and if you call a date off they're told and refunded. (**Cancel event** or **Cancel this date** on the attendee list.)
+Every email to someone with a place (booked, off the waitlist, details changed, the reminder) has an **Add to my calendar** button for their date, with the place included. It works for members-only events too, and once someone cancels, the file no longer adds the date.
+
+The day before an event, everyone coming gets a reminder (not if they booked less than 12 hours before). If you change an event's time or place they're told, and if you call a date off they're told and refunded. (**Cancel event** or **Cancel this date** on the attendee list.)
 
 #### Showing an event as postponed or cancelled
 
@@ -382,7 +384,7 @@ Visitors can see their bookings and passes (and any shop orders) at `/booking/my
 
 Pass holders are personal data your site holds. They, and the attendee lists, aren't in site backups yet (the passes you sell are), and Stripe's tax features aren't switched on, so check what you need to charge. Mention both lists in your privacy policy.
 
-To see who is coming, open the event and select **View attendees** (editors and above). From there you can export a CSV, email all confirmed attendees, add someone by hand (including pay-at-the-door bookings), move or cancel a booking (the person is emailed), and erase someone's details if they ask you to. Attendee lists are personal data that your site holds: mention them in your privacy policy. They aren't included in site backups yet.
+To see who is coming, open the event and select **View attendees** (editors and above). From there you can export a CSV, email all confirmed attendees, add someone by hand (including pay-at-the-door bookings; tick **Email them to say they're booked** to send them the usual booking email), move or cancel a booking (the person is emailed), and erase someone's details if they ask you to. Attendee lists are personal data that your site holds: mention them in your privacy policy. They aren't included in site backups yet.
 
 ### 2. Events Calendar Block
 To display events on your website:
@@ -898,11 +900,13 @@ Google charges each look-up to that account. NuxFlow asks at most once an hour a
 For one-to-one bookings: a massage, a consultation, a lesson. Visitors pick a day, see the times that are free, and book one. No account is needed. Put one block on a page per service (an hour's massage, a half-hour call), and set it up in the block's settings:
 
 - **What is being booked**, its **length**, and how often start times are offered (every 30 minutes, every hour…).
+- **Where**: an address, or something like "Online video call". It's shown on the block and in every email and calendar file.
+- **Video call link** (Zoom, Google Meet, Teams…): sent in the booking email, the reminder and the calendar file once the time is booked. It's never shown on the page, so only people who've booked get it.
 - **Gap after each appointment**: time kept free to tidy up or travel.
 - **Notice needed** and **how far ahead** people can book.
 - **Price**: leave it blank for a free booking. A price is paid by card through Stripe (set up in **Settings → Payments**, webhook included), and **Refund if cancelled at least … hours before** sets your cancellation rule.
 
-Your hours are shared by every Appointment block: set them in **Admin → Settings → Appointments**. Either use your opening hours from **Settings → Business** (holiday hours included) or set separate appointment hours, and add **days off** for holidays. Times are always in your site's time zone, and two appointments never overlap, whichever block they were booked from.
+Your hours are shared by every Appointment block: set them in **Admin → Settings → Appointments**. Either use your opening hours from **Settings → Business** (holiday hours included) or set separate appointment hours, and add **days off** for holidays. **At most … appointments a day** caps how many can be booked online on one day, all services together (0 means no limit); once a day has that many it shows no free times. Bookings you add yourself in **Admin → Appointments** can go over it. Times are always in your site's time zone, and two appointments never overlap, whichever block they were booked from.
 
 How a booking goes through:
 - **Free:** the visitor gets an email with a link to confirm. The time is kept for them for 15 minutes; if they don't confirm, it's free again. (With no email provider set up, bookings are confirmed straight away.)
