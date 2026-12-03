@@ -12,6 +12,7 @@ import { getPublicItemTerms, termArchivePath } from '../../../utils/taxonomy'
 import { checkContentAccess } from '../../../utils/content-access'
 import { requireSiteId } from '../../../utils/site-context'
 import { markPrivateVideos } from '../../../utils/stream'
+import { hidePrivateServiceProps } from '../../../../shared/lib/appointments'
 import { addGalleryCameraDetails } from '../../../utils/gallery-camera'
 import { resolveGlobalBlocks } from '../../../utils/global-blocks'
 import { collectMediaVariants, extractImageUrlsFromContent } from '../../../utils/media-variants'
@@ -180,7 +181,8 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { locale: true, timezone: true } }),
     getSeoSettings(db, siteId),
     getPublicItemTerms(db, siteId, page.id),
-    (hasVideo ? markPrivateVideos(db, siteId, expandedContent) : Promise.resolve(expandedContent))
+    // An appointment's video-call link is for the booking emails only, never the page.
+    (hasVideo ? markPrivateVideos(db, siteId, expandedContent) : Promise.resolve(expandedContent)).then(hidePrivateServiceProps)
       // Gallery blocks with "Show camera details" get each photo's EXIF line (never stored).
       .then(c => addGalleryCameraDetails(db, siteId, c)),
     hasVideo

@@ -26,6 +26,8 @@ const bodySchema = z.discriminatedUnion('action', [
     name: z.string().trim().min(1).max(100),
     email: z.string().trim().max(254).email(),
     seats: z.number().int().min(1).max(1000).default(1),
+    // Send them the usual "you're on the list" email (off unless ticked).
+    sendEmail: z.boolean().optional(),
   }),
   // Calls off a date: everyone booked gets their money or credits back and an email. A
   // repeating event carries on without that date.
@@ -119,7 +121,7 @@ export default defineEventHandler(async (event) => {
 
   const slot = slotOf(item, body.date)
   if (!slot) validationError('Please choose a date.')
-  const id = await addRsvpByOrganiser(event, slot, { name: body.name, email: body.email, seats: body.seats })
-  await writeAuditLog(event, userId, { action: 'create', resource: 'event_rsvp', resourceId: id, after: { contentItemId: item.id, date: body.date, seats: body.seats } })
+  const id = await addRsvpByOrganiser(event, slot, { name: body.name, email: body.email, seats: body.seats, sendEmail: body.sendEmail })
+  await writeAuditLog(event, userId, { action: 'create', resource: 'event_rsvp', resourceId: id, after: { contentItemId: item.id, date: body.date, seats: body.seats, emailed: Boolean(body.sendEmail) } })
   return created(event, { id })
 })

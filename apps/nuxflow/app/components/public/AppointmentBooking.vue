@@ -156,6 +156,10 @@ async function submit() {
       <p class="text-center text-sm opacity-80">
         <span class="font-semibold">{{ free.service.name }}</span> · {{ free.service.durationText }} · {{ priceText }}
       </p>
+      <p v-if="free.service.location" class="canvas-appointment-location -mt-3 flex items-center justify-center gap-1.5 text-center text-sm opacity-70">
+        <UIcon name="i-lucide-map-pin" class="size-4 shrink-0" aria-hidden="true" />
+        <span>{{ free.service.location }}</span>
+      </p>
 
       <div v-if="result" role="status" class="rounded-xl border border-current/15 p-5 text-center space-y-1">
         <template v-if="result === 'pending'">

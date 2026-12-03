@@ -30,6 +30,7 @@ import { httpError, notFound, validationError } from './response'
 import { toMinorUnits } from '../../shared/lib/money'
 import {
   WEEKDAYS,
+  countByDate,
   formatDuration,
   freeTimes,
   isDayOff,
@@ -254,8 +255,14 @@ export async function listFreeTimes(event: H3Event, ctx: ServiceContext, from?: 
   const importedBusy = calendar.busy.filter(b => b.start < windowEnd && b.end > windowStart)
   const busy = importedBusy.length ? [...dbBusy, ...importedBusy] : dbBusy
 
+  // Days that already have the most appointments the practitioner takes show no times.
+  const perDay = settings.maxPerDay ? countByDate(dbBusy.map(b => b.start), iso => utcToZoned(iso, ctx.timeZone).slice(0, 10)) : null
   const days: Array<{ date: string; times: Array<{ start: string; time: string }> }> = []
   for (let d = first; d <= end; d = addDays(d, 1)) {
+    if (perDay && (perDay.get(d) ?? 0) >= settings.maxPerDay) {
+      days.push({ date: d, times: [] })
+      continue
+    }
     const times = freeTimes({ date: d, hours: hoursFor(settings, business, d), service: ctx.service, busy, now, toUtc: w => zonedToUtc(w, ctx.timeZone) })
     days.push({ date: d, times: times.map(t => ({ start: t.start, time: t.time })) })
   }
@@ -267,6 +274,7 @@ export async function listFreeTimes(event: H3Event, ctx: ServiceContext, from?: 
     currency: ctx.service.currency,
     cancelHours: ctx.service.cancelHours,
     canPayByCard: ctx.service.price ? await bookingPaymentsReady(event) : false,
+    location: ctx.service.location,
   }
   return {
     service,
@@ -282,9 +290,44 @@ function whenText(row: Pick<AppointmentRow, 'startsAt' | 'endsAt'>, timeZone: st
 }
 
 /** Takes the slot for a draft row (or a pending/held one whose time may have run out). */
-async function claim(db: Db, siteId: string, id: string, from: AppointmentRow['status'][], to: 'pending' | 'held' | 'confirmed', holdMs: number | null): Promise<boolean> {
+/** The site's daily cap for the day an appointment starts on: its UTC bounds and the limit. */
+interface DayCap { from: string; to: string; max: number }
+
+function dayCapFor(settings: AppointmentSettings, startIso: string, timeZone: string): DayCap | null {
+  if (!settings.maxPerDay) return null
+  const date = utcToZoned(startIso, timeZone).slice(0, 10)
+  const from = zonedToUtc(`${date}T00:00`, timeZone)
+  const to = zonedToUtc(`${addDays(date, 1)}T00:00`, timeZone)
+  return from && to ? { from, to, max: settings.maxPerDay } : null
+}
+
+/** dayCapFor() for an existing row, when the settings and time zone aren't to hand. */
+async function siteDayCap(event: H3Event, row: Pick<AppointmentRow, 'siteId' | 'startsAt'>): Promise<DayCap | null> {
+  const [settings, site] = await Promise.all([
+    getAppointmentSettings(event),
+    useDb(event).query.sites.findFirst({ where: eq(sites.id, row.siteId), columns: { timezone: true } }),
+  ])
+  return dayCapFor(settings, row.startsAt, site?.timezone || 'UTC')
+}
+
+/**
+ * Makes a row live, in one conditional UPDATE: refused if anything live overlaps it or, with
+ * a `cap`, if that day already has `cap.max` live appointments. The team's own bookings pass
+ * no cap: the limit is for online bookings.
+ */
+async function claim(db: Db, siteId: string, id: string, from: AppointmentRow['status'][], to: 'pending' | 'held' | 'confirmed', holdMs: number | null, cap: DayCap | null = null): Promise<boolean> {
   const nowDate = new Date()
   const now = nowDate.toISOString()
+  const dayFull = cap
+    ? sql`(
+        select count(*) from appointments same_day
+        where same_day.site_id = ${siteId}
+          and same_day.id <> appointments.id
+          and same_day.starts_at >= ${cap.from}
+          and same_day.starts_at < ${cap.to}
+          and (same_day.status = 'confirmed' or (same_day.status in ('pending', 'held') and same_day.hold_expires_at > ${now}))
+      ) >= ${cap.max}`
+    : null
   const other = sql`exists (
     select 1 from appointments taken
     where taken.site_id = ${siteId}
@@ -300,7 +343,7 @@ async function claim(db: Db, siteId: string, id: string, from: AppointmentRow['s
       ...(to === 'confirmed' ? { confirmedAt: now } : {}),
       updatedAt: now,
     })
-    .where(and(eq(appointments.id, id), eq(appointments.siteId, siteId), inArray(appointments.status, from), sql`not ${other}`))
+    .where(and(eq(appointments.id, id), eq(appointments.siteId, siteId), inArray(appointments.status, from), sql`not ${other}`, dayFull ? sql`not ${dayFull}` : undefined))
     .returning({ id: appointments.id })
   return Boolean(row)
 }
@@ -398,7 +441,7 @@ export async function bookAppointment(event: H3Event, ctx: ServiceContext, input
 
   const target = paid ? 'held' : withEmail ? 'pending' : 'confirmed'
   const holdMs = paid ? CHECKOUT_HOLD_MS : withEmail ? CONFIRM_HOLD_MS : null
-  if (!(await claim(db, siteId, id, ['draft'], target, holdMs))) {
+  if (!(await claim(db, siteId, id, ['draft'], target, holdMs, dayCapFor(settings, slot!.start, ctx.timeZone)))) {
     await db.delete(appointments).where(and(eq(appointments.id, id), eq(appointments.siteId, siteId)))
     httpError({ status: 409, message: 'Sorry, that time has just been taken. Please choose another.' })
   }
@@ -423,7 +466,7 @@ export async function bookAppointment(event: H3Event, ctx: ServiceContext, input
   }
 
   try {
-    await sendAppointmentEmail(event, row, 'confirm', { timeZone: ctx.timeZone, locale: ctx.locale, slug: ctx.page.slug })
+    await sendAppointmentEmail(event, row, 'confirm', { timeZone: ctx.timeZone, locale: ctx.locale, slug: ctx.page.slug, location: ctx.service.location, joinLink: ctx.service.joinLink })
   }
   catch (err) {
     console.error('[appointments] Confirmation email failed:', err)
@@ -470,15 +513,30 @@ async function openCheckout(event: H3Event, ctx: ServiceContext, row: Appointmen
 
 type AppointmentEmail = 'confirm' | 'booked' | 'cancelled' | 'cancelled_by_you' | 'reminder' | 'no_slot_refunded'
 
-interface EmailPlace { timeZone: string; locale: string; slug: string }
+interface EmailPlace {
+  timeZone: string
+  locale: string
+  slug: string
+  /** From the service's block as it is now, so a changed address reaches later emails. */
+  location: string
+  joinLink: string | null
+}
 
-async function placeFor(event: H3Event, row: AppointmentRow): Promise<EmailPlace> {
+export async function placeFor(event: H3Event, row: Pick<AppointmentRow, 'siteId' | 'contentItemId' | 'blockId'>): Promise<EmailPlace> {
   const db = useDb(event)
   const [site, item] = await Promise.all([
     db.query.sites.findFirst({ where: eq(sites.id, row.siteId), columns: { timezone: true, locale: true } }),
-    db.query.contentItems.findFirst({ where: and(eq(contentItems.id, row.contentItemId), eq(contentItems.siteId, row.siteId)), columns: { slug: true, locale: true } }),
+    db.query.contentItems.findFirst({ where: and(eq(contentItems.id, row.contentItemId), eq(contentItems.siteId, row.siteId)), columns: { slug: true, locale: true, content: true } }),
   ])
-  return { timeZone: site?.timezone || 'UTC', locale: item?.locale || site?.locale || 'en', slug: item?.slug ?? '' }
+  const block = item ? findAppointmentBlock(item.content, row.blockId) : null
+  const service = block ? parseService(block.props) : null
+  return {
+    timeZone: site?.timezone || 'UTC',
+    locale: item?.locale || site?.locale || 'en',
+    slug: item?.slug ?? '',
+    location: service?.location ?? '',
+    joinLink: service?.joinLink ?? null,
+  }
 }
 
 async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, kind: AppointmentEmail, place?: EmailPlace, refunded = false): Promise<void> {
@@ -542,7 +600,19 @@ async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, kind: A
     to: row.email,
     subject: email.subject,
     category: 'appointment',
-    template: { preheader: when, heading: email.heading, paragraphs: [email.body, when], action: email.action, footnote: email.footnote },
+    template: {
+      preheader: when,
+      heading: email.heading,
+      paragraphs: [
+        email.body,
+        when,
+        ...(where.location && kind !== 'no_slot_refunded' ? [`Where: ${where.location}`] : []),
+        // Only once the time is theirs: a link sent with the confirm email could be passed on.
+        ...(where.joinLink && booked ? [`Join online: ${where.joinLink}`] : []),
+      ],
+      action: email.action,
+      footnote: email.footnote,
+    },
   })
 }
 
@@ -590,7 +660,7 @@ export async function confirmAppointment(event: H3Event, id: string, token: stri
   if (Date.parse(row.startsAt) <= Date.now()) return result(event, row, 'taken')
   const db = useDb(event)
   // Even past its hour the time is theirs if nobody else has taken it since.
-  if (!(await claim(db, row.siteId, row.id, ['pending'], 'confirmed', null))) {
+  if (!(await claim(db, row.siteId, row.id, ['pending'], 'confirmed', null, await siteDayCap(event, row)))) {
     await cancelRow(db, row.siteId, row.id)
     return result(event, row, 'taken')
   }
@@ -794,7 +864,7 @@ export async function bookAppointmentByTeam(event: H3Event, input: ManualBooking
 
   if (input.sendEmail !== false && email && (await canEmail(event))) {
     const row = (await db.query.appointments.findFirst({ where: and(eq(appointments.id, id), eq(appointments.siteId, siteId)) }))!
-    await sendAppointmentEmail(event, row, 'booked', { timeZone, locale: site?.locale || 'en', slug: '' })
+    await sendAppointmentEmail(event, row, 'booked', { timeZone, locale: site?.locale || 'en', slug: '', location: '', joinLink: null })
       .catch(err => console.error('[appointments] Booked email failed:', err))
   }
   announceAppointment(event, { id, siteId, serviceName, startsAt: new Date(startMs).toISOString(), endsAt: new Date(endMs).toISOString(), name, email }, 'booking.created')
@@ -818,7 +888,7 @@ export async function settleAppointmentPayment(event: H3Event, payment: { appoin
     .where(and(eq(appointments.id, row.id), eq(appointments.siteId, siteId)))
   const paidRow = { ...row, paymentStatus: 'paid' as const, stripePaymentIntentId: payment.paymentIntentId }
 
-  if (row.status !== 'cancelled' && await claim(db, siteId, row.id, ['held', 'pending'], 'confirmed', null)) {
+  if (row.status !== 'cancelled' && await claim(db, siteId, row.id, ['held', 'pending'], 'confirmed', null, await siteDayCap(event, row))) {
     const place = await placeFor(event, paidRow)
     await sendAppointmentEmail(event, { ...paidRow, status: 'confirmed' }, 'booked', place).catch(err => console.error('[appointments] Booked email failed:', err))
     notifyTeam(event, `New appointment: ${row.serviceName}`, `${row.name} paid for ${whenText(row, place.timeZone, place.locale)}.`)
