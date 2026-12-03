@@ -82,6 +82,12 @@ export const contentItems = sqliteTable('content_items', {
   eventRsvpEnabled: integer('event_rsvp_enabled', { mode: 'boolean' }),
   eventRsvpCapacity: integer('event_rsvp_capacity'),
   eventRsvpClosesAt: text('event_rsvp_closes_at'),
+  // Bookings close this many hours before each date starts (a series' every date, too).
+  // Null or 0: open until it starts, or until eventRsvpClosesAt for a one-off.
+  eventRsvpCloseHours: integer('event_rsvp_close_hours'),
+  // Shown on the page, in listings, calendar files and Event JSON-LD. Null = going ahead.
+  // Postponed or cancelled stops new bookings; refunds come from "Cancel event" on the list.
+  eventStatus: text('event_status', { enum: ['scheduled', 'postponed', 'cancelled'] }),
   // Repeating events: the stored start and end are the first date's, the other dates are
   // worked out from this rule (`@nuxflow/canvas/events`). Bookings are per date.
   eventRecurrence: text('event_recurrence', { mode: 'json' }).$type<{

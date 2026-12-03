@@ -34,7 +34,14 @@ export interface PublicEventInfo {
   repeats?: string | null
   price?: number | null
   currency?: string | null
+  /** Postponed or cancelled are shown on the page and in Event JSON-LD. */
+  status?: EventStatus
 }
+
+export type EventStatus = 'scheduled' | 'postponed' | 'cancelled'
+
+/** How a status reads on the page and in listings ('' when it's going ahead). */
+export const EVENT_STATUS_LABELS: Record<EventStatus, string> = { scheduled: '', postponed: 'Postponed', cancelled: 'Cancelled' }
 
 export interface PageAuthor {
   id?: string

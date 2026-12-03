@@ -137,6 +137,15 @@ describe('calendar files', () => {
     expect(ics).toContain('DTEND:20270715T180000Z\r\n')
   })
 
+  it('writes STATUS only when an event has one', () => {
+    const ics = buildIcsCalendar({ ...base, events: [
+      { id: 'a', title: 'Off', eventStartAt: '2027-07-15T17:00:00.000Z', status: 'CANCELLED' },
+      { id: 'b', title: 'On', eventStartAt: '2027-07-16T17:00:00.000Z' },
+    ] })
+    expect(ics).toContain('STATUS:CANCELLED\r\n')
+    expect(ics.match(/STATUS:/g)).toHaveLength(1)
+  })
+
   it('writes all-day events as dates, with the day after the last as the end', () => {
     const ics = buildIcsCalendar({ ...base, events: [{ id: 'a', title: 'T', eventStartAt: '2027-07-15T00:00:00.000Z', eventEndAt: '2027-07-17T00:00:00.000Z', eventAllDay: true }] })
     expect(ics).toContain('DTSTART;VALUE=DATE:20270715\r\n')

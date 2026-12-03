@@ -27,6 +27,9 @@ export const contentDateFields = {
   eventRsvpEnabled: z.boolean().nullish(),
   eventRsvpCapacity: z.number().int().min(1).max(RSVP_MAX_CAPACITY).nullish(),
   eventRsvpClosesAt: instant.nullish(),
+  // Bookings close this many hours before each date (up to 30 days).
+  eventRsvpCloseHours: z.number().int().min(0).max(720).nullish(),
+  eventStatus: z.enum(['scheduled', 'postponed', 'cancelled']).nullish(),
   eventRecurrence: z.object({
     freq: z.enum(['daily', 'weekly', 'monthly']),
     interval: z.number().int().min(1).max(52),

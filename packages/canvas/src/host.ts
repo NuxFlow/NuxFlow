@@ -84,6 +84,8 @@ export interface CanvasEventItem {
   currency?: string | null
   /** Its terms in the taxonomy asked for. */
   terms?: Array<{ slug: string; name: string }>
+  /** Postponed or cancelled is shown next to its title. */
+  status?: 'scheduled' | 'postponed' | 'cancelled'
 }
 
 export interface CanvasClassPass {

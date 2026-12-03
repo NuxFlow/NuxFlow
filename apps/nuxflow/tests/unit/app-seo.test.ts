@@ -99,6 +99,19 @@ describe('buildPageJsonLd', () => {
     expect(paid!.offers).toEqual({ '@type': 'Offer', price: '12.50', priceCurrency: 'GBP', url: 'https://acme.test/workshop' })
   })
 
+  it('marks cancelled and postponed events in eventStatus', () => {
+    const status = (s?: 'scheduled' | 'postponed' | 'cancelled') => buildPageJsonLd({
+      title: 'Gig',
+      url: 'https://acme.test/gig',
+      type: { slug: 'event', name: 'Event' },
+      event: { startAt: '2026-10-01T18:00:00.000Z', location: 'Hall', status: s },
+    }, site)[0]!.eventStatus
+    expect(status('cancelled')).toBe('https://schema.org/EventCancelled')
+    expect(status('postponed')).toBe('https://schema.org/EventPostponed')
+    expect(status('scheduled')).toBe('https://schema.org/EventScheduled')
+    expect(status()).toBe('https://schema.org/EventScheduled')
+  })
+
   it('adds FAQPage when the page has accordion Q&As, and never emits undefined keys', () => {
     const out = buildPageJsonLd({
       title: 'Help',

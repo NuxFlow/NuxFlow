@@ -314,6 +314,8 @@ export interface IcsEvent extends EventTimes {
   url?: string | null
   /** When the event last changed; calendar apps use it to spot updates. */
   updatedAt?: string | null
+  /** RFC 5545 STATUS: a cancelled event stays in subscribed calendars, struck through. */
+  status?: 'CONFIRMED' | 'TENTATIVE' | 'CANCELLED' | null
 }
 
 export interface IcsCalendar {
@@ -386,6 +388,7 @@ function eventLines(event: IcsEvent, calendar: IcsCalendar): string[] {
     lines.push(`DTEND:${icsStamp(end)}`)
   }
   lines.push(`SUMMARY:${escapeIcsText(event.title)}`)
+  if (event.status) lines.push(`STATUS:${event.status}`)
   if (event.excerpt) lines.push(`DESCRIPTION:${escapeIcsText(event.excerpt)}`)
   if (event.eventLocation) lines.push(`LOCATION:${escapeIcsText(event.eventLocation)}`)
   const url = icsUrl(event.url)

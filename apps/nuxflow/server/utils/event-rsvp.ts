@@ -113,6 +113,8 @@ const EVENT_COLUMNS = {
   eventRsvpEnabled: true,
   eventRsvpCapacity: true,
   eventRsvpClosesAt: true,
+  eventRsvpCloseHours: true,
+  eventStatus: true,
   eventRecurrence: true,
   eventPrice: true,
   eventCurrency: true,
@@ -136,6 +138,8 @@ export interface RsvpEvent {
   eventCurrency: string | null
   eventCancelHours: number | null
   eventPassesAllowed: boolean | null
+  eventRsvpCloseHours: number | null
+  eventStatus: 'scheduled' | 'postponed' | 'cancelled' | null
   timeZone: string
   locale: string
 }
@@ -247,9 +251,14 @@ export async function rsvpCounts(db: Db, siteId: string, itemId: string, date?: 
 
 export function rsvpIsClosed(item: RsvpSlot, now: Date = new Date()): boolean {
   if (!item.eventRsvpEnabled || !item.eventStartAt) return true
+  // Postponed or cancelled: nothing new until the organiser says it's going ahead.
+  if (item.eventStatus === 'postponed' || item.eventStatus === 'cancelled') return true
   // A closing date only makes sense for one date; each date of a series closes as it starts.
   const closesAt = item.eventRecurrence ? null : parseStoredDate(item.eventRsvpClosesAt)
   if (closesAt && closesAt.getTime() <= now.getTime()) return true
+  // "Closes N hours before": each date of a series by its own start (the slot's).
+  const start = item.eventRsvpCloseHours ? parseStoredDate(item.eventStartAt) : null
+  if (start && start.getTime() - item.eventRsvpCloseHours! * 3_600_000 <= now.getTime()) return true
   return eventHasStarted(eventTimes(item), item.timeZone, now)
 }
 
@@ -1087,7 +1096,8 @@ export async function cancelEventDate(event: H3Event, series: RsvpEvent, date: s
       .where(and(eq(contentItems.id, series.id), eq(contentItems.siteId, siteId)))
   }
   else {
-    await db.update(contentItems).set({ eventRsvpEnabled: false, version: sql`${contentItems.version} + 1` })
+    // A one-off called off: bookings stop, and the page, listings and Google say it's cancelled.
+    await db.update(contentItems).set({ eventRsvpEnabled: false, eventStatus: 'cancelled', version: sql`${contentItems.version} + 1` })
       .where(and(eq(contentItems.id, series.id), eq(contentItems.siteId, siteId)))
   }
 

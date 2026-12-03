@@ -96,7 +96,7 @@ export interface JsonLdPage {
   updatedAt?: string | null
   author?: { name: string; image: string | null } | null
   type?: { slug: string; name: string } | null
-  event?: { startAt: string; endAt?: string | null; allDay?: boolean | null; location?: string | null; url?: string | null; price?: number | null; currency?: string | null } | null
+  event?: { startAt: string; endAt?: string | null; allDay?: boolean | null; location?: string | null; url?: string | null; price?: number | null; currency?: string | null; status?: 'scheduled' | 'postponed' | 'cancelled' } | null
   /** A product's variants (the page API's `product`). */
   product?: {
     currency: string
@@ -195,7 +195,9 @@ export function buildPageJsonLd(page: JsonLdPage, site: JsonLdSite): Json[] {
       url: page.url,
       startDate: e.allDay ? e.startAt.slice(0, 10) : toIsoDate(e.startAt) ?? e.startAt,
       endDate: e.endAt ? (e.allDay ? e.endAt.slice(0, 10) : toIsoDate(e.endAt) ?? e.endAt) : undefined,
-      eventStatus: 'https://schema.org/EventScheduled',
+      eventStatus: e.status === 'cancelled' ? 'https://schema.org/EventCancelled'
+        : e.status === 'postponed' ? 'https://schema.org/EventPostponed'
+          : 'https://schema.org/EventScheduled',
       eventAttendanceMode: online
         ? 'https://schema.org/OnlineEventAttendanceMode'
         : e.location && e.url ? 'https://schema.org/MixedEventAttendanceMode' : 'https://schema.org/OfflineEventAttendanceMode',

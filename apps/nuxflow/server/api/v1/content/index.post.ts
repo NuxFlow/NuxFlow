@@ -168,6 +168,8 @@ export default defineEventHandler(async (event) => {
     eventRsvpEnabled: body.eventRsvpEnabled || null,
     eventRsvpCapacity: body.eventRsvpCapacity ?? null,
     eventRsvpClosesAt: body.eventRsvpClosesAt || null,
+    eventRsvpCloseHours: body.eventRsvpCloseHours || null,
+    eventStatus: body.eventStatus && body.eventStatus !== 'scheduled' ? body.eventStatus : null,
     eventRecurrence: body.eventRecurrence ?? null,
     eventPrice: body.eventPrice ?? null,
     eventCurrency: body.eventCurrency ?? null,

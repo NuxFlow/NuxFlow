@@ -62,7 +62,7 @@ async function buildEventsIcs(event: H3Event, siteId: string) {
     // rather than the events coming up next.
     orderBy: [asc(contentItems.eventStartAt)],
     limit: FEED_LIMIT,
-    columns: { id: true, slug: true, title: true, excerpt: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRecurrence: true, updatedAt: true },
+    columns: { id: true, slug: true, title: true, excerpt: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRecurrence: true, eventStatus: true, updatedAt: true },
   })
 
   const origin = getRequestURL(event).origin

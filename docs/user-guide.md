@@ -323,6 +323,7 @@ Visitors always see the time in your site's time zone, labelled, so a 6pm event 
 Switch on **Let visitors RSVP on this page** to show a form on the event's page.
 - **Places available** limits how many can come. Leave it blank for no limit.
 - **RSVPs close** is optional. Otherwise they close when the event starts.
+- **Bookings close (hours before)** is optional too, such as 2 for “closes 2 hours before”. For a repeating class, each date closes that long before its own start.
 
 A visitor enters their name, email and how many places they want (up to 10), then gets an email with a link to confirm. A place is only taken once they confirm, so made-up addresses can't fill an event. Every email has a link to cancel.
 
@@ -337,6 +338,12 @@ For a health waiver, a "before your first session" questionnaire or anything els
 Each person's answers are saved as a submission of that form, so you'll find them in its **Submissions** inbox with two extra columns: **Booking** (the event and date) and **Booked by** (their name and email). The form's notification email and any plugins listening for form submissions are triggered as usual. For a repeating class, the same form is used for every date.
 
 The day before an event, everyone coming gets a reminder. If you change an event's time or place they're told, and if you call a date off they're told and refunded. (**Cancel event** or **Cancel this date** on the attendee list.)
+
+#### Showing an event as postponed or cancelled
+
+In the Event Details card, **Status** can be **Going ahead**, **Postponed (new date to follow)** or **Cancelled**. While an event is postponed or cancelled, its page says so in a banner, the calendar block marks it, search engines are told (Event structured data), and people’s calendar apps show it as tentative or cancelled. New bookings stop.
+
+Changing the status on its own sends no emails and refunds nobody. To tell everyone who booked and give their money back, use **Cancel event** on the attendee list, which also sets the status to Cancelled.
 
 ### Repeating classes
 For anything on a regular schedule, such as yoga every Tuesday and Thursday, set **Repeat** in the Event Details card instead of making an event for each date:

@@ -166,7 +166,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
             eq(contentItems.status, 'published'),
             ...(page.visibility === 'public' ? [eq(contentItems.visibility, 'public')] : []),
           ),
-          columns: { locale: true, slug: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRsvpEnabled: true, eventRecurrence: true, eventPrice: true, eventCurrency: true, fields: true, settings: true, ogImage: true },
+          columns: { locale: true, slug: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRsvpEnabled: true, eventRecurrence: true, eventPrice: true, eventCurrency: true, eventStatus: true, fields: true, settings: true, ogImage: true },
         })
       : Promise.resolve(null),
     db.query.contentItems.findMany({
@@ -392,7 +392,9 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
           location: eventSource.eventLocation,
           url: eventSource.eventUrl,
           timeZone: site?.timezone || 'UTC',
-          rsvp: Boolean(rsvpSource.eventRsvpEnabled),
+          // Kept on the original, like its bookings: a translation says what the original says.
+          status: rsvpSource.eventStatus === 'postponed' || rsvpSource.eventStatus === 'cancelled' ? rsvpSource.eventStatus : 'scheduled',
+          rsvp: Boolean(rsvpSource.eventRsvpEnabled) && !(rsvpSource.eventStatus === 'postponed' || rsvpSource.eventStatus === 'cancelled'),
           // The calendar file is public, so it's only offered for a public event.
           icsUrl: page.visibility === 'public' ? eventIcsPath(page.sourceItemId ?? page.id) : null,
         }
