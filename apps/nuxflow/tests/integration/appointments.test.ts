@@ -260,8 +260,8 @@ describe('appointments', () => {
       startsAt: start.toISOString(), endsAt: new Date(start.getTime() + 3_600_000).toISOString(), blockedUntil: new Date(start.getTime() + 3_600_000).toISOString(),
       status: 'confirmed', confirmedAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
     })
-    expect(await sendAppointmentReminders()).toEqual({ reminded: 1 })
-    expect(await sendAppointmentReminders()).toEqual({ reminded: 0 })
+    expect(await sendAppointmentReminders()).toMatchObject({ reminded: 1 })
+    expect(await sendAppointmentReminders()).toMatchObject({ reminded: 0 })
     expect(subjects()).toContain('Reminder: Chat')
   })
 
@@ -272,7 +272,7 @@ describe('appointments', () => {
       startsAt: start.toISOString(), endsAt: new Date(start.getTime() + 3_600_000).toISOString(), blockedUntil: new Date(start.getTime() + 3_600_000).toISOString(),
       status: 'confirmed', confirmedAt: new Date(Date.now() - 3_600_000).toISOString(),
     })
-    expect(await sendAppointmentReminders()).toEqual({ reminded: 0 })
+    expect(await sendAppointmentReminders()).toMatchObject({ reminded: 0 })
     expect(subjects()).not.toContain('Reminder: Late')
   })
 
@@ -291,13 +291,47 @@ describe('appointments', () => {
       }
       await add(10, 'Later') // inside the old day-before window: no first reminder now
       await add(2, 'Close') // inside the 3-hour second reminder
-      expect(await sendAppointmentReminders()).toEqual({ reminded: 1 })
+      expect(await sendAppointmentReminders()).toMatchObject({ reminded: 1 })
       expect(subjects()).toContain('Reminder: Close')
       expect(subjects()).not.toContain('Reminder: Later')
-      expect(await sendAppointmentReminders()).toEqual({ reminded: 0 })
+      expect(await sendAppointmentReminders()).toMatchObject({ reminded: 0 })
     }
     finally {
       await db().update(siteSettings).set({ value: stored!.value }).where(where)
+    }
+  })
+
+  it('sends one thank-you after an appointment, only when switched on and only for recent ones', async () => {
+    const where = and(eq(siteSettings.siteId, SITE), eq(siteSettings.key, 'appointments.settings'))
+    const [stored] = await db().select({ value: siteSettings.value }).from(siteSettings).where(where)
+    const add = async (endedHoursAgo: number, name: string, status: 'confirmed' | 'cancelled' = 'confirmed') => {
+      const end = new Date(Date.now() - endedHoursAgo * 3_600_000)
+      await db().insert(appointments).values({
+        id: `appt-${++seq}`, siteId: SITE, contentItemId: 'x', blockId: 'free', serviceName: name, email: `${name.toLowerCase()}@visitors.test`, name,
+        startsAt: new Date(end.getTime() - 3_600_000).toISOString(), endsAt: end.toISOString(), blockedUntil: end.toISOString(),
+        status, confirmedAt: new Date(Date.now() - 5 * 86_400_000).toISOString(),
+      })
+    }
+    await add(3, 'Done')
+    await add(1, 'Recent') // not yet: 2 hours after
+    await add(24 * 5, 'Old') // too long ago to start thanking
+    await add(3, 'Called', 'cancelled')
+    mockSend.mockClear()
+    // Off by default.
+    expect(await sendAppointmentReminders()).toMatchObject({ followedUp: 0 })
+
+    await saveSetting(ev(), 'appointments.settings', { ...(stored!.value as object), followUp: { enabled: true, hoursAfter: 2, message: 'Thanks for visiting!\n\nSee you again.', reviewUrl: 'https://reviews.test/us' } })
+    try {
+      expect(await sendAppointmentReminders()).toMatchObject({ followedUp: 1 })
+      // Earlier tests' bookings may get their reminders in the same run.
+      expect(subjects().filter(x => x?.startsWith('Thank you'))).toEqual(['Thank you: Done'])
+      const sent = mockSend.mock.calls.map(c => c[1] as { subject: string; html: string }).find(m => m.subject === 'Thank you: Done')!
+      expect(sent.html).toContain('https://reviews.test/us')
+      expect(sent.html).toContain('See you again.')
+      expect(await sendAppointmentReminders()).toMatchObject({ followedUp: 0 })
+    }
+    finally {
+      await saveSetting(ev(), 'appointments.settings', stored!.value)
     }
   })
 

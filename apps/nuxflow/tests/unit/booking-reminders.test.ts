@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { reminderHoursText, reminderTiming } from '../../shared/lib/booking-reminders'
-import { parseAppointmentSettings } from '../../shared/lib/appointments'
+import { parseAppointmentSettings, parseFollowUp } from '../../shared/lib/appointments'
 import { normalizeAppointmentSetting } from '../../server/utils/appointments'
 
 describe('reminder timing', () => {
@@ -49,5 +49,19 @@ describe('event reminder checks on save', async () => {
     expect((await checkContentDates(db, 's', { eventReminderHours: null, eventSecondReminderHours: 30 }, { existing, timeZone: 'UTC' })).problem).toMatch(/closer/)
     // No first reminder: a second on its own is fine.
     expect((await checkContentDates(db, 's', { eventReminderHours: 0, eventSecondReminderHours: 30 }, { existing, timeZone: 'UTC' })).problem).toBeUndefined()
+  })
+})
+
+describe('follow-up email settings', () => {
+  it('is off by default, with safe limits', () => {
+    expect(parseAppointmentSettings({}).followUp).toEqual({ enabled: false, hoursAfter: 2, message: '', reviewUrl: '' })
+    expect(parseFollowUp({ enabled: true, hoursAfter: 9999, message: '  Hi  ', reviewUrl: ' https://g.page/r/x/review ' }))
+      .toEqual({ enabled: true, hoursAfter: 168, message: 'Hi', reviewUrl: 'https://g.page/r/x/review' })
+  })
+
+  it('only keeps an https review link, and refuses another on save', () => {
+    expect(parseFollowUp({ reviewUrl: 'javascript:alert(1)' }).reviewUrl).toBe('')
+    expect(parseFollowUp({ reviewUrl: 'http://x.test' }).reviewUrl).toBe('')
+    expect(() => normalizeAppointmentSetting({ useOpeningHours: true, hours: {}, daysOff: [], followUp: { enabled: true, reviewUrl: 'x.test/review' } })).toThrow(/https/)
   })
 })

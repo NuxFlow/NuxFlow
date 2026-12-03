@@ -32,6 +32,7 @@ import { httpError, notFound, validationError } from './response'
 import { toMinorUnits } from '../../shared/lib/money'
 import {
   WEEKDAYS,
+  FOLLOW_UP_MAX_HOURS,
   countByDate,
   formatDuration,
   freeTimes,
@@ -40,6 +41,7 @@ import {
   parseService,
   subtractBlockedTimes,
   weekdayOf,
+  type AppointmentFollowUp,
   type AppointmentService,
   type AppointmentSettings,
   type Busy,
@@ -103,6 +105,10 @@ export function normalizeAppointmentSetting(value: unknown): AppointmentSettings
   if (sentBlocked !== parsed.blockedTimes.length) throw validationError('Appointments: blocked hours need a date and a start time earlier than the end time.')
   if (Number((value as { secondReminderHours?: unknown }).secondReminderHours) > 0 && !parsed.secondReminderHours) {
     throw validationError('Appointments: the second reminder must be closer to the start than the first.')
+  }
+  const sentReview = (value as { followUp?: { reviewUrl?: unknown } }).followUp?.reviewUrl
+  if (typeof sentReview === 'string' && sentReview.trim() && !parsed.followUp.reviewUrl) {
+    throw validationError('Appointments: the review link must be a web address starting with https://')
   }
   return parsed
 }
@@ -518,7 +524,7 @@ async function openCheckout(event: H3Event, ctx: ServiceContext, row: Appointmen
 
 // ── Emails ──────────────────────────────────────────────────────────────────
 
-type AppointmentEmail = 'confirm' | 'booked' | 'cancelled' | 'cancelled_by_you' | 'reminder' | 'no_slot_refunded'
+type AppointmentEmail = 'confirm' | 'booked' | 'cancelled' | 'cancelled_by_you' | 'reminder' | 'no_slot_refunded' | 'follow_up'
 
 interface EmailPlace {
   timeZone: string
@@ -546,7 +552,7 @@ export async function placeFor(event: H3Event, row: Pick<AppointmentRow, 'siteId
   }
 }
 
-async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, kind: AppointmentEmail, place?: EmailPlace, refunded = false): Promise<void> {
+async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, kind: AppointmentEmail, place?: EmailPlace, refunded = false, followUp?: AppointmentFollowUp): Promise<void> {
   const where = place ?? await placeFor(event, row)
   const siteId = row.siteId
   // An online service booked from another time zone: their own time too, so nobody does sums.
@@ -597,6 +603,13 @@ async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, kind: A
       body: `As you asked, your appointment for ${row.serviceName} has been cancelled.${refundLine}`,
       action: view,
     },
+    follow_up: {
+      subject: `Thank you: ${row.serviceName}`,
+      heading: 'Thanks for coming',
+      body: followUp?.message || `Thank you for your appointment for ${row.serviceName}. We hope it went well.`,
+      action: followUp?.reviewUrl ? { label: 'Leave a review', url: followUp.reviewUrl } : { label: 'Book again', url: pageUrl },
+      footnote: followUp?.reviewUrl ? `Would you like to come again? Book here: ${pageUrl}` : undefined,
+    },
     no_slot_refunded: {
       subject: `We've refunded you: ${row.serviceName}`,
       heading: 'We couldn\'t keep that time',
@@ -610,9 +623,10 @@ async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, kind: A
     subject: email.subject,
     category: 'appointment',
     template: {
-      preheader: when,
+      preheader: kind === 'follow_up' ? email.heading : when,
       heading: email.heading,
-      paragraphs: [
+      // A thank-you is about what's done: no time or place to repeat.
+      paragraphs: kind === 'follow_up' ? email.body.split(/\n{2,}/).map(p => p.trim()).filter(Boolean) : [
         email.body,
         when,
         ...(where.location && kind !== 'no_slot_refunded' ? [`Where: ${where.location}`] : []),
@@ -975,6 +989,51 @@ export async function sendAppointmentReminder(event: H3Event, row: AppointmentRo
   if (!claimed) return false
   await sendAppointmentEmail(event, row, 'reminder')
   return true
+}
+
+/** Hourly: the thank-you after an appointment. Claimed before the email. */
+export async function sendAppointmentFollowUp(event: H3Event, row: AppointmentRow): Promise<boolean> {
+  if (!row.email) return false
+  const db = useDb(event)
+  // Read now, not from the sweep: the owner may have switched it off since.
+  const settings = parseAppointmentSettings(await resolveSetting(event, 'appointments.settings'))
+  if (!settings.followUp.enabled) return false
+  const [claimed] = await db.update(appointments)
+    .set({ followUpSentAt: new Date().toISOString() })
+    .where(and(eq(appointments.id, row.id), eq(appointments.siteId, row.siteId), eq(appointments.status, 'confirmed'), sql`${appointments.followUpSentAt} is null`))
+    .returning({ id: appointments.id })
+  if (!claimed) return false
+  await sendAppointmentEmail(event, row, 'follow_up', undefined, false, settings.followUp)
+  return true
+}
+
+/** How far back a follow-up is still sent: switching it on doesn't thank last month's visitors. */
+const FOLLOW_UP_WINDOW_HOURS = 48
+
+/**
+ * Confirmed appointments that ended at least the site's follow-up hours ago (but not more than
+ * two days past that) with no thank-you yet, on every open site that has the follow-up on.
+ */
+export async function dueFollowUps(db: Db, limit = 200): Promise<AppointmentRow[]> {
+  const now = new Date()
+  const closed = db.select({ id: sites.id }).from(sites).where(or(eq(sites.status, 'suspended'), sql`${sites.moveState} is not null`))
+  const setting = (path: string) => sql`(select json_extract(ss.value, ${path}) from site_settings ss where ss.site_id = ${appointments.siteId} and ss.key = 'appointments.settings')`
+  const hoursAfter = sql`coalesce(${setting('$.followUp.hoursAfter')}, 2)`
+  const endedHoursAgo = sql`((julianday(${now.toISOString()}) - julianday(${appointments.endsAt})) * 24)`
+  return db.query.appointments.findMany({
+    where: and(
+      eq(appointments.status, 'confirmed'),
+      ne(appointments.email, ''),
+      sql`${appointments.followUpSentAt} is null`,
+      lt(appointments.endsAt, now.toISOString()),
+      gte(appointments.endsAt, new Date(now.getTime() - (FOLLOW_UP_MAX_HOURS + FOLLOW_UP_WINDOW_HOURS) * 3_600_000).toISOString()),
+      sql`${setting('$.followUp.enabled')} = 1`,
+      sql`${endedHoursAgo} >= ${hoursAfter} and ${endedHoursAgo} < ${hoursAfter} + ${FOLLOW_UP_WINDOW_HOURS}`,
+      notInArray(appointments.siteId, closed),
+    ),
+    orderBy: [asc(appointments.endsAt)],
+    limit,
+  })
 }
 
 /**

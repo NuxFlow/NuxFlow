@@ -5,7 +5,7 @@ import type { ScheduledCloudflareContext } from '../scheduled/publish-scheduled'
 export default defineTask({
   meta: {
     name: 'appointment-reminders',
-    description: 'Send day-before reminders for one-to-one appointments',
+    description: 'Send reminders for one-to-one appointments, and the thank-you afterwards',
   },
   async run(event) {
     try {

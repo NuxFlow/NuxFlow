@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { MAX_REMINDER_HOURS } from '#shared/lib/booking-reminders'
 import type { SiteSettingsResponse } from '#shared/lib/site-settings-types'
-import { WEEKDAYS, emptyWeek, parseAppointmentSettings, type BlockedTime, type DayOff, type TimeRange, type Weekday } from '#shared/lib/appointments'
+import { FOLLOW_UP_MAX_HOURS, FOLLOW_UP_MESSAGE_MAX, WEEKDAYS, emptyWeek, parseAppointmentSettings, type BlockedTime, type DayOff, type TimeRange, type Weekday } from '#shared/lib/appointments'
 
 // Settings → Appointments: when one-to-one appointments can be booked (Appointment block,
 // server/utils/appointments.ts). One JSON setting, `appointments.settings`, saved on its own —
@@ -23,6 +23,7 @@ const blockedTimes = ref<Array<Required<BlockedTime>>>([])
 const maxPerDay = ref(0)
 const reminderHours = ref(24)
 const secondReminderHours = ref(0)
+const followUp = reactive({ enabled: false, hoursAfter: 2, message: '', reviewUrl: '' })
 
 watch(() => data.value?.settings[KEY], (value) => {
   const s = parseAppointmentSettings(value)
@@ -36,6 +37,7 @@ watch(() => data.value?.settings[KEY], (value) => {
   maxPerDay.value = s.maxPerDay
   reminderHours.value = s.reminderHours
   secondReminderHours.value = s.secondReminderHours
+  Object.assign(followUp, s.followUp)
 }, { immediate: true })
 
 function copyToWeekdays() {
@@ -65,11 +67,17 @@ async function save() {
     maxPerDay: Math.max(0, Math.min(50, Math.round(Number(maxPerDay.value) || 0))),
     reminderHours: Math.max(0, Math.round(Number(reminderHours.value) || 0)),
     secondReminderHours: Math.max(0, Math.round(Number(secondReminderHours.value) || 0)),
+    followUp: {
+      enabled: followUp.enabled,
+      hoursAfter: Math.max(1, Math.min(FOLLOW_UP_MAX_HOURS, Math.round(Number(followUp.hoursAfter) || 2))),
+      message: followUp.message.trim(),
+      reviewUrl: followUp.reviewUrl.trim(),
+    },
   }
   await run(async () => {
     await $fetch<Record<string, unknown>>('/api/v1/settings', { method: 'PATCH', body: { settings: { [KEY]: body } } })
     await refresh()
-  }, { successTitle: 'Appointment hours saved', errorTitle: 'Couldn\'t save the appointment hours', key: 'save' })
+  }, { successTitle: 'Appointment settings saved', errorTitle: 'Couldn\'t save the appointment settings', key: 'save' })
 }
 </script>
 
@@ -132,6 +140,31 @@ async function save() {
 
     <UCard>
       <template #header>
+        <p class="text-sm font-semibold text-gray-900 dark:text-white">Follow-up email</p>
+        <p class="mt-1 text-xs text-gray-500">A thank-you sent to each person after their appointment, with a link to leave a review or to book again. Not sent for cancelled appointments.</p>
+      </template>
+      <div class="space-y-4">
+        <div class="flex items-center gap-3">
+          <USwitch v-model="followUp.enabled" aria-label="Send a follow-up email" data-testid="follow-up-enabled" />
+          <span class="text-sm">Send a follow-up email</span>
+        </div>
+        <template v-if="followUp.enabled">
+          <div class="flex flex-wrap items-center gap-3">
+            <UInput id="follow-up-hours" v-model.number="followUp.hoursAfter" type="number" :min="1" :max="FOLLOW_UP_MAX_HOURS" size="sm" class="w-20" />
+            <label for="follow-up-hours" class="text-sm">hours after the appointment ends</label>
+          </div>
+          <UFormField label="Message" :hint="`${followUp.message.length}/${FOLLOW_UP_MESSAGE_MAX}`" description="Leave empty for a short thank-you. A blank line starts a new paragraph.">
+            <UTextarea v-model="followUp.message" :rows="4" :maxlength="FOLLOW_UP_MESSAGE_MAX" class="w-full" placeholder="Thank you for coming in today. We hope you enjoyed it." />
+          </UFormField>
+          <UFormField label="Review link" hint="Optional" description="Your Google, Trustpilot or other review page. Without one, the email's button says Book again.">
+            <UInput v-model="followUp.reviewUrl" type="url" class="w-full" placeholder="https://g.page/r/…/review" />
+          </UFormField>
+        </template>
+      </div>
+    </UCard>
+
+    <UCard>
+      <template #header>
         <p class="text-sm font-semibold text-gray-900 dark:text-white">Days off</p>
         <p class="mt-1 text-xs text-gray-500">Holidays, training days: no appointments from the first day to the last. Appointments already booked aren't touched.</p>
       </template>
@@ -166,7 +199,7 @@ async function save() {
     </UCard>
 
     <div class="flex justify-end">
-      <UButton :loading="isRunning('save')" @click="save">Save appointment hours</UButton>
+      <UButton :loading="isRunning('save')" @click="save">Save appointment settings</UButton>
     </div>
   </div>
 </template>

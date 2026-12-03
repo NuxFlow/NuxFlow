@@ -210,6 +210,8 @@ export const appointments = sqliteTable('appointments', {
   confirmedAt: text('confirmed_at'),
   reminderSentAt: text('reminder_sent_at'),
   secondReminderSentAt: text('second_reminder_sent_at'),
+  // The thank-you email after it (Settings → Appointments → Follow-up email), claimed before sending.
+  followUpSentAt: text('follow_up_sent_at'),
   cancelledAt: text('cancelled_at'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
   updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
