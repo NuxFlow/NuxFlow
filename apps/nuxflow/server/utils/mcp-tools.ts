@@ -1,4 +1,4 @@
-import { notifyReviewChange } from './review-notify'
+import { afterContentWrite, type ContentRow } from './content-after-write'
 import { z } from 'zod'
 import { and, asc, eq, desc, inArray, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -7,24 +7,19 @@ import { contentItems, contentRevisions, contentTypes, taxonomies, taxonomyTerms
 import { ASSISTANT_SETTINGS, type AssistantSettingDef } from '../../shared/lib/assistant'
 import { checkAssistantSettings, readAssistantSettings, saveAssistantSettings } from './assistant-settings'
 import { hasApiKeyScope, canEditContentItem, AUTHOR_SETTABLE_STATUSES, type Role } from './permissions'
-import { archiveReplacedTranslations, deriveVisibilityFromSettings, getContentItem, getContentTypeBySlug } from './content-queries'
+import { deriveVisibilityFromSettings, getContentItem, getContentTypeBySlug } from './content-queries'
 import { hasPaidUpcomingBookings, reconcileBookings } from './event-rsvp'
 import { scopedById } from './db-helpers'
 import { writeAuditLog } from './audit'
-import { semanticSearch, upsertContentEmbedding, deleteContentEmbedding } from './embeddings'
-import { searchIndex, syncSearchIndex } from './search'
+import { semanticSearch } from './embeddings'
+import { searchIndex } from './search'
 import { purgeContentCache } from './edge-cache'
 import { waitUntil } from './cf-env'
-import { itemPublicPath } from './public-page'
-import { contentUrlMoves, notifyIndexNow, redirectContentMoves } from './content-url-moves'
-import { queueContentHook } from './plugin-hooks'
-import { queueContentPublishedPush } from './push-content'
 import { checkContentDates, contentDateFields } from './content-dates'
 import { contentPageFields } from './content-seo-fields'
 import { checkFieldValues, fieldDefsForType } from './content-type-fields'
 import { defaultProductInput, loadProduct, planProductSave, productInputSchema } from './products'
 import { activeDownloadsProblem, deleteShopFiles } from './shop-downloads'
-import { makePageVideosPrivate } from './stream'
 import { assertDemoAllowsContent } from './demo-mode'
 import { inlineImageProblem } from './inline-images'
 import { getSiteInfo } from './site-info'
@@ -540,72 +535,13 @@ async function getContent(args: unknown, ctx: McpToolContext): Promise<McpToolRe
   return textResult(JSON.stringify({ ...visible, settings: settingsForEditor(settings), terms }, null, 2))
 }
 
-type ContentRow = typeof contentItems.$inferSelect
-
-/**
- * The same follow-up the REST content routes do after a write: purge every cached URL the
- * item was or is now served at (its archives included), and bring its search vector in
- * line. Without this, unpublishing or deleting through an API key left the page in the
- * edge cache for up to an hour and its title in public semantic search.
- */
-async function syncAfterContentWrite(
-  ctx: McpToolContext,
-  before: ContentRow | null,
-  after: ContentRow | null,
-  // A delete cascades the item's term links away, so its caller reads them beforehand.
-  termIds?: string[],
-): Promise<void> {
-  // Before the purge below, which then covers the archived translation too.
-  if (after?.status === 'published') await archiveReplacedTranslations(ctx.db, ctx.siteId, after)
-  const rows = [before, after].filter((r): r is ContentRow => r !== null)
-  const itemId = rows[0]!.id
-  const [paths, termRefs] = await Promise.all([
-    Promise.all(rows.map(r => itemPublicPath(ctx.db, ctx.siteId, r))),
-    (termIds ? Promise.resolve(termIds) : getContentTermIds(ctx.db, itemId)).then(ids => getTermRefsWithAncestors(ctx.db, ctx.siteId, ids)),
-  ])
-  // A slug change through MCP 301s the old URLs like an edit in the admin does.
-  const urls = before && after ? await contentUrlMoves(ctx.db, ctx.siteId, before, after) : null
-  if (urls) await redirectContentMoves(ctx.db, ctx.siteId, before!.status === 'published', urls.moves)
-  await purgeContentCache(ctx.event, {
-    published: rows.some(r => r.status === 'published'),
-    slugs: [...new Set(rows.map(r => r.slug))],
-    taxonomyTerms: termRefs,
-    extraPaths: [...paths, ...(urls?.moves ?? []).flatMap(m => [m.from, m.to])],
+/** The shared follow-up to a content write (server/utils/content-after-write.ts). */
+function syncAfterContentWrite(ctx: McpToolContext, before: ContentRow | null, after: ContentRow | null, termIds?: string[]): Promise<void> {
+  return afterContentWrite(ctx.event, ctx.db, ctx.siteId, before, after, {
+    actorUserId: ctx.apiKeyUserId,
+    termIds,
+    videosOnlyUploadedBy: apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor') ? undefined : ctx.apiKeyUserId,
   })
-  notifyIndexNow(ctx.event, ctx.db, ctx.siteId, before, after, { oldPath: paths[0], newPath: after ? paths.at(-1) : undefined, moves: urls?.moves })
-  waitUntil(ctx.event, after
-    ? upsertContentEmbedding(ctx.event, {
-        contentItemId: after.id,
-        siteId: ctx.siteId,
-        title: after.title,
-        excerpt: after.excerpt,
-        seoDescription: after.seoDescription,
-        status: after.status,
-        visibility: after.visibility,
-      })
-    : deleteContentEmbedding(ctx.event, itemId))
-  const item = after ?? before!
-  if (after) {
-    await syncSearchIndex(ctx.db, {
-      id: after.id,
-      siteId: ctx.siteId,
-      title: after.title,
-      content: after.content,
-      excerpt: after.excerpt,
-      seoDescription: after.seoDescription,
-      status: after.status,
-      visibility: after.visibility,
-    })
-    await makePageVideosPrivate(
-      ctx.event,
-      ctx.siteId,
-      { content: after.content, visibility: after.visibility },
-      apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor') ? undefined : { onlyUploadedBy: ctx.apiKeyUserId },
-    )
-  }
-  queueContentHook(ctx.event, ctx.siteId, before, after, item)
-  if (before && after) waitUntil(ctx.event, notifyReviewChange(ctx.event, ctx.siteId, before, after, ctx.apiKeyUserId))
-  queueContentPublishedPush(ctx.event, ctx.siteId, before, after, item)
 }
 
 function buildSettingsPatch(
