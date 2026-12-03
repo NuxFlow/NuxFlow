@@ -53,7 +53,29 @@ async function load(from?: string) {
   }
 }
 
+// Online services can show times in the visitor's own zone (the block's switch). Only known
+// in the browser, and this component only runs there.
+const visitorZone = ref('')
+const ownZone = ref(true)
+const canShowOwnZone = computed(() => Boolean(free.value?.service.visitorTime && visitorZone.value && visitorZone.value !== free.value.timeZone))
+const showOwnZone = computed(() => canShowOwnZone.value && ownZone.value)
+
+/** A start time as the visitor reads it: their clock, with the day when it isn't the same date. */
+function timeLabel(t: { start: string; time: string }, date: string): string {
+  if (!showOwnZone.value) return t.time
+  const at = new Date(t.start)
+  const time = at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', timeZone: visitorZone.value })
+  const localDate = at.toLocaleDateString('en-CA', { timeZone: visitorZone.value })
+  return localDate === date ? time : `${time} ${at.toLocaleDateString(undefined, { weekday: 'short', timeZone: visitorZone.value })}`
+}
+
 onMounted(() => {
+  try {
+    visitorZone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || ''
+  }
+  catch {
+    visitorZone.value = ''
+  }
   name.value = user.value?.name ?? ''
   email.value = user.value?.email ?? ''
   load()
@@ -128,6 +150,7 @@ async function submit() {
         website: website.value || undefined,
         turnstileToken: turnstileToken.value || undefined,
         intake: intakeAnswers(),
+        timeZone: visitorZone.value || undefined,
       },
     })
     if (answer.status === 'checkout' && answer.url) {
@@ -168,7 +191,7 @@ async function submit() {
         </template>
         <template v-else>
           <p class="font-semibold">You're booked</p>
-          <p class="text-sm opacity-80">{{ chosenDay ? longDay(chosenDay.date) : '' }}<template v-if="chosenTime">, {{ chosenTime.time }}</template></p>
+          <p class="text-sm opacity-80">{{ chosenDay ? longDay(chosenDay.date) : '' }}<template v-if="chosenTime && chosenDay">, {{ timeLabel(chosenTime, chosenDay.date) }}</template></p>
         </template>
       </div>
 
@@ -213,9 +236,17 @@ async function submit() {
               :class="start === t.start ? 'border-primary-500 bg-primary-500 text-[color:var(--nuxflow-on-primary,#0f172a)]' : 'border-current/20 hover:border-current/50'"
               :aria-pressed="start === t.start"
               @click="start = t.start"
-            >{{ t.time }}</button>
+            >{{ timeLabel(t, chosenDay.date) }}</button>
           </div>
         </div>
+
+        <p v-if="anyTimes" class="canvas-appointment-zone text-xs opacity-70">
+          <template v-if="showOwnZone">Times are shown in your time zone ({{ visitorZone }}).</template>
+          <template v-else>Times are shown in the business's time zone ({{ free.timeZone }}).</template>
+          <button v-if="canShowOwnZone" type="button" class="ml-1 underline" @click="ownZone = !ownZone">
+            {{ showOwnZone ? `Show ${free.timeZone} times` : 'Show my time' }}
+          </button>
+        </p>
 
         <form v-if="chosenTime" class="canvas-appointment-form space-y-3" @submit.prevent="submit">
           <p class="font-semibold">Your details</p>
@@ -246,11 +277,11 @@ async function submit() {
           <p v-if="paid && !free.service.canPayByCard" class="text-sm text-amber-700 dark:text-amber-400">Online payment isn't available right now, so this can't be booked here.</p>
           <p v-if="errorMessage" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ errorMessage }}</p>
           <UButton type="submit" :loading="sending" :disabled="paid && !free.service.canPayByCard">
-            {{ paid ? `Pay ${priceText} and book ${chosenTime.time}` : `Book ${chosenTime.time}` }}
+            {{ paid ? `Pay ${priceText} and book ${timeLabel(chosenTime, day)}` : `Book ${timeLabel(chosenTime, day)}` }}
           </UButton>
           <p v-if="cancelNote" class="text-xs opacity-70">{{ cancelNote }}</p>
           <p class="text-xs opacity-70">
-            No account needed. Times are shown in the business's time zone ({{ free.timeZone }}).
+            No account needed.
             <NuxtLink to="/booking/my" class="underline">My bookings</NuxtLink>
           </p>
         </form>

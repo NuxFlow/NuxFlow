@@ -195,6 +195,8 @@ export const appointments = sqliteTable('appointments', {
   /** Hours before the start a visitor can still cancel for a refund (0 = any time before). */
   cancelHours: integer('cancel_hours').notNull().default(0),
   intake: text('intake', { mode: 'json' }).$type<HeldIntake>(),
+  /** The visitor's own time zone, for an online service (the block's `visitorTime`): their time goes in the emails too. */
+  visitorTimeZone: text('visitor_time_zone'),
   paymentStatus: text('payment_status', { enum: ['paid', 'refunded'] }),
   amountPaid: real('amount_paid'),
   stripeSessionId: text('stripe_session_id'),

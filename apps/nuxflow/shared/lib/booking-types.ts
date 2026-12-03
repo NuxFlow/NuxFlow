@@ -93,6 +93,8 @@ export interface PublicService {
   canPayByCard: boolean
   /** Where it happens ('' when not given). The video link is never sent to the page. */
   location: string
+  /** Show the times in the visitor's own time zone (an online service). */
+  visitorTime: boolean
 }
 
 /** One day's free start times. */

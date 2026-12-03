@@ -132,7 +132,7 @@ beforeAll(async () => {
       blocks: [
         { id: 'free', type: 'canvas-appointment', props: { ...base, serviceName: 'Chat', buffer: 30 } },
         { id: 'paid', type: 'canvas-appointment', props: { ...base, serviceName: 'Massage', price: 50, currency: 'GBP', cancelHours: 24 } },
-        { id: 'online', type: 'canvas-appointment', props: { ...base, serviceName: 'Video call', location: 'Online video call', joinLink: 'https://meet.test/room-1' } },
+        { id: 'online', type: 'canvas-appointment', props: { ...base, serviceName: 'Video call', location: 'Online video call', joinLink: 'https://meet.test/room-1', visitorTime: true } },
       ],
     },
   })
@@ -402,6 +402,23 @@ describe('where it happens, and the daily cap', () => {
     const ics = await (icsRoute as Handler)(ev({ params: { id: answer.id }, query: { token: await appointmentToken('ics', SITE, answer.id) } })) as string
     expect(ics).toContain('LOCATION:Online video call')
     expect(ics).toContain('meet.test/room-1')
+  })
+
+  it('keeps an online visitor’s own time zone, and puts their time in the emails', async () => {
+    expect((await free('online')).service).toMatchObject({ visitorTime: true })
+    const bookIn = (block: string, start: string, timeZone: string) =>
+      (postRoute as Handler)(ev({ body: { action: 'book', path: 'massage', block, start, name: 'Vic', email: `tz${++seq}@visitors.test`, timeZone } })) as Promise<{ id: string }>
+
+    mockSend.mockClear()
+    const online = await bookIn('online', at(18, '14:00'), 'America/New_York')
+    expect((await rowOf(online.id)).visitorTimeZone).toBe('America/New_York')
+    expect(sentText()).toMatch(/your time\)/)
+
+    // Not an online service, or nonsense: nothing kept.
+    const inPerson = await bookIn('free', at(18, '09:00'), 'America/New_York')
+    expect((await rowOf(inPerson.id)).visitorTimeZone).toBeNull()
+    const junk = await bookIn('online', at(18, '16:00'), 'Mars/Olympus')
+    expect((await rowOf(junk.id)).visitorTimeZone).toBeNull()
   })
 
   it('stops taking online bookings on a day that has its most, but lets the team add more', async () => {

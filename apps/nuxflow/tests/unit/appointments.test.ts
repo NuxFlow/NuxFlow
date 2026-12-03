@@ -132,7 +132,8 @@ describe('where an appointment happens', () => {
     expect(parseService({ joinLink: 'http://meet.test/abc' }).joinLink).toBeNull()
     expect(parseService({ joinLink: 'javascript:alert(1)' }).joinLink).toBeNull()
     expect(parseService({ location: 'x'.repeat(500) }).location).toHaveLength(200)
-    expect(parseService({})).toMatchObject({ location: '', joinLink: null })
+    expect(parseService({})).toMatchObject({ location: '', joinLink: null, visitorTime: false })
+    expect(parseService({ visitorTime: true }).visitorTime).toBe(true)
   })
 
   it('takes the video link out of the page, nested blocks too, and leaves everything else', () => {
