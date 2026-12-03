@@ -88,6 +88,7 @@ const { default: passAdminPatch } = await import('../../server/api/v1/class-pass
 const { default: checkoutTier } = await import('../../server/api/v1/memberships/checkout.post')
 const { handleChargeRefunded, handleOneOffCheckoutCompleted, handleOneOffCheckoutExpired } = await import('../../server/utils/booking-webhooks')
 const { reconcileBookings, rsvpToken } = await import('../../server/utils/event-rsvp')
+const { default: rsvpIcs } = await import('../../server/routes/_nuxflow/rsvp-ics/[id]')
 const { bookingAccessToken } = await import('../../server/utils/class-passes')
 const { sweepEventBookings } = await import('../../server/scheduled/event-bookings')
 
@@ -1003,5 +1004,46 @@ describe('plugin and webhook announcements', () => {
     expect(stripe.expireCheckoutSession).toHaveBeenCalledWith(held.stripeSessionId)
     expect(await row(id, a)).toMatchObject({ status: 'confirmed', paymentMethod: 'door' })
     expect(hooks('booking.created').map(h => h.email)).toEqual([a])
+  })
+})
+
+describe('booking emails', () => {
+  const calendarLink = (address: string) => {
+    const found = JSON.stringify(sentTo(address)).match(/\/_nuxflow\/rsvp-ics\/([A-Z0-9]+)\?token=([0-9a-f]{64})/)
+    return found ? { id: found[1]!, token: found[2]! } : null
+  }
+  const ics = (id: string, token: string) => (rsvpIcs as Handler)(ev({ params: { id }, query: { token } })) as Promise<string>
+
+  it('puts an Add to my calendar link in the booked email, for that person’s date only', async () => {
+    const id = await seedClass({ eventPrice: null, eventLocation: 'Village Hall' })
+    const a = email('cal')
+    await book(id, { email: a })
+    expect(calendarLink(a)).toBeNull() // Not in the confirm-your-place email.
+    await confirm(await row(id, a))
+    expect(lastSubject(a)).toContain("You're going")
+    expect(JSON.stringify(sentTo(a))).toContain('View the event')
+    const link = calendarLink(a)!
+    expect(link.id).toBe((await row(id, a)).id)
+
+    const file = await ics(link.id, link.token)
+    expect(file).toContain('BEGIN:VEVENT')
+    expect(file).toContain('SUMMARY:Yoga')
+    expect(file).toContain('LOCATION:Village Hall')
+    await expect(ics(link.id, 'f'.repeat(64))).rejects.toMatchObject({ statusCode: 404 })
+
+    // Given up: the file no longer adds the date.
+    await cancel(await row(id, a))
+    expect(await ics(link.id, link.token)).not.toContain('BEGIN:VEVENT')
+  })
+
+  it('emails someone the organiser adds only when asked to', async () => {
+    const id = await seedClass({ eventPrice: null })
+    const quiet = email('quiet')
+    const told = email('told')
+    await (addOrCancel as Handler)(ev({ userId: editorId, body: { action: 'add', event: id, name: 'Q', email: quiet } }))
+    await (addOrCancel as Handler)(ev({ userId: editorId, body: { action: 'add', event: id, name: 'T', email: told, sendEmail: true } }))
+    expect(sentTo(quiet)).toHaveLength(0)
+    expect(lastSubject(told)).toContain("You're going")
+    expect(calendarLink(told)).not.toBeNull()
   })
 })

@@ -11,6 +11,8 @@ export interface EmailTemplateInput {
   /** Plain-text paragraphs — escaped here, never interpreted as HTML. */
   paragraphs: string[]
   action?: { label: string; url: string }
+  /** A second, smaller link under the button (e.g. "View the event" next to "Add to my calendar"). */
+  secondaryLink?: { label: string; url: string }
   /** Small grey plain-text note under the action ("If you didn't request this…"). */
   footnote?: string
   /** Hex colour for the button and heading rule; anything else falls back to the default. */
@@ -54,6 +56,10 @@ export function renderEmailTemplate(input: EmailTemplateInput): { html: string; 
 <p style="margin:0 0 16px;font-size:13px;line-height:1.5;color:#6b7280;">Or open this link: <a href="${escapeHtml(safeUrl(input.action.url))}" style="color:${linkColor};word-break:break-all;">${escapeHtml(input.action.url)}</a></p>`
     : ''
 
+  const secondary = input.secondaryLink
+    ? `<p style="margin:0 0 16px;font-size:14px;line-height:1.5;"><a href="${escapeHtml(safeUrl(input.secondaryLink.url))}" style="color:${linkColor};">${escapeHtml(input.secondaryLink.label)}</a></p>`
+    : ''
+
   const footnote = input.footnote
     ? `<p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:#6b7280;">${escapeHtml(input.footnote)}</p>`
     : ''
@@ -74,7 +80,7 @@ ${preheader}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:8px;border-top:4px solid ${accent};">
 <tr><td style="padding:32px;">
 <p style="margin:0 0 24px;font-size:14px;font-weight:600;color:#6b7280;">${site}</p>
-${heading}${paragraphs}${action}${footnote}
+${heading}${paragraphs}${action}${secondary}${footnote}
 </td></tr></table>
 <p style="margin:16px 0 0;font-size:12px;color:#9ca3af;">Sent by ${site}</p>
 </td></tr></table>
@@ -84,6 +90,7 @@ ${heading}${paragraphs}${action}${footnote}
     input.heading,
     ...input.paragraphs,
     input.action ? `${input.action.label}: ${input.action.url}` : undefined,
+    input.secondaryLink ? `${input.secondaryLink.label}: ${input.secondaryLink.url}` : undefined,
     input.footnote,
     `— ${input.siteName}`,
   ].filter((p): p is string => !!p)

@@ -3,7 +3,7 @@ import type { H3Event } from 'h3'
 import { and, asc, desc, eq, gt, gte, inArray, lt, ne, notInArray, or, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { classPasses, classPassHoldings, contentItems, contentTypes, eventRsvps, sites } from '@nuxflow/db/schema'
-import { eventDay, eventHasStarted, formatEventWhen, occurrenceOn, parseStoredDate, upcomingOccurrences, type EventRecurrence } from '@nuxflow/canvas/events'
+import { buildIcsCalendar, eventDay, eventHasStarted, formatEventWhen, occurrenceOn, parseStoredDate, upcomingOccurrences, type EventRecurrence } from '@nuxflow/canvas/events'
 import { checkContentAccess } from './content-access'
 import { useDb, type Db } from './db'
 import { loadEmailConfig } from './email'
@@ -77,7 +77,7 @@ export type RsvpStatus = RsvpRow['status']
 // Same scheme as the mailing list: nothing stored, and bound to its purpose so a link for
 // confirming can't cancel.
 
-type LinkPurpose = 'confirm' | 'cancel' | 'pay'
+type LinkPurpose = 'confirm' | 'cancel' | 'pay' | 'ics'
 
 function linkSecret(): string {
   const secret = useRuntimeConfig().betterAuthSecret as string | undefined
@@ -94,7 +94,7 @@ async function verifyRsvpToken(purpose: LinkPurpose, siteId: string, id: string,
   return constantTimeEqualHex(await rsvpToken(purpose, siteId, id), token)
 }
 
-async function rsvpLink(event: H3Event, purpose: LinkPurpose, siteId: string, id: string): Promise<string> {
+async function rsvpLink(event: H3Event, purpose: Exclude<LinkPurpose, 'ics'>, siteId: string, id: string): Promise<string> {
   const params = new URLSearchParams({ id, token: await rsvpToken(purpose, siteId, id) })
   const page = purpose === 'pay' ? '/booking/pay' : `/rsvp/${purpose}`
   return `${bookingOrigin(event)}${page}?${params}`
@@ -441,6 +441,41 @@ function cancelPolicy(item: RsvpSlot): string {
   return ` You can cancel for a refund up to ${notice} before it starts.`
 }
 
+/** "Add to my calendar" in a booking's emails: that person's date, signed, so it works for members-only events too. */
+async function rsvpCalendarLink(event: H3Event, siteId: string, id: string): Promise<string> {
+  return `${bookingOrigin(event)}/_nuxflow/rsvp-ics/${encodeURIComponent(id)}?token=${await rsvpToken('ics', siteId, id)}`
+}
+
+/**
+ * The calendar file behind rsvpCalendarLink(). Null for a bad link. A booking that no longer
+ * holds a place gives an empty calendar, so re-importing it doesn't add a date they gave up.
+ */
+export async function rsvpCalendarFile(event: H3Event, id: string, token: string): Promise<string | null> {
+  const found = await rowFromLink(event, 'ics', id, token)
+  if (!found) return null
+  const { row, item } = found
+  const site = await useDb(event).query.sites.findFirst({ where: eq(sites.id, row.siteId), columns: { domain: true } })
+  const dateQuery = item.occurrenceDate ? `?date=${item.occurrenceDate}` : ''
+  const pageUrl = `${bookingOrigin(event)}${publicPathForItem({ slug: item.slug }, item.locale)}${dateQuery}`
+  const booked = (row.status === 'confirmed' || row.status === 'offered' || row.status === 'held') && item.eventStartAt
+  return buildIcsCalendar({
+    domain: site?.domain ?? 'nuxflow',
+    timeZone: item.timeZone,
+    events: booked
+      ? [{
+          id: `booking-${row.id}`,
+          title: item.title,
+          eventStartAt: item.eventStartAt!,
+          eventEndAt: item.eventEndAt,
+          eventAllDay: item.eventAllDay,
+          eventLocation: item.eventLocation,
+          url: pageUrl,
+          updatedAt: row.updatedAt,
+        }]
+      : [],
+  })
+}
+
 async function sendRsvpEmail(event: H3Event, item: RsvpSlot, row: Pick<RsvpRow, 'id' | 'email' | 'seats'>, kind: RsvpEmail, refund: RefundNote = null): Promise<void> {
   const siteId = requireSiteId(event)
   const when = formatEventWhen(eventTimes(item), item.timeZone, item.locale)
@@ -456,6 +491,9 @@ async function sendRsvpEmail(event: H3Event, item: RsvpSlot, row: Pick<RsvpRow, 
     ? ' Your payment has been refunded; it can take a few days to reach your account.'
     : refund === 'pass' ? ' The sessions have gone back on your pass.' : ''
   const view = { label: 'View the event', url: eventUrl }
+  // Emails for someone who has a place lead with "Add to my calendar"; the event page stays one click away.
+  const hasDate = kind === 'confirmed' || kind === 'paid' || kind === 'promoted' || kind === 'changed' || kind === 'reminder'
+  const addToCalendar = hasDate ? { label: 'Add to my calendar', url: await rsvpCalendarLink(event, siteId, row.id) } : null
 
   const emails: Record<RsvpEmail, { subject: string; heading: string; body: string; action: { label: string; url: string }; footnote?: string }> = {
     confirm: {
@@ -555,7 +593,8 @@ async function sendRsvpEmail(event: H3Event, item: RsvpSlot, row: Pick<RsvpRow, 
       preheader: details,
       heading: email.heading,
       paragraphs: [email.body, ...(details ? [details] : [])],
-      action: email.action,
+      action: addToCalendar ?? email.action,
+      ...(addToCalendar ? { secondaryLink: email.action } : {}),
       footnote: email.footnote,
     },
   })
@@ -1043,8 +1082,12 @@ export async function emailOrganiserChange(event: H3Event, item: RsvpSlot, row: 
   })
 }
 
-/** Adds someone by hand, e.g. a phone booking. May go over capacity; no email is sent. */
-export async function addRsvpByOrganiser(event: H3Event, item: RsvpSlot, input: RsvpInput): Promise<string> {
+/**
+ * Adds someone by hand, e.g. a phone booking. May go over capacity. With `sendEmail` they get
+ * the usual "you're on the list" email (calendar and cancel links included); a failed send
+ * doesn't undo the booking.
+ */
+export async function addRsvpByOrganiser(event: H3Event, item: RsvpSlot, input: RsvpInput & { sendEmail?: boolean }): Promise<string> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const email = normalizeEmail(input.email)
@@ -1056,16 +1099,20 @@ export async function addRsvpByOrganiser(event: H3Event, item: RsvpSlot, input: 
 
   const now = new Date().toISOString()
   const name = input.name.trim().slice(0, 100)
+  const id = existing?.id ?? ulid()
   if (existing) {
     await db.update(eventRsvps)
       .set({ ...FRESH_BOOKING, name, seats: input.seats, status: 'confirmed', paymentMethod: null, startsAt: item.eventStartAt, confirmedAt: now, updatedAt: now })
       .where(and(eq(eventRsvps.id, existing.id), eq(eventRsvps.siteId, siteId)))
-    announceBooking(event, item, { id: existing.id, occurrenceDate: item.occurrenceDate, name, email, seats: input.seats }, 'booking.created')
-    return existing.id
   }
-  const id = ulid()
-  await db.insert(eventRsvps).values({ id, siteId, contentItemId: item.id, occurrenceDate: item.occurrenceDate, startsAt: item.eventStartAt, email, name, seats: input.seats, status: 'confirmed', confirmedAt: now })
-  announceBooking(event, item, { id, occurrenceDate: item.occurrenceDate, name, email, seats: input.seats }, 'booking.created')
+  else {
+    await db.insert(eventRsvps).values({ id, siteId, contentItemId: item.id, occurrenceDate: item.occurrenceDate, startsAt: item.eventStartAt, email, name, seats: input.seats, status: 'confirmed', confirmedAt: now })
+  }
+  const added = { id, occurrenceDate: item.occurrenceDate, name, email, seats: input.seats }
+  announceBooking(event, item, added, 'booking.created')
+  if (input.sendEmail && await canSendRsvpEmail(event)) {
+    await sendRsvpEmail(event, item, added, 'confirmed').catch(err => console.error('[event-rsvp] Added-by-organiser email failed:', err))
+  }
   return id
 }
 

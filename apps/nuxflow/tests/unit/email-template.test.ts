@@ -23,6 +23,19 @@ describe('renderEmailTemplate', () => {
     expect(html).toContain('href="#"')
   })
 
+  it('adds a second, escaped link under the button, in both parts', () => {
+    const { html, text } = renderEmailTemplate({
+      siteName: 'Acme',
+      paragraphs: [],
+      action: { label: 'Add to my calendar', url: 'https://acme.test/cal' },
+      secondaryLink: { label: '<b>View the event</b>', url: 'javascript:alert(1)' },
+    })
+    expect(html).toContain('&lt;b&gt;View the event&lt;/b&gt;')
+    expect(html).not.toContain('href="javascript:')
+    expect(text).toContain('<b>View the event</b>: javascript:alert(1)')
+    expect(renderEmailTemplate({ siteName: 'Acme', paragraphs: [] }).text).toBe('— Acme')
+  })
+
   it('only accepts a hex accent colour', () => {
     const bad = renderEmailTemplate({ siteName: 'A', paragraphs: [], accentColor: 'red;background:url(x)' }).html
     expect(bad).toContain('#10b981')
