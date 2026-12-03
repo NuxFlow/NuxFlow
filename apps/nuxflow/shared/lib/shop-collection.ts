@@ -3,7 +3,8 @@
 // included), in the site's time zone. Shared by the basket page (which shows the choices)
 // and checkout (which checks the one chosen, again, at the moment of paying).
 
-import { hasAnyHours, siteClock, slotsOn, type BusinessInfo } from '@nuxflow/canvas/business'
+import { clockTime, hasAnyHours, minutesOfDay, siteClock, slotsOn, type BusinessInfo } from '@nuxflow/canvas/business'
+import { addDays } from '@nuxflow/canvas/events'
 
 /** Collection times are offered every quarter of an hour. */
 export const COLLECTION_STEP_MINUTES = 15
@@ -15,21 +16,6 @@ export interface CollectionDay {
   label: string
   /** "HH:MM" times to choose from; empty means any time that day (no opening hours set). */
   times: string[]
-}
-
-function addDays(date: string, n: number): string {
-  const d = new Date(`${date}T12:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + n)
-  return d.toISOString().slice(0, 10)
-}
-
-function minutes(hhmm: string): number {
-  const [h, m] = hhmm.split(':').map(Number)
-  return h! * 60 + m!
-}
-
-function hhmm(total: number): string {
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
 }
 
 function dayLabel(date: string, locale: string): string {
@@ -68,14 +54,14 @@ export function collectionDays(opts: {
     }
     const times = new Set<number>()
     for (const slot of slotsOn(opts.info!, date).slots) {
-      const open = minutes(slot.open)
-      const close = slot.close === '24:00' || minutes(slot.close) <= open ? 24 * 60 : minutes(slot.close)
+      const open = minutesOfDay(slot.open)
+      const close = slot.close === '24:00' || minutesOfDay(slot.close) <= open ? 24 * 60 : minutesOfDay(slot.close)
       for (let t = Math.ceil(open / COLLECTION_STEP_MINUTES) * COLLECTION_STEP_MINUTES; t < close; t += COLLECTION_STEP_MINUTES) {
         if (date === earliest.date && t < earliest.minute) continue
         times.add(t)
       }
     }
-    if (times.size) out.push({ date, label: dayLabel(date, locale), times: [...times].sort((a, b) => a - b).map(hhmm) })
+    if (times.size) out.push({ date, label: dayLabel(date, locale), times: [...times].sort((a, b) => a - b).map(clockTime) })
   }
   return out
 }

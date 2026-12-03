@@ -11,6 +11,7 @@ import { isMemberPool } from './control-plane'
 import { endParentSession, parentSessionAlive } from './pool-session'
 import { getClientIp } from './client-ip'
 import { forbidden } from './response'
+import { parseStoredDate } from '@nuxflow/canvas/events'
 
 // ── Site sessions: a login that is valid on one site's own domain only ─────────────────
 //
@@ -235,8 +236,8 @@ export async function getSiteSession(event: H3Event): Promise<SiteSessionResult 
   event.context.impersonatedBy = row.session.impersonatedBy ?? null
 
   // Sliding expiry, at most once a day — never for impersonation sessions (fixed 60 min).
-  const lastRefresh = new Date(row.session.updatedAt.replace(' ', 'T') + (row.session.updatedAt.includes('T') ? '' : 'Z')).getTime()
-  const slide = !isImpersonated && Number.isFinite(lastRefresh) && Date.now() - lastRefresh > SITE_SESSION_REFRESH_MS
+  const lastRefresh = parseStoredDate(row.session.updatedAt)?.getTime()
+  const slide = !isImpersonated && lastRefresh !== undefined && Date.now() - lastRefresh > SITE_SESSION_REFRESH_MS
 
   // In a member pool the sign-in itself lives on the control plane: check it's still valid
   // (at most once a minute) and slide it there (utils/pool-session.ts).

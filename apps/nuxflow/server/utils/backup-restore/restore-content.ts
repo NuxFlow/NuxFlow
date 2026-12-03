@@ -12,6 +12,7 @@ import { IN_LIST_CHUNK } from '../db-helpers'
 import { chunk } from '../../../shared/lib/array'
 import { syncSearchIndex } from '../search'
 import { deriveVisibilityFromSettings } from '../content-queries'
+import { parseStoredDate } from '@nuxflow/canvas/events'
 
 const META_ROBOTS_VALUES = new Set(['index,follow', 'noindex,follow', 'noindex,nofollow', 'index,nofollow'])
 function restoredVisibility(backupItem: { visibility: string; settings: Record<string, unknown> | null }): 'public' | 'private' | 'members' | 'password' {
@@ -28,8 +29,7 @@ type ItemStatus = 'draft' | 'review' | 'scheduled' | 'published' | 'archived'
 
 /** A stored date in either of its two text forms (ISO 8601 or SQLite's `YYYY-MM-DD HH:MM:SS`), else null. */
 function restorableDate(value: string | null | undefined): string | null {
-  if (!value) return null
-  return Number.isNaN(Date.parse(value.includes('T') ? value : value.replace(' ', 'T') + 'Z')) ? null : value
+  return parseStoredDate(value) ? value! : null
 }
 
 /**

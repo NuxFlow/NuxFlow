@@ -5,6 +5,7 @@ import { isPageCachePath } from './page-cache'
 import { detectCrawler, isNoindexPath } from './seo'
 import { createIsolateCache } from './isolate-cache'
 import { ANALYTICS_RANGES, type AnalyticsFilters, type AnalyticsRange, type SiteAnalytics } from '../../shared/lib/analytics-types'
+import { parseStoredDate } from '@nuxflow/canvas/events'
 
 /**
  * Visitor analytics (Admin → Analytics), on Cloudflare Analytics Engine.
@@ -280,9 +281,8 @@ export async function querySiteAnalytics(
   for (const r of series) {
     const rawBucket = String(r.bucket ?? r.day ?? '')
     if (!rawBucket) continue
-    const iso = rawBucket.includes('T') ? rawBucket : `${rawBucket.replace(' ', 'T')}Z`
-    const parsed = new Date(iso)
-    const dayKey = Number.isNaN(parsed.getTime()) ? rawBucket.slice(0, 10) : formatDayInTimeZone(parsed, timeZone)
+    const parsed = parseStoredDate(rawBucket)
+    const dayKey = parsed ? formatDayInTimeZone(parsed, timeZone) : rawBucket.slice(0, 10)
     byDay.set(dayKey, (byDay.get(dayKey) ?? 0) + num(r.views))
   }
 

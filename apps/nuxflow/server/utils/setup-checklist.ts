@@ -15,6 +15,7 @@ import { isPrimarySite } from './site-info'
 import { requireSiteId } from './site-context'
 import { getTurnstileSecret } from './turnstile'
 import type { ChecklistItem } from '../../shared/lib/site-admin-types'
+import { parseStoredDate } from '@nuxflow/canvas/events'
 
 /**
  * The admin dashboard's "Finish setting up your site" card (GET /api/v1/site-checklist,
@@ -59,8 +60,8 @@ const LOCAL_DOMAIN = /^(?:localhost|127\.0\.0\.1|\[?::1\]?)(?::\d+)?$/
 const BACKUP_STALE_DAYS = 30
 
 function daysSince(iso: string, now: Date): number {
-  const t = new Date(iso.includes('T') ? iso : `${iso.replace(' ', 'T')}Z`).getTime()
-  return Number.isNaN(t) ? Infinity : (now.getTime() - t) / 86_400_000
+  const t = parseStoredDate(iso)?.getTime()
+  return t === undefined ? Infinity : (now.getTime() - t) / 86_400_000
 }
 
 export function buildSetupChecklist(i: ChecklistInputs): ChecklistItem[] {

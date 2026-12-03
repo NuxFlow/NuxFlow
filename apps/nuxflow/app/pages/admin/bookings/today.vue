@@ -3,6 +3,7 @@
 // order, to use as a door list. Ticking someone off records that they came
 // (server/utils/bookings-today.ts). Editor+, like the attendee and appointment lists.
 import type { DayList, DayListEntry, DayListPerson } from '#shared/lib/booking-types'
+import { addDays } from '@nuxflow/canvas/events'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Today\'s bookings' })
@@ -23,9 +24,7 @@ watch(date, (d) => { if (d) router.replace({ query: { ...route.query, date: d } 
 function shiftDay(days: number) {
   const base = date.value || data.value?.date
   if (!base) return
-  const d = new Date(`${base}T12:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + days)
-  date.value = d.toISOString().slice(0, 10)
+  date.value = addDays(base, days)
 }
 
 const dayTitle = computed(() => {

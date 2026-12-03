@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { todayIn } from '@nuxflow/canvas/events'
+import { addDays, todayIn } from '@nuxflow/canvas/events'
 import { canMoveItem, datesForDrop, itemTime, monthCells, type CalendarItem } from '~/utils/calendar'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -89,18 +89,12 @@ const itemsByDate = computed(() => {
     let day = item.calendarDate < fromDate.value ? fromDate.value : item.calendarDate
     while (day <= last) {
       ;(map[day] ??= []).push(item)
-      day = nextDay(day)
+      day = addDays(day, 1)
     }
   }
   for (const items of Object.values(map)) items.sort((a, b) => itemTime(a, timeZone.value).localeCompare(itemTime(b, timeZone.value)))
   return map
 })
-
-function nextDay(day: string): string {
-  const date = new Date(`${day}T00:00:00.000Z`)
-  date.setUTCDate(date.getUTCDate() + 1)
-  return date.toISOString().slice(0, 10)
-}
 
 const cells = computed(() => monthCells(viewYear.value, viewMonth.value, weekStart.value))
 const weekdays = computed(() => Array.from({ length: 7 }, (_, i) =>

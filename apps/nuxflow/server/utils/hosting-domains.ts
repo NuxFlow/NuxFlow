@@ -26,6 +26,7 @@ import { getClientIp } from './client-ip'
 import { httpError } from './response'
 import { httpErrorStatus } from './errors'
 import type { CustomerDomainPanel } from '../../shared/lib/hosting-types'
+import { parseStoredDate } from '@nuxflow/canvas/events'
 
 /**
  * Customers' own domains on a hosting platform (Cloudflare for SaaS). A customer connects
@@ -672,8 +673,8 @@ export async function checkPendingCustomDomains(event: H3Event, limit = 50): Pro
     try {
       const store = domainStore(event, { id: row.siteId, poolId })
       // Auto-expire unverified pending domains older than 14 days to prevent indefinite squatting.
-      const createdMs = Date.parse(row.createdAt.includes('T') ? row.createdAt : `${row.createdAt.replace(' ', 'T')}Z`)
-      if (!row.liveNotifiedAt && !Number.isNaN(createdMs) && nowMs - createdMs > PENDING_TTL_MS) {
+      const createdMs = parseStoredDate(row.createdAt)?.getTime()
+      if (!row.liveNotifiedAt && createdMs !== undefined && nowMs - createdMs > PENDING_TTL_MS) {
         if (row.cfCustomHostnameId) await deleteCustomHostname(cfg, row.cfCustomHostnameId).catch(() => {})
         await store.remove(row.hostname)
         continue

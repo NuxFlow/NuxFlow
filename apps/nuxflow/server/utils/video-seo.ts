@@ -5,6 +5,7 @@ import type { Db } from './db'
 import { createIsolateCache } from './isolate-cache'
 import type { IndexableEntry } from './sitemap-entries'
 import type { PageVideo } from '../../shared/lib/public-page-types'
+import { parseStoredDate } from '@nuxflow/canvas/events'
 
 /**
  * What search engines are told about the videos on a page: the VideoObject structured
@@ -33,10 +34,7 @@ const MAX_DESCRIPTION = 2048
 
 /** D1's `datetime('now')` text ("2026-10-23 12:00:00") or an ISO string, as ISO 8601 UTC. */
 export function isoDateTime(value: string | null | undefined): string | null {
-  if (!value) return null
-  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?$/.test(value) ? `${value.replace(' ', 'T')}Z` : value
-  const d = new Date(normalized)
-  return Number.isNaN(d.getTime()) ? null : d.toISOString()
+  return parseStoredDate(value)?.toISOString() ?? null
 }
 
 export function isoDuration(seconds: number | null | undefined): string | undefined {

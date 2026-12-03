@@ -2,6 +2,7 @@ import { siteSettings } from '@nuxflow/db/schema'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { Db } from './db'
 import { createIsolateCache } from './isolate-cache'
+import { parseStoredDate } from '@nuxflow/canvas/events'
 
 export const COMMENTS_ENABLED_KEY = 'comments.enabled'
 export const COMMENTS_AUTO_CLOSE_DAYS_KEY = 'comments.auto_close_days'
@@ -59,11 +60,8 @@ export function isCommentsAutoClosed(
   autoCloseDays: number,
   now: number = Date.now(),
 ): boolean {
-  if (autoCloseDays <= 0 || !publishedAt) return false
-  const normalized = publishedAt.includes('T')
-    ? publishedAt
-    : `${publishedAt.replace(' ', 'T')}Z`
-  const publishedMs = Date.parse(normalized)
-  if (Number.isNaN(publishedMs)) return false
-  return now - publishedMs >= autoCloseDays * 86_400_000
+  if (autoCloseDays <= 0) return false
+  const published = parseStoredDate(publishedAt)
+  if (!published) return false
+  return now - published.getTime() >= autoCloseDays * 86_400_000
 }

@@ -14,6 +14,7 @@
  */
 
 import { reminderTiming } from './booking-reminders'
+import { clockTime, minutesOfDay } from '@nuxflow/canvas/business'
 
 export const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
 export type Weekday = typeof WEEKDAYS[number]
@@ -244,15 +245,6 @@ export function countByDate(starts: string[], toDate: (iso: string) => string): 
   return counts
 }
 
-function minutes(hhmm: string): number {
-  const [h, m] = hhmm.split(':').map(Number) as [number, number]
-  return h * 60 + m
-}
-
-function hhmm(total: number): string {
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`
-}
-
 export function weekdayOf(date: string): Weekday {
   return WEEKDAYS[(new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7]!
 }
@@ -265,14 +257,14 @@ export function isDayOff(settings: AppointmentSettings, date: string): boolean {
 export function subtractBlockedTimes(hours: TimeRange[], blocked: Pick<BlockedTime, 'start' | 'end'>[]): TimeRange[] {
   if (!hours.length || !blocked.length) return hours
   let intervals = hours.map((r) => {
-    const open = minutes(r.open)
-    let close = minutes(r.close)
+    const open = minutesOfDay(r.open)
+    let close = minutesOfDay(r.close)
     if (close <= open) close = 24 * 60
     return { open, close }
   })
   for (const b of blocked) {
-    const bStart = minutes(b.start)
-    const bEnd = minutes(b.end)
+    const bStart = minutesOfDay(b.start)
+    const bEnd = minutesOfDay(b.end)
     if (bEnd <= bStart) continue
     const next: Array<{ open: number; close: number }> = []
     for (const seg of intervals) {
@@ -287,8 +279,8 @@ export function subtractBlockedTimes(hours: TimeRange[], blocked: Pick<BlockedTi
     intervals = next
   }
   return intervals.map(seg => ({
-    open: hhmm(seg.open),
-    close: seg.close >= 24 * 60 ? '00:00' : hhmm(seg.close),
+    open: clockTime(seg.open),
+    close: seg.close >= 24 * 60 ? '00:00' : clockTime(seg.close),
   }))
 }
 
@@ -327,11 +319,11 @@ export function freeTimes(opts: {
   const out: FreeTime[] = []
   const seen = new Set<string>()
   for (const range of hours) {
-    const open = minutes(range.open)
-    let close = minutes(range.close)
+    const open = minutesOfDay(range.open)
+    let close = minutesOfDay(range.close)
     if (close <= open) close = 24 * 60
     for (let t = open; t + service.duration <= close; t += service.step) {
-      const time = hhmm(t)
+      const time = clockTime(t)
       if (seen.has(time)) continue
       const startIso = toUtc(`${date}T${time}`)
       if (!startIso) continue
