@@ -125,13 +125,13 @@ async function erase() {
 
 // Adding someone by hand, e.g. a booking taken over the phone.
 const addOpen = ref(false)
-const addForm = reactive({ name: '', email: '', seats: 1 })
+const addForm = reactive({ name: '', email: '', seats: 1, sendEmail: false })
 
 async function addPerson() {
   await run(async () => {
     await $fetch<Record<string, unknown>, string>('/api/v1/rsvps', { method: 'POST', body: { action: 'add', event: id.value, date: date.value || undefined, ...addForm, seats: Number(addForm.seats) } })
     addOpen.value = false
-    Object.assign(addForm, { name: '', email: '', seats: 1 })
+    Object.assign(addForm, { name: '', email: '', seats: 1, sendEmail: false })
     await refresh()
   }, { key: 'add', successTitle: 'Added to the list', errorTitle: 'Couldn\'t add them' })
 }
@@ -291,12 +291,13 @@ async function cancelDate() {
       </template>
     </UModal>
 
-    <UModal v-model:open="addOpen" title="Add someone" description="They're added as coming, even if the event is full. No email is sent.">
+    <UModal v-model:open="addOpen" title="Add someone" description="They're added as coming, even if the event is full.">
       <template #body>
         <form id="add-attendee" class="space-y-3" @submit.prevent="addPerson">
           <UFormField label="Name" required><UInput v-model="addForm.name" required maxlength="100" class="w-full" /></UFormField>
           <UFormField label="Email" required><UInput v-model="addForm.email" type="email" required maxlength="254" class="w-full" /></UFormField>
           <UFormField label="Places"><UInput v-model.number="addForm.seats" type="number" min="1" max="1000" class="w-24" /></UFormField>
+          <UCheckbox v-model="addForm.sendEmail" label="Email them to say they're booked" description="With the date, an Add to my calendar link and a link to cancel." />
         </form>
       </template>
       <template #footer>

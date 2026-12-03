@@ -336,7 +336,9 @@ For a health waiver, a "before your first session" questionnaire or anything els
 
 Each person's answers are saved as a submission of that form, so you'll find them in its **Submissions** inbox with two extra columns: **Booking** (the event and date) and **Booked by** (their name and email). The form's notification email and any plugins listening for form submissions are triggered as usual. For a repeating class, the same form is used for every date.
 
-The day before an event, everyone coming gets a reminder. If you change an event's time or place they're told, and if you call a date off they're told and refunded. (**Cancel event** or **Cancel this date** on the attendee list.)
+Every email to someone with a place (booked, off the waitlist, details changed, the reminder) has an **Add to my calendar** button for their date, with the place included. It works for members-only events too, and once someone cancels, the file no longer adds the date.
+
+The day before an event, everyone coming gets a reminder (not if they booked less than 12 hours before). If you change an event's time or place they're told, and if you call a date off they're told and refunded. (**Cancel event** or **Cancel this date** on the attendee list.)
 
 ### Repeating classes
 For anything on a regular schedule, such as yoga every Tuesday and Thursday, set **Repeat** in the Event Details card instead of making an event for each date:
@@ -375,7 +377,7 @@ Visitors can see their bookings and passes (and any shop orders) at `/booking/my
 
 Pass holders are personal data your site holds. They, and the attendee lists, aren't in site backups yet (the passes you sell are), and Stripe's tax features aren't switched on, so check what you need to charge. Mention both lists in your privacy policy.
 
-To see who is coming, open the event and select **View attendees** (editors and above). From there you can export a CSV, email all confirmed attendees, add someone by hand (including pay-at-the-door bookings), move or cancel a booking (the person is emailed), and erase someone's details if they ask you to. Attendee lists are personal data that your site holds: mention them in your privacy policy. They aren't included in site backups yet.
+To see who is coming, open the event and select **View attendees** (editors and above). From there you can export a CSV, email all confirmed attendees, add someone by hand (including pay-at-the-door bookings; tick **Email them to say they're booked** to send them the usual booking email), move or cancel a booking (the person is emailed), and erase someone's details if they ask you to. Attendee lists are personal data that your site holds: mention them in your privacy policy. They aren't included in site backups yet.
 
 ### 2. Events Calendar Block
 To display events on your website:
