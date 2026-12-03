@@ -11,6 +11,7 @@ import { assertWithinPlan } from '../../../../utils/hosting-plans'
 import { extractVariantFiles, uploadMediaVariants } from '../../../../utils/media-variants'
 import { MAX_MEDIA_UPLOAD_BYTES } from '../../../../utils/media-upload'
 import { httpError } from '../../../../utils/response'
+import { buildAuditLogInsert, batchWithAudit } from '../../../../utils/audit'
 
 /**
  * Attaches browser-generated responsive WebP variants to an existing R2 media row.
@@ -73,9 +74,14 @@ export default defineEventHandler(async (event) => {
     updateSet.height = rawHeight
   }
 
-  await db.update(media)
+  await batchWithAudit(db, [db.update(media)
     .set(updateSet)
-    .where(scopedById(media.id, id, media.siteId, siteId))
+    .where(scopedById(media.id, id, media.siteId, siteId))], buildAuditLogInsert(event, userId, {
+    action: 'update',
+    resource: 'media',
+    resourceId: id,
+    after: { variants: Object.keys(uploaded), variantBytes: updateSet.variantBytes },
+  }))
 
   // Clean up any previously stored variant keys that were replaced.
   const newKeys = new Set(Object.values(uploaded).map(v => v.key))
