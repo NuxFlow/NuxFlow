@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { SITE_LANGUAGES } from '#shared/lib/site-locale'
-import type { AdminMenu, MenuLink, MenuItem } from '#shared/lib/menu-types'
+import { hiddenPageReason, type AdminMenuDetail, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
 const route = useRoute()
@@ -9,7 +9,7 @@ const { run, isRunning } = useAdminAction()
 
 // ── Load menu ─────────────────────────────────────────────────────────────────
 const { data: menuData, refresh } = await useAsyncData(`menu-${id}`, () =>
-  $fetch<AdminMenu>(`/api/v1/menus/${id}`),
+  $fetch<AdminMenuDetail>(`/api/v1/menus/${id}`),
   { server: false },
 )
 
@@ -197,9 +197,25 @@ async function save() {
   }, { successTitle: 'Menu saved', errorTitle: "Couldn't save menu", key: 'save' })
 }
 
+// Page links' pages as the server last saw them (current address, published or not). Only
+// links that were in the menu when it loaded are checked; one added since shows its slug
+// until the menu is saved.
+const pages = computed(() => menuData.value?.pages ?? {})
+const checkedIds = computed(() => new Set(((menuData.value?.items ?? []) as Record<string, unknown>[])
+  .flatMap(i => [i, ...((i.children as Record<string, unknown>[] | undefined) ?? [])])
+  .map(l => l.contentId).filter((v): v is string => typeof v === 'string')))
+
 function itemHref(item: MenuItem | MenuLink) {
   if (item.type === 'url') return item.url ?? '#'
+  const page = item.contentId ? pages.value[item.contentId] : undefined
+  if (page) return page.path
   return item.slug === 'home' ? '/' : item.slug ? `/${item.slug}` : '#'
+}
+
+/** Why the site hides this link (a deleted, unpublished or non-public page); null if it shows. */
+function hiddenNote(item: MenuItem | MenuLink): string | null {
+  if (item.type === 'url' || !item.contentId || !checkedIds.value.has(item.contentId)) return null
+  return hiddenPageReason(pages.value[item.contentId])
 }
 </script>
 
@@ -255,6 +271,7 @@ function itemHref(item: MenuItem | MenuLink) {
                 <span class="text-sm font-medium text-gray-900 dark:text-white">{{ item.label }}</span>
                 <span class="text-xs text-gray-400 ml-2">{{ itemHref(item) }}</span>
                 <span v-if="item.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
+                <UBadge v-if="hiddenNote(item)" color="warning" variant="soft" size="xs" class="ml-2" data-testid="menu-link-hidden">{{ hiddenNote(item) }}</UBadge>
               </div>
               <div class="flex items-center gap-1 shrink-0">
                 <UButton variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${item.label}`" @click="startEdit(item, null)" />
@@ -289,6 +306,7 @@ function itemHref(item: MenuItem | MenuLink) {
                   <span class="text-sm text-gray-700 dark:text-gray-300">{{ child.label }}</span>
                   <span class="text-xs text-gray-400 ml-2">{{ itemHref(child) }}</span>
                   <span v-if="child.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
+                  <UBadge v-if="hiddenNote(child)" color="warning" variant="soft" size="xs" class="ml-2" data-testid="menu-link-hidden">{{ hiddenNote(child) }}</UBadge>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                   <UButton variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${child.label}`" @click="startEdit(child, item.id)" />

@@ -39,3 +39,25 @@ export interface AdminMenu {
   items: unknown[]
   updatedAt: string
 }
+
+/** A page link's page as it is now: GET /api/v1/menus/:id `pages`, keyed by content id. */
+export interface MenuPageInfo {
+  /** Its public address now (follows renames). */
+  path: string
+  title: string
+  status: 'draft' | 'review' | 'published' | 'scheduled' | 'archived'
+  visibility: 'public' | 'private' | 'members' | 'password'
+}
+
+/** GET /api/v1/menus/:id — the menu plus its page links' pages (a deleted page is absent). */
+export interface AdminMenuDetail extends AdminMenu {
+  pages: Record<string, MenuPageInfo>
+}
+
+/** Why the site hides a page link, in words for the menu editor; null when it's shown. */
+export function hiddenPageReason(page: MenuPageInfo | undefined): string | null {
+  if (!page) return 'Page deleted — hidden on the site'
+  if (page.status !== 'published') return `Hidden until published (${page.status})`
+  if (page.visibility !== 'public') return "Hidden — the page isn't public"
+  return null
+}

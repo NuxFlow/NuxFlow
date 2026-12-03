@@ -105,6 +105,29 @@ describe('menu reads', () => {
     expect(await (getMenuHandler as Handler)(ev(viewerId, { params: { id: mine } }))).toMatchObject({ name: 'Main' })
     await expect((getMenuHandler as Handler)(ev(viewerId, { params: { id: theirs } }))).rejects.toMatchObject({ statusCode: 404 })
   })
+
+  it("gives the editor each page link's current address and status; a deleted page is absent", async () => {
+    const db = getCurrentTestDb()
+    const typeId = await seedContentType(db, SITE, { slug: 'status-page', name: 'Page', singularName: 'Page' })
+    const live = await seedContentItem(db, SITE, typeId, { slug: 'contact-us', title: 'Contact', status: 'published', visibility: 'public' })
+    const draft = await seedContentItem(db, SITE, typeId, { slug: 'soon', title: 'Soon', status: 'draft', visibility: 'public' })
+    const foreign = await seedContentItem(db, OTHER, await seedContentType(db, OTHER, { slug: 'status-page', name: 'Page', singularName: 'Page' }), { slug: 'theirs', title: 'Theirs', status: 'published' })
+    const id = await seedMenu(SITE, {
+      items: [
+        { id: 'a', label: 'Contact', type: 'page', contentId: live, slug: 'contact', target: '_self', children: [
+          { id: 'b', label: 'Soon', type: 'page', contentId: draft, slug: 'soon', target: '_self' },
+        ] },
+        { id: 'c', label: 'Gone', type: 'page', contentId: 'deleted-item', slug: 'gone', target: '_self', children: [] },
+        { id: 'd', label: 'Theirs', type: 'page', contentId: foreign, slug: 'theirs', target: '_self', children: [] },
+      ],
+    })
+    const menu = await (getMenuHandler as Handler)(ev(viewerId, { params: { id } })) as { pages: Record<string, { path: string; status: string }> }
+    expect(menu.pages[live]).toMatchObject({ path: '/contact-us', status: 'published' })
+    expect(menu.pages[draft]).toMatchObject({ status: 'draft' })
+    expect(menu.pages['deleted-item']).toBeUndefined()
+    // Another site's item is never described.
+    expect(menu.pages[foreign]).toBeUndefined()
+  })
 })
 
 describe('PATCH /api/v1/menus/:id', () => {
