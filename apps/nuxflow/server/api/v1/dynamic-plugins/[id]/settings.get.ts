@@ -1,4 +1,5 @@
-import { defineEventHandler, getQuery, getRouterParam } from 'h3'
+import { defineEventHandler, getRouterParam } from 'h3'
+import { z } from 'zod'
 import { useDb } from '../../../../utils/db'
 import { requireRole } from '../../../../utils/permissions'
 import { getDynamicPluginByIdOrThrow } from '../../../../utils/resource-queries'
@@ -7,6 +8,11 @@ import { maskPluginSettings } from '../../../../utils/plugin-settings'
 import { requireSiteId } from '../../../../utils/site-context'
 import { pluginStorage } from '@nuxflow/db/schema'
 import { and, desc, eq } from 'drizzle-orm'
+import { parseQuery } from '../../../../utils/validate'
+
+const querySchema = z.object({
+  include: z.enum(['storage']).optional().catch(undefined),
+})
 
 // The plugin's settings form: its declared fields plus the current values, with secret
 // values replaced by the mask (never decrypted for the browser). When `?include=storage`
@@ -20,7 +26,7 @@ export default defineEventHandler(async (event) => {
 
   const plugin = await getDynamicPluginByIdOrThrow(db, siteId, id)
   const { settings } = parseCapabilitiesText(plugin.capabilities)
-  const query = getQuery(event)
+  const query = parseQuery(event, querySchema)
   if (query.include === 'storage') {
     const storage = await db.select({
       key: pluginStorage.key,

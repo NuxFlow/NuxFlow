@@ -1,4 +1,5 @@
-import { defineEventHandler, getQuery } from 'h3'
+import { defineEventHandler } from 'h3'
+import { z } from 'zod'
 import { useDb } from '../../utils/db'
 import { requireRole } from '../../utils/permissions'
 import { parsePagination } from '../../utils/pagination'
@@ -8,16 +9,21 @@ import { chunk } from '../../../shared/lib/array'
 import { IN_LIST_CHUNK } from '../../utils/db-helpers'
 import { requireSiteId } from '../../utils/site-context'
 import type { AuditLogEntry } from '../../../shared/lib/site-admin-types'
+import { parseQuery } from '../../utils/validate'
+
+const querySchema = z.looseObject({
+  // Filter by what changed (content, settings, user…) — the resource names written by
+  // writeAuditLog(), checked as plain words. Anything else is ignored.
+  resource: z.string().regex(/^[a-z_]{1,40}$/).optional().catch(undefined),
+})
 
 export default defineEventHandler(async (event) => {
   await requireRole(event, 'admin')
   const db = useDb(event)
   const siteId = requireSiteId(event)
-  const query = getQuery(event)
+  const query = parseQuery(event, querySchema)
   const { page, limit, offset } = parsePagination(query, 200)
-  // Filter by what changed (content, settings, user…) — the resource names written by
-  // writeAuditLog(), checked as plain words.
-  const resource = typeof query.resource === 'string' && /^[a-z_]{1,40}$/.test(query.resource) ? query.resource : null
+  const resource = query.resource
 
   // No COUNT(*) here (unlike content/index.get.ts) — the audit log has no natural
   // upper bound and grows forever, so counting the whole table on every page load
