@@ -18,7 +18,7 @@ import { resolveGlobalBlocks } from '../../../utils/global-blocks'
 import { collectMediaVariants, extractImageUrlsFromContent } from '../../../utils/media-variants'
 import { pageDetails, parseFieldDefs } from '../../../../shared/lib/custom-fields'
 import { parseEpisode } from '../../../../shared/lib/podcast'
-import { describePageVideos, hasVideoBlocks } from '../../../utils/video-seo'
+import { addVimeoGalleryThumbnails, describePageVideos, hasVideoBlocks } from '../../../utils/video-seo'
 import { eventIcsPath } from '../../../utils/event-feed'
 import { loadProduct, toPublicProduct } from '../../../utils/products'
 import { getShopSettingsFromDb } from '../../../utils/shop'
@@ -182,7 +182,8 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     getSeoSettings(db, siteId),
     getPublicItemTerms(db, siteId, page.id),
     // An appointment's video-call link is for the booking emails only, never the page.
-    (hasVideo ? markPrivateVideos(db, siteId, expandedContent) : Promise.resolve(expandedContent)).then(hidePrivateServiceProps)
+    // Video Gallery tiles get their Vimeo thumbnails here, so they're in the cached page.
+    (hasVideo ? markPrivateVideos(db, siteId, expandedContent).then(c => addVimeoGalleryThumbnails(c)) : Promise.resolve(expandedContent)).then(hidePrivateServiceProps)
       // Gallery blocks with "Show camera details" get each photo's EXIF line (never stored).
       .then(c => addGalleryCameraDetails(db, siteId, c)),
     hasVideo
