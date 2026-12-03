@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { and, eq } from 'drizzle-orm'
-import { auditLogs, hostingSubscriptions, userSiteRoles } from '@nuxflow/db/schema'
+import { auditLogs, hostingSubscriptions, siteSettings, userSiteRoles } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedRole, seedSite, seedUser } from '../helpers/seed'
@@ -20,6 +20,14 @@ vi.mock('../../server/utils/email-template', async importOriginal => ({
   sendTemplatedEmail: (...args: unknown[]) => sendTemplatedEmail(...(args as [])),
 }))
 
+vi.mock('../../server/utils/accounts-origin', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  isCentralAuth: () => true,
+  isAccountsHost: (event: { _headers?: Record<string, string> }) => event._headers?.host === 'accounts.xfer.test',
+  accountsUrl: (path: string) => `https://accounts.xfer.test${path}`,
+}))
+
+const { clearHostingPlatformCache, HOSTING_PLATFORM_SETTING_KEY } = await import('../../server/utils/hosting-platform')
 const { default: adminTransfer } = await import('../../server/api/v1/admin/sites/[id]/transfer.post')
 const { default: customerTransfer } = await import('../../server/api/accounts/hosting/sites/[id]/transfer.post')
 
@@ -45,10 +53,17 @@ beforeAll(async () => {
   newOwnerId = await seedUser(db, { name: 'Nia', email: 'nia@xfer.test' })
   strangerId = await seedUser(db, { name: 'Sam', email: 'sam@xfer.test' })
   await seedUser(db, { name: 'Banned', email: 'banned@xfer.test', banned: true })
+  // Pre-registered: never confirmed the address, no staff role anywhere.
+  await seedUser(db, { name: 'Squatter', email: 'squat@xfer.test', emailVerified: false })
+  // An older team account: never verified (predates verification) but staff somewhere.
+  const veteranId = await seedUser(db, { name: 'Vet', email: 'vet@xfer.test', emailVerified: false })
+  await seedRole(db, veteranId, PAUSED, 'editor')
 
   await seedRole(db, operatorId, PRIMARY, 'super_admin')
   await seedRole(db, ownerId, HOSTED, 'admin')
   await seedRole(db, ownerId, PAUSED, 'admin')
+  await db.insert(siteSettings).values({ id: 'xfer-hosting-on', siteId: PRIMARY, key: HOSTING_PLATFORM_SETTING_KEY, value: true })
+  clearHostingPlatformCache()
 
   const sub = { planId: 'plan-1', interval: 'month' as const, status: 'active', requestedSubdomain: 'x', requestedSiteName: 'x' }
   await db.insert(hostingSubscriptions).values([
@@ -72,14 +87,14 @@ function adminEvent(siteId: string, body: unknown): H3Event {
   }) as unknown as H3Event
 }
 
-function customerEvent(userId: string, email: string, siteId: string, body: unknown): H3Event {
+function customerEvent(userId: string, email: string, siteId: string, body: unknown, host = 'accounts.xfer.test'): H3Event {
   return createMockEvent({
     siteId: undefined,
     method: 'POST',
     session: as(userId, email),
     params: { id: siteId },
     body,
-    headers: { host: 'accounts.xfer.test' },
+    headers: { host },
   }) as unknown as H3Event
 }
 
@@ -96,6 +111,13 @@ describe('POST /api/v1/admin/sites/:id/transfer (Super Admin)', () => {
     await expect((adminTransfer as Handler)(adminEvent(HOSTED, { newOwnerEmail: 'banned@xfer.test' })))
       .rejects.toMatchObject({ statusCode: 400 })
     expect(await roleOf(ownerId, HOSTED)).toBe('admin')
+  })
+
+  it("refuses an account that never confirmed its address and holds no staff role (could be pre-registered by anyone)", async () => {
+    await expect((adminTransfer as Handler)(adminEvent(HOSTED, { newOwnerEmail: 'squat@xfer.test' })))
+      .rejects.toMatchObject({ statusCode: 409, data: { code: 'owner_email_unverified' } })
+    const sub = await getCurrentTestDb().query.hostingSubscriptions.findFirst({ where: eq(hostingSubscriptions.id, 'hs-xfer-1') })
+    expect(sub?.ownerUserId).toBe(ownerId)
   })
 
   it('moves the hosting subscription, makes the new owner admin, keeps the old one unless asked, audits and emails', async () => {
@@ -122,6 +144,30 @@ describe('POST /api/v1/admin/sites/:id/transfer (Super Admin)', () => {
 })
 
 describe('POST /api/accounts/hosting/sites/:id/transfer (customer)', () => {
+  it("only exists on the accounts origin while hosting is switched on (404 otherwise)", async () => {
+    await expect((customerTransfer as Handler)(customerEvent(strangerId, 'sam@xfer.test', HOSTED, { newOwnerEmail: 'nia@xfer.test' }, 'shop.xfer.test')))
+      .rejects.toMatchObject({ statusCode: 404 })
+
+    const db = getCurrentTestDb()
+    await db.update(siteSettings).set({ value: false }).where(eq(siteSettings.id, 'xfer-hosting-on'))
+    clearHostingPlatformCache()
+    try {
+      await expect((customerTransfer as Handler)(customerEvent(strangerId, 'sam@xfer.test', HOSTED, { newOwnerEmail: 'nia@xfer.test' })))
+        .rejects.toMatchObject({ statusCode: 404 })
+    }
+    finally {
+      await db.update(siteSettings).set({ value: true }).where(eq(siteSettings.id, 'xfer-hosting-on'))
+      clearHostingPlatformCache()
+    }
+    const sub = await db.query.hostingSubscriptions.findFirst({ where: eq(hostingSubscriptions.id, 'hs-xfer-1') })
+    expect(sub?.ownerUserId).toBe(strangerId)
+  })
+
+  it('refuses a pre-registered account here too', async () => {
+    await expect((customerTransfer as Handler)(customerEvent(strangerId, 'sam@xfer.test', HOSTED, { newOwnerEmail: 'squat@xfer.test' })))
+      .rejects.toMatchObject({ statusCode: 409 })
+  })
+
   it("404s for someone who doesn't own the site's subscription", async () => {
     // hs-xfer-1 now belongs to Sam (previous test); Cara no longer owns it.
     await expect((customerTransfer as Handler)(customerEvent(ownerId, 'cara@xfer.test', HOSTED, { newOwnerEmail: 'nia@xfer.test' })))
@@ -138,6 +184,11 @@ describe('POST /api/accounts/hosting/sites/:id/transfer (customer)', () => {
     expect(res).toMatchObject({ ok: true, newOwnerId: ownerId, previousOwnerId: strangerId })
     const sub = await getCurrentTestDb().query.hostingSubscriptions.findFirst({ where: eq(hostingSubscriptions.id, 'hs-xfer-1') })
     expect(sub?.ownerUserId).toBe(ownerId)
+  })
+
+  it('accepts an older unverified account that already holds a staff role somewhere', async () => {
+    const res = await (customerTransfer as Handler)(customerEvent(ownerId, 'cara@xfer.test', HOSTED, { newOwnerEmail: 'vet@xfer.test' })) as Record<string, unknown>
+    expect(res).toMatchObject({ ok: true, previousOwnerId: ownerId })
   })
 
   it('rejects a malformed email', async () => {

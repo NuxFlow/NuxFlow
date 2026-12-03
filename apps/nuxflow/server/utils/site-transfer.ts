@@ -9,7 +9,8 @@ import { POOL_PROTOCOL } from './pool-admin'
 import { eventForSite, getPrimarySite } from './site-info'
 import { sendTemplatedEmail } from './email-template'
 import { writeAuditLog } from './audit'
-import { badRequest, notFound } from './response'
+import { badRequest, httpError, notFound } from './response'
+import { isUnclaimedAccount } from './user-provisioning'
 
 export interface TransferOwnershipInput {
   siteId: string
@@ -39,6 +40,17 @@ export async function transferSiteOwnership(event: H3Event, input: TransferOwner
 
   if (!newOwner) throw notFound('No user account found with that email address. They must create an account first.')
   if (newOwner.banned) throw badRequest('Cannot transfer ownership to a suspended user account.')
+  // Same rule as invites (user-provisioning.ts): an account nobody has shown owns its
+  // mailbox may have been pre-registered by someone else, so it never gets a site handed
+  // to it. Invites record a pending invitation instead; a transfer also moves the billing,
+  // so it simply waits until the address is confirmed.
+  if (await isUnclaimedAccount(db, newOwner.id, newOwner.emailVerified)) {
+    throw httpError({
+      status: 409,
+      message: 'That account hasn\'t confirmed its email address yet. Ask them to confirm it (Account page → Resend verification email), then try again.',
+      data: { code: 'owner_email_unverified' },
+    })
+  }
 
   const site = await findSite(primaryEvent, input.siteId)
   if (!site) throw notFound('Site not found')

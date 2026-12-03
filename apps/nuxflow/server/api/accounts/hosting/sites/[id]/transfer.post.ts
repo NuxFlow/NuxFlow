@@ -2,12 +2,11 @@ import { defineEventHandler, getRouterParam } from 'h3'
 import { z } from 'zod'
 import { and, eq, ne } from 'drizzle-orm'
 import { hostingSubscriptions } from '@nuxflow/db/schema'
-import { useDb } from '../../../../../utils/db'
 import { requireControlPlane } from '../../../../../utils/control-plane'
+import { hostingContext } from '../../../../../utils/hosting-billing'
 import { parseBody } from '../../../../../utils/validate'
 import { transferSiteOwnership } from '../../../../../utils/site-transfer'
 import { findSite } from '../../../../../utils/pool-sites'
-import { eventForSite, getPrimarySite } from '../../../../../utils/site-info'
 import { badRequest, forbidden, notFound } from '../../../../../utils/response'
 
 const bodySchema = z.object({
@@ -18,13 +17,14 @@ const bodySchema = z.object({
 /** Customer self-service endpoint to transfer ownership of their own hosted site to another user. */
 export default defineEventHandler(async (event) => {
   requireControlPlane(event)
+  // Like every My hosting route: accounts origin of a hosting platform only, else 404.
+  const ctx = await hostingContext(event)
   const session = await requireSession(event)
   const siteId = getRouterParam(event, 'id')
   if (!siteId) throw badRequest('Missing site id')
   const body = await parseBody(event, bodySchema)
 
-  const db = useDb(event)
-  const [sub] = await db.select({
+  const [sub] = await ctx.db.select({
     id: hostingSubscriptions.id,
     ownerUserId: hostingSubscriptions.ownerUserId,
     status: hostingSubscriptions.status,
@@ -41,12 +41,9 @@ export default defineEventHandler(async (event) => {
     throw forbidden('Cannot transfer ownership while billing is paused for non-payment.')
   }
 
-  const primary = await getPrimarySite(event)
-  if (primary) {
-    const site = await findSite(eventForSite(event, primary.id), siteId)
-    if (site?.status === 'suspended') {
-      throw forbidden('Cannot transfer ownership of a suspended site.')
-    }
+  const site = await findSite(ctx.primaryEvent, siteId)
+  if (site?.status === 'suspended') {
+    throw forbidden('Cannot transfer ownership of a suspended site.')
   }
 
   return transferSiteOwnership(event, {

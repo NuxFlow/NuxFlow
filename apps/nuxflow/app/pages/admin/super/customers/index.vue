@@ -390,7 +390,7 @@ const columns = [
         <template #body>
           <div class="space-y-3 text-sm">
             <p class="text-gray-600 dark:text-gray-300">
-              Transfer <strong>{{ transferTarget?.site?.name }}</strong> ({{ transferTarget?.site?.domain }}) to another existing user account.
+              Transfer <strong>{{ transferTarget?.site?.name }}</strong> ({{ transferTarget?.site?.domain }}) to another existing user account. The account needs a confirmed email address (or a team role on some site).
             </p>
             <UFormField label="New owner email">
               <UInput v-model="transferEmail" type="email" placeholder="user@example.com" class="w-full" />
