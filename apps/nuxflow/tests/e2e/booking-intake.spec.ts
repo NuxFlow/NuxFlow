@@ -12,6 +12,7 @@ const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:8787'
 const stamp = Date.now()
 const eventSlug = `e2e-intake-${stamp}`
 let formId = ''
+let eventId = ''
 
 test.beforeAll(async () => {
   const admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: ADMIN_STORAGE_STATE_PATH })
@@ -37,6 +38,7 @@ test.beforeAll(async () => {
     },
   })
   expect(event.ok(), await event.text()).toBe(true)
+  eventId = ((await event.json()) as { id: string }).id
   await admin.dispose()
 })
 
@@ -59,10 +61,20 @@ test('booking waits for the waiver, and the answers reach the form', async ({ pa
   await box.getByRole('button', { name: 'Save my place' }).click()
   await expect(box.getByRole('status')).toBeVisible()
 
-  // Saved once the booking is confirmed, just after the response (booking-intake.ts).
+  // The answers are held with the booking and saved only once it's confirmed
+  // (booking-intake.ts). With an email provider the booking waits for the emailed link, so
+  // confirm it as the organiser would.
   const admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: ADMIN_STORAGE_STATE_PATH })
   type Submissions = { submissions: Array<{ data: Record<string, unknown> }> }
   let submissions: Submissions['submissions'] = []
+  const list = (await (await admin.get(`/api/v1/rsvps?event=${eventId}`)).json()) as { rsvps: Array<{ id: string; email: string; status: string }> }
+  const booking = list.rsvps.find(r => r.email === `sam-${stamp}@example.test`)!
+  if (booking.status !== 'confirmed') {
+    submissions = (await (await admin.get(`/api/v1/forms/${formId}/submissions`)).json() as Submissions).submissions
+    expect(submissions).toHaveLength(0)
+    const confirmed = await admin.patch(`/api/v1/rsvps/${booking.id}`, { data: { status: 'confirmed' } })
+    expect(confirmed.ok(), await confirmed.text()).toBe(true)
+  }
   await expect.poll(async () => {
     submissions = (await (await admin.get(`/api/v1/forms/${formId}/submissions`)).json() as Submissions).submissions
     return submissions.length
