@@ -18,6 +18,7 @@ import { notifySiteRole } from './notify'
 import { publicPathForItem } from './seo'
 import { requireSiteId } from './site-context'
 import { waitUntil } from './cf-env'
+import { queuePluginHook } from './plugin-hooks'
 import { hmacSha256Hex, constantTimeEqualHex } from './webhook-crypto'
 import { getStripeProvider, resolveStripeProvider } from './payments/resolve'
 import { bookingOrigin, bookingPaymentsReady } from './class-passes'
@@ -305,6 +306,22 @@ function notifyTeam(event: H3Event, title: string, body: string): void {
   }))
 }
 
+/**
+ * Tells plugins and webhooks an appointment was booked or given up: every path that confirms
+ * one sends `booking.created`, and cancelling a confirmed one sends `booking.cancelled`.
+ */
+function announceAppointment(event: H3Event, row: Pick<AppointmentRow, 'id' | 'siteId' | 'serviceName' | 'startsAt' | 'endsAt' | 'name' | 'email'>, hook: 'booking.created' | 'booking.cancelled'): void {
+  queuePluginHook(event, row.siteId, hook, {
+    kind: 'appointment',
+    appointmentId: row.id,
+    service: row.serviceName,
+    startsAt: row.startsAt,
+    endsAt: row.endsAt,
+    name: row.name,
+    email: row.email,
+  })
+}
+
 export interface BookingInput {
   start: string
   name: string
@@ -380,6 +397,7 @@ export async function bookAppointment(event: H3Event, ctx: ServiceContext, input
 
   if (!withEmail) {
     notifyTeam(event, `New appointment: ${service.name}`, `${name}, ${when}.`)
+    announceAppointment(event, row, 'booking.created')
     return { status: 'confirmed', id }
   }
 
@@ -559,6 +577,7 @@ export async function confirmAppointment(event: H3Event, id: string, token: stri
   const place = await placeFor(event, fresh)
   await sendAppointmentEmail(event, fresh, 'booked', place).catch(err => console.error('[appointments] Booked email failed:', err))
   notifyTeam(event, `New appointment: ${row.serviceName}`, `${row.name}, ${whenText(row, place.timeZone, place.locale)}.`)
+  announceAppointment(event, fresh, 'booking.created')
   return result(event, fresh, 'confirmed')
 }
 
@@ -594,6 +613,7 @@ async function cancelWithRefund(event: H3Event, row: AppointmentRow, refund: boo
   await db.update(appointments)
     .set({ status: 'cancelled', cancelledAt: now, holdExpiresAt: null, ...(refunded ? { paymentStatus: 'refunded' as const } : {}), updatedAt: now })
     .where(and(eq(appointments.id, row.id), eq(appointments.siteId, row.siteId)))
+  if (row.status === 'confirmed') announceAppointment(event, row, 'booking.cancelled')
   return refunded
 }
 
@@ -689,6 +709,7 @@ export async function confirmAppointmentByTeam(event: H3Event, id: string): Prom
   if (row.email) {
     await sendAppointmentEmail(event, fresh, 'booked').catch(err => console.error('[appointments] Booked email failed:', err))
   }
+  announceAppointment(event, fresh, 'booking.created')
   return { status: 'confirmed' }
 }
 
@@ -755,7 +776,7 @@ export async function bookAppointmentByTeam(event: H3Event, input: ManualBooking
     await sendAppointmentEmail(event, row, 'booked', { timeZone, locale: site?.locale || 'en', slug: '' })
       .catch(err => console.error('[appointments] Booked email failed:', err))
   }
-
+  announceAppointment(event, { id, siteId, serviceName, startsAt: new Date(startMs).toISOString(), endsAt: new Date(endMs).toISOString(), name, email }, 'booking.created')
   return { id, status: 'confirmed' }
 }
 
@@ -780,6 +801,7 @@ export async function settleAppointmentPayment(event: H3Event, payment: { appoin
     const place = await placeFor(event, paidRow)
     await sendAppointmentEmail(event, { ...paidRow, status: 'confirmed' }, 'booked', place).catch(err => console.error('[appointments] Booked email failed:', err))
     notifyTeam(event, `New appointment: ${row.serviceName}`, `${row.name} paid for ${whenText(row, place.timeZone, place.locale)}.`)
+    announceAppointment(event, paidRow, 'booking.created')
     return
   }
   // Paid after the booking was cancelled, or after the time had gone to someone else.

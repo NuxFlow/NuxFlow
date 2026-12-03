@@ -31,8 +31,9 @@ vi.mock('../../server/utils/embeddings', () => ({
   deleteContentEmbedding: vi.fn().mockResolvedValue(undefined),
 }))
 
-const { mockSend, stripe } = vi.hoisted(() => ({
+const { mockSend, stripe, mockHook } = vi.hoisted(() => ({
   mockSend: vi.fn().mockResolvedValue({ messageId: 'm-1' }),
+  mockHook: vi.fn(),
   stripe: {
     createPaymentCheckout: vi.fn(),
     getCheckoutSession: vi.fn(),
@@ -45,6 +46,10 @@ const { mockSend, stripe } = vi.hoisted(() => ({
 vi.mock('../../server/utils/email', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   sendEmailWithConfig: mockSend,
+}))
+vi.mock('../../server/utils/plugin-hooks', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  queuePluginHook: mockHook,
 }))
 vi.mock('../../server/utils/payments/stripe', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -203,6 +208,7 @@ afterAll(teardownTestDb)
 
 beforeEach(() => {
   mockSend.mockClear()
+  mockHook.mockClear()
   mockSend.mockResolvedValue({ messageId: 'm-1' })
   for (const fn of Object.values(stripe)) fn.mockReset()
   let n = 0
@@ -826,6 +832,8 @@ describe('reminders', () => {
       await confirm(await row(id, address))
     }
     await cancel(await row(id, gone))
+    // Booked days ago, as most people are.
+    await db().update(eventRsvps).set({ confirmedAt: new Date(Date.now() - 3 * 86_400_000).toISOString() }).where(eq(eventRsvps.contentItemId, id))
     mockSend.mockClear()
 
     const first = await sweepEventBookings()
@@ -836,6 +844,17 @@ describe('reminders', () => {
     mockSend.mockClear()
     await sweepEventBookings()
     expect(sentTo(a)).toHaveLength(0)
+  })
+
+  it('sends none to someone who booked less than 12 hours before it starts', async () => {
+    const id = await seedClass({ eventPrice: null })
+    await db().update(contentItems).set({ eventStartAt: new Date(Date.now() + 6 * 3_600_000).toISOString(), eventEndAt: null }).where(eq(contentItems.id, id))
+    const late = email('late')
+    await book(id, { email: late })
+    await confirm(await row(id, late))
+    mockSend.mockClear()
+    await sweepEventBookings()
+    expect(sentTo(late)).toHaveLength(0)
   })
 
   it('leaves dates further off for later', async () => {
@@ -905,5 +924,84 @@ describe('one-time membership tiers', () => {
   it('leaves subscription checkouts to the subscription code', async () => {
     const session = { id: 'cs_sub', mode: 'subscription', metadata: { userId: 'u', siteId: SITE, tierId: 't' } }
     expect(await handleOneOffCheckoutCompleted(ev(), session)).toBe(false)
+  })
+})
+
+describe('plugin and webhook announcements', () => {
+  const hooks = (name: string) => mockHook.mock.calls.filter(c => c[2] === name).map(c => c[3] as Record<string, unknown>)
+
+  it('announces a booking paid by card, and its cancellation', async () => {
+    const id = await seedClass()
+    const a = email('card')
+    const booked = await bookAndPay(id, a)
+    expect(hooks('booking.created')).toEqual([expect.objectContaining({ kind: 'event', rsvpId: booked.id, eventId: id, email: a, seats: 1 })])
+    await cancel(booked)
+    expect(hooks('booking.cancelled')).toEqual([expect.objectContaining({ rsvpId: booked.id, email: a })])
+  })
+
+  it('announces a free waitlist place and a booking added by the team', async () => {
+    const id = await seedClass({ eventPrice: null, eventRsvpCapacity: 1 })
+    const first = email('first')
+    const waiter = email('waiter')
+    for (const address of [first, waiter]) {
+      await book(id, { email: address })
+      await confirm(await row(id, address))
+    }
+    mockHook.mockClear()
+    await cancel(await row(id, first))
+    expect(hooks('booking.created').map(h => h.email)).toEqual([waiter])
+
+    mockHook.mockClear()
+    const phone = email('phone')
+    await (addOrCancel as Handler)(ev({ userId: editorId, body: { action: 'add', event: id, name: 'P', email: phone } }))
+    expect(hooks('booking.created').map(h => h.email)).toEqual([phone])
+  })
+
+  it('closes an abandoned checkout before an offer is paid with a pass', async () => {
+    const id = await seedClass({ eventRsvpCapacity: 1 })
+    const booked = await bookAndPay(id, email('booked'))
+    const waiter = email('waiter')
+    await book(id, { email: waiter })
+    await confirm(await row(id, waiter))
+    await cancel(booked)
+    // They start paying by card, give up, and come back to use a pass.
+    expect((await pay(await row(id, waiter), 'card')).status).toBe('checkout')
+    const held = await row(id, waiter)
+    await seedHolding(waiter, 3)
+    stripe.getCheckoutSession.mockImplementation(async (sessionId: string) => ({ id: sessionId, status: 'open' }))
+    mockHook.mockClear()
+
+    expect(await pay(held, 'pass')).toMatchObject({ status: 'confirmed' })
+    expect(stripe.expireCheckoutSession).toHaveBeenCalledWith(held.stripeSessionId)
+    expect(await row(id, waiter)).toMatchObject({ status: 'confirmed', paymentMethod: 'pass' })
+    expect(hooks('booking.created').map(h => h.email)).toEqual([waiter])
+  })
+
+  it('spends no credits when the abandoned checkout was paid after all', async () => {
+    const id = await seedClass({ eventRsvpCapacity: 1 })
+    const booked = await bookAndPay(id, email('booked'))
+    const waiter = email('waiter')
+    await book(id, { email: waiter })
+    await confirm(await row(id, waiter))
+    await cancel(booked)
+    await pay(await row(id, waiter), 'card')
+    const holdingId = await seedHolding(waiter, 3)
+    stripe.getCheckoutSession.mockResolvedValue({ id: 'cs', status: 'complete' })
+
+    expect(await pay(await row(id, waiter), 'pass')).toMatchObject({ status: 'confirmed' })
+    expect((await holding(holdingId))?.creditsUsed ?? 0).toBe(0)
+    expect(stripe.expireCheckoutSession).not.toHaveBeenCalled()
+  })
+
+  it('closes an open checkout when the organiser marks a booking paid at the door', async () => {
+    const id = await seedClass()
+    const a = email('door')
+    expect((await book(id, { email: a })).status).toBe('checkout')
+    const held = await row(id, a)
+    mockHook.mockClear()
+    await (patchRsvp as Handler)(ev({ userId: editorId, params: { id: held.id }, body: { paymentStatus: 'paid' } }))
+    expect(stripe.expireCheckoutSession).toHaveBeenCalledWith(held.stripeSessionId)
+    expect(await row(id, a)).toMatchObject({ status: 'confirmed', paymentMethod: 'door' })
+    expect(hooks('booking.created').map(h => h.email)).toEqual([a])
   })
 })

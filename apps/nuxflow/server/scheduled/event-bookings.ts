@@ -1,5 +1,5 @@
 import { getFallbackEnv } from '../utils/cf-env'
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, notInArray, or } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lt, lte, notInArray, or, sql } from 'drizzle-orm'
 import { eventRsvps, sites } from '@nuxflow/db/schema'
 import { useDb } from '../utils/db'
 import { createSystemEvent } from '../utils/system-event'
@@ -43,6 +43,8 @@ export async function sweepEventBookings(cloudflare?: ScheduledCloudflareContext
         isNull(eventRsvps.reminderSentAt),
         gte(eventRsvps.startsAt, nowIso),
         lte(eventRsvps.startsAt, new Date(now.getTime() + REMINDER_MS).toISOString()),
+        // Booked less than 12 hours before it starts: the booking email was the reminder.
+        sql`julianday(${eventRsvps.startsAt}) - julianday(coalesce(${eventRsvps.confirmedAt}, ${eventRsvps.createdAt})) > 0.5`,
         notInArray(eventRsvps.siteId, closed),
       ),
       orderBy: [asc(eventRsvps.startsAt)],
