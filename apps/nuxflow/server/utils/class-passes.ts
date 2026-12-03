@@ -82,6 +82,20 @@ export async function spendCredits(db: Db, siteId: string, email: string, credit
   return null
 }
 
+/**
+ * Whether sessions on a holding can still be spent: not refunded and not expired. Credits
+ * given back to one that can't are real but useless, and the email must say so.
+ */
+export async function holdingStillUsable(db: Db, siteId: string, holdingId: string, now: Date = new Date()): Promise<boolean> {
+  const holding = await db.query.classPassHoldings.findFirst({
+    where: and(eq(classPassHoldings.id, holdingId), eq(classPassHoldings.siteId, siteId)),
+    columns: { status: true, expiresAt: true },
+  })
+  if (!holding || holding.status !== 'active') return false
+  const expires = holding.expiresAt ? Date.parse(holding.expiresAt) : Number.NaN
+  return Number.isNaN(expires) || expires > now.getTime()
+}
+
 export async function returnCredits(db: Db, siteId: string, holdingId: string, credits: number): Promise<void> {
   await db.update(classPassHoldings)
     .set({ creditsUsed: sql`max(0, ${classPassHoldings.creditsUsed} - ${credits})`, updatedAt: new Date().toISOString() })

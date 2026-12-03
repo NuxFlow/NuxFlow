@@ -292,6 +292,36 @@ describe('repeating events', () => {
   })
 })
 
+describe('after the start, and emailing a series', () => {
+  async function seedBooking(itemId: string, address: string, date: string, startsAt: string) {
+    const rowId = `rsvp-${++seq}`
+    await db().insert(eventRsvps).values({ id: rowId, siteId: SITE, contentItemId: itemId, email: address, name: 'V', seats: 1, status: 'confirmed', occurrenceDate: date, startsAt, confirmedAt: new Date().toISOString() })
+    return rowId
+  }
+
+  it('won\'t cancel a booking from its emailed link once the event has started', async () => {
+    const hour = 3_600_000
+    const id = await seedClass({ eventStartAt: new Date(Date.now() - hour).toISOString(), eventEndAt: new Date(Date.now() + hour).toISOString(), eventPrice: null })
+    const a = email('a')
+    const rowId = await seedBooking(id, a, '', new Date(Date.now() - hour).toISOString())
+    const token = await rsvpToken('cancel', SITE, rowId)
+    const details = await link('describe-cancel', rowId, token)
+    expect(details.status).toBe('started')
+    expect(await link('cancel', rowId, token)).toMatchObject({ status: 'started' })
+    expect((await row(id, a)).status).toBe('confirmed')
+  })
+
+  it('emails only people booked on a date still to come when no date is chosen', async () => {
+    const id = await seedClass({ eventStartAt: inDays(-14), eventEndAt: null, eventPrice: null, eventRecurrence: { freq: 'daily', interval: 7 } })
+    await seedBooking(id, email('past'), addDays(today, -7), inDays(-7))
+    const coming = email('coming')
+    await seedBooking(id, coming, addDays(today, 7), inDays(7))
+    const result = await (addOrCancel as Handler)(ev({ userId: editorId, body: { action: 'email-attendees', event: id, subject: 'Room change', message: 'Studio 2 this week.' } }))
+    expect(result).toEqual({ total: 1, sent: 1, failed: 0 })
+    expect(lastSubject(coming)).toBe('Room change')
+  })
+})
+
 describe('booking cut-off and event status', () => {
   it('closes each date of a series the set number of hours before it starts', async () => {
     const id = await seedClass({
@@ -760,6 +790,23 @@ describe('class passes, with no account', () => {
     await cancel(booked)
     expect((await holding(holdingId))?.creditsUsed).toBe(0)
     expect(await row(id, a)).toMatchObject({ status: 'cancelled', creditsSpent: 0, paymentStatus: 'refunded' })
+  })
+
+  it('says so when the credits go back on a pass that has ended', async () => {
+    const id = await seedClass()
+    const a = email('a')
+    const holdingId = await seedHolding(a)
+    await book(id, { email: a, method: 'pass' })
+    await confirm(await row(id, a))
+    await db().update(classPassHoldings).set({ status: 'refunded' }).where(eq(classPassHoldings.id, holdingId))
+    const booked = await row(id, a)
+
+    const details = await link('describe-cancel', booked.id, await rsvpToken('cancel', SITE, booked.id)) as unknown as { terms: { refund: string | null; passExpired?: boolean } }
+    expect(details.terms).toMatchObject({ refund: null, passExpired: true })
+
+    // The organiser cancelling emails them: it mustn't say the session can be used again.
+    await (patchRsvp as Handler)(ev({ userId: editorId, params: { id: booked.id }, body: { status: 'cancelled' } }))
+    expect(JSON.stringify(sentTo(a).at(-1))).toContain('expired or ended')
   })
 
   it('keeps the credit when it\'s too late to cancel', async () => {

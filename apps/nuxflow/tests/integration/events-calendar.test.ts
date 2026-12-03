@@ -613,15 +613,39 @@ describe('intake form before booking', () => {
     expect(await waiverRows(formId)).toHaveLength(0)
   })
 
-  it('books and saves the answers as a submission of that form, labelled with the booking', async () => {
+  it('saves the answers as a submission of that form, labelled with the booking, once it is confirmed', async () => {
     const formId = await seedWaiver()
     const id = await seedEvent({ title: 'Yoga', settings: { intakeFormId: formId } })
-    await (rsvpPost as Handler)(ev({ params: { id }, body: { name: 'Bo', email: 'bo-waiver@x.test', intake: { injuries: ['none'], injuryDetail: 'stale', signature: 'Bo' } } }))
-    expect(await rsvpRow(id, 'bo-waiver@x.test')).toBeDefined()
+    const answers = { injuries: ['none'], injuryDetail: 'stale', signature: 'Bo' }
+    await (rsvpPost as Handler)(ev({ params: { id }, body: { name: 'Bo', email: 'bo-waiver@x.test', intake: answers } }))
+    const row = await rsvpRow(id, 'bo-waiver@x.test')
+    // Waiting on the emailed link: held on the booking, nothing in the form's inbox yet.
+    expect(row?.intake).toMatchObject({ formId })
+    expect(await waiverRows(formId)).toHaveLength(0)
+
+    await (rsvpLink as Handler)(ev({ body: { action: 'confirm', id: row!.id, token: await rsvpToken('confirm', SITE, row!.id) } }))
+    await vi.waitFor(async () => expect(await waiverRows(formId)).toHaveLength(1))
+    expect((await rsvpRow(id, 'bo-waiver@x.test'))?.intake).toBeNull()
+
+    // Already booked and trying again: no second submission.
+    await (rsvpPost as Handler)(ev({ params: { id }, body: { name: 'Bo', email: 'bo-waiver@x.test', intake: answers } }))
+    await new Promise(r => setTimeout(r, 20))
+    expect(await waiverRows(formId)).toHaveLength(1)
+
     const [sub] = await waiverRows(formId)
     expect(sub!.data).toMatchObject({ injuries: ['none'], signature: 'Bo', 'Booked by': 'Bo <bo-waiver@x.test>' })
     expect(sub!.data).not.toHaveProperty('injuryDetail')
     expect(String(sub!.data.Booking)).toMatch(/^Yoga · /)
+  })
+
+  it('saves nothing for a booking that is never confirmed', async () => {
+    const formId = await seedWaiver()
+    const id = await seedEvent({ settings: { intakeFormId: formId } })
+    await (rsvpPost as Handler)(ev({ params: { id }, body: { name: 'Di', email: 'di-waiver@x.test', intake: { injuries: ['none'], signature: 'Di' } } }))
+    const row = await rsvpRow(id, 'di-waiver@x.test')
+    await (rsvpLink as Handler)(ev({ body: { action: 'cancel', id: row!.id, token: await rsvpToken('cancel', SITE, row!.id) } }))
+    await new Promise(r => setTimeout(r, 20))
+    expect(await waiverRows(formId)).toHaveLength(0)
   })
 
   it('ignores a form that\'s no longer active', async () => {

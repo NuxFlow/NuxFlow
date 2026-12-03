@@ -156,6 +156,8 @@ export async function saveFormSubmission(event: H3Event, form: FormRow, input: {
   data: Record<string, unknown>
   storedBytes?: number
   ip?: string | null
+  /** Whose answers they are, when saved later than the request that gave them. */
+  userId?: string | null
   onInsertError?: () => Promise<void>
 }): Promise<void> {
   const db = useDb(event)
@@ -164,7 +166,9 @@ export async function saveFormSubmission(event: H3Event, form: FormRow, input: {
   const storedBytes = input.storedBytes ?? 0
 
   // A signed-in visitor's answers are theirs: included in their account export and erasure.
-  const userId = (await getAuthSession(event).catch(() => null))?.user.id ?? null
+  const userId = input.userId !== undefined
+    ? input.userId
+    : (await getAuthSession(event).catch(() => null))?.user.id ?? null
 
   try {
     await db.insert(formSubmissions).values({

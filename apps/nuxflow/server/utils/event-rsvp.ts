@@ -3,6 +3,8 @@ import type { H3Event } from 'h3'
 import { and, asc, desc, eq, gt, gte, inArray, lt, ne, notInArray, or, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { classPasses, classPassHoldings, contentItems, contentTypes, eventRsvps, sites } from '@nuxflow/db/schema'
+import type { HeldIntake } from '@nuxflow/db/schema'
+import { releaseHeldIntake } from './booking-intake'
 import { buildIcsCalendar, eventDay, eventHasStarted, formatEventWhen, occurrenceOn, parseStoredDate, upcomingOccurrences, type EventRecurrence } from '@nuxflow/canvas/events'
 import { checkContentAccess } from './content-access'
 import { useDb, type Db } from './db'
@@ -16,7 +18,7 @@ import { requireSiteId } from './site-context'
 import { waitUntil } from './cf-env'
 import { hmacSha256Hex, constantTimeEqualHex } from './webhook-crypto'
 import { getStripeProvider, resolveStripeProvider } from './payments/resolve'
-import { bookingAccessLink, bookingOrigin, bookingPaymentsReady, creditsLeft, returnCredits, spendCredits } from './class-passes'
+import { bookingAccessLink, bookingOrigin, bookingPaymentsReady, creditsLeft, holdingStillUsable, returnCredits, spendCredits } from './class-passes'
 import { refundPayment, withPendingOrder } from './orders'
 import { listAppointmentsFor } from './appointments'
 import { customerOrderList } from './shop-checkout'
@@ -441,7 +443,8 @@ type RsvpEmail = 'confirm' | 'confirm_pass' | 'confirmed' | 'paid' | 'waitlist' 
   | 'cancelled' | 'date_cancelled' | 'changed' | 'reminder' | 'no_place_refunded'
 
 /** How a booking's money or credits came back, for the wording of the email. */
-type RefundNote = 'card' | 'pass' | null
+/** `pass_unusable`: the sessions went back on a pass that has expired or been refunded. */
+type RefundNote = 'card' | 'pass' | 'pass_unusable' | null
 
 function cancelPolicy(item: RsvpSlot): string {
   if (!isPaidEvent(item) || !item.eventCancelHours) return ''
@@ -498,7 +501,8 @@ async function sendRsvpEmail(event: H3Event, item: RsvpSlot, row: Pick<RsvpRow, 
   const cancelUrl = hasPlace ? await rsvpLink(event, 'cancel', siteId, row.id) : ''
   const refundLine = refund === 'card'
     ? ' Your payment has been refunded; it can take a few days to reach your account.'
-    : refund === 'pass' ? ' The sessions have gone back on your pass.' : ''
+    : refund === 'pass' ? ' The sessions have gone back on your pass.'
+      : refund === 'pass_unusable' ? " The sessions have gone back on your pass, but that pass has expired or ended, so they can't be used. Please get in touch if you'd like to sort something out." : ''
   const view = { label: 'View the event', url: eventUrl }
   // Emails for someone who has a place lead with "Add to my calendar"; the event page stays one click away.
   const hasDate = kind === 'confirmed' || kind === 'paid' || kind === 'promoted' || kind === 'changed' || kind === 'reminder'
@@ -635,6 +639,8 @@ export interface RsvpInput {
   seats: number
   /** Paid events only: how they want to pay. */
   method?: BookingMethod
+  /** Intake-form answers, saved as a submission once this booking is confirmed. */
+  intake?: HeldIntake | null
 }
 
 /** Everything about a previous attempt that a new one starts over. */
@@ -650,6 +656,7 @@ const FRESH_BOOKING = {
   passHoldingId: null,
   creditsSpent: 0,
   reminderSentAt: null,
+  intake: null,
 } as const
 
 /** Sends someone to Stripe for seats already kept for them. */
@@ -748,12 +755,12 @@ export async function submitRsvp(event: H3Event, item: RsvpSlot, input: RsvpInpu
   const startsAt = item.eventStartAt
   if (existing) {
     await db.update(eventRsvps)
-      .set({ ...FRESH_BOOKING, name, seats: input.seats, paymentMethod: method, startsAt, updatedAt: now })
+      .set({ ...FRESH_BOOKING, name, seats: input.seats, paymentMethod: method, startsAt, intake: input.intake ?? null, updatedAt: now })
       .where(and(eq(eventRsvps.id, id), eq(eventRsvps.siteId, siteId)))
   }
   else {
     await db.insert(eventRsvps)
-      .values({ id, siteId, contentItemId: item.id, occurrenceDate: item.occurrenceDate, startsAt, email, name, seats: input.seats, status: 'pending', paymentMethod: method })
+      .values({ id, siteId, contentItemId: item.id, occurrenceDate: item.occurrenceDate, startsAt, email, name, seats: input.seats, status: 'pending', paymentMethod: method, intake: input.intake ?? null })
       .onConflictDoNothing()
   }
 
@@ -830,6 +837,7 @@ export function announceBooking(
   row: Pick<RsvpRow, 'id' | 'occurrenceDate' | 'name' | 'email' | 'seats'>,
   hook: 'booking.created' | 'booking.cancelled',
 ): void {
+  if (hook === 'booking.created') releaseHeldIntake(event, 'rsvp', requireSiteId(event), row.id)
   queuePluginHook(event, requireSiteId(event), hook, {
     kind: 'event',
     rsvpId: row.id,
@@ -907,6 +915,12 @@ export function cancellationTerms(item: RsvpSlot, row: Pick<RsvpRow, 'paymentSta
   }
 }
 
+/** A pass booking whose pass has since expired or been refunded gets nothing usable back. */
+async function passTermsChecked(db: Db, siteId: string, row: Pick<RsvpRow, 'passHoldingId'>, terms: CancelTerms): Promise<CancelTerms> {
+  if (terms.refund !== 'pass' || !row.passHoldingId) return terms
+  return await holdingStillUsable(db, siteId, row.passHoldingId) ? terms : { ...terms, refund: null, passExpired: true }
+}
+
 function holdEnds(row: Pick<RsvpRow, 'holdExpiresAt'>): number {
   return parseStoredDate(row.holdExpiresAt)?.getTime() ?? 0
 }
@@ -917,10 +931,11 @@ export async function describeRsvpLink(event: H3Event, purpose: 'cancel' | 'pay'
   if (!found) return null
   const { row, item } = found
   const offerOpen = row.status === 'offered' && holdEnds(row) > Date.now()
+  const started = purpose === 'cancel' && row.status !== 'cancelled' && eventHasStarted(eventTimes(item), item.timeZone)
   return {
-    ...linkResult(item, row.status),
+    ...linkResult(item, started ? 'started' : row.status),
     seats: row.seats,
-    terms: cancellationTerms(item, row),
+    terms: await passTermsChecked(useDb(event), requireSiteId(event), row, cancellationTerms(item, row)),
     amount: isPaidEvent(item) ? (item.eventPrice ?? 0) * row.seats : null,
     currency: item.eventCurrency || 'USD',
     canPayByCard: offerOpen && await bookingPaymentsReady(event),
@@ -996,6 +1011,8 @@ export async function cancelRsvp(event: H3Event, id: string, token: string): Pro
   const found = await rowFromLink(event, 'cancel', id, token)
   if (!found) return null
   const { row, item } = found
+  // Once it has begun, the booking is a record of who came: the organiser can still change it.
+  if (row.status !== 'cancelled' && eventHasStarted(eventTimes(item), item.timeZone)) return linkResult(item, 'started')
   if (row.status !== 'cancelled') {
     const { refund } = cancellationTerms(item, row)
     await setRsvpStatus(event, row, 'cancelled', { refund: Boolean(refund) })
@@ -1035,7 +1052,7 @@ async function refundBooking(event: H3Event, row: RsvpRow): Promise<RefundNote> 
       .where(and(eq(eventRsvps.id, row.id), eq(eventRsvps.siteId, siteId), gt(eventRsvps.creditsSpent, 0)))
       .returning({ id: eventRsvps.id })
     if (claimed) await returnCredits(db, siteId, row.passHoldingId, row.creditsSpent)
-    return 'pass'
+    return await holdingStillUsable(db, siteId, row.passHoldingId) ? 'pass' : 'pass_unusable'
   }
   return null
 }

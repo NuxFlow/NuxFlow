@@ -16,7 +16,7 @@ const querySchema = z.object({ token: z.string().max(128).default('') })
 export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
   const { token } = parseQuery(event, querySchema)
-  if (!(await verifyStaffCalendarToken(siteId, token))) throw notFound()
+  if (!(await verifyStaffCalendarToken(event, siteId, token))) throw notFound()
 
   const db = useDb(event)
   const since = new Date(Date.now() - 30 * 86_400_000).toISOString()

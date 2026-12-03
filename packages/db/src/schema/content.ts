@@ -163,6 +163,18 @@ export const contentItems = sqliteTable('content_items', {
 //   held      → paid, at Stripe (slot kept until hold_expires_at)
 //   confirmed → booked
 //   cancelled
+/**
+ * A booking's intake-form answers, held on the booking until it's confirmed, then saved as a
+ * form submission and cleared (apps/nuxflow/server/utils/booking-intake.ts). Answers for a
+ * booking that never happens are cleared by prune-old-data.
+ */
+export interface HeldIntake {
+  formId: string
+  data: Record<string, unknown>
+  ip?: string | null
+  userId?: string | null
+}
+
 export const appointments = sqliteTable('appointments', {
   id: text('id').primaryKey(),
   siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
@@ -182,6 +194,7 @@ export const appointments = sqliteTable('appointments', {
   currency: text('currency'),
   /** Hours before the start a visitor can still cancel for a refund (0 = any time before). */
   cancelHours: integer('cancel_hours').notNull().default(0),
+  intake: text('intake', { mode: 'json' }).$type<HeldIntake>(),
   paymentStatus: text('payment_status', { enum: ['paid', 'refunded'] }),
   amountPaid: real('amount_paid'),
   stripeSessionId: text('stripe_session_id'),
@@ -288,6 +301,7 @@ export const eventRsvps = sqliteTable('event_rsvps', {
   // Plain column, no FK: erasing a holding's row must not touch the booking.
   passHoldingId: text('pass_holding_id'),
   creditsSpent: integer('credits_spent').notNull().default(0),
+  intake: text('intake', { mode: 'json' }).$type<HeldIntake>(),
   // Reserved for docs/roadmap.md: nothing reads or writes the next seven yet.
   // Null: not marked. Only ever set on a confirmed booking.
   attendance: text('attendance', { enum: ['attended', 'no_show'] }),

@@ -8,10 +8,10 @@ import { requirePlanFeature } from '../../utils/hosting-plans'
 import { rateLimit } from '../../utils/rate-limit'
 import { verifyTurnstile } from '../../utils/turnstile'
 import { getClientIp } from '../../utils/client-ip'
-import { bookAppointment, bookAppointmentByTeam, cancelAppointmentByLink, cancelAppointmentByTeam, confirmAppointment, confirmAppointmentByTeam, eraseAppointmentByTeam, resolveService } from '../../utils/appointments'
+import { bookAppointment, bookAppointmentByTeam, cancelAppointmentByLink, cancelAppointmentByTeam, confirmAppointment, confirmAppointmentByTeam, eraseAppointmentByTeam, resolveService, rotateStaffCalendarLink } from '../../utils/appointments'
 import { syncBusyCalendarFromAdmin } from '../../utils/appointment-busy-calendar'
-import { getIntakeForm, intakeFields } from '../../utils/booking-intake'
-import { checkFormAnswers, saveFormSubmission } from '../../utils/form-submission'
+import { getIntakeForm, holdIntake, intakeFields } from '../../utils/booking-intake'
+import { checkFormAnswers } from '../../utils/form-submission'
 import { isDemoMode } from '../../utils/demo-mode'
 import { useDb } from '../../utils/db'
 import { forbidden, notFound, validationError } from '../../utils/response'
@@ -57,6 +57,7 @@ const bodySchema = z.discriminatedUnion('action', [
     action: z.literal('team-sync-calendar'),
     url: z.string().max(2000).optional(),
   }),
+  z.object({ action: z.literal('team-new-feed-link') }),
 ])
 
 // One-to-one appointments (server/utils/appointments.ts). Not under /api — see
@@ -77,6 +78,13 @@ export default defineEventHandler(async (event) => {
     const result = await syncBusyCalendarFromAdmin(event, body.url ?? '')
     await writeAuditLog(event, userId, { action: 'update', resource: 'appointments', after: { busyCalendarUrl: result.busyCalendarUrl, importedBusyCount: result.importedBusyCount } })
     return result
+  }
+
+  if (body.action === 'team-new-feed-link') {
+    const { userId } = await requireRole(event, 'admin')
+    const calendarFeedUrl = await rotateStaffCalendarLink(event, siteId)
+    await writeAuditLog(event, userId, { action: 'update', resource: 'appointments', after: { staffFeedLink: 'replaced' } })
+    return { calendarFeedUrl }
   }
 
   if (body.action === 'team-cancel') {
@@ -130,14 +138,12 @@ export default defineEventHandler(async (event) => {
   const form = await getIntakeForm(useDb(event), siteId, ctx.page.sourceItemId ?? ctx.page.id)
   const answers = form ? checkFormAnswers(intakeFields(form), body.intake ?? {}) : null
 
-  const result = await bookAppointment(event, ctx, body)
-
+  // Saved as a submission of the form once the appointment is confirmed (booking-intake.ts).
+  let intake = null
   if (form && answers) {
-    await saveFormSubmission(event, form, {
-      id: ulid(),
-      data: { ...answers, 'Appointment': `${ctx.service.name} · ${formatEventWhen({ eventStartAt: body.start, eventAllDay: false }, ctx.timeZone, ctx.locale)}`, 'Booked by': `${body.name} <${body.email}>` },
-      ip,
-    })
+    const userId = (await getAuthSession(event).catch(() => null))?.user.id ?? null
+    intake = holdIntake(form, { ...answers, 'Appointment': `${ctx.service.name} · ${formatEventWhen({ eventStartAt: body.start, eventAllDay: false }, ctx.timeZone, ctx.locale)}`, 'Booked by': `${body.name} <${body.email}>` }, ip, userId)
   }
-  return result
+
+  return bookAppointment(event, ctx, { ...body, intake })
 })

@@ -1,7 +1,12 @@
-import { and, eq } from 'drizzle-orm'
-import { contentItems, forms } from '@nuxflow/db/schema'
+import type { H3Event } from 'h3'
+import { and, eq, isNotNull } from 'drizzle-orm'
+import { ulid } from 'ulid'
+import { appointments, contentItems, eventRsvps, forms } from '@nuxflow/db/schema'
+import type { HeldIntake } from '@nuxflow/db/schema'
+import { useDb } from './db'
 import type { Db } from './db'
-import { publicFormField } from './form-submission'
+import { waitUntil } from './cf-env'
+import { publicFormField, saveFormSubmission } from './form-submission'
 import type { PublicIntakeForm } from '../../shared/lib/form-types'
 
 /**
@@ -10,6 +15,11 @@ import type { PublicIntakeForm } from '../../shared/lib/form-types'
  * editor and kept in the event's `settings.intakeFormId`; a translated event uses its
  * original's, like its booking list. The answers are saved as an ordinary submission of that
  * form, so they land in its inbox, notify and reach plugins like any other.
+ *
+ * Only once the booking is confirmed: until then they're held on the booking row (`intake`),
+ * so a checkout never finished, a confirm link never pressed, or someone already booked
+ * trying again leaves nothing in the form's inbox. `announceBooking()`/`announceAppointment()`
+ * run on every confirm path and call `releaseHeldIntake()`.
  */
 
 export const INTAKE_SETTING = 'intakeFormId'
@@ -39,4 +49,41 @@ export function intakeFields(form: FormRow) {
 
 export function publicIntakeForm(form: FormRow): PublicIntakeForm {
   return { name: form.name, fields: intakeFields(form).map(publicFormField) }
+}
+
+/** The answers to keep on the booking until it's confirmed. */
+export function holdIntake(form: FormRow, data: Record<string, unknown>, ip?: string | null, userId?: string | null): HeldIntake {
+  return { formId: form.id, data, ip: ip ?? null, userId: userId ?? null }
+}
+
+/**
+ * Saves a confirmed booking's held answers as a submission of their form, once: whoever
+ * clears the column (a conditional update) saves them, so two confirm paths can't both.
+ * (SQLite's RETURNING gives the value after the update, so the answers are read first.)
+ */
+export async function saveHeldIntake(event: H3Event, kind: 'rsvp' | 'appointment', siteId: string, id: string): Promise<void> {
+  const db = useDb(event)
+  const found = kind === 'rsvp'
+    ? await db.query.eventRsvps.findFirst({ where: and(eq(eventRsvps.id, id), eq(eventRsvps.siteId, siteId)), columns: { intake: true } })
+    : await db.query.appointments.findFirst({ where: and(eq(appointments.id, id), eq(appointments.siteId, siteId)), columns: { intake: true } })
+  const held = found?.intake
+  if (!held) return
+  const claimed = kind === 'rsvp'
+    ? await db.update(eventRsvps).set({ intake: null })
+        .where(and(eq(eventRsvps.id, id), eq(eventRsvps.siteId, siteId), isNotNull(eventRsvps.intake)))
+        .returning({ id: eventRsvps.id })
+    : await db.update(appointments).set({ intake: null })
+        .where(and(eq(appointments.id, id), eq(appointments.siteId, siteId), isNotNull(appointments.intake)))
+        .returning({ id: appointments.id })
+  if (!claimed.length) return
+  const form = await db.query.forms.findFirst({ where: and(eq(forms.id, held.formId), eq(forms.siteId, siteId)) })
+  if (!form) return
+  await saveFormSubmission(event, form, { id: ulid(), data: held.data, ip: held.ip ?? null, userId: held.userId ?? null })
+}
+
+/** Runs `saveHeldIntake()` after the response; never fails the booking. */
+export function releaseHeldIntake(event: H3Event, kind: 'rsvp' | 'appointment', siteId: string, id: string): void {
+  waitUntil(event, saveHeldIntake(event, kind, siteId, id).catch((err) => {
+    console.error('[booking-intake] Saving intake answers failed:', err)
+  }))
 }

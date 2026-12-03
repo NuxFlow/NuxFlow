@@ -10,7 +10,7 @@ import type { H3Event } from 'h3'
 import type * as SettingsModule from '../../server/utils/settings'
 import { and, eq } from 'drizzle-orm'
 import { addDays } from '@nuxflow/canvas/events'
-import { appointments, siteSettings } from '@nuxflow/db/schema'
+import { appointments, formSubmissions, forms, siteSettings } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedContentItem, seedContentType, seedRole, seedSetting, seedSite, seedUser } from '../helpers/seed'
@@ -74,6 +74,8 @@ const { sendAppointmentReminders } = await import('../../server/scheduled/appoin
 const { syncAppointmentBusyCalendars } = await import('../../server/scheduled/appointment-busy-sync')
 const { normalizeAppointmentSetting } = await import('../../server/utils/appointments')
 const { saveSetting } = await import('../../server/utils/settings')
+const { default: staffFeedRoute } = await import('../../server/routes/_nuxflow/appointments.ics')
+const { staffCalendarLink } = await import('../../server/utils/appointments')
 
 type Handler = (e: H3Event) => Promise<unknown>
 type Row = typeof appointments.$inferSelect
@@ -480,5 +482,48 @@ describe('the practitioner’s own calendar', () => {
   it('unlinks, freeing the times again', async () => {
     expect(await sync('')).toMatchObject({ busyCalendarUrl: null, importedBusyCount: 0 })
     expect(await timesOn('paid', 13)).toContain('10:00')
+  })
+})
+
+describe('intake answers and the staff feed', () => {
+  it('holds a waiver on the appointment until it is confirmed, then saves it once', async () => {
+    const formId = `form-${++seq}`
+    await db().insert(forms).values({
+      id: formId, siteId: SITE, name: 'Consent', slug: `consent-${seq}`, status: 'active',
+      fields: [{ id: 'c1', type: 'text', label: 'Sign', name: 'sign', required: true }] as never,
+    })
+    const type = await seedContentType(db(), SITE, { slug: `consult-type-${seq}`, name: 'Consults' })
+    await seedContentItem(db(), SITE, type, {
+      slug: 'consult',
+      title: 'Consult',
+      settings: { intakeFormId: formId },
+      content: { type: 'canvas', blocks: [{ id: 'c', type: 'canvas-appointment', props: { duration: 60, step: 60, noticeHours: 0, daysAhead: 30, serviceName: 'Consult' } }] },
+    })
+    const submissions = () => db().select().from(formSubmissions).where(eq(formSubmissions.formId, formId))
+
+    const answer = await (postRoute as Handler)(ev({ body: { action: 'book', path: 'consult', block: 'c', start: at(25, '15:00'), name: 'Vic', email: 'vic-consent@visitors.test', intake: { sign: 'Vic' } } })) as { status: string; id: string }
+    expect(answer.status).toBe('pending')
+    expect((await rowOf(answer.id)).intake).toMatchObject({ formId })
+    expect(await submissions()).toHaveLength(0)
+
+    await linkPost('confirm', answer.id)
+    await vi.waitFor(async () => expect(await submissions()).toHaveLength(1))
+    expect((await submissions())[0]!.data).toMatchObject({ sign: 'Vic', 'Booked by': 'Vic <vic-consent@visitors.test>' })
+    expect((await rowOf(answer.id)).intake).toBeNull()
+  })
+
+  it('makes a new staff feed link, and the old one stops working', async () => {
+    const adminId = await seedUser(db(), { email: `admin-${++seq}@appt.test` })
+    await seedRole(db(), adminId, SITE, 'admin')
+    const feed = (url: string) => (staffFeedRoute as Handler)(ev({ query: { token: new URL(url).searchParams.get('token')! } }))
+    const oldLink = await staffCalendarLink(ev(), SITE)
+    await expect(feed(oldLink)).resolves.toContain('BEGIN:VCALENDAR')
+
+    // Editors can't; admins can.
+    await expect((postRoute as Handler)(ev({ userId: editorId, body: { action: 'team-new-feed-link' } }))).rejects.toMatchObject({ statusCode: 403 })
+    const { calendarFeedUrl } = await (postRoute as Handler)(ev({ userId: adminId, body: { action: 'team-new-feed-link' } })) as { calendarFeedUrl: string }
+    expect(calendarFeedUrl).not.toBe(oldLink)
+    await expect(feed(calendarFeedUrl)).resolves.toContain('BEGIN:VCALENDAR')
+    await expect(feed(oldLink)).rejects.toMatchObject({ statusCode: 404 })
   })
 })
