@@ -51,6 +51,6 @@ watch(html, fillVideos)
 
 <template>
   <NuxBlocks v-if="canvas" :blocks="canvas.blocks" />
-  <!-- eslint-disable-next-line vue/no-v-html -->
+  <!-- eslint-disable-next-line vue/no-v-html -- renderTipTap() escapes text and allows only safe URLs -->
   <div v-else ref="prose" class="nux-content" v-html="html" />
 </template>

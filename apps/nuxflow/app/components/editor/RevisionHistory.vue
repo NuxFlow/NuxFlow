@@ -299,7 +299,7 @@ async function restore(revisionId: string, scope: 'full' | 'content' = 'full') {
               </li>
             </ul>
           </div>
-          <!-- eslint-disable-next-line vue/no-v-html -->
+          <!-- eslint-disable-next-line vue/no-v-html -- renderTipTap() escapes text and allows only safe URLs -->
           <div v-else class="prose prose-sm dark:prose-invert max-w-none" v-html="previewHtml" />
         </div>
 

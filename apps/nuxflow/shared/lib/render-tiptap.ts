@@ -8,7 +8,8 @@ import type { ImageAlign, ImageSize, TextAlignment } from './editor-helpers'
 import { escapeHtml } from './html-text'
 import { headingId, nodeText } from './post-outline'
 
-interface TipTapNode {
+/** A TipTap/ProseMirror JSON node, as stored in content. */
+export interface TipTapNode {
   type: string
   attrs?: Record<string, unknown>
   content?: TipTapNode[]

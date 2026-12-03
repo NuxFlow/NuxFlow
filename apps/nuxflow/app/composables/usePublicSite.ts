@@ -1,4 +1,4 @@
-import type { PublicSite } from '../../shared/lib/public-site-types'
+import type { PublicSite } from '#shared/lib/public-site-types'
 
 /**
  * Shared public-site fetch composable. Uses a single canonical key (`nuxflow-public-site`)

@@ -5,7 +5,6 @@ import type { PublicSite } from '#shared/lib/public-site-types'
 // whole, so free times are fetched here, in the browser. Reads and posts
 // /_nuxflow/appointments (not /api; see that route). The page's intake form, when it has one,
 // is answered here before the booking goes through — server/utils/booking-intake.ts.
-import FormFieldList from '~/components/forms/FormFieldList.vue'
 import type { PublicFormField, PublicIntakeForm } from '#shared/lib/form-types'
 import { hiddenFieldNames, isFilled } from '#shared/lib/form-logic'
 
@@ -275,7 +274,7 @@ async function submit() {
           <fieldset v-if="free.intake && shownIntakeFields.length" class="space-y-3 rounded-lg border border-current/15 p-3">
             <legend class="px-1 text-sm font-semibold">{{ free.intake.name }}</legend>
             <p class="text-xs opacity-70">Please fill this in before booking.</p>
-            <FormFieldList :fields="shownIntakeFields" :values="intakeValues" @update="(fieldName, value) => { intakeValues[fieldName] = value }" />
+            <FormsFormFieldList :fields="shownIntakeFields" :values="intakeValues" @update="(fieldName, value) => { intakeValues[fieldName] = value }" />
           </fieldset>
           <div class="absolute -left-[9999px] w-px h-px overflow-hidden" aria-hidden="true">
             <label :for="`${uid}-website`">Website</label>

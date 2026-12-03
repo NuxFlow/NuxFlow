@@ -5,7 +5,6 @@ import type { PublicSite } from '#shared/lib/public-site-types'
 // left is fetched here in the browser, and nothing about a visitor is in the cached HTML.
 // An event can ask for an intake form (a waiver, a health questionnaire), answered here
 // before the booking goes through — server/utils/booking-intake.ts.
-import FormFieldList from '~/components/forms/FormFieldList.vue'
 import type { PublicFormField, PublicIntakeForm } from '#shared/lib/form-types'
 import { hiddenFieldNames, isFilled } from '#shared/lib/form-logic'
 
@@ -205,7 +204,7 @@ async function submit() {
       <fieldset v-if="state.intake && shownIntakeFields.length" class="nuxflow-event-intake space-y-3 rounded-lg border border-gray-200 dark:border-gray-700 p-3">
         <legend class="px-1 text-sm font-semibold">{{ state.intake.name }}</legend>
         <p class="text-xs opacity-70">Please fill this in before booking.</p>
-        <FormFieldList :fields="shownIntakeFields" :values="intakeValues" @update="(fieldName, value) => { intakeValues[fieldName] = value }" />
+        <FormsFormFieldList :fields="shownIntakeFields" :values="intakeValues" @update="(fieldName, value) => { intakeValues[fieldName] = value }" />
       </fieldset>
       <div class="absolute -left-[9999px] w-px h-px overflow-hidden" aria-hidden="true">
         <label :for="`${uid}-website`">Website</label>
