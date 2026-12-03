@@ -1,4 +1,3 @@
-import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { and, asc, desc, eq, gt, gte, inArray, lt, ne, notInArray, or, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -17,7 +16,7 @@ import { notifySiteRole } from './notify'
 import { publicPathForItem } from './seo'
 import { requireSiteId } from './site-context'
 import { waitUntil } from './cf-env'
-import { hmacSha256Hex, constantTimeEqualHex } from './webhook-crypto'
+import { signLink, verifyLink } from './signed-links'
 import { getStripeProvider, resolveStripeProvider } from './payments/resolve'
 import { bookingAccessLink, bookingOrigin, bookingPaymentsReady, creditsLeft, holdingStillUsable, returnCredits, spendCredits } from './class-passes'
 import { refundPayment, withPendingOrder } from './orders'
@@ -82,19 +81,12 @@ export type RsvpStatus = RsvpRow['status']
 
 type LinkPurpose = 'confirm' | 'cancel' | 'pay' | 'ics'
 
-function linkSecret(): string {
-  const secret = useRuntimeConfig().betterAuthSecret as string | undefined
-  if (!secret) throw new Error('betterAuthSecret is not configured')
-  return secret
-}
-
 export function rsvpToken(purpose: LinkPurpose, siteId: string, id: string): Promise<string> {
-  return hmacSha256Hex(linkSecret(), `event-rsvp:${purpose}:${siteId}:${id}`)
+  return signLink('event-rsvp', purpose, siteId, id)
 }
 
 async function verifyRsvpToken(purpose: LinkPurpose, siteId: string, id: string, token: string): Promise<boolean> {
-  if (!/^[0-9a-f]{64}$/.test(token)) return false
-  return constantTimeEqualHex(await rsvpToken(purpose, siteId, id), token)
+  return verifyLink(token, 'event-rsvp', purpose, siteId, id)
 }
 
 async function rsvpLink(event: H3Event, purpose: Exclude<LinkPurpose, 'ics'>, siteId: string, id: string): Promise<string> {

@@ -1,4 +1,3 @@
-import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { and, asc, desc, eq, gt, gte, inArray, lt, ne, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -24,7 +23,7 @@ import { publicPathForItem } from './seo'
 import { requireSiteId } from './site-context'
 import { waitUntil } from './cf-env'
 import { queuePluginHook } from './plugin-hooks'
-import { hmacSha256Hex, constantTimeEqualHex } from './webhook-crypto'
+import { signLink, verifyLink } from './signed-links'
 import { getStripeProvider, resolveStripeProvider } from './payments/resolve'
 import { bookingOrigin, bookingPaymentsReady } from './class-passes'
 import { refundPayment, withPendingOrder } from './orders'
@@ -129,19 +128,12 @@ export function hoursFor(settings: AppointmentSettings, business: BusinessInfo |
 
 // ── Links ───────────────────────────────────────────────────────────────────
 
-function linkSecret(): string {
-  const secret = useRuntimeConfig().betterAuthSecret as string | undefined
-  if (!secret) throw new Error('betterAuthSecret is not configured')
-  return secret
-}
-
 export function appointmentToken(purpose: LinkPurpose, siteId: string, id: string): Promise<string> {
-  return hmacSha256Hex(linkSecret(), `appointment:${purpose}:${siteId}:${id}`)
+  return signLink('appointment', purpose, siteId, id)
 }
 
 export async function verifyAppointmentToken(purpose: LinkPurpose, siteId: string, id: string, token: string): Promise<boolean> {
-  if (!/^[0-9a-f]{64}$/.test(token)) return false
-  return constantTimeEqualHex(await appointmentToken(purpose, siteId, id), token)
+  return verifyLink(token, 'appointment', purpose, siteId, id)
 }
 
 async function appointmentLink(event: H3Event, purpose: 'confirm' | 'cancel', siteId: string, id: string): Promise<string> {
@@ -160,14 +152,17 @@ export async function appointmentIcsLink(event: H3Event, siteId: string, id: str
  */
 const STAFF_FEED_KEY = 'appointments.staff_feed_key'
 
-async function staffCalendarToken(event: H3Event, siteId: string): Promise<string> {
+async function staffCalendarParts(event: H3Event, siteId: string): Promise<string[]> {
   const key = await resolveStringSetting(event, STAFF_FEED_KEY)
-  return hmacSha256Hex(linkSecret(), key ? `appointments-staff-ics:${siteId}:${key}` : `appointments-staff-ics:${siteId}`)
+  return key ? ['appointments-staff-ics', siteId, key] : ['appointments-staff-ics', siteId]
+}
+
+async function staffCalendarToken(event: H3Event, siteId: string): Promise<string> {
+  return signLink(...await staffCalendarParts(event, siteId))
 }
 
 export async function verifyStaffCalendarToken(event: H3Event, siteId: string, token: string): Promise<boolean> {
-  if (!/^[0-9a-f]{64}$/.test(token)) return false
-  return constantTimeEqualHex(await staffCalendarToken(event, siteId), token)
+  return verifyLink(token, ...await staffCalendarParts(event, siteId))
 }
 
 export async function staffCalendarLink(event: H3Event, siteId: string): Promise<string> {

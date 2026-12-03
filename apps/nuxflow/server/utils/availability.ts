@@ -1,5 +1,4 @@
 import { getRequestURL } from 'h3'
-import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { and, asc, count, eq, gte, inArray, isNotNull, isNull, lt, lte, notInArray, or } from 'drizzle-orm'
 import type { BatchItem } from 'drizzle-orm/batch'
@@ -8,7 +7,7 @@ import { todayIn } from '@nuxflow/canvas/events'
 import { availabilityBlocks, availabilityFeeds, contentItems, sites } from '@nuxflow/db/schema'
 import { useDb } from './db'
 import { isSafeUrl, safeFetch } from './ssrf'
-import { hmacSha256Hex, constantTimeEqualHex } from './webhook-crypto'
+import { signLink, verifyLink } from './signed-links'
 import { findPublishedPage, parseLocalePath } from './public-page'
 import { checkContentAccess } from './content-access'
 import { notFound, validationError } from './response'
@@ -52,19 +51,12 @@ function todayUtc(): string {
   return new Date().toISOString().slice(0, 10)
 }
 
-function linkSecret(): string {
-  const secret = useRuntimeConfig().betterAuthSecret as string | undefined
-  if (!secret) throw new Error('betterAuthSecret is not configured')
-  return secret
-}
-
 export function availabilityExportToken(siteId: string, itemId: string): Promise<string> {
-  return hmacSha256Hex(linkSecret(), `availability-ics:${siteId}:${itemId}`)
+  return signLink('availability-ics', siteId, itemId)
 }
 
 export async function verifyAvailabilityExportToken(siteId: string, itemId: string, token: string): Promise<boolean> {
-  if (!/^[0-9a-f]{64}$/.test(token)) return false
-  return constantTimeEqualHex(await availabilityExportToken(siteId, itemId), token)
+  return verifyLink(token, 'availability-ics', siteId, itemId)
 }
 
 /** "webcal://…" (what some sites hand out) → https; null for anything that isn't a safe https URL. */

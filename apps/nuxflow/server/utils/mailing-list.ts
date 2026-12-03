@@ -1,5 +1,4 @@
 import { getRequestURL } from 'h3'
-import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { and, eq, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -8,7 +7,7 @@ import { useDb } from './db'
 import { resolveSetting, resolveStringSetting } from './settings'
 import { loadEmailConfig, sendEmailWithConfig, type EmailConfig } from './email'
 import { renderEmailTemplate } from './email-template'
-import { hmacSha256Hex, constantTimeEqualHex } from './webhook-crypto'
+import { signLink, verifyLink } from './signed-links'
 import { waitUntil } from './cf-env'
 import { queuePluginHook } from './plugin-hooks'
 import { parseSignupSettings, signupReward, type SignupReward, type SignupSettings } from '../../shared/lib/signup-prompt'
@@ -54,19 +53,12 @@ export function normalizeEmail(email: string): string {
 
 type LinkPurpose = 'confirm' | 'unsubscribe'
 
-function linkSecret(): string {
-  const secret = useRuntimeConfig().betterAuthSecret as string | undefined
-  if (!secret) throw new Error('betterAuthSecret is not configured')
-  return secret
-}
-
 export function subscriberToken(purpose: LinkPurpose, siteId: string, id: string): Promise<string> {
-  return hmacSha256Hex(linkSecret(), `mailing-list:${purpose}:${siteId}:${id}`)
+  return signLink('mailing-list', purpose, siteId, id)
 }
 
 export async function verifySubscriberToken(purpose: LinkPurpose, siteId: string, id: string, token: string): Promise<boolean> {
-  if (!/^[0-9a-f]{64}$/.test(token)) return false
-  return constantTimeEqualHex(await subscriberToken(purpose, siteId, id), token)
+  return verifyLink(token, 'mailing-list', purpose, siteId, id)
 }
 
 export async function subscriberLink(event: H3Event, purpose: LinkPurpose, siteId: string, id: string): Promise<string> {
