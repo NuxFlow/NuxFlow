@@ -56,6 +56,33 @@ export interface AppointmentSettings {
   /** Reminder emails (shared/lib/booking-reminders.ts): hours before, 0 = none. */
   reminderHours: number
   secondReminderHours: number
+  /** A thank-you email after each appointment (server/utils/appointments.ts, hourly). */
+  followUp: AppointmentFollowUp
+}
+
+export interface AppointmentFollowUp {
+  enabled: boolean
+  /** Hours after the appointment ends. */
+  hoursAfter: number
+  /** The owner's own words; empty = a short default thank-you. */
+  message: string
+  /** Where to leave a review (Google, Trustpilot…); empty = the email offers "Book again". */
+  reviewUrl: string
+}
+
+export const FOLLOW_UP_MAX_HOURS = 168
+export const FOLLOW_UP_MESSAGE_MAX = 1000
+
+/** A review link must be a plain https address, or it's dropped. */
+export function parseFollowUp(value: unknown): AppointmentFollowUp {
+  const v = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  const url = typeof v.reviewUrl === 'string' ? v.reviewUrl.trim() : ''
+  return {
+    enabled: v.enabled === true,
+    hoursAfter: clampInt(v.hoursAfter, 1, FOLLOW_UP_MAX_HOURS, 2),
+    message: typeof v.message === 'string' ? v.message.trim().slice(0, FOLLOW_UP_MESSAGE_MAX) : '',
+    reviewUrl: /^https:\/\/\S+$/i.test(url) && url.length <= 2048 ? url : '',
+  }
 }
 
 export interface AppointmentService {
@@ -134,6 +161,7 @@ export function parseAppointmentSettings(value: unknown): AppointmentSettings {
     blockedTimes,
     maxPerDay: clampInt(v.maxPerDay, 0, 50, 0),
     ...(({ first, second }) => ({ reminderHours: first, secondReminderHours: second }))(reminderTiming(v.reminderHours, v.secondReminderHours)),
+    followUp: parseFollowUp(v.followUp),
   }
 }
 

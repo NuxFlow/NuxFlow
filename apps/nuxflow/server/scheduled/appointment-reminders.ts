@@ -3,28 +3,38 @@ import { inArray } from 'drizzle-orm'
 import { sites } from '@nuxflow/db/schema'
 import { useDb } from '../utils/db'
 import { createSystemEvent } from '../utils/system-event'
-import { dueReminders, sendAppointmentReminder } from '../utils/appointments'
+import { dueFollowUps, dueReminders, sendAppointmentFollowUp, sendAppointmentReminder } from '../utils/appointments'
 import { IN_LIST_CHUNK } from '../utils/db-helpers'
 import { chunk } from '../../shared/lib/array'
 import type { ScheduledCloudflareContext } from './publish-scheduled'
 
-/** Hourly, across every site: reminders for one-to-one appointments, timed per site. */
+/**
+ * Hourly, across every site: reminders for one-to-one appointments, timed per site, and the
+ * thank-you afterwards where the site has it on.
+ */
 export async function sendAppointmentReminders(cloudflare?: ScheduledCloudflareContext) {
   const db = useDb()
-  const due = (await dueReminders(db)).slice(0, 75)
-  if (due.length === 0) return { reminded: 0 }
-  const siteIds = [...new Set(due.map(d => d.row.siteId))]
+  const [reminders, followUps] = await Promise.all([dueReminders(db), dueFollowUps(db)])
+  const due = reminders.slice(0, 75)
+  const thanks = followUps.slice(0, 75)
+  if (due.length === 0 && thanks.length === 0) return { reminded: 0, followedUp: 0 }
+  const siteIds = [...new Set([...due.map(d => d.row.siteId), ...thanks.map(r => r.siteId)])]
   const domainRows = (await Promise.all(chunk(siteIds, IN_LIST_CHUNK).map(ids =>
     db.query.sites.findMany({ where: inArray(sites.id, ids), columns: { id: true, domain: true } }),
   ))).flat()
   const domains = new Map(domainRows.map(s => [s.id, s.domain]))
+  const eventFor = (siteId: string) => {
+    const domain = domains.get(siteId)
+    if (!domain) return null
+    const event = createSystemEvent({ env: cloudflare?.env ?? getFallbackEnv(), ctx: cloudflare?.context, siteId, host: domain })
+    event.context.publicOrigin = `https://${domain}`
+    return event
+  }
 
   let reminded = 0
   for (const { row, kind } of due) {
-    const domain = domains.get(row.siteId)
-    if (!domain) continue
-    const event = createSystemEvent({ env: cloudflare?.env ?? getFallbackEnv(), ctx: cloudflare?.context, siteId: row.siteId, host: domain })
-    event.context.publicOrigin = `https://${domain}`
+    const event = eventFor(row.siteId)
+    if (!event) continue
     try {
       if (await sendAppointmentReminder(event, row, kind)) reminded++
     }
@@ -32,5 +42,16 @@ export async function sendAppointmentReminders(cloudflare?: ScheduledCloudflareC
       console.error(`[appointment-reminders] Reminder for ${row.id} failed:`, err)
     }
   }
-  return { reminded }
+  let followedUp = 0
+  for (const row of thanks) {
+    const event = eventFor(row.siteId)
+    if (!event) continue
+    try {
+      if (await sendAppointmentFollowUp(event, row)) followedUp++
+    }
+    catch (err) {
+      console.error(`[appointment-reminders] Follow-up for ${row.id} failed:`, err)
+    }
+  }
+  return { reminded, followedUp }
 }
