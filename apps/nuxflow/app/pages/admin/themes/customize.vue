@@ -71,22 +71,7 @@ async function resetDefaults() {
   Object.assign(values, { ...CUSTOMIZER_DEFAULTS })
 }
 
-function onBeforeUnload(e: BeforeUnloadEvent) {
-  if (!hasChanges.value) return
-  e.preventDefault()
-  e.returnValue = ''
-}
-onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
-onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
-onBeforeRouteLeave(async () => {
-  if (!hasChanges.value) return true
-  return await confirm({
-    title: 'Leave with unsaved changes?',
-    description: 'Your unpublished customizer changes will be lost.',
-    confirmLabel: 'Leave',
-    color: 'warning',
-  })
-})
+useUnsavedChangesGuard(() => hasChanges.value, { description: 'Your unpublished customizer changes will be lost.' })
 
 // ── Save ──────────────────────────────────────────────────────────────────────
 

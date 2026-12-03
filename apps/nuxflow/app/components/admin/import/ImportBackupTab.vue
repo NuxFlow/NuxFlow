@@ -98,12 +98,7 @@ async function downloadBackup() {
     // The zip is streamed; a failure partway through rejects here rather than saving a
     // truncated file.
     const blob = await res.blob()
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `nuxflow-backup-${new Date().toISOString().slice(0, 10)}.zip`
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadBlob(`nuxflow-backup-${new Date().toISOString().slice(0, 10)}.zip`, blob)
   } catch (err) {
     toast.add({
       title: 'Backup failed',

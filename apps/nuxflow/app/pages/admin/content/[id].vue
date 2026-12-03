@@ -7,7 +7,7 @@ import { eventDay, floatingDate, todayIn, utcToZoned, zonedToUtc, type EventRecu
 import { renderTipTap } from '#shared/lib/render-tiptap'
 import { contentSlugShapeProblem, normalizeContentSlug, slugify } from '#shared/lib/slug'
 import { ulid } from 'ulid'
-import type { ProductForm, ProductFormVariant } from '~/components/editor/EditorProductSettingsPanel.vue'
+import type { ProductForm, ProductFormVariant } from '~/types/admin-forms'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
 const route = useRoute()
@@ -287,22 +287,27 @@ function isEmptyBody(content: unknown): boolean {
 // Switching editors starts the other kind of body empty (the two formats don't convert), so
 // ask first when there's something to lose. The empty body is never autosaved over the
 // stored one either (see the autosave watch); only an explicit Save writes it.
-function confirmModeSwitch(target: string): boolean {
+async function confirmModeSwitch(target: string): Promise<boolean> {
   if (isEmptyBody(form.content)) return true
-  return window.confirm(`Switch to the ${target} editor? It starts with an empty page: what you have now isn't converted. You can switch back to it until you leave this page, and the empty page isn't saved unless you press Save.`)
+  return await useConfirm().confirm({
+    title: `Switch to the ${target} editor?`,
+    description: "It starts with an empty page: what you have now isn't converted. You can switch back to it until you leave this page, and the empty page isn't saved unless you press Save.",
+    confirmLabel: 'Switch',
+    color: 'warning',
+  })
 }
 
-function switchToCanvas() {
+async function switchToCanvas() {
   if (editorMode.value === 'canvas') return
-  if (!modeBackup.canvas && !confirmModeSwitch('Canvas')) return
+  if (!modeBackup.canvas && !await confirmModeSwitch('Canvas')) return
   clearTimeout(autoSaveTimer)
   modeBackup.tiptap = form.content
   form.content = modeBackup.canvas ?? { ...EMPTY_CANVAS }
 }
 
-function switchToTipTap() {
+async function switchToTipTap() {
   if (editorMode.value === 'tiptap') return
-  if (!modeBackup.tiptap && !confirmModeSwitch('text')) return
+  if (!modeBackup.tiptap && !await confirmModeSwitch('text')) return
   clearTimeout(autoSaveTimer)
   modeBackup.canvas = form.content
   form.content = modeBackup.tiptap ?? { ...EMPTY_DOC }
@@ -415,14 +420,7 @@ watch(form, () => {
   autoSaveTimer = setTimeout(() => save(undefined, { autosave: true }), 10_000)
 })
 
-function onBeforeUnload(e: BeforeUnloadEvent) {
-  if (!dirty.value) return
-  e.preventDefault()
-  e.returnValue = ''
-}
-onBeforeRouteLeave(() => {
-  if (dirty.value && !window.confirm('You have unsaved changes. Leave this page anyway?')) return false
-})
+useUnsavedChangesGuard(() => dirty.value)
 // Ctrl/Cmd+S saves (the Canvas frame re-emits its keydowns on this window).
 function onSaveShortcut(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -431,7 +429,6 @@ function onSaveShortcut(e: KeyboardEvent) {
   }
 }
 onMounted(() => {
-  window.addEventListener('beforeunload', onBeforeUnload)
   window.addEventListener('keydown', onSaveShortcut)
 })
 
@@ -647,7 +644,6 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearTimeout(autoSaveTimer)
-  window.removeEventListener('beforeunload', onBeforeUnload)
   window.removeEventListener('keydown', onSaveShortcut)
   narrowQuery?.removeEventListener('change', onNarrowChange)
 })

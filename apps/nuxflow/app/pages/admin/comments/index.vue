@@ -31,18 +31,16 @@ const pageCount = computed(() => Math.max(1, Math.ceil((data.value.total || 0) /
 
 const { run, isRunning, loading: anyBusy } = useAdminAction()
 const { confirm } = useConfirm()
-const toast = useToast()
-const access = useAdminAccessState()
-const canManageSettings = computed(() => access.value?.role === 'admin' || access.value?.role === 'super_admin' || Boolean(access.value?.isSuperAdmin))
+const { can } = useSiteRole()
+const canManageSettings = computed(() => can('admin'))
 
 // Site-wide comment settings (saved via PATCH /api/v1/settings, admin-only).
 const commentsEnabled = ref(true)
 const autoCloseDays = ref(0)
 const settingsLoaded = ref(false)
-const savingSettings = ref(false)
 
 async function loadCommentSettings() {
-  if (!canManageSettings.value) return
+  if (!canManageSettings.value || settingsLoaded.value) return
   try {
     const res = await $fetch<{ settings?: Record<string, unknown> }>('/api/v1/settings')
     const s = res.settings ?? {}
@@ -55,28 +53,21 @@ async function loadCommentSettings() {
   }
 }
 
-onMounted(() => { void loadCommentSettings() })
+// The role may still be loading on a direct visit: load the settings once it's known.
+onMounted(() => watch(canManageSettings, () => { void loadCommentSettings() }, { immediate: true }))
 
 async function saveCommentSettings() {
-  savingSettings.value = true
-  try {
-    const days = Math.max(0, Math.min(3650, Math.floor(Number(autoCloseDays.value) || 0)))
-    autoCloseDays.value = days
-    await $fetch('/api/v1/settings', {
-      method: 'PATCH',
-      body: {
-        settings: {
-          'comments.enabled': commentsEnabled.value,
-          'comments.auto_close_days': days,
-        },
+  const days = Math.max(0, Math.min(3650, Math.floor(Number(autoCloseDays.value) || 0)))
+  autoCloseDays.value = days
+  await run(() => $fetch<unknown>('/api/v1/settings', {
+    method: 'PATCH',
+    body: {
+      settings: {
+        'comments.enabled': commentsEnabled.value,
+        'comments.auto_close_days': days,
       },
-    })
-    toast.add({ title: 'Comment settings saved', color: 'success' })
-  } catch (e: unknown) {
-    toast.add({ title: "Couldn't save comment settings", description: getErrorMessage(e, 'Please try again'), color: 'error' })
-  } finally {
-    savingSettings.value = false
-  }
+    },
+  }), { key: 'settings', successTitle: 'Comment settings saved', errorTitle: "Couldn't save comment settings" })
 }
 
 async function setStatus(id: string, status: AdminComment['status']) {
@@ -147,7 +138,7 @@ const statusColors: Record<string, UColor> = {
             </UFormField>
           </div>
         </div>
-        <UButton size="sm" :loading="savingSettings" @click="saveCommentSettings">Save settings</UButton>
+        <UButton size="sm" :loading="isRunning('settings')" @click="saveCommentSettings">Save settings</UButton>
       </div>
     </UCard>
 

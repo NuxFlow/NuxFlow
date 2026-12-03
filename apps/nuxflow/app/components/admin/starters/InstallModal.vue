@@ -124,12 +124,7 @@ async function downloadBackup() {
       throw new Error(body?.message || 'The backup could not be created.')
     }
     const blob = await res.blob()
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `nuxflow-backup-${new Date().toISOString().slice(0, 10)}.zip`
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadBlob(`nuxflow-backup-${new Date().toISOString().slice(0, 10)}.zip`, blob)
   } catch (err) {
     toast.add({ title: "Couldn't download a backup", description: getErrorMessage(err, 'Try again from Import & backup.'), color: 'error' })
   } finally {

@@ -1,15 +1,8 @@
 <script setup lang="ts">
 import type { ExifData, MediaItem } from '#shared/lib/media-types'
+import type { MediaDetailForm } from '~/types/admin-forms'
 // File-detail modal (preview + focal-point + rotate/crop + replace/download + EXIF +
 // editable filename/alt/caption/folder) extracted from media/index.vue.
-export interface MediaDetailForm {
-  originalName: string
-  altText: string
-  caption: string
-  folderId: string | null
-  focalX: number | null
-  focalY: number | null
-}
 
 const open = defineModel<boolean>('open', { required: true })
 const form = defineModel<MediaDetailForm>('form', { required: true })
