@@ -8,7 +8,7 @@ import { requirePlanFeature } from '../../utils/hosting-plans'
 import { rateLimit } from '../../utils/rate-limit'
 import { verifyTurnstile } from '../../utils/turnstile'
 import { getClientIp } from '../../utils/client-ip'
-import { bookAppointment, bookAppointmentByTeam, cancelAppointmentByLink, cancelAppointmentByTeam, confirmAppointment, confirmAppointmentByTeam, eraseAppointmentByTeam, resolveService, rotateStaffCalendarLink } from '../../utils/appointments'
+import { bookAppointment, bookAppointmentByTeam, cancelAppointmentByLink, cancelAppointmentByTeam, confirmAppointment, confirmAppointmentByTeam, declineAppointmentByTeam, eraseAppointmentByTeam, resolveService, rotateStaffCalendarLink } from '../../utils/appointments'
 import { syncBusyCalendarFromAdmin } from '../../utils/appointment-busy-calendar'
 import { getIntakeForm, holdIntake, intakeFields } from '../../utils/booking-intake'
 import { checkFormAnswers } from '../../utils/form-submission'
@@ -41,7 +41,9 @@ const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('cancel'), ...link }),
   z.object({ action: z.literal('team-cancel'), id: z.string().max(40) }),
   z.object({ action: z.literal('team-erase'), id: z.string().max(40) }),
+  // Also approves a request (a service with "Approve each booking yourself").
   z.object({ action: z.literal('team-confirm'), id: z.string().max(40) }),
+  z.object({ action: z.literal('team-decline'), id: z.string().max(40), message: z.string().trim().max(1000).optional() }),
   z.object({
     action: z.literal('team-book'),
     serviceName: z.string().trim().min(1, 'Please enter a service name').max(120),
@@ -107,6 +109,13 @@ export default defineEventHandler(async (event) => {
     const { userId } = await requireRole(event, 'editor')
     const result = await confirmAppointmentByTeam(event, body.id)
     await writeAuditLog(event, userId, { action: 'update', resource: 'appointments', resourceId: body.id, after: { status: result.status } })
+    return result
+  }
+
+  if (body.action === 'team-decline') {
+    const { userId } = await requireRole(event, 'editor')
+    const result = await declineAppointmentByTeam(event, body.id, body.message ?? '')
+    await writeAuditLog(event, userId, { action: 'update', resource: 'appointments', resourceId: body.id, after: { status: 'cancelled', declined: true, refunded: result.refunded } })
     return result
   }
 

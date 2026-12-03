@@ -114,6 +114,12 @@ export interface AppointmentService {
    * and add their time to the booking emails.
    */
   visitorTime: boolean
+  /**
+   * The business approves each booking (the block's "Approve each booking yourself"): once
+   * the visitor has confirmed their address or paid, it's a request that keeps the time until
+   * the team approves or declines it.
+   */
+  approval: boolean
 }
 
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
@@ -190,6 +196,7 @@ export function parseService(props: Record<string, unknown> | null | undefined, 
     location: typeof p.location === 'string' ? p.location.trim().slice(0, 200) : '',
     joinLink: safeJoinLink(p.joinLink),
     visitorTime: p.visitorTime === true || p.visitorTime === 'true',
+    approval: p.approval === true || p.approval === 'true',
   }
 }
 

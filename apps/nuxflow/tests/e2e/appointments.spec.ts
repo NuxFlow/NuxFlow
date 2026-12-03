@@ -57,6 +57,31 @@ test('a visitor books a free time, and it is kept for them', async ({ page }) =>
   expect(bookedDay!.times.map(t => t.time)).not.toContain(chosen)
 })
 
+test('a service the owner approves takes requests, not bookings', async ({ page }) => {
+  const admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: ADMIN_STORAGE_STATE_PATH })
+  const requestSlug = `${slug}-request`
+  const res = await admin.post('/api/v1/content', {
+    data: {
+      title: 'Book a shoot', slug: requestSlug, typeSlug: 'page', status: 'published',
+      content: { type: 'canvas', blocks: [{ id: 'appt', type: 'canvas-appointment', props: { title: 'Book a shoot', serviceName: 'Portrait shoot', duration: 60, step: 60, noticeHours: 0, daysAhead: 14, approval: true } }] },
+    },
+  })
+  expect(res.ok(), await res.text()).toBe(true)
+  await admin.dispose()
+
+  await gotoHydrated(page, `/${requestSlug}`)
+  const block = page.locator('.canvas-appointment')
+  await expect(block.locator('.canvas-appointment-approval')).toContainText('Bookings are requests', { timeout: 15_000 })
+  // The intro chat above holds the first time of the shared diary, so take the last one.
+  const time = block.locator('.canvas-appointment-time').last()
+  const chosen = (await time.textContent())!.trim()
+  await time.click()
+  await block.getByLabel('Your name').fill(`Rae ${Date.now().toString(36)}`)
+  await block.getByLabel('Email').fill('rae@example.com')
+  await block.getByRole('button', { name: `Request ${chosen}` }).click()
+  await expect(block.getByRole('status')).toContainText('send your request')
+})
+
 test.describe('as the owner', () => {
   test.use({ storageState: ADMIN_STORAGE_STATE_PATH })
 

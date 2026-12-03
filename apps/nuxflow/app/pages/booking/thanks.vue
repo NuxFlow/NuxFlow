@@ -17,6 +17,8 @@ const isPass = computed(() => route.query.type === 'pass')
         ? 'Your payment went through. We\'re adding the pass to your email address and will email you how to use it.'
         : route.query.type === 'appointment'
           ? 'Your payment went through. We\'re confirming your appointment and will email you the details.'
+          : route.query.type === 'appointment-request'
+            ? 'Your payment went through and your request has been sent. We\'ll email you once it\'s accepted; if it can\'t be, you\'ll be refunded in full.'
           : 'Your payment went through. We\'re confirming your place and will email you the details.' }}
     </p>
     <p class="text-sm opacity-70">If nothing arrives within a few minutes, check your spam folder.</p>

@@ -65,6 +65,12 @@ export type { AppointmentLinkResult, BookingAnswer, PublicService }
  *
  * The service is the block's props on the published page, read again at booking — a visitor
  * can't send their own price — and copied onto the row.
+ *
+ * Request mode (the service's `approval`, copied to `needs_approval`): once the visitor has
+ * confirmed their address or paid, the row is `requested` instead of `confirmed`. It keeps
+ * the time like a booking until the team approves it (→ `confirmed`, the usual booked email
+ * and hooks) or declines it (→ `cancelled`, refunded in full). A request nobody answered by
+ * the time it starts is cancelled and refunded by the hourly sweep (`expireAppointmentRequest()`).
  */
 
 export const APPOINTMENT_SETTINGS_KEY = 'appointments.settings'
@@ -232,9 +238,9 @@ export async function resolveService(event: H3Event, path: string, blockId: stri
 
 // ── The diary ───────────────────────────────────────────────────────────────
 
-/** Rows that take up time: booked, or kept for someone whose time isn't up. */
+/** Rows that take up time: booked or waiting for approval, or kept for someone whose time isn't up. */
 function isLive(now: string): SQL {
-  return sql`(${appointments.status} = 'confirmed' or (${appointments.status} in ('pending', 'held') and ${appointments.holdExpiresAt} > ${now}))`
+  return sql`(${appointments.status} in ('confirmed', 'requested') or (${appointments.status} in ('pending', 'held') and ${appointments.holdExpiresAt} > ${now}))`
 }
 
 async function busyBetween(db: Db, siteId: string, from: string, to: string, now: string): Promise<Busy[]> {
@@ -285,6 +291,7 @@ export async function listFreeTimes(event: H3Event, ctx: ServiceContext, from?: 
     canPayByCard: ctx.service.price ? await bookingPaymentsReady(event) : false,
     location: ctx.service.location,
     visitorTime: ctx.service.visitorTime,
+    approval: ctx.service.approval,
   }
   return {
     service,
@@ -325,7 +332,7 @@ async function siteDayCap(event: H3Event, row: Pick<AppointmentRow, 'siteId' | '
  * a `cap`, if that day already has `cap.max` live appointments. The team's own bookings pass
  * no cap: the limit is for online bookings.
  */
-async function claim(db: Db, siteId: string, id: string, from: AppointmentRow['status'][], to: 'pending' | 'held' | 'confirmed', holdMs: number | null, cap: DayCap | null = null): Promise<boolean> {
+async function claim(db: Db, siteId: string, id: string, from: AppointmentRow['status'][], to: 'pending' | 'held' | 'requested' | 'confirmed', holdMs: number | null, cap: DayCap | null = null): Promise<boolean> {
   const nowDate = new Date()
   const now = nowDate.toISOString()
   const dayFull = cap
@@ -335,7 +342,7 @@ async function claim(db: Db, siteId: string, id: string, from: AppointmentRow['s
           and same_day.id <> appointments.id
           and same_day.starts_at >= ${cap.from}
           and same_day.starts_at < ${cap.to}
-          and (same_day.status = 'confirmed' or (same_day.status in ('pending', 'held') and same_day.hold_expires_at > ${now}))
+          and (same_day.status in ('confirmed', 'requested') or (same_day.status in ('pending', 'held') and same_day.hold_expires_at > ${now}))
       ) >= ${cap.max}`
     : null
   const other = sql`exists (
@@ -344,7 +351,7 @@ async function claim(db: Db, siteId: string, id: string, from: AppointmentRow['s
       and taken.id <> appointments.id
       and taken.starts_at < appointments.blocked_until
       and taken.blocked_until > appointments.starts_at
-      and (taken.status = 'confirmed' or (taken.status in ('pending', 'held') and taken.hold_expires_at > ${now}))
+      and (taken.status in ('confirmed', 'requested') or (taken.status in ('pending', 'held') and taken.hold_expires_at > ${now}))
   )`
   const [row] = await db.update(appointments)
     .set({
@@ -363,14 +370,15 @@ async function canEmail(event: H3Event): Promise<boolean> {
   return Boolean(emailProvider) && emailProvider !== 'console'
 }
 
-function notifyTeam(event: H3Event, title: string, body: string): void {
+function notifyTeam(event: H3Event, title: string, body: string, type: 'appointment.booked' | 'appointment.requested' = 'appointment.booked'): void {
   waitUntil(event, notifySiteRole(event, {
     siteId: requireSiteId(event),
     minRole: 'editor',
-    type: 'appointment.booked',
+    type,
     title,
     body,
     pushUrl: '/admin/appointments',
+    ...(type === 'appointment.requested' ? { actionLabel: 'Approve or decline' } : {}),
   }).catch((err) => {
     console.error('[appointments] Team notification failed:', err)
   }))
@@ -391,6 +399,19 @@ function announceAppointment(event: H3Event, row: Pick<AppointmentRow, 'id' | 's
     name: row.name,
     email: row.email,
   })
+}
+
+/** What a confirmed address or payment makes a row: a request when the business approves bookings. */
+function liveStatus(row: Pick<AppointmentRow, 'needsApproval'>): 'requested' | 'confirmed' {
+  return row.needsApproval ? 'requested' : 'confirmed'
+}
+
+/** A new request: the visitor is told it's with the business, the team is asked to answer it. */
+async function announceRequest(event: H3Event, row: AppointmentRow, place?: EmailPlace): Promise<void> {
+  const where = place ?? await placeFor(event, row)
+  if (row.email) await sendAppointmentEmail(event, row, 'requested', where).catch(err => console.error('[appointments] Request email failed:', err))
+  const paid = row.paymentStatus === 'paid' ? ' They have paid; declining refunds them.' : ''
+  notifyTeam(event, `Appointment request: ${row.serviceName}`, `${row.name} asked for ${whenText(row, where.timeZone, where.locale)}. Approve or decline it in Appointments.${paid}`, 'appointment.requested')
 }
 
 export interface BookingInput {
@@ -448,11 +469,12 @@ export async function bookAppointment(event: H3Event, ctx: ServiceContext, input
     price: service.price,
     currency: paid ? service.currency : null,
     cancelHours: service.cancelHours,
+    needsApproval: service.approval,
     intake: input.intake ?? null,
     visitorTimeZone: service.visitorTime && input.timeZone && isValidTimeZone(input.timeZone) && input.timeZone !== ctx.timeZone ? input.timeZone : null,
   })
 
-  const target = paid ? 'held' : withEmail ? 'pending' : 'confirmed'
+  const target = paid ? 'held' : withEmail ? 'pending' : service.approval ? 'requested' : 'confirmed'
   const holdMs = paid ? CHECKOUT_HOLD_MS : withEmail ? CONFIRM_HOLD_MS : null
   if (!(await claim(db, siteId, id, ['draft'], target, holdMs, dayCapFor(settings, slot!.start, ctx.timeZone)))) {
     await db.delete(appointments).where(and(eq(appointments.id, id), eq(appointments.siteId, siteId)))
@@ -472,6 +494,10 @@ export async function bookAppointment(event: H3Event, ctx: ServiceContext, input
     }
   }
 
+  if (!withEmail && row.status === 'requested') {
+    await announceRequest(event, row, { timeZone: ctx.timeZone, locale: ctx.locale, slug: ctx.page.slug, location: ctx.service.location, joinLink: ctx.service.joinLink })
+    return { status: 'requested', id }
+  }
   if (!withEmail) {
     notifyTeam(event, `New appointment: ${service.name}`, `${name}, ${when}.`)
     announceAppointment(event, row, 'booking.created')
@@ -510,7 +536,7 @@ async function openCheckout(event: H3Event, ctx: ServiceContext, row: Appointmen
   const session = await withPendingOrder(event, order, ({ id: orderId }) => stripe.createPaymentCheckout({
     customerEmail: row.email,
     item: { name: row.serviceName, description: when, amount: row.price ?? 0, currency, quantity: 1 },
-    successUrl: `${origin}/booking/thanks?type=appointment`,
+    successUrl: `${origin}/booking/thanks?type=${row.needsApproval ? 'appointment-request' : 'appointment'}`,
     cancelUrl: `${origin}${publicPathForItem({ slug: ctx.page.slug }, ctx.locale)}`,
     metadata: { nuxflowKind: 'appointment', siteId: ctx.siteId, appointmentId: row.id, orderId },
     expiresInMinutes: CHECKOUT_MINUTES,
@@ -524,7 +550,7 @@ async function openCheckout(event: H3Event, ctx: ServiceContext, row: Appointmen
 
 // ── Emails ──────────────────────────────────────────────────────────────────
 
-type AppointmentEmail = 'confirm' | 'booked' | 'cancelled' | 'cancelled_by_you' | 'reminder' | 'no_slot_refunded' | 'follow_up'
+type AppointmentEmail = 'confirm' | 'requested' | 'booked' | 'declined' | 'request_expired' | 'cancelled' | 'cancelled_by_you' | 'reminder' | 'no_slot_refunded' | 'follow_up'
 
 interface EmailPlace {
   timeZone: string
@@ -552,7 +578,7 @@ export async function placeFor(event: H3Event, row: Pick<AppointmentRow, 'siteId
   }
 }
 
-async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, kind: AppointmentEmail, place?: EmailPlace, refunded = false, followUp?: AppointmentFollowUp): Promise<void> {
+async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, kind: AppointmentEmail, place?: EmailPlace, refunded = false, followUp?: AppointmentFollowUp, message = ''): Promise<void> {
   const where = place ?? await placeFor(event, row)
   const siteId = row.siteId
   // An online service booked from another time zone: their own time too, so nobody does sums.
@@ -562,12 +588,13 @@ async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, kind: A
   const pageUrl = where.slug ? `${origin}${publicPathForItem({ slug: where.slug }, where.locale)}` : origin
   const view = { label: 'View the details', url: pageUrl }
   const booked = kind === 'booked' || kind === 'reminder'
-  const cancelUrl = booked ? await appointmentLink(event, 'cancel', siteId, row.id) : ''
+  const cancelUrl = booked || kind === 'requested' ? await appointmentLink(event, 'cancel', siteId, row.id) : ''
   const icsUrl = booked ? await appointmentIcsLink(event, siteId, row.id) : ''
   const policy = row.paymentStatus === 'paid'
     ? row.cancelHours ? ` Cancel at least ${row.cancelHours % 24 === 0 ? `${row.cancelHours / 24} ${row.cancelHours === 24 ? 'day' : 'days'}` : `${row.cancelHours} hours`} before for a refund.` : ' Cancel any time before it starts for a refund.'
     : ''
   const refundLine = refunded ? ' Your payment has been refunded; it can take a few days to reach your account.' : ''
+  const paidLine = row.paymentStatus === 'paid' ? ' If we can\'t do it, your payment will be refunded in full.' : ''
 
   const emails: Record<AppointmentEmail, { subject: string; heading: string; body: string; action: { label: string; url: string }; footnote?: string }> = {
     confirm: {
@@ -576,6 +603,25 @@ async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, kind: A
       body: `Someone (hopefully you) asked to book ${row.serviceName}. One more click and it's done. We're keeping the time for you for the next 15 minutes.`,
       action: { label: 'Yes, confirm my appointment', url: await appointmentLink(event, 'confirm', siteId, row.id) },
       footnote: 'If you didn\'t ask for this, ignore this email and nothing will happen.',
+    },
+    requested: {
+      subject: `Request received: ${row.serviceName}`,
+      heading: 'We\'ve got your request',
+      body: `Thank you for asking to book ${row.serviceName}. We'll check it and email you as soon as it's confirmed. The time is kept for you meanwhile.${paidLine}`,
+      action: view,
+      footnote: `Changed your mind? Withdraw your request here: ${cancelUrl}`,
+    },
+    declined: {
+      subject: `Not available: ${row.serviceName}`,
+      heading: 'Sorry, we can\'t do that time',
+      body: `We're sorry, we can't accept your request for ${row.serviceName}.${refundLine} Please choose another time, or get in touch.`,
+      action: { label: 'Choose another time', url: pageUrl },
+    },
+    request_expired: {
+      subject: `Not confirmed: ${row.serviceName}`,
+      heading: 'We couldn\'t confirm your request',
+      body: `We're sorry, your request for ${row.serviceName} wasn't confirmed in time, so it has been cancelled.${refundLine} Please choose another time, or get in touch.`,
+      action: { label: 'Choose another time', url: pageUrl },
     },
     booked: {
       subject: `Booked: ${row.serviceName}`,
@@ -598,9 +644,11 @@ async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, kind: A
       action: view,
     },
     cancelled_by_you: {
-      subject: `Cancelled: ${row.serviceName}`,
-      heading: 'Your appointment is cancelled',
-      body: `As you asked, your appointment for ${row.serviceName} has been cancelled.${refundLine}`,
+      subject: row.status === 'requested' ? `Request withdrawn: ${row.serviceName}` : `Cancelled: ${row.serviceName}`,
+      heading: row.status === 'requested' ? 'Your request is withdrawn' : 'Your appointment is cancelled',
+      body: row.status === 'requested'
+        ? `As you asked, your request for ${row.serviceName} has been withdrawn.${refundLine}`
+        : `As you asked, your appointment for ${row.serviceName} has been cancelled.${refundLine}`,
       action: view,
     },
     follow_up: {
@@ -628,6 +676,8 @@ async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, kind: A
       // A thank-you is about what's done: no time or place to repeat.
       paragraphs: kind === 'follow_up' ? email.body.split(/\n{2,}/).map(p => p.trim()).filter(Boolean) : [
         email.body,
+        // The business's own words when declining, kept apart from ours.
+        ...(message ? [`Their message: ${message}`] : []),
         when,
         ...(where.location && kind !== 'no_slot_refunded' ? [`Where: ${where.location}`] : []),
         // Only once the time is theirs: a link sent with the confirm email could be passed on.
@@ -648,8 +698,10 @@ async function rowFromLink(event: H3Event, purpose: LinkPurpose, id: string, tok
 }
 
 /** What a visitor cancelling now would get back. The organiser cancelling always refunds. */
-export function appointmentCancelTerms(row: Pick<AppointmentRow, 'paymentStatus' | 'startsAt' | 'cancelHours'>, now: Date = new Date()): { refund: boolean; tooLate: boolean } {
+export function appointmentCancelTerms(row: Pick<AppointmentRow, 'paymentStatus' | 'startsAt' | 'cancelHours' | 'status'>, now: Date = new Date()): { refund: boolean; tooLate: boolean } {
   if (row.paymentStatus !== 'paid') return { refund: false, tooLate: false }
+  // Withdrawing a request the business hasn't accepted yet: nothing was agreed, so all of it back.
+  if (row.status === 'requested') return { refund: true, tooLate: false }
   const deadline = Date.parse(row.startsAt) - row.cancelHours * 3_600_000
   const inTime = now.getTime() < deadline
   return { refund: inTime, tooLate: !inTime }
@@ -683,9 +735,15 @@ export async function confirmAppointment(event: H3Event, id: string, token: stri
   if (Date.parse(row.startsAt) <= Date.now()) return result(event, row, 'taken')
   const db = useDb(event)
   // Even past its hour the time is theirs if nobody else has taken it since.
-  if (!(await claim(db, row.siteId, row.id, ['pending'], 'confirmed', null, await siteDayCap(event, row)))) {
+  const target = liveStatus(row)
+  if (!(await claim(db, row.siteId, row.id, ['pending'], target, null, await siteDayCap(event, row)))) {
     await cancelRow(db, row.siteId, row.id)
     return result(event, row, 'taken')
+  }
+  if (target === 'requested') {
+    const requested = { ...row, status: 'requested' as const }
+    await announceRequest(event, requested)
+    return result(event, requested, 'requested')
   }
   const fresh = { ...row, status: 'confirmed' as const }
   const place = await placeFor(event, fresh)
@@ -705,7 +763,7 @@ export async function cancelAppointmentByLink(event: H3Event, id: string, token:
   const refunded = await cancelWithRefund(event, row, refund, 'Cancelled by the customer')
   await sendAppointmentEmail(event, row, 'cancelled_by_you', undefined, refunded).catch(err => console.error('[appointments] Cancel email failed:', err))
   const place = await placeFor(event, row)
-  notifyTeam(event, `Appointment cancelled: ${row.serviceName}`, `${row.name} cancelled ${whenText(row, place.timeZone, place.locale)}.`)
+  notifyTeam(event, row.status === 'requested' ? `Appointment request withdrawn: ${row.serviceName}` : `Appointment cancelled: ${row.serviceName}`, `${row.name} ${row.status === 'requested' ? 'withdrew their request for' : 'cancelled'} ${whenText(row, place.timeZone, place.locale)}.`)
   return result(event, { ...row, status: 'cancelled' }, 'cancelled', { refund: refunded })
 }
 
@@ -807,16 +865,20 @@ export async function eraseAppointmentByTeam(event: H3Event, id: string): Promis
   await db.delete(appointments).where(and(eq(appointments.id, id), eq(appointments.siteId, siteId)))
 }
 
-/** Staff confirms a pending booking on the customer's behalf (e.g. they called instead of clicking the link). */
+/**
+ * Staff confirms a pending booking on the customer's behalf (they called instead of clicking
+ * the link), or approves a request.
+ */
 export async function confirmAppointmentByTeam(event: H3Event, id: string): Promise<{ status: AppointmentRow['status'] }> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const row = await db.query.appointments.findFirst({ where: and(eq(appointments.id, id), eq(appointments.siteId, siteId)) })
   if (!row) throw notFound('This appointment was not found.')
   if (row.status === 'confirmed') return { status: 'confirmed' }
-  if (row.status !== 'pending') throw httpError({ status: 409, message: 'Only pending appointments can be confirmed.' })
+  if (row.status !== 'pending' && row.status !== 'requested') throw httpError({ status: 409, message: 'Only appointments waiting for confirmation or approval can be confirmed.' })
+  if (Date.parse(row.startsAt) <= Date.now()) throw httpError({ status: 409, message: 'This appointment\'s time has already passed.' })
 
-  if (!(await claim(db, siteId, row.id, ['pending'], 'confirmed', null))) {
+  if (!(await claim(db, siteId, row.id, ['pending', 'requested'], 'confirmed', null))) {
     throw httpError({ status: 409, message: 'That time has since been taken by another booking.' })
   }
   const fresh = { ...row, status: 'confirmed' as const }
@@ -825,6 +887,65 @@ export async function confirmAppointmentByTeam(event: H3Event, id: string): Prom
   }
   announceAppointment(event, fresh, 'booking.created')
   return { status: 'confirmed' }
+}
+
+/**
+ * Staff declines a request: cancelled, refunded in full when paid, and the customer emailed
+ * (with the team's message, when given). Only requests: a booking is cancelled, not declined.
+ */
+export async function declineAppointmentByTeam(event: H3Event, id: string, message = ''): Promise<{ refunded: boolean }> {
+  const siteId = requireSiteId(event)
+  const row = await useDb(event).query.appointments.findFirst({ where: and(eq(appointments.id, id), eq(appointments.siteId, siteId)) })
+  if (!row) throw notFound('This appointment was not found.')
+  if (row.status === 'cancelled') return { refunded: false }
+  if (row.status !== 'requested') throw httpError({ status: 409, message: 'Only requests can be declined. Cancel a booking instead.' })
+  const refunded = await cancelWithRefund(event, row, true, 'Declined by the business')
+  if (row.email) {
+    await sendAppointmentEmail(event, row, 'declined', undefined, refunded, undefined, message.trim().slice(0, 1000))
+      .catch(err => console.error('[appointments] Decline email failed:', err))
+  }
+  return { refunded }
+}
+
+/**
+ * Hourly: a request nobody answered before it started is cancelled and refunded, and the
+ * customer told. Claimed by the status change, so it runs once.
+ */
+export async function expireAppointmentRequest(event: H3Event, row: AppointmentRow): Promise<boolean> {
+  const db = useDb(event)
+  const now = new Date().toISOString()
+  const [claimed] = await db.update(appointments)
+    .set({ status: 'cancelled', cancelledAt: now, holdExpiresAt: null, updatedAt: now })
+    .where(and(eq(appointments.id, row.id), eq(appointments.siteId, row.siteId), eq(appointments.status, 'requested'), lt(appointments.startsAt, now)))
+    .returning({ id: appointments.id })
+  if (!claimed) return false
+  let refunded = false
+  if (row.paymentStatus === 'paid' && row.stripePaymentIntentId) {
+    try {
+      await refundPayment(event, { paymentIntentId: row.stripePaymentIntentId, idempotencyKey: `appointment-cancel-${row.id}`, reason: 'The request was not answered in time' })
+      await db.update(appointments).set({ paymentStatus: 'refunded' }).where(and(eq(appointments.id, row.id), eq(appointments.siteId, row.siteId)))
+      refunded = true
+    }
+    catch (err) {
+      // The request is gone either way; the team is told to refund by hand.
+      console.error(`[appointments] Refund for expired request ${row.id} failed:`, err)
+    }
+  }
+  if (row.email) await sendAppointmentEmail(event, row, 'request_expired', undefined, refunded).catch(err => console.error('[appointments] Expiry email failed:', err))
+  const place = await placeFor(event, row)
+  const unrefunded = row.paymentStatus === 'paid' && !refunded ? ' The refund failed: please refund them from Orders.' : ''
+  notifyTeam(event, `Appointment request expired: ${row.serviceName}`, `${row.name}'s request for ${whenText(row, place.timeZone, place.locale)} wasn't answered before it started, so it was cancelled${refunded ? ' and refunded' : ''}.${unrefunded}`, 'appointment.requested')
+  return true
+}
+
+/** Requests whose time has come with no answer, across every open site. */
+export async function dueExpiredRequests(db: Db, limit = 100): Promise<AppointmentRow[]> {
+  const closed = db.select({ id: sites.id }).from(sites).where(or(eq(sites.status, 'suspended'), sql`${sites.moveState} is not null`))
+  return db.query.appointments.findMany({
+    where: and(eq(appointments.status, 'requested'), lt(appointments.startsAt, new Date().toISOString()), notInArray(appointments.siteId, closed)),
+    orderBy: [asc(appointments.startsAt)],
+    limit,
+  })
 }
 
 export interface ManualBookingInput {
@@ -911,7 +1032,12 @@ export async function settleAppointmentPayment(event: H3Event, payment: { appoin
     .where(and(eq(appointments.id, row.id), eq(appointments.siteId, siteId)))
   const paidRow = { ...row, paymentStatus: 'paid' as const, stripePaymentIntentId: payment.paymentIntentId }
 
-  if (row.status !== 'cancelled' && await claim(db, siteId, row.id, ['held', 'pending'], 'confirmed', null, await siteDayCap(event, row))) {
+  const target = liveStatus(row)
+  if (row.status !== 'cancelled' && await claim(db, siteId, row.id, ['held', 'pending'], target, null, await siteDayCap(event, row))) {
+    if (target === 'requested') {
+      await announceRequest(event, { ...paidRow, status: 'requested' })
+      return
+    }
     const place = await placeFor(event, paidRow)
     await sendAppointmentEmail(event, { ...paidRow, status: 'confirmed' }, 'booked', place).catch(err => console.error('[appointments] Booked email failed:', err))
     notifyTeam(event, `New appointment: ${row.serviceName}`, `${row.name} paid for ${whenText(row, place.timeZone, place.locale)}.`)

@@ -193,7 +193,11 @@ export const appointments = sqliteTable('appointments', {
   name: text('name').notNull(),
   phone: text('phone').notNull().default(''),
   note: text('note').notNull().default(''),
-  status: text('status', { enum: ['draft', 'pending', 'held', 'confirmed', 'cancelled'] }).notNull().default('draft'),
+  // requested: the service needs the business's approval (the block's `approval`), and the
+  // time is kept until they approve or decline it, or it starts.
+  status: text('status', { enum: ['draft', 'pending', 'held', 'requested', 'confirmed', 'cancelled'] }).notNull().default('draft'),
+  /** Copied from the service at booking: confirming (or paying) makes it `requested`, not `confirmed`. */
+  needsApproval: integer('needs_approval', { mode: 'boolean' }).notNull().default(false),
   price: real('price'),
   currency: text('currency'),
   /** Hours before the start a visitor can still cancel for a refund (0 = any time before). */
