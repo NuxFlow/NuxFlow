@@ -14,6 +14,7 @@
     "./business": "./src/utils/business-hours.ts",
     "./money": "./src/utils/money-format.ts",
     "./menu": "./src/utils/menu.ts",
+    "./sanitize": "./src/utils/sanitize-html.ts",
     "./tree": "./src/tree.ts",
     "./types": "./src/types.ts",
     "./ai": "./src/ai/index.ts"

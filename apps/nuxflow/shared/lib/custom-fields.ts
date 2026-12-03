@@ -1,8 +1,10 @@
+import { sanitizeRichText } from '@nuxflow/canvas/sanitize'
 import { EMAIL_RE } from './email'
 
 // Custom fields on content types (Admin → Content types): the definitions, kept in
 // `content_types.schema.fields`, and each item's values, kept in `content_items.fields`.
-// Shared by the server (checking what's saved), the editor and public pages. Import-free.
+// Shared by the server (checking what's saved), the editor and public pages. Imports only
+// the shared HTML sanitizer (the `xss` library, no Vue).
 
 export type CustomFieldType =
   | 'text'
@@ -118,16 +120,13 @@ function isSafeMediaUrl(url: string): boolean {
 }
 
 /**
- * Strips scripts, event handlers, and unsafe tags/URLs from rich-text custom fields so
- * they can be rendered safely on public pages.
+ * Makes a rich-text custom field safe to render on public pages (which share an origin
+ * with /admin, so script here would run as whoever views the page). An allow-list parser —
+ * the same one the Canvas text block uses — never a regex blacklist: the regexes this
+ * replaced let `<svg/onload=…>` and unquoted `href=javascript:…` through.
  */
 export function sanitizeCustomRichText(html: string): string {
-  return html
-    .replace(/<(script|style|iframe|object|embed|form|input|textarea|button)[^>]*>[\s\S]*?<\/\1>/gi, '')
-    .replace(/<(script|style|iframe|object|embed|form|input|textarea|button)[^>]*>/gi, '')
-    .replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/(href|src)\s*=\s*(?:"\s*(?:javascript|vbscript|data):[^"]*"|'\s*(?:javascript|vbscript|data):[^']*')/gi, '$1=""')
-    .trim()
+  return sanitizeRichText(html).trim()
 }
 
 function stripHtmlTags(html: string): string {

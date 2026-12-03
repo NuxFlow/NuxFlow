@@ -69,6 +69,28 @@ describe('extended custom field types', () => {
     expect(clean).not.toContain('<iframe')
   })
 
+  it('stops the bypasses the old regex sanitizer let through', () => {
+    const payloads = [
+      '<svg/onload=alert(1)>',
+      '<img src=x/onerror=alert(1)>',
+      '<a href=javascript:alert(1)>x</a>',
+      '<a href="&#106;avascript:alert(1)">x</a>',
+      '<scr<script>ipt>alert(1)</script>',
+      '<meta http-equiv="refresh" content="0;url=https://evil.example">',
+      '<base href="https://evil.example/">',
+      '<math><mtext><a href="javascript:alert(1)">x</a></mtext></math>',
+    ]
+    for (const p of payloads) {
+      const clean = sanitizeCustomRichText(p).toLowerCase()
+      expect(clean, p).not.toMatch(/<(svg|meta|base|math|script)\b/)
+      expect(clean, p).not.toMatch(/\son\w+\s*=/)
+      expect(clean, p).not.toContain('javascript:')
+      expect(clean, p).not.toContain('&#106;')
+    }
+    expect(sanitizeCustomRichText('<p><strong>Hi</strong> <a href="https://x.test">x</a></p>'))
+      .toBe('<p><strong>Hi</strong> <a href="https://x.test">x</a></p>')
+  })
+
   it('formats pageDetails for all 5 new types', () => {
     const details = pageDetails(defs, {
       contact_email: 'hello@example.com',
