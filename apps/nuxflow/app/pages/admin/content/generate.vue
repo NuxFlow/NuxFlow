@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { GeneratedPage } from '~/components/admin/ai/GeneratedPageCard.vue'
+import type { GeneratedPage } from '~/types/admin-forms'
 import type { GenerationJob, GenerationJobSummary, GenerationPlanDraft } from '#shared/lib/ai-generation-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })

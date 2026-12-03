@@ -64,16 +64,11 @@ const { uploading, progress, statusText, streamError, uploadMany, cancel } = use
 })
 
 // Warn before leaving or closing the tab mid-upload.
-function onBeforeUnload(e: BeforeUnloadEvent) {
-  if (!uploading.value) return
-  e.preventDefault()
-  e.returnValue = ''
-}
-onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
-onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
-onBeforeRouteLeave(() => {
-  if (!uploading.value) return true
-  return window.confirm('A video upload is still in progress. Leave this page and cancel it?')
+useUnsavedChangesGuard(() => uploading.value, {
+  title: 'Leave and cancel the upload?',
+  description: 'A video upload is still in progress.',
+  confirmLabel: 'Leave and cancel',
+  color: 'error',
 })
 
 const isDragging = ref(false)

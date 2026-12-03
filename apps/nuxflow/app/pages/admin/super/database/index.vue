@@ -81,12 +81,7 @@ async function downloadExport() {
     const tableCount = Number(summary[1])
     const rowCount = Number(summary[2])
 
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `nuxflow-d1-export-${new Date().toISOString().slice(0, 10)}.sql`
-    a.click()
-    URL.revokeObjectURL(url)
+    downloadBlob(`nuxflow-d1-export-${new Date().toISOString().slice(0, 10)}.sql`, blob)
 
     lastExport.value = { tableCount, rowCount, at: new Date().toLocaleString() }
   } catch (e: unknown) {

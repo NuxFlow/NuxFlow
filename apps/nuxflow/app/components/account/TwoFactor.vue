@@ -94,10 +94,7 @@ async function confirmCode() {
 
 function downloadCodes() {
   const text = `Backup codes for two-step sign-in (${window.location.host})\nEach works once.\n\n${backupCodes.value.join('\n')}\n`
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }))
-  const a = Object.assign(document.createElement('a'), { href: url, download: 'backup-codes.txt' })
-  a.click()
-  URL.revokeObjectURL(url)
+  downloadText('backup-codes.txt', text)
 }
 </script>
 

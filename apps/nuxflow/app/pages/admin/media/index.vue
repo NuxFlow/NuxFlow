@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { mediaThumbUrl, type BulkAltTextResult, type MediaFolder, type MediaFoldersResponse, type MediaItem } from '#shared/lib/media-types'
-import type { MediaDetailForm } from '~/components/admin/media/MediaDetailPanel.vue'
+import type { MediaDetailForm } from '~/types/admin-forms'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Media' })

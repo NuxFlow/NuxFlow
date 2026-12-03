@@ -1,22 +1,11 @@
 <script setup lang="ts">
 import type { CanvasBlockData } from '@nuxflow/canvas'
-import type { GenerationJobItem } from '#shared/lib/ai-generation-types'
+import type { GeneratedPage } from '~/types/admin-forms'
 
 // One generated page on the Generate with AI review screen: its status, an inline
 // preview of the blocks (rendered with the same NuxBlocks renderer the public site uses —
 // the admin has no theme CSS, so "Full preview" opens the themed draft preview link in a
 // new tab), and the per-page actions. Emits; the page owns every API call.
-export interface GeneratedPage {
-  index: number
-  title: string
-  slug: string
-  error?: string
-  item?: GenerationJobItem
-  /** The plan entry had a draft that's since been deleted. */
-  missing?: boolean
-  /** Offer "Publish as homepage" — the page the plan made as the home page (or a single-page job). */
-  homepageCandidate?: boolean
-}
 
 const props = defineProps<{ page: GeneratedPage; busy?: boolean }>()
 const emit = defineEmits<{ regenerate: []; discard: []; preview: []; makeHomepage: [] }>()

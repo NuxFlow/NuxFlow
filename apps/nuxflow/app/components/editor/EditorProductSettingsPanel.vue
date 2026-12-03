@@ -5,17 +5,8 @@
 import { ulid } from 'ulid'
 import { currencyDecimals, fromMinorUnits, toMinorUnits } from '#shared/lib/money'
 import { MAX_OPTIONS, optionCombinations, sameOptions, variantLabel } from '#shared/lib/shop'
-import type { EditorProduct, EditorProductVariant } from '#shared/lib/product-types'
+import type { ProductForm, ProductFormVariant } from '~/types/admin-forms'
 
-/** A variant in the form: as the server sent it, plus the stock it had when the editor opened. */
-export interface ProductFormVariant extends EditorProductVariant {
-  /** What was loaded, so a stock change is saved as a difference (see products.ts). */
-  stockWas: number | null
-}
-
-export interface ProductForm extends Omit<EditorProduct, 'variants'> {
-  variants: ProductFormVariant[]
-}
 
 const product = defineModel<ProductForm>('product', { required: true })
 

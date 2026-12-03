@@ -63,15 +63,7 @@ const currentSnapshot = computed(() => JSON.stringify({
 }))
 const dirty = computed(() => savedSnapshot.value !== '' && currentSnapshot.value !== savedSnapshot.value)
 
-function onBeforeUnload(e: BeforeUnloadEvent) {
-  if (!dirty.value) return
-  e.preventDefault()
-  e.returnValue = ''
-}
-
-onBeforeRouteLeave(() => {
-  if (dirty.value && !window.confirm('You have unsaved menu changes. Leave this page anyway?')) return false
-})
+useUnsavedChangesGuard(() => dirty.value, { description: "Your menu changes aren't saved yet." })
 
 watch(menuData, (val) => {
   if (!val) return
@@ -83,12 +75,7 @@ watch(menuData, (val) => {
 }, { immediate: true })
 
 onMounted(() => {
-  window.addEventListener('beforeunload', onBeforeUnload)
   if (!menuData.value) refresh()
-})
-
-onBeforeUnmount(() => {
-  window.removeEventListener('beforeunload', onBeforeUnload)
 })
 
 const locationOptions = [
