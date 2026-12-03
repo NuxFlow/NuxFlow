@@ -78,11 +78,13 @@ import {
   platformSettings,
 } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
+import { eq } from 'drizzle-orm'
 import { nuxflowPasswordHasher } from '../utils/pw'
 import { getTemplateBlocks } from '../utils/setup-templates'
 import { isDemoMode } from '../utils/demo-mode'
 import { ensureMigrations } from '../utils/migrations'
 import { createSystemEvent } from '../utils/system-event'
+import { reindexContentItems } from '../utils/search'
 
 const DEMO_EMAIL = 'demo@nuxflow.dev'
 const DEMO_PASSWORD = 'demo123'
@@ -325,6 +327,10 @@ async function seedDemo(db: Db) {
     seoDescription: 'An example blog post seeded in the NuxFlow live demo.',
     publishedAt: new Date().toISOString(),
   })
+
+  // The insert trigger indexes only the excerpt; the demo pages are searchable by their text.
+  const seeded = await db.select({ id: contentItems.id }).from(contentItems).where(eq(contentItems.siteId, siteId))
+  await reindexContentItems(db, siteId, seeded.map(r => r.id))
 
   // Categories and Tags apply to posts only (taxonomy_content_types); pages opt in
   // from Admin → Taxonomies if a site wants them there too.

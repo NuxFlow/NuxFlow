@@ -9,6 +9,7 @@ import { dispatchContentHook } from '../utils/plugin-hooks'
 import { pushContentPublished } from '../utils/push-content'
 import { archiveReplacedTranslations } from '../utils/content-queries'
 import { upsertContentEmbedding } from '../utils/embeddings'
+import { reindexContentItems } from '../utils/search'
 
 /** What Nitro hands a Cloudflare cron task (`context.cloudflare`). */
 export interface ScheduledCloudflareContext {
@@ -71,6 +72,13 @@ export const publishScheduled = async (cloudflare?: ScheduledCloudflareContext) 
     const kv = getFallbackEnv()?.PLUGIN_KV ?? null
     for (const siteId of new Set(due.map(item => item.siteId))) {
       await bumpCacheVersionInKv(kv, siteId)
+    }
+
+    // The update above ran the search_index trigger, which indexes the excerpt only — put
+    // the full body back so scheduled posts are searchable by their text.
+    for (const siteId of new Set(due.map(item => item.siteId))) {
+      await reindexContentItems(db, siteId, due.filter(i => i.siteId === siteId).map(i => i.id))
+        .catch(err => console.error(`[publish-scheduled] Search index update failed for site ${siteId}:`, err))
     }
 
     // IndexNow for sites that opted in — grouped per site since each has its own key and

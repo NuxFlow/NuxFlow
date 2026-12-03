@@ -10,6 +10,7 @@ import { purgeContentCache } from '../../../utils/edge-cache'
 import { scopedById } from '../../../utils/db-helpers'
 import type { BatchItem } from 'drizzle-orm/batch'
 import { requireSiteId } from '../../../utils/site-context'
+import { reindexContentItems } from '../../../utils/search'
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'admin')
@@ -56,6 +57,8 @@ export default defineEventHandler(async (event) => {
     itemUpdate,
   ]
   await batchWithAudit(db, writes, auditInsert)
+  // Content changes don't run the search_index trigger — drop the old page's text.
+  await reindexContentItems(db, siteId, [page.id])
 
   await purgeContentCache(event, { slugs: [page.slug] })
 
