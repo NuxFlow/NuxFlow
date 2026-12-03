@@ -130,6 +130,7 @@ beforeAll(async () => {
       blocks: [
         { id: 'free', type: 'canvas-appointment', props: { ...base, serviceName: 'Chat', buffer: 30 } },
         { id: 'paid', type: 'canvas-appointment', props: { ...base, serviceName: 'Massage', price: 50, currency: 'GBP', cancelHours: 24 } },
+        { id: 'online', type: 'canvas-appointment', props: { ...base, serviceName: 'Video call', location: 'Online video call', joinLink: 'https://meet.test/room-1' } },
       ],
     },
   })
@@ -367,6 +368,60 @@ describe('appointments', () => {
     const freeSlots = await timesOn('free', 10)
     expect(freeSlots).not.toContain('14:00')
     expect(freeSlots).toContain('15:00')
+  })
+})
+
+describe('where it happens, and the daily cap', () => {
+  const every = [{ open: '09:00', close: '17:00' }]
+  const hoursWith = (maxPerDay: number) => normalizeAppointmentSetting({
+    useOpeningHours: false,
+    hours: { mon: every, tue: every, wed: every, thu: every, fri: every, sat: every, sun: every },
+    daysOff: [{ from: addDays(today, 20), to: addDays(today, 21) }],
+    blockedTimes: [],
+    maxPerDay,
+  })
+  const sentText = () => JSON.stringify(mockSend.mock.calls)
+  // Days 16 and 17 are past the block's first page (14 days), so ask from that date.
+  const timesFrom = async (days: number) => (await free('free', addDays(today, 16))).days.find(d => d.date === addDays(today, days))!.times.map(t => t.time)
+
+  it('shows the place on the block, and sends the video link only once the time is theirs', async () => {
+    const listed = await free('online') as Free & { service: { location: string } }
+    expect(listed.service.location).toBe('Online video call')
+    expect(JSON.stringify(listed)).not.toContain('meet.test')
+
+    const answer = await book('online', at(15, '10:00'))
+    expect(sentText()).toContain('Where: Online video call')
+    expect(sentText()).not.toContain('meet.test/room-1')
+
+    mockSend.mockClear()
+    await linkPost('confirm', answer.id)
+    expect(sentText()).toContain('Join online: https://meet.test/room-1')
+
+    const ics = await (icsRoute as Handler)(ev({ params: { id: answer.id }, query: { token: await appointmentToken('ics', SITE, answer.id) } })) as string
+    expect(ics).toContain('LOCATION:Online video call')
+    expect(ics).toContain('meet.test/room-1')
+  })
+
+  it('stops taking online bookings on a day that has its most, but lets the team add more', async () => {
+    await saveSetting(ev(), 'appointments.settings', hoursWith(1))
+    try {
+      const first = await book('free', at(16, '09:00'))
+      expect(first.status).toBe('pending')
+      expect(await timesFrom(16)).toEqual([])
+      expect((await timesFrom(17)).length).toBeGreaterThan(0)
+      await expect(book('free', at(16, '14:00'))).rejects.toMatchObject({ statusCode: 409 })
+
+      const added = await (postRoute as Handler)(ev({ userId: editorId, body: { action: 'team-book', serviceName: 'Extra', date: addDays(today, 16), time: '15:00', duration: 30, name: 'Pat' } })) as { status: string }
+      expect(added.status).toBe('confirmed')
+
+      // Cancelling frees the day again.
+      await linkPost('cancel', first.id)
+      await (postRoute as Handler)(ev({ userId: editorId, body: { action: 'team-cancel', id: (added as unknown as { id: string }).id } }))
+      expect((await timesFrom(16)).length).toBeGreaterThan(0)
+    }
+    finally {
+      await saveSetting(ev(), 'appointments.settings', hoursWith(0))
+    }
   })
 })
 

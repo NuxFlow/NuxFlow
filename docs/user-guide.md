@@ -891,11 +891,13 @@ Google charges each look-up to that account. NuxFlow asks at most once an hour a
 For one-to-one bookings: a massage, a consultation, a lesson. Visitors pick a day, see the times that are free, and book one. No account is needed. Put one block on a page per service (an hour's massage, a half-hour call), and set it up in the block's settings:
 
 - **What is being booked**, its **length**, and how often start times are offered (every 30 minutes, every hour…).
+- **Where**: an address, or something like "Online video call". It's shown on the block and in every email and calendar file.
+- **Video call link** (Zoom, Google Meet, Teams…): sent in the booking email, the reminder and the calendar file once the time is booked. It's never shown on the page, so only people who've booked get it.
 - **Gap after each appointment**: time kept free to tidy up or travel.
 - **Notice needed** and **how far ahead** people can book.
 - **Price**: leave it blank for a free booking. A price is paid by card through Stripe (set up in **Settings → Payments**, webhook included), and **Refund if cancelled at least … hours before** sets your cancellation rule.
 
-Your hours are shared by every Appointment block: set them in **Admin → Settings → Appointments**. Either use your opening hours from **Settings → Business** (holiday hours included) or set separate appointment hours, and add **days off** for holidays. Times are always in your site's time zone, and two appointments never overlap, whichever block they were booked from.
+Your hours are shared by every Appointment block: set them in **Admin → Settings → Appointments**. Either use your opening hours from **Settings → Business** (holiday hours included) or set separate appointment hours, and add **days off** for holidays. **At most … appointments a day** caps how many can be booked online on one day, all services together (0 means no limit); once a day has that many it shows no free times. Bookings you add yourself in **Admin → Appointments** can go over it. Times are always in your site's time zone, and two appointments never overlap, whichever block they were booked from.
 
 How a booking goes through:
 - **Free:** the visitor gets an email with a link to confirm. The time is kept for them for 15 minutes; if they don't confirm, it's free again. (With no email provider set up, bookings are confirmed straight away.)

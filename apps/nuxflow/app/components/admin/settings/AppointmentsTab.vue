@@ -19,6 +19,7 @@ const useOpeningHours = ref(true)
 const days = reactive(Object.fromEntries(WEEKDAYS.map(d => [d, { open: false, slots: [] as TimeRange[] }])) as Record<Weekday, DayState>)
 const daysOff = ref<Array<Required<DayOff>>>([])
 const blockedTimes = ref<Array<Required<BlockedTime>>>([])
+const maxPerDay = ref(0)
 
 watch(() => data.value?.settings[KEY], (value) => {
   const s = parseAppointmentSettings(value)
@@ -29,6 +30,7 @@ watch(() => data.value?.settings[KEY], (value) => {
   }
   daysOff.value = s.daysOff.map(d => ({ from: d.from, to: d.to, note: d.note ?? '' }))
   blockedTimes.value = s.blockedTimes.map(b => ({ date: b.date, start: b.start, end: b.end, note: b.note ?? '' }))
+  maxPerDay.value = s.maxPerDay
 }, { immediate: true })
 
 function copyToWeekdays() {
@@ -55,6 +57,7 @@ async function save() {
     blockedTimes: blockedTimes.value
       .filter(b => b.date && b.start && b.end)
       .map(b => ({ date: b.date, start: b.start, end: b.end, ...(b.note.trim() ? { note: b.note.trim() } : {}) })),
+    maxPerDay: Math.max(0, Math.min(50, Math.round(Number(maxPerDay.value) || 0))),
   }
   await run(async () => {
     await $fetch<Record<string, unknown>>('/api/v1/settings', { method: 'PATCH', body: { settings: { [KEY]: body } } })
@@ -97,6 +100,13 @@ async function save() {
           </div>
           <span v-else class="pt-1.5 text-sm text-gray-400">No appointments</span>
         </div>
+      </div>
+
+      <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
+        <label for="appointments-max-per-day" class="text-sm">At most</label>
+        <UInput id="appointments-max-per-day" v-model.number="maxPerDay" type="number" :min="0" :max="50" size="sm" class="w-20" />
+        <span class="text-sm">appointments a day</span>
+        <span class="w-full text-xs text-gray-500">Every service together, booked online. 0 means no limit. Bookings you add yourself can go over it.</span>
       </div>
     </UCard>
 

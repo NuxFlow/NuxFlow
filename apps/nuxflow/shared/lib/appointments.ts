@@ -49,6 +49,8 @@ export interface AppointmentSettings {
   daysOff: DayOff[]
   /** Specific hours blocked out on a single date (e.g. lunch, dentist, school run). */
   blockedTimes: BlockedTime[]
+  /** Most appointments booked online on one day, every service together (0 = no limit). */
+  maxPerDay: number
 }
 
 export interface AppointmentService {
@@ -68,6 +70,13 @@ export interface AppointmentService {
   currency: string
   /** Hours before the start a visitor can still cancel for a refund (0 = any time before). */
   cancelHours: number
+  /** Where it happens: an address, or e.g. "Online (video call)". Shown on the block and in emails. */
+  location: string
+  /**
+   * A video-call link (https), sent only in the booking emails and calendar file, never shown
+   * on the page: the public page API leaves it out (`hidePrivateServiceProps()`).
+   */
+  joinLink: string | null
 }
 
 const TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/
@@ -113,6 +122,7 @@ export function parseAppointmentSettings(value: unknown): AppointmentSettings {
     hours,
     daysOff,
     blockedTimes,
+    maxPerDay: clampInt(v.maxPerDay, 0, 50, 0),
   }
 }
 
@@ -138,7 +148,53 @@ export function parseService(props: Record<string, unknown> | null | undefined, 
     price: priceNum !== null && Number.isFinite(priceNum) && priceNum > 0 ? Math.round(priceNum * 100) / 100 : null,
     currency,
     cancelHours: clampInt(p.cancelHours, 0, 24 * 30, 24),
+    location: typeof p.location === 'string' ? p.location.trim().slice(0, 200) : '',
+    joinLink: safeJoinLink(p.joinLink),
   }
+}
+
+function safeJoinLink(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.trim() || value.length > 500) return null
+  try {
+    const url = new URL(value.trim())
+    return url.protocol === 'https:' ? url.toString() : null
+  }
+  catch {
+    return null
+  }
+}
+
+/** Block props that must never reach the public page: an appointment's video-call link. */
+const PRIVATE_PROPS: Record<string, string[]> = { 'canvas-appointment': ['joinLink'] }
+
+/**
+ * A copy of a page's content without the props only the booking emails may see. The page
+ * API runs every public page through it; resolveService() still reads the stored content.
+ */
+export function hidePrivateServiceProps<T>(content: T): T {
+  const walk = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(walk)
+    if (!value || typeof value !== 'object') return value
+    const obj = value as Record<string, unknown>
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(obj)) out[k] = walk(v)
+    const hidden = typeof obj.type === 'string' ? PRIVATE_PROPS[obj.type] : undefined
+    if (hidden && out.props && typeof out.props === 'object') {
+      out.props = Object.fromEntries(Object.entries(out.props as Record<string, unknown>).filter(([key]) => !hidden.includes(key)))
+    }
+    return out
+  }
+  return walk(content) as T
+}
+
+/** How many live appointments start on each date (YYYY-MM-DD in the site's time zone). */
+export function countByDate(starts: string[], toDate: (iso: string) => string): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const start of starts) {
+    const date = toDate(start)
+    counts.set(date, (counts.get(date) ?? 0) + 1)
+  }
+  return counts
 }
 
 function minutes(hhmm: string): number {
