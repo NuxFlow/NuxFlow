@@ -85,6 +85,10 @@ export const contentItems = sqliteTable('content_items', {
   // Bookings close this many hours before each date starts (a series' every date, too).
   // Null or 0: open until it starts, or until eventRsvpClosesAt for a one-off.
   eventRsvpCloseHours: integer('event_rsvp_close_hours'),
+  // Booking reminders (server/scheduled/event-bookings.ts): the first this many hours before
+  // each date (null = 24, 0 = none), and optionally a second, closer one (null or 0 = none).
+  eventReminderHours: integer('event_reminder_hours'),
+  eventSecondReminderHours: integer('event_second_reminder_hours'),
   // Shown on the page, in listings, calendar files and Event JSON-LD. Null = going ahead.
   // Postponed or cancelled stops new bookings; refunds come from "Cancel event" on the list.
   eventStatus: text('event_status', { enum: ['scheduled', 'postponed', 'cancelled'] }),
@@ -205,6 +209,7 @@ export const appointments = sqliteTable('appointments', {
   confirmSentAt: text('confirm_sent_at'),
   confirmedAt: text('confirmed_at'),
   reminderSentAt: text('reminder_sent_at'),
+  secondReminderSentAt: text('second_reminder_sent_at'),
   cancelledAt: text('cancelled_at'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
   updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
@@ -317,6 +322,7 @@ export const eventRsvps = sqliteTable('event_rsvps', {
   paymentProvider: text('payment_provider'),
   providerOrderId: text('provider_order_id'),
   reminderSentAt: text('reminder_sent_at'),
+  secondReminderSentAt: text('second_reminder_sent_at'),
   confirmSentAt: text('confirm_sent_at'),
   // When the address was confirmed — also the place in the waitlist queue.
   confirmedAt: text('confirmed_at'),

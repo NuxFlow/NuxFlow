@@ -5,6 +5,7 @@ import { ulid } from 'ulid'
 import { appointments, contentItems, sites } from '@nuxflow/db/schema'
 import type { HeldIntake } from '@nuxflow/db/schema'
 import { releaseHeldIntake } from './booking-intake'
+import { reminderDueSql, reminderWindowEnd, type ReminderKind } from './booking-reminder-sql'
 import { addDays, formatEventWhen, todayIn, utcToZoned, zonedToUtc } from '@nuxflow/canvas/events'
 import { slotsOn, type BusinessInfo } from '@nuxflow/canvas/business'
 import { useDb, type Db } from './db'
@@ -77,8 +78,6 @@ const CHECKOUT_MINUTES = 31
 const CHECKOUT_HOLD_MS = (CHECKOUT_MINUTES + 5) * 60_000
 /** Days of free times the block gets per request. */
 const DAYS_PER_PAGE = 14
-/** Reminders go out this long before an appointment. */
-const REMINDER_MS = 24 * 3_600_000
 
 export type AppointmentRow = typeof appointments.$inferSelect
 type LinkPurpose = 'confirm' | 'cancel' | 'ics'
@@ -102,6 +101,9 @@ export function normalizeAppointmentSetting(value: unknown): AppointmentSettings
   if (sentDays !== parsed.daysOff.length) throw validationError('Appointments: some days off aren\'t valid dates.')
   const sentBlocked = Array.isArray(raw.blockedTimes) ? raw.blockedTimes.length : 0
   if (sentBlocked !== parsed.blockedTimes.length) throw validationError('Appointments: blocked hours need a date and a start time earlier than the end time.')
+  if (Number((value as { secondReminderHours?: unknown }).secondReminderHours) > 0 && !parsed.secondReminderHours) {
+    throw validationError('Appointments: the second reminder must be closer to the start than the first.')
+  }
   return parsed
 }
 
@@ -961,35 +963,48 @@ export async function listAppointmentsFor(event: H3Event, email: string) {
   })))
 }
 
-/** Hourly, for one site's event: day-before reminders. The row is claimed before the email. */
-export async function sendAppointmentReminder(event: H3Event, row: AppointmentRow): Promise<boolean> {
+/** Hourly: one reminder. The row is claimed before the email, so two runs can't send it twice. */
+export async function sendAppointmentReminder(event: H3Event, row: AppointmentRow, kind: ReminderKind = 'first'): Promise<boolean> {
   if (!row.email) return false
   const db = useDb(event)
+  const column = kind === 'first' ? appointments.reminderSentAt : appointments.secondReminderSentAt
   const [claimed] = await db.update(appointments)
-    .set({ reminderSentAt: new Date().toISOString() })
-    .where(and(eq(appointments.id, row.id), eq(appointments.siteId, row.siteId), eq(appointments.status, 'confirmed'), sql`${appointments.reminderSentAt} is null`))
+    .set(kind === 'first' ? { reminderSentAt: new Date().toISOString() } : { secondReminderSentAt: new Date().toISOString() })
+    .where(and(eq(appointments.id, row.id), eq(appointments.siteId, row.siteId), eq(appointments.status, 'confirmed'), sql`${column} is null`))
     .returning({ id: appointments.id })
   if (!claimed) return false
   await sendAppointmentEmail(event, row, 'reminder')
   return true
 }
 
-/** Confirmed appointments starting within a day with no reminder yet, across every open site. */
-export async function dueReminders(db: Db, limit = 200): Promise<AppointmentRow[]> {
+/**
+ * Confirmed appointments whose first or second reminder is due, across every open site. The
+ * timing is the site's (Settings → Appointments), read from its stored settings in the query.
+ */
+export async function dueReminders(db: Db, limit = 200): Promise<{ row: AppointmentRow, kind: ReminderKind }[]> {
   const now = new Date()
   const closed = db.select({ id: sites.id }).from(sites).where(or(eq(sites.status, 'suspended'), sql`${sites.moveState} is not null`))
-  return db.query.appointments.findMany({
+  const setting = (field: string) => sql`(select json_extract(ss.value, ${`$.${field}`}) from site_settings ss where ss.site_id = ${appointments.siteId} and ss.key = 'appointments.settings')`
+  const find = (kind: ReminderKind) => db.query.appointments.findMany({
     where: and(
       eq(appointments.status, 'confirmed'),
       ne(appointments.email, ''),
-      sql`${appointments.reminderSentAt} is null`,
+      sql`${kind === 'first' ? appointments.reminderSentAt : appointments.secondReminderSentAt} is null`,
       gte(appointments.startsAt, now.toISOString()),
-      lt(appointments.startsAt, new Date(now.getTime() + REMINDER_MS).toISOString()),
-      // Booked less than 12 hours before it starts: the "booked" email was the reminder.
-      sql`julianday(${appointments.startsAt}) - julianday(coalesce(${appointments.confirmedAt}, ${appointments.createdAt})) > 0.5`,
+      lt(appointments.startsAt, reminderWindowEnd(now)),
+      reminderDueSql({
+        kind,
+        startsAt: appointments.startsAt,
+        bookedAt: sql`coalesce(${appointments.confirmedAt}, ${appointments.createdAt})`,
+        first: setting('reminderHours'),
+        second: setting('secondReminderHours'),
+        now,
+      }),
       notInArray(appointments.siteId, closed),
     ),
     orderBy: [asc(appointments.startsAt)],
     limit,
   })
+  const [first, second] = await Promise.all([find('first'), find('second')])
+  return [...first.map(row => ({ row, kind: 'first' as const })), ...second.map(row => ({ row, kind: 'second' as const }))]
 }

@@ -63,6 +63,8 @@ function extraItemFields(item: NuxFlowBackup['content'][number]) {
   if (item.eventRsvpCapacity !== undefined) out.eventRsvpCapacity = item.eventRsvpCapacity
   if (item.eventRsvpClosesAt !== undefined) out.eventRsvpClosesAt = item.eventRsvpClosesAt
   if (item.eventRsvpCloseHours !== undefined) out.eventRsvpCloseHours = item.eventRsvpCloseHours
+  if (item.eventReminderHours !== undefined) out.eventReminderHours = item.eventReminderHours
+  if (item.eventSecondReminderHours !== undefined) out.eventSecondReminderHours = item.eventSecondReminderHours
   if (item.eventStatus !== undefined) out.eventStatus = item.eventStatus
   if (item.eventRecurrence !== undefined) out.eventRecurrence = item.eventRecurrence
   if (item.eventPrice !== undefined) out.eventPrice = item.eventPrice

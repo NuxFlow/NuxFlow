@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { contentTypes } from '@nuxflow/db/schema'
 import { eventDay, floatingDate, parseStoredDate } from '@nuxflow/canvas/events'
 import type { Db } from './db'
+import { MAX_REMINDER_HOURS, reminderTiming } from '../../shared/lib/booking-reminders'
 
 // The date rules every path that writes content goes through (REST create/update, MCP),
 // so an event can't go live with no date or end before it starts, and "scheduled" always
@@ -42,6 +43,9 @@ export const contentDateFields = {
   eventCurrency: z.string().regex(/^[a-z]{3}$/i, 'Use a three-letter currency code, such as GBP').transform(c => c.toUpperCase()).nullish(),
   eventCancelHours: z.number().int().min(0).max(8760).nullish(),
   eventPassesAllowed: z.boolean().nullish(),
+  // Reminder emails: hours before each date (null first = 24, 0 = none; null second = none).
+  eventReminderHours: z.number().int().min(0).max(MAX_REMINDER_HOURS).nullish(),
+  eventSecondReminderHours: z.number().int().min(0).max(MAX_REMINDER_HOURS).nullish(),
 }
 
 export interface ContentDateValues {
@@ -51,6 +55,8 @@ export interface ContentDateValues {
   eventEndAt?: string | null
   eventAllDay?: boolean | null
   eventRecurrence?: { until?: string | null } | null
+  eventReminderHours?: number | null
+  eventSecondReminderHours?: number | null
 }
 
 export interface ContentDateContext {
@@ -104,6 +110,13 @@ export async function checkContentDates(db: Db, siteId: string, input: ContentDa
     if (!start) return { problem: 'Add a start date for this event before making it repeat.' }
     const first = eventDay(start, allDay, timeZone)
     if (recurrence.until && first && recurrence.until < first) return { problem: 'The last date can\'t be before the first one.' }
+  }
+
+  if (input.eventReminderHours !== undefined || input.eventSecondReminderHours !== undefined) {
+    const second = merged('eventSecondReminderHours') ?? 0
+    if (second > 0 && reminderTiming(merged('eventReminderHours'), second).second === 0) {
+      return { problem: 'The second reminder must be closer to the start than the first.' }
+    }
   }
 
   const statusChanged = existing?.status !== status

@@ -174,6 +174,8 @@ export default defineEventHandler(async (event) => {
     eventPrice: body.eventPrice ?? null,
     eventCurrency: body.eventCurrency ?? null,
     eventCancelHours: body.eventCancelHours ?? null,
+    eventReminderHours: body.eventReminderHours ?? null,
+    eventSecondReminderHours: body.eventSecondReminderHours ?? null,
     eventPassesAllowed: body.eventPassesAllowed ?? null,
   })
 

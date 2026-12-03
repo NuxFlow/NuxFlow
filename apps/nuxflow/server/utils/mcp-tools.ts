@@ -226,6 +226,8 @@ const DATE_INPUT_PROPERTIES = {
   eventStatus: { type: 'string', enum: ['scheduled', 'postponed', 'cancelled'], description: 'Events: "postponed" or "cancelled" shows that on the page, in listings and calendar files, and stops new bookings. It doesn’t refund anyone: that’s Cancel event on the attendee list in the admin.' },
   eventCancelHours: { type: 'number', description: 'Events: paid bookings cancelled at least this many hours before the start get their money or credits back. Leave out for any time before it starts.' },
   eventPassesAllowed: { type: 'boolean', description: 'Events: whether a paid event can be booked with a class pass. Defaults to yes.' },
+  eventReminderHours: { type: 'number', description: 'Events: the reminder email goes out this many hours before each date. Leave out for 24; 0 for no reminder.' },
+  eventSecondReminderHours: { type: 'number', description: 'Events: an optional second, closer reminder this many hours before each date (less than eventReminderHours). Leave out or 0 for none.' },
 }
 
 // The registry driving `tools/list` — description + JSON-Schema `inputSchema` only.
@@ -715,6 +717,8 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     eventCurrency: parsed.data.eventCurrency ?? null,
     eventCancelHours: parsed.data.eventCancelHours ?? null,
     eventPassesAllowed: parsed.data.eventPassesAllowed ?? null,
+    eventReminderHours: parsed.data.eventReminderHours ?? null,
+    eventSecondReminderHours: parsed.data.eventSecondReminderHours ?? null,
   })
 
   if (productPlan?.statements.length) {
@@ -820,9 +824,9 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (dateCheck.problem !== undefined) return textResult(`Error: ${dateCheck.problem}`)
   const updateImageProblem = inlineImageProblem(parsedUpdate.data)
   if (updateImageProblem) return textResult(`Error: ${updateImageProblem}`)
-  const { scheduledAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed } = parsedUpdate.data
+  const { scheduledAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed, eventReminderHours, eventSecondReminderHours } = parsedUpdate.data
   Object.assign(updates, dateCheck.dates)
-  for (const [key, value] of Object.entries({ scheduledAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed })) {
+  for (const [key, value] of Object.entries({ scheduledAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed, eventReminderHours, eventSecondReminderHours })) {
     if (value !== undefined) Object.assign(updates, { [key]: value })
   }
 

@@ -5,6 +5,7 @@ import { ulid } from 'ulid'
 import { classPasses, classPassHoldings, contentItems, contentTypes, eventRsvps, sites } from '@nuxflow/db/schema'
 import type { HeldIntake } from '@nuxflow/db/schema'
 import { releaseHeldIntake } from './booking-intake'
+import type { ReminderKind } from './booking-reminder-sql'
 import { buildIcsCalendar, eventDay, eventHasStarted, formatEventWhen, occurrenceOn, parseStoredDate, upcomingOccurrences, type EventRecurrence } from '@nuxflow/canvas/events'
 import { checkContentAccess } from './content-access'
 import { useDb, type Db } from './db'
@@ -656,6 +657,7 @@ const FRESH_BOOKING = {
   passHoldingId: null,
   creditsSpent: 0,
   reminderSentAt: null,
+  secondReminderSentAt: null,
   intake: null,
 } as const
 
@@ -1233,7 +1235,7 @@ export async function reconcileBookings(event: H3Event, itemId: string, opts: { 
     const moved = opts.timesChanged && slot.eventStartAt !== row.startsAt
     if (moved) {
       // The reminder goes out again if the new time is further away.
-      await db.update(eventRsvps).set({ startsAt: slot.eventStartAt, reminderSentAt: null, updatedAt: now })
+      await db.update(eventRsvps).set({ startsAt: slot.eventStartAt, reminderSentAt: null, secondReminderSentAt: null, updatedAt: now })
         .where(and(eq(eventRsvps.id, row.id), eq(eventRsvps.siteId, siteId)))
     }
     if ((moved || opts.placeChanged) && (row.status === 'confirmed' || row.status === 'waitlist' || row.status === 'offered')) {
@@ -1372,14 +1374,15 @@ export async function expireHold(event: H3Event, row: RsvpRow): Promise<void> {
   await promoteWaitlist(event, row.contentItemId, row.occurrenceDate)
 }
 
-/** The day-before reminder. Claimed first, so two runs can't send it twice. */
-export async function sendBookingReminder(event: H3Event, row: RsvpRow): Promise<void> {
+/** One reminder (the first or the closer second). Claimed first, so two runs can't send it twice. */
+export async function sendBookingReminder(event: H3Event, row: RsvpRow, kind: ReminderKind = 'first'): Promise<void> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const now = new Date().toISOString()
+  const column = kind === 'first' ? eventRsvps.reminderSentAt : eventRsvps.secondReminderSentAt
   const [claimed] = await db.update(eventRsvps)
-    .set({ reminderSentAt: now })
-    .where(and(eq(eventRsvps.id, row.id), eq(eventRsvps.siteId, siteId), eq(eventRsvps.status, 'confirmed'), sql`${eventRsvps.reminderSentAt} is null`))
+    .set(kind === 'first' ? { reminderSentAt: now } : { secondReminderSentAt: now })
+    .where(and(eq(eventRsvps.id, row.id), eq(eventRsvps.siteId, siteId), eq(eventRsvps.status, 'confirmed'), sql`${column} is null`))
     .returning({ id: eventRsvps.id })
   if (!claimed) return
   const series = await getRsvpEvent(db, siteId, row.contentItemId)
