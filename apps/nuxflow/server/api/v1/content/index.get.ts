@@ -12,6 +12,7 @@ import { IN_LIST_CHUNK, containsText } from '../../../utils/db-helpers'
 import { requireSiteId } from '../../../utils/site-context'
 import { parseQuery } from '../../../utils/validate'
 import { getShopSettings } from '../../../utils/shop'
+import { withPublicPaths } from '../../../utils/seo'
 import type { ContentListResponse } from '../../../../shared/lib/content-list-types'
 
 // updatedAfter round-trips contentItems.updatedAt, which is always written as SQLite's
@@ -138,7 +139,14 @@ export default defineEventHandler(async (event) => {
   for (const ids of chunk(authorIds, IN_LIST_CHUNK)) {
     for (const u of await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids))) names.set(u.id, u.name)
   }
-  const withAuthors = items.map(i => ({ ...i, authorName: i.authorId ? (names.get(i.authorId) ?? null) : null }))
+  // Each item's public address, so the team's list can show its views (a translation lives
+  // at /{locale}/{original's slug}, not at its own slug).
+  const paths = isTeam ? await withPublicPaths(db, siteId, items) : []
+  const withAuthors = items.map((i, n) => ({
+    ...i,
+    authorName: i.authorId ? (names.get(i.authorId) ?? null) : null,
+    ...(isTeam ? { path: paths[n]!.path } : {}),
+  }))
 
   // For the team's Products list, include variant price range and stock summary at a glance.
   if (isTeam && typeSlug === 'product' && withAuthors.length > 0) {

@@ -51,9 +51,9 @@ export function useTipTapToolbar(
       {
         group: 'headings',
         items: [
-          { icon: 'i-lucide-heading-1', label: 'Heading 1 (H1–H3)', active: e.isActive('heading', { level: 1 }), action: () => e.chain().focus().toggleHeading({ level: 1 }).run() },
-          { icon: 'i-lucide-heading-2', label: 'Heading 2 (H1–H3)', active: e.isActive('heading', { level: 2 }), action: () => e.chain().focus().toggleHeading({ level: 2 }).run() },
-          { icon: 'i-lucide-heading-3', label: 'Heading 3 (H1–H3)', active: e.isActive('heading', { level: 3 }), action: () => e.chain().focus().toggleHeading({ level: 3 }).run() },
+          { icon: 'i-lucide-heading-2', label: 'Heading', active: e.isActive('heading', { level: 2 }), action: () => e.chain().focus().toggleHeading({ level: 2 }).run() },
+          { icon: 'i-lucide-heading-3', label: 'Subheading', active: e.isActive('heading', { level: 3 }), action: () => e.chain().focus().toggleHeading({ level: 3 }).run() },
+          { icon: 'i-lucide-heading-4', label: 'Small heading', active: e.isActive('heading', { level: 4 }), action: () => e.chain().focus().toggleHeading({ level: 4 }).run() },
         ],
       },
       {

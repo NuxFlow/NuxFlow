@@ -98,3 +98,15 @@ describe('POST /api/v1/content { duplicateOf }', () => {
     await expect((createHandler as Handler)(editorEvent({ body: { duplicateOf: foreign } }))).rejects.toMatchObject({ statusCode: 404 })
   })
 })
+
+describe('GET /api/v1/content public addresses (audit B12)', () => {
+  it("gives each item its public path, a translation's under its language and original's slug", async () => {
+    const db = getCurrentTestDb()
+    const typeId = (await db.query.contentItems.findFirst({ where: eq(contentItems.id, sourceId) }))!.typeId
+    await seedContentItem(db, SITE, typeId, { title: 'Recetas', slug: 'spring-recipes-es', status: 'published', locale: 'es', sourceItemId: sourceId })
+    const es = await list({ locale: 'es' }) as unknown as { items: Array<ListItem & { path: string }> }
+    expect(es.items.map(i => i.path)).toEqual(['/es/spring-recipes'])
+    const en = await list({ locale: 'en', q: 'spring' }) as unknown as { items: Array<ListItem & { path: string }> }
+    expect(en.items.find(i => i.slug === 'spring-recipes')?.path).toBe('/spring-recipes')
+  })
+})

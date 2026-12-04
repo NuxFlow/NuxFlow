@@ -39,6 +39,7 @@ const { data: pageViewsData } = useFetch<{ readable: boolean; viewsByPath: Recor
 function itemViews(row: ContentListItem): number | null {
   if (!pageViewsData.value?.readable) return null
   const map = pageViewsData.value.viewsByPath
+  if (row.path) return map[row.path] ?? 0
   const candidates = [
     `/${row.slug}`,
     typeSlug.value === 'post' ? `/blog/${row.slug}` : null,
@@ -90,6 +91,14 @@ watch(search, (v) => {
   searchTimer = setTimeout(() => { searchTerm.value = v.trim() }, 300)
 })
 const statusFilter = ref<string>('all')
+// "Clear the search" when nothing matches: every filter, not only the words typed.
+function clearFilters() {
+  search.value = ''
+  searchTerm.value = ''
+  statusFilter.value = 'all'
+  selectedLocale.value = 'all'
+  if (termFilter.value) clearTermFilter()
+}
 const statusOptions = [
   { label: 'Any status', value: 'all' },
   { label: 'Draft', value: 'draft' },
@@ -393,7 +402,7 @@ async function doDelete() {
     </div>
 
     <UCard>
-      <p v-if="!accumulated.length && filtered" class="text-sm text-gray-500 text-center py-8">Nothing matches. <button type="button" class="text-primary-500 hover:underline" @click="search = ''; statusFilter = 'all'">Clear the search</button></p>
+      <p v-if="!accumulated.length && filtered" class="text-sm text-gray-500 text-center py-8">Nothing matches. <button type="button" class="text-primary-500 hover:underline" @click="clearFilters">Clear the search</button></p>
       <UTable v-else :data="accumulated" :columns="columns">
         <template #select-header>
           <UCheckbox :model-value="allSelected" aria-label="Select all" @update:model-value="(v: boolean | 'indeterminate') => toggleAll(v === true)" />

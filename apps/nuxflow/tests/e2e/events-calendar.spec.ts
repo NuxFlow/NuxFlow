@@ -59,13 +59,13 @@ test.describe.serial('Calendar and events', () => {
     await dialog.getByRole('button', { name: 'Continue' }).click()
 
     await expect(page).toHaveURL(/\/admin\/content\/new\?/, { timeout: 15_000 })
-    await expect(page.getByPlaceholder('Page title')).toHaveValue(EVENT_TITLE)
+    await expect(page.getByTestId('content-title').locator('input')).toHaveValue(EVENT_TITLE)
     await expect(page.getByLabel('Start Date & Time')).toHaveValue(`${NEXT_MONTH_DAY}T09:00`)
   })
 
   test('an event cannot be published without a start date', async ({ page }) => {
     await gotoHydrated(page, '/admin/content/new?type=event')
-    await page.getByPlaceholder('Page title').fill(`No date ${RUN}`)
+    await page.getByTestId('content-title').locator('input').fill(`No date ${RUN}`)
     await page.getByRole('button', { name: 'Publish' }).click()
     await expect(page.getByText('Add a start date before publishing this event.')).toBeVisible({ timeout: 15_000 })
   })

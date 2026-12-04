@@ -44,7 +44,7 @@ async function saveWithShortcut(page: Page) {
 
 test('changes to a live page stay off the site until Update', async ({ page }) => {
   await gotoHydrated(page, `/admin/content/${contentId}`)
-  const title = page.getByPlaceholder('Page title')
+  const title = page.getByTestId('content-title').locator('input')
   await expect(title).toHaveValue('Live title', { timeout: 15_000 })
   await expect(page.getByTestId('live-page-note')).toContainText('This page is live')
   await expect(page.getByTestId('publish-button')).toHaveText('Update')
@@ -67,7 +67,7 @@ test('changes to a live page stay off the site until Update', async ({ page }) =
 
 test('Discard changes goes back to the live page', async ({ page }) => {
   await gotoHydrated(page, `/admin/content/${contentId}`)
-  const title = page.getByPlaceholder('Page title')
+  const title = page.getByTestId('content-title').locator('input')
   await expect(title).toHaveValue('Live title', { timeout: 15_000 })
 
   await title.fill('Something I will throw away')
@@ -82,7 +82,7 @@ test('Discard changes goes back to the live page', async ({ page }) => {
 
 test('Update asks before replacing a live page someone else changed', async ({ page }) => {
   await gotoHydrated(page, `/admin/content/${contentId}`)
-  const title = page.getByPlaceholder('Page title')
+  const title = page.getByTestId('content-title').locator('input')
   await expect(title).toHaveValue('Live title', { timeout: 15_000 })
 
   await title.fill('My version')
@@ -101,7 +101,7 @@ test('Update asks before replacing a live page someone else changed', async ({ p
 
 test('Preview on a live page shows the unpublished changes', async ({ page, context }) => {
   await gotoHydrated(page, `/admin/content/${contentId}`)
-  const title = page.getByPlaceholder('Page title')
+  const title = page.getByTestId('content-title').locator('input')
   await expect(title).toHaveValue('Live title', { timeout: 15_000 })
   // Nothing waiting: View is enough, so there's no Preview.
   await expect(page.getByTestId('preview-button')).toHaveCount(0)

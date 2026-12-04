@@ -65,3 +65,11 @@ describe('editor-helpers', () => {
     })
   })
 })
+
+describe('demotePastedH1 (audit B15)', () => {
+  it('turns pasted heading 1s into heading 2s and leaves the rest', async () => {
+    const { demotePastedH1 } = await import('../../app/utils/tiptap-extensions')
+    expect(demotePastedH1('<h1 class="x">Title</h1><H1>Two</H1><h2>Keep</h2><h10>no</h10>'))
+      .toBe('<h2 class="x">Title</h2><h2>Two</h2><h2>Keep</h2><h10>no</h10>')
+  })
+})

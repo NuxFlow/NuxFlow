@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { zonedToUtc } from '@nuxflow/canvas/events'
+
 export interface PublishModel {
   status: string
   scheduledAt?: string
@@ -52,6 +54,21 @@ const authorOptions = computed(() => (props.authors ?? []).map(a => ({ label: a.
 // Drafts can carry a planned date too: it places them on the calendar, and nothing is
 // published until the status is Scheduled.
 const showsScheduledDate = computed(() => ['draft', 'review', 'scheduled'].includes(props.modelValue.status))
+
+// A "Publish on" time that has already passed publishes at the next minute's run, so say so
+// rather than let it go live by surprise. The clock starts after mount (no SSR mismatch).
+const now = ref(0)
+let clock: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  now.value = Date.now()
+  clock = setInterval(() => { now.value = Date.now() }, 30_000)
+})
+onBeforeUnmount(() => clearInterval(clock))
+const scheduleHasPassed = computed(() => {
+  if (!now.value || props.modelValue.status !== 'scheduled' || !props.modelValue.scheduledAt) return false
+  const utc = zonedToUtc(props.modelValue.scheduledAt, props.timeZone || 'UTC')
+  return Boolean(utc) && Date.parse(utc!) <= now.value
+})
 // Publish date is shown on published/archived items, or whenever already set (for backdating).
 const showsPublishDate = computed(() => props.modelValue.status === 'published' || props.modelValue.status === 'archived' || Boolean(props.modelValue.publishedAt))
 
@@ -98,6 +115,9 @@ function submitForReview() {
           :disabled="readonly"
           @update:model-value="(val) => $emit('update:modelValue', { ...modelValue, scheduledAt: (val as string) || undefined })"
         />
+        <p v-if="scheduleHasPassed && !readonly" class="mt-1 text-xs text-amber-700 dark:text-amber-400" data-testid="schedule-passed">
+          This time has passed, so it will publish within a minute of saving.
+        </p>
       </UFormField>
 
       <UFormField

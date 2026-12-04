@@ -138,7 +138,13 @@ const activeTypeSlug = computed(() => {
 
 // The content type's own fields (Admin → Content types), shown in the Details panel.
 const { data: contentTypesData } = useFetch<ContentTypesResponse>('/api/v1/content-types', { server: false })
-const fieldDefs = computed(() => contentTypesData.value?.types.find(t => t.slug === activeTypeSlug.value)?.fields ?? [])
+const activeType = computed(() => contentTypesData.value?.types.find(t => t.slug === activeTypeSlug.value))
+const fieldDefs = computed(() => activeType.value?.fields ?? [])
+// "Post", "Event", a site's own "Property": for the title box and the details card.
+const typeSingular = computed(() => {
+  const name = activeType.value?.singularName || activeTypeSlug.value
+  return name.charAt(0).toUpperCase() + name.slice(1)
+})
 
 // Podcast episodes (Settings → Podcast): items of the podcast's content type get an audio panel.
 const { data: publicSite } = usePublicSite({ server: false })
@@ -933,13 +939,16 @@ onUnmounted(() => {
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Main editor column -->
       <div class="lg:col-span-2 space-y-3">
-        <UInput
-          v-model="form.title"
-          placeholder="Page title"
-          size="xl"
-          :disabled="!canEdit"
-          class="text-2xl font-bold"
-        />
+        <!-- The test id is on a wrapper: extra attributes on this UInput upset hydration. -->
+        <div data-testid="content-title">
+          <UInput
+            v-model="form.title"
+            :placeholder="`${typeSingular} title`"
+            size="xl"
+            :disabled="!canEdit"
+            class="text-2xl font-bold"
+          />
+        </div>
 
         <UFormField label="Slug" :error="slugProblem ?? undefined">
           <!-- Tidied when you leave the field (spaces → dashes, lowercase), the rule the server applies. -->
@@ -1128,7 +1137,7 @@ onUnmounted(() => {
 
         <!-- Excerpt & featured image -->
         <UCard class="text-sm">
-          <p class="font-medium mb-3">Post Details</p>
+          <p class="font-medium mb-3">{{ typeSingular }} details</p>
           <div class="space-y-3">
             <UFormField label="Excerpt" class="text-xs">
               <UTextarea
@@ -1197,6 +1206,10 @@ onUnmounted(() => {
         </UButton>
         <UButton v-if="siteRole.can('editor')" size="sm" :loading="saving" @click="publish()">
           {{ form.status === 'scheduled' ? 'Schedule' : (isLive && form.status === 'published' ? 'Update' : 'Publish') }}
+        </UButton>
+        <!-- Authors can't publish; the side card's Submit for review, here too. -->
+        <UButton v-else-if="form.status !== 'review'" size="sm" :loading="saving" data-testid="save-bar-submit-review" @click="form.status = 'review'; save()">
+          Submit for review
         </UButton>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { Extension, Mark, Node, mergeAttributes } from '@tiptap/core'
+import { Extension, Mark, Node, mergeAttributes, textblockTypeInputRule } from '@tiptap/core'
 import Image from '@tiptap/extension-image'
 import { clampEmbedHeight, isSafeEmbedUrl } from '#shared/lib/editor-helpers'
 import type { ImageAlign, ImageSize, TextAlignment } from '#shared/lib/editor-helpers'
@@ -328,3 +328,24 @@ export const EmbedNode = Node.create({
     ]
   },
 })
+
+/**
+ * Headings in a post's body start at 2: the title is already the page's heading 1, and a
+ * second one muddles the outline for screen readers and search engines. Older content with
+ * a heading 1 is left as it is.
+ */
+export const BODY_HEADING_LEVELS: [2, 3, 4] = [2, 3, 4]
+
+/** A typed "# " makes a heading 2 (StarterKit's own rules start at "## " with these levels). */
+export const HashToHeading2 = Extension.create({
+  name: 'hashToHeading2',
+  addInputRules() {
+    const type = this.editor.schema.nodes.heading
+    return type ? [textblockTypeInputRule({ find: /^#\s$/, type, getAttributes: { level: 2 } })] : []
+  },
+})
+
+/** Pasted <h1>s become heading 2s instead of plain paragraphs. */
+export function demotePastedH1(html: string): string {
+  return html.replace(/<(\/?)h1(?=[\s>])/gi, '<$1h2')
+}
