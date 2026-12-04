@@ -305,7 +305,7 @@ async function confirmModeSwitch(target: string): Promise<boolean> {
 }
 
 async function switchToCanvas() {
-  if (editorMode.value === 'canvas') return
+  if (editorMode.value === 'canvas' || !canEdit.value) return
   if (!modeBackup.canvas && !await confirmModeSwitch('Canvas')) return
   clearTimeout(autoSaveTimer)
   modeBackup.tiptap = form.content
@@ -313,7 +313,7 @@ async function switchToCanvas() {
 }
 
 async function switchToTipTap() {
-  if (editorMode.value === 'tiptap') return
+  if (editorMode.value === 'tiptap' || !canEdit.value) return
   if (!modeBackup.tiptap && !await confirmModeSwitch('text')) return
   clearTimeout(autoSaveTimer)
   modeBackup.canvas = form.content
@@ -442,7 +442,7 @@ watch(form, () => {
 })
 
 useUnsavedChangesGuard(() => dirty.value)
-// Ctrl/Cmd+S saves (the Canvas frame re-emits its keydowns on this window).
+// Ctrl/Cmd+S saves (keys pressed inside the Canvas frame arrive as the editor's `save` event).
 function onSaveShortcut(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
     e.preventDefault()
@@ -741,6 +741,7 @@ onUnmounted(() => {
               ? 'bg-primary-600 text-white'
               : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'"
             title="TipTap rich-text editor"
+            :disabled="!canEdit"
             @click="switchToTipTap"
           >
             <UIcon name="i-lucide-type" class="w-3.5 h-3.5" />
@@ -752,6 +753,7 @@ onUnmounted(() => {
               ? 'bg-primary-600 text-white'
               : 'text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800'"
             title="Canvas visual block editor"
+            :disabled="!canEdit"
             @click="switchToCanvas"
           >
             <UIcon name="i-lucide-layout-panel-top" class="w-3.5 h-3.5" />
@@ -846,18 +848,19 @@ onUnmounted(() => {
           v-model="form.title"
           placeholder="Page title"
           size="xl"
+          :disabled="!canEdit"
           class="text-2xl font-bold"
         />
 
         <UFormField label="Slug" :error="slugProblem ?? undefined">
           <!-- Tidied when you leave the field (spaces → dashes, lowercase), the rule the server applies. -->
-          <UInput v-model="form.slug" size="sm" class="font-mono" @update:model-value="onSlugInput(String($event ?? ''))" @blur="form.slug = normalizeContentSlug(form.slug) || form.slug" />
+          <UInput v-model="form.slug" size="sm" class="font-mono" :disabled="!canEdit" @update:model-value="onSlugInput(String($event ?? ''))" @blur="form.slug = normalizeContentSlug(form.slug) || form.slug" />
         </UFormField>
 
         <!-- overflow-clip, not hidden: hidden would stop the Canvas toolbar and settings panel sticking. -->
         <div class="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 overflow-clip">
           <!-- TipTap rich-text editor -->
-          <EditorContentEditor v-if="editorMode === 'tiptap'" v-model="form.content" />
+          <EditorContentEditor v-if="editorMode === 'tiptap'" v-model="form.content" :readonly="!canEdit" />
 
           <!-- Canvas block editor (@nuxflow/canvas) -->
           <component
@@ -865,6 +868,7 @@ onUnmounted(() => {
             v-else-if="editorMode === 'canvas'"
             ref="canvasEditorRef"
             v-model="form.content"
+            :readonly="!canEdit"
             :ai-instruction="aiInstruction"
             @ai-review="onAiReview"
             @ai-kept="onAiKept"
@@ -994,9 +998,10 @@ onUnmounted(() => {
           <EditorCustomFieldsPanel v-model="form.fields" :defs="fieldDefs" :disabled="!canEdit" />
         </UCard>
 
-        <!-- Event Settings Panel -->
+        <!-- Event Settings Panel. A disabled fieldset switches off every control inside for
+             people who can't edit this item (the panel has no read-only mode of its own). -->
+        <fieldset v-if="activeTypeSlug === 'event'" :disabled="!canEdit" class="m-0 min-w-0 border-0 p-0">
         <EditorEventSettingsPanel
-          v-if="activeTypeSlug === 'event'"
           v-model:event-start-at="form.eventStartAt"
           v-model:event-end-at="form.eventEndAt"
           v-model:event-all-day="form.eventAllDay"
@@ -1019,13 +1024,15 @@ onUnmounted(() => {
           :item-id="isNew ? undefined : (item?.sourceItemId ?? id)"
           :is-translation="Boolean(item?.sourceItemId)"
         />
+        </fieldset>
 
-        <EditorProductSettingsPanel
-          v-if="form.product"
-          v-model:product="form.product"
-          :currency="shopCurrency"
-          :saved="!isNew"
-        />
+        <fieldset v-if="form.product" :disabled="!canEdit" class="m-0 min-w-0 border-0 p-0">
+          <EditorProductSettingsPanel
+            v-model:product="form.product"
+            :currency="shopCurrency"
+            :saved="!isNew"
+          />
+        </fieldset>
 
         <!-- Excerpt & featured image -->
         <UCard class="text-sm">

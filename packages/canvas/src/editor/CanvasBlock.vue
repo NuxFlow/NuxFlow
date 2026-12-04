@@ -194,6 +194,7 @@ function openAddPicker(slotId: string) {
             group="canvas-blocks"
             handle=".canvas-drag-handle"
             class="canvas-slot-list"
+            :disabled="!editing"
             :data-slot-owner="block.id"
             :data-slot-name="slot.id"
             :move="api?.checkMove"
@@ -203,14 +204,15 @@ function openAddPicker(slotId: string) {
             <template #item="{ element, index }">
               <CanvasBlock
                 :block="element"
-                :selected="api?.selectedId.value === element.id"
-                editing
+                :selected="editing && api?.selectedId.value === element.id"
+                :editing="editing"
                 :is-first="index === 0"
                 :is-last="index === childrenFor(slot.id).length - 1"
               />
             </template>
           </draggable>
           <button
+            v-if="editing"
             type="button"
             class="canvas-slot-add"
             @click.stop="openAddPicker(slot.id)"
@@ -229,9 +231,10 @@ function openAddPicker(slotId: string) {
          below the action bar (z-10 vs z-20) and below nested slots (which need
          their own clicks/drags), so it's only rendered for leaf blocks. -->
     <div
-      v-if="editing && !activeSlots.length"
-      class="absolute inset-0 z-10 cursor-pointer"
-      @click.prevent.stop="api?.selectBlock(block.id)"
+      v-if="!activeSlots.length"
+      class="absolute inset-0 z-10"
+      :class="{ 'cursor-pointer': editing }"
+      @click.prevent.stop="editing && api?.selectBlock(block.id)"
     />
   </div>
 </template>

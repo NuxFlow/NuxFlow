@@ -18,6 +18,11 @@ const props = defineProps<{
   modelValue: unknown
   /** Opens "Change this page with AI" with this instruction (e.g. from the admin AI helper). */
   aiInstruction?: string | null
+  /**
+   * The person can't change this page (someone else's draft, or view-only access): the page
+   * is shown as it looks, with no toolbar actions, block selection, dragging or shortcuts.
+   */
+  readonly?: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: CanvasContent]
@@ -79,6 +84,7 @@ const showAiModal = ref(false)
 // An instruction handed in by the host, used to prefill the modal the first time it opens.
 const startInstruction = ref<string | null>(null)
 onMounted(() => {
+  if (props.readonly) return
   if (props.aiInstruction?.trim() && canvas.value.blocks.length) {
     startInstruction.value = props.aiInstruction.trim()
     showAiModal.value = true
@@ -251,9 +257,23 @@ function hasTextSelection(e: KeyboardEvent): boolean {
   return Boolean(win.getSelection?.()?.toString())
 }
 
+// The editor's own outer element: keys pressed elsewhere in the admin page (the Publish
+// card, a drop-down, the sidebar) are not for the canvas. Backspace on the Status
+// drop-down used to delete the selected block.
+const editorRoot = ref<HTMLElement | null>(null)
+
 function onKeydown(e: KeyboardEvent) {
+  if (props.readonly) return
   const key = e.key.toLowerCase()
   const mod = e.ctrlKey || e.metaKey
+  // A key from the page frame arrives from the frame's own window (CanvasFrame re-emits it).
+  const fromFrame = Boolean(e.view && e.view !== window)
+  const target = e.target as Node | null
+  const inEditor = fromFrame || Boolean(target && editorRoot.value?.contains(target))
+  // Nothing focused (e.g. after clicking blank space): shortcuts like undo still work, but
+  // never a delete — that needs focus in the page or the editor.
+  const nothingFocused = !fromFrame && (target === document.body || target === document.documentElement)
+  if (!inEditor && !nothingFocused) return
 
   // Ctrl/Cmd+S works even inside text inputs when focus is in the preview frame
   // (the host page's window listener handles keydowns outside the frame).
@@ -306,7 +326,7 @@ function onKeydown(e: KeyboardEvent) {
     return
   }
 
-  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId.value) {
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId.value && inEditor) {
     e.preventDefault()
     removeBlock(selectedId.value)
   }
@@ -501,7 +521,7 @@ function onRootUpdate(list: CanvasBlockData[]) {
 </script>
 
 <template>
-  <div class="flex flex-col h-full min-h-[500px]">
+  <div ref="editorRoot" class="flex flex-col h-full min-h-[500px]">
     <!-- Persistent toolbar -->
     <!--
       z-30: above the blocks' own z-20 action bars as they scroll beneath it. The negative top
@@ -513,7 +533,8 @@ function onRootUpdate(list: CanvasBlockData[]) {
         <span class="text-xs text-gray-400">
           {{ blockCount }} block{{ blockCount !== 1 ? 's' : '' }}
         </span>
-        <div class="flex items-center gap-0.5">
+        <span v-if="readonly" class="text-xs font-medium text-amber-600 dark:text-amber-400" data-testid="canvas-readonly">View only</span>
+        <div v-else class="flex items-center gap-0.5">
           <button
             type="button"
             aria-label="Undo"
@@ -559,7 +580,7 @@ function onRootUpdate(list: CanvasBlockData[]) {
           </button>
         </div>
       </div>
-      <div class="flex items-center gap-2">
+      <div v-if="!readonly" class="flex items-center gap-2">
         <button
           v-if="copiedBlock"
           type="button"
@@ -684,6 +705,7 @@ function onRootUpdate(list: CanvasBlockData[]) {
           </div>
           <p class="text-sm text-gray-400">No blocks yet</p>
           <button
+            v-if="!readonly"
             class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary-600 text-white text-sm font-medium hover:bg-primary-700 transition-colors"
             @click="openPicker()"
           >
@@ -695,6 +717,11 @@ function onRootUpdate(list: CanvasBlockData[]) {
         </div>
 
         <!-- Block list -->
+        <!-- View only: the blocks as they look, nothing to select, drag or insert. -->
+        <div v-else-if="readonly" class="pb-8" data-frame-background>
+          <CanvasBlock v-for="element in canvas.blocks" :key="element.id" :block="element" />
+        </div>
+
         <div v-else class="pb-8" data-frame-background>
           <InsertDivider @click="openPicker({ parentId: null, slot: null, index: 0 })" />
 
