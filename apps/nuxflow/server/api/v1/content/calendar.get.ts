@@ -21,7 +21,6 @@ const UNSCHEDULED_LIMIT = 100
 const COLUMNS = {
   id: true,
   title: true,
-  slug: true,
   status: true,
   typeId: true,
   authorId: true,
@@ -54,7 +53,7 @@ export default defineEventHandler(async (event) => {
   const [types, rows, undated] = await Promise.all([
     db.query.contentTypes.findMany({
       where: eq(contentTypes.siteId, siteId),
-      columns: { id: true, slug: true, name: true, icon: true },
+      columns: { id: true, slug: true, name: true },
     }),
     db.query.contentItems.findMany({
       where: and(
@@ -84,12 +83,13 @@ export default defineEventHandler(async (event) => {
       columns: COLUMNS,
     }),
   ])
-  const typeMap = Object.fromEntries(types.map(t => [t.id, t]))
+  // Just what the page shows and filters by — a busy month is hundreds of entries.
+  const typeMap = Object.fromEntries(types.map(t => [t.id, { slug: t.slug, name: t.name }]))
 
   type Row = (typeof rows)[number]
-  const describe = ({ authorId, sourceItemId: _source, eventRecurrence: _rule, ...row }: Row) => ({
+  const describe = ({ authorId, sourceItemId: _source, eventRecurrence: _rule, typeId, ...row }: Row) => ({
     ...row,
-    type: typeMap[row.typeId] ?? null,
+    type: typeMap[typeId] ?? null,
     canEdit: canEditContentItem(role, userId, { authorId, status: row.status }),
   })
 
