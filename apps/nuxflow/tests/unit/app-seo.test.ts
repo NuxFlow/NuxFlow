@@ -216,6 +216,20 @@ describe('buildSeoAudit', () => {
     const res = buildSeoAudit([], parseSeoSettings({ 'seo.robots': 'noindex' }), { truncated: false })
     expect(res.site.find(c => c.id === 'noindex')?.severity).toBe('error')
     expect(res.site.find(c => c.id === 'description')?.severity).toBe('warning')
+    expect(res.site.find(c => c.id === 'link_checks')).toBeUndefined()
+  })
+
+  it('sends the browser only what the Audit tab shows, not the page text it checked', () => {
+    const res = buildSeoAudit([
+      { ...base, description: null, bodyText: 'word '.repeat(5000), internalLinks: ['/x'], imageUrls: ['/i.png'], wordCount: 5000 },
+    ], parseSeoSettings({}), { truncated: false })
+    expect(Object.keys(res.items[0]!).sort()).toEqual(['id', 'issues', 'path', 'title', 'typeName'])
+  })
+
+  it('says when a big site’s link checks were skipped', () => {
+    const res = buildSeoAudit([base], parseSeoSettings({}), { truncated: true })
+    expect(res.summary.truncated).toBe(true)
+    expect(res.site.find(c => c.id === 'link_checks')).toMatchObject({ severity: 'info', message: expect.stringContaining('newest 1') })
   })
 })
 

@@ -503,6 +503,14 @@ export function buildSeoAudit(
     }
   }
 
+  if (opts.truncated) {
+    site.push({
+      id: 'link_checks',
+      severity: 'info',
+      message: `This site has more published pages than one audit can read, so only the newest ${results.length} were checked, and the broken-link, orphan-page and menu-link checks were skipped (they need every page to tell a broken link from a page that wasn't read).`,
+    })
+  }
+
   const withIssues = results.filter(r => r.issues.some(x => x.severity !== 'info'))
   const counts: Partial<Record<AuditIssueCode, number>> = {}
   for (const r of results) {
@@ -512,6 +520,10 @@ export function buildSeoAudit(
   return {
     summary: { total: results.length, indexed: indexed.length, withIssues: withIssues.length, counts, truncated: opts.truncated },
     site,
-    items: results.filter(r => r.issues.length > 0),
+    // Only what the Audit tab shows: the inputs (page text, link and image lists) are for
+    // the checks above and ran to megabytes on a big site.
+    items: results
+      .filter(r => r.issues.length > 0)
+      .map(r => ({ id: r.id, title: r.title, path: r.path, typeName: r.typeName, issues: r.issues })),
   }
 }
