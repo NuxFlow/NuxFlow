@@ -110,7 +110,7 @@ useHead({
     </template>
     <PublicSiteHeader v-else />
 
-    <div class="flex flex-1">
+    <div class="flex flex-col lg:flex-row flex-1">
       <main id="main-content" tabindex="-1" class="flex-1 min-w-0 focus:outline-none">
         <slot />
       </main>

@@ -18,6 +18,8 @@ function href(item: MenuItem | MenuLink) {
   return menuLinkHref(item)
 }
 
+const { t } = usePublicText()
+
 // "Cookie settings" reopens the cookie banner (PublicCookieConsent listens for the link). Only
 // in the browser, where the page's consent marker can be read, and only when the banner applies.
 const { data: site } = usePublicSite()
@@ -48,12 +50,12 @@ const socialLinks = computed(() => {
         {{ site?.footerText || `© ${year} ${localizeSiteName(site, menuLocaleQuery.locale)}`.trim() }}
       </p>
       <div v-if="navItems.length || socialLinks.length || showCookieLink" class="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <nav v-if="navItems.length || showCookieLink" class="flex flex-wrap gap-x-6 gap-y-2">
+        <nav v-if="navItems.length || showCookieLink" class="flex flex-wrap gap-x-6 gap-y-2" :aria-label="t('footerMenu')">
           <template v-for="item in navItems" :key="item.id">
             <NuxtLink
               :to="href(item)"
               :target="item.target"
-              class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
+              class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white"
             >
               {{ item.label }}
               <UIcon v-if="item.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 inline ml-0.5 align-middle" />
@@ -63,7 +65,7 @@ const socialLinks = computed(() => {
               :key="child.id"
               :to="href(child)"
               :target="child.target"
-              class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
+              class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white"
             >
               {{ child.label }}
               <UIcon v-if="child.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 inline ml-0.5 align-middle" />

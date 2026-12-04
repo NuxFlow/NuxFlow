@@ -1079,11 +1079,13 @@ Build your site's menus at **Admin → Navigation**. A menu goes in one of three
 - **Edit an item**: the pencil next to it changes its link, label, tab and where it sits.
 - **Nesting**: choose **Where** to put an item in another item's drop-down, one level deep. An item with its own drop-down stays at the top level.
 - **Order**: drag items to reorder them, or use the arrow buttons next to each item.
-- On your site, the menu link for the page a visitor is on is highlighted.
+- On your site, the menu link for the page a visitor is on is highlighted, and so is the drop-down it sits in.
+- **Sidebar**: beside the page on wide screens, and below the page on phones and tablets.
+- **Keyboard**: <kbd>Esc</kbd> closes an open drop-down, the phone menu or the language list.
 - **Languages**: on a page in another language, links go to that language's translation automatically. To translate the labels too, make a menu for that language (see [Multilingual Support](#multilingual-support-i18n)).
 - **Cookie settings**: a link to `#cookie-settings` reopens the cookie banner, if you'd like it in your footer.
 
-The footer only appears when it has a menu.
+The footer always shows your copyright line (or your own footer text from **Settings → Appearance**); its menu sits beside it.
 
 ---
 
