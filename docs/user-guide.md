@@ -1084,7 +1084,7 @@ Build your site's menus at **Admin → Navigation**. A menu goes in one of three
 - On your site, the menu link for the page a visitor is on is highlighted, and so is the drop-down it sits in.
 - **Sidebar**: beside the page on wide screens, and below the page on phones and tablets.
 - **Keyboard**: <kbd>Esc</kbd> closes an open drop-down, the phone menu or the language list.
-- **Languages**: on a page in another language, links go to that language's translation automatically. To translate the labels too, make a menu for that language (see [Multilingual Support](#multilingual-support-i18n)).
+- **Languages**: on a page in another language, links go to that language's translation automatically. To translate the labels too, make a menu for that language (see [Multilingual Support](#multilingual-support-i18n)). The copy button on a menu in the list **duplicates** it: pick the language, and the new menu starts with every link of the original, ready to translate.
 - **Cookie settings**: a link to `#cookie-settings` reopens the cookie banner, if you'd like it in your footer.
 
 The footer always shows your copyright line (or your own footer text from **Settings → Appearance**). In the footer menu, an item with links under it becomes a **column** headed by its label (use **Heading only** for a heading that isn't a link, such as "Company" or "Help"); single links sit beside the copyright line.

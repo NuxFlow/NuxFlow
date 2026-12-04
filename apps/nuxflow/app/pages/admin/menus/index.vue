@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AdminMenu } from '#shared/lib/menu-types'
+import { SITE_LANGUAGES } from '#shared/lib/site-locale'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Navigation' })
 
@@ -26,6 +27,32 @@ const newLocationModel = computed({
   set: (v: string | undefined) => { newLocation.value = (v as 'header' | 'footer' | 'sidebar') ?? null },
 })
 
+// 'site' = the site's own language (shown for every language without a menu of its own).
+const newLocale = ref('site')
+const localeOptions = [
+  { label: 'Site language (all languages)', value: 'site' },
+  ...SITE_LANGUAGES.map(l => ({ label: l.label, value: l.value })),
+]
+// Set when the modal is duplicating a menu: the new one starts with that menu's items.
+const copyFrom = ref<AdminMenu | null>(null)
+
+function openCreate() {
+  copyFrom.value = null
+  newName.value = ''
+  newLocation.value = null
+  newLocale.value = 'site'
+  showCreate.value = true
+}
+
+function openDuplicate(menu: AdminMenu) {
+  copyFrom.value = menu
+  newName.value = `${menu.name} (copy)`.slice(0, 100)
+  // No place yet: taking the original's place would move it off the site.
+  newLocation.value = null
+  newLocale.value = menu.locale ?? 'site'
+  showCreate.value = true
+}
+
 const locationOptions = [
   { label: 'Header', value: 'header' },
   { label: 'Footer', value: 'footer' },
@@ -36,12 +63,16 @@ async function createMenu() {
   if (!newName.value.trim()) return
   const result = await run(() => $fetch<{ id: string }>('/api/v1/menus', {
     method: 'POST',
-    body: { name: newName.value.trim(), location: newLocation.value },
-  }), { errorTitle: "Couldn't create menu", key: 'create' })
+    body: {
+      name: newName.value.trim(),
+      location: newLocation.value,
+      locale: newLocale.value === 'site' ? null : newLocale.value,
+      ...(copyFrom.value && { copyFrom: copyFrom.value.id }),
+    },
+  }), { errorTitle: copyFrom.value ? "Couldn't duplicate menu" : "Couldn't create menu", key: 'create' })
   if (!result) return
   showCreate.value = false
-  newName.value = ''
-  newLocation.value = null
+  copyFrom.value = null
   await navigateTo(`/admin/menus/${result.id}`)
 }
 
@@ -80,7 +111,7 @@ onMounted(() => { if (!data.value) refresh() })
     width="wide"
   >
     <template #actions>
-      <UButton icon="i-lucide-plus" @click="showCreate = true">New menu</UButton>
+      <UButton icon="i-lucide-plus" @click="openCreate">New menu</UButton>
     </template>
 
     <!-- Empty state -->
@@ -88,7 +119,7 @@ onMounted(() => { if (!data.value) refresh() })
       <UIcon name="i-lucide-navigation" class="w-10 h-10 text-muted mx-auto mb-3" />
       <p class="font-medium text-highlighted">No menus yet</p>
       <p class="text-sm text-muted mt-1 mb-4">Create a menu and assign it to a location on your site.</p>
-      <UButton variant="outline" color="neutral" icon="i-lucide-plus" @click="showCreate = true">Create your first menu</UButton>
+      <UButton variant="outline" color="neutral" icon="i-lucide-plus" @click="openCreate">Create your first menu</UButton>
     </div>
 
     <!-- Menu cards -->
@@ -120,6 +151,16 @@ onMounted(() => { if (!data.value) refresh() })
           <UButton
             variant="ghost"
             size="xs"
+            icon="i-lucide-copy"
+            color="neutral"
+            class="shrink-0"
+            :aria-label="`Duplicate ${menu.name}`"
+            data-testid="menu-duplicate"
+            @click.prevent="openDuplicate(menu)"
+          />
+          <UButton
+            variant="ghost"
+            size="xs"
             icon="i-lucide-trash-2"
             color="error"
             class="shrink-0 !text-red-500 dark:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-950/20"
@@ -130,9 +171,12 @@ onMounted(() => { if (!data.value) refresh() })
     </div>
 
     <!-- Create modal -->
-    <UModal v-model:open="showCreate" title="New menu">
+    <UModal v-model:open="showCreate" :title="copyFrom ? 'Duplicate menu' : 'New menu'">
       <template #body>
         <div class="space-y-4">
+          <p v-if="copyFrom" class="text-sm text-muted">
+            The new menu starts with a copy of every link in "{{ copyFrom.name }}". Changing one won't change the other.
+          </p>
           <UFormField label="Menu name">
             <UInput v-model="newName" placeholder="e.g. Main Navigation" autofocus @keyup.enter="createMenu" />
           </UFormField>
@@ -143,11 +187,14 @@ onMounted(() => { if (!data.value) refresh() })
               placeholder="No location assigned"
             />
           </UFormField>
+          <UFormField label="Language" hint="Make a menu for one language, e.g. from the site's own">
+            <USelect v-model="newLocale" :items="localeOptions" />
+          </UFormField>
         </div>
       </template>
       <template #footer>
         <UButton variant="outline" @click="showCreate = false">Cancel</UButton>
-        <UButton :loading="creating" :disabled="!newName.trim()" @click="createMenu">Create menu</UButton>
+        <UButton :loading="creating" :disabled="!newName.trim()" @click="createMenu">{{ copyFrom ? 'Duplicate' : 'Create menu' }}</UButton>
       </template>
     </UModal>
 

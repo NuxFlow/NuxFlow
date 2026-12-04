@@ -100,3 +100,29 @@ test('adds a heading (flagged until it has links) and a button link', async ({ p
   const menu = await (await page.request.get(`/api/v1/menus/${menuId}`)).json() as { items: Array<{ label: string; type: string; style?: string; children: { label: string }[] }> }
   expect(menu.items.map(i => [i.label, i.type, i.style, i.children.map(c => c.label)])).toEqual([['Services', 'heading', undefined, ['Docs']], ['Book now', 'url', 'button', []]])
 })
+
+test('duplicates a menu for another language', async ({ page }) => {
+  const name = `Dup source ${run}`
+  const created = await page.request.post('/api/v1/menus', { data: { name } })
+  expect(created.ok(), await created.text()).toBe(true)
+  const sourceId = (await created.json() as { id: string }).id
+  const saved = await page.request.patch(`/api/v1/menus/${sourceId}`, {
+    data: { name, items: [{ id: 'a', label: 'Contact', type: 'url', url: '/contact', target: '_self', children: [] }] },
+  })
+  expect(saved.ok(), await saved.text()).toBe(true)
+
+  await gotoHydrated(page, '/admin/menus')
+  await page.getByRole('button', { name: `Duplicate ${name}` }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('textbox')).toHaveValue(`${name} (copy)`)
+  await dialog.getByRole('button', { name: 'Duplicate' }).click()
+
+  await expect(page).toHaveURL(/\/admin\/menus\/[0-9A-Z]{26}$/)
+  const copyId = page.url().split('/').pop()!
+  expect(copyId).not.toBe(sourceId)
+  const res = await page.request.get(`/api/v1/menus/${copyId}`)
+  const copy = await res.json() as { name: string; items: Array<{ id: string; label: string }> }
+  expect(copy.name).toBe(`${name} (copy)`)
+  expect(copy.items.map(i => i.label)).toEqual(['Contact'])
+  expect(copy.items[0]!.id).not.toBe('a')
+})
