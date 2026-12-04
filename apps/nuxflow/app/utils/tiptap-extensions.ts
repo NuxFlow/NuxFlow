@@ -349,3 +349,30 @@ export const HashToHeading2 = Extension.create({
 export function demotePastedH1(html: string): string {
   return html.replace(/<(\/?)h1(?=[\s>])/gi, '<$1h2')
 }
+
+/** Keys the editor hands to the find bar and "/" menu first; the handler returns true when it used one. */
+export type EditorKey = 'ArrowUp' | 'ArrowDown' | 'Enter' | 'Tab' | 'Escape' | 'Mod-f'
+
+/**
+ * Lets the "/" menu take arrow keys, Enter and Escape while it's open, and Ctrl/Cmd+F open
+ * the find bar instead of the browser's own (which can't replace). Runs before StarterKit's
+ * Enter handling.
+ */
+export const EditorKeyCapture = Extension.create<{ onKey: (key: EditorKey) => boolean }>({
+  name: 'nuxEditorKeyCapture',
+  priority: 1000,
+  addOptions() {
+    return { onKey: () => false }
+  },
+  addKeyboardShortcuts() {
+    const take = (key: EditorKey) => () => this.options.onKey(key)
+    return {
+      'ArrowUp': take('ArrowUp'),
+      'ArrowDown': take('ArrowDown'),
+      'Enter': take('Enter'),
+      'Tab': take('Tab'),
+      'Escape': take('Escape'),
+      'Mod-f': take('Mod-f'),
+    }
+  },
+})
