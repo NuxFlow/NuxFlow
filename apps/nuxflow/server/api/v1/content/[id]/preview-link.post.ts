@@ -8,6 +8,9 @@ import { getContentItemOrThrow } from '../../../../utils/content-queries'
 import { scopedById } from '../../../../utils/db-helpers'
 import { bufferToHex } from '../../../../utils/buffer'
 
+/** How long a preview link works after the last time someone asked for it. */
+const PREVIEW_LINK_HOURS = 48
+
 export default defineEventHandler(async (event) => {
   const { userId, role } = await requireRole(event, 'author')
   const siteId = requireSiteId(event)
@@ -18,8 +21,14 @@ export default defineEventHandler(async (event) => {
   const item = await getContentItemOrThrow(db, siteId, id, 'Content not found')
   assertCanEditContentItem(role, userId, item)
 
-  const token = bufferToHex(crypto.getRandomValues(new Uint8Array(32)))
-  const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString()
+  // One link per item. While it's still valid it is kept and given another 48 hours, so a
+  // link already sent to someone keeps working — every Preview click used to replace it.
+  // Publishing, a new password or an access change still clear it (content PATCH).
+  const expiresAt = new Date(Date.now() + PREVIEW_LINK_HOURS * 60 * 60 * 1000).toISOString()
+  const current = item.previewToken && item.previewTokenExpiresAt && Date.parse(item.previewTokenExpiresAt) > Date.now()
+    ? item.previewToken
+    : null
+  const token = current ?? bufferToHex(crypto.getRandomValues(new Uint8Array(32)))
 
   const tokenUpdate = db
     .update(contentItems)

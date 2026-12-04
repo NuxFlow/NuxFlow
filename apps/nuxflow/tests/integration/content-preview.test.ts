@@ -96,6 +96,32 @@ describe('draft preview links', () => {
     ).rejects.toMatchObject({ statusCode: 404 })
   })
 
+  // A link already sent to someone must keep working when the editor previews again.
+  it('keeps the same link while it is valid, and gives it another 48 hours', async () => {
+    const db = getCurrentTestDb()
+    const first = await generateToken()
+    const soon = new Date(Date.now() + 60 * 60 * 1000).toISOString()
+    await db.update(contentItems).set({ previewTokenExpiresAt: soon }).where(eq(contentItems.id, draftId))
+
+    const second = await generateToken()
+    expect(second.token).toBe(first.token)
+    const row = await db.query.contentItems.findFirst({ where: eq(contentItems.id, draftId) })
+    expect(Date.parse(row!.previewTokenExpiresAt!)).toBeGreaterThan(Date.now() + 47 * 60 * 60 * 1000)
+
+    const res = await (pageHandler as Handler)(pageRequest('upcoming-post', { [PREVIEW_COOKIE]: first.token }))
+    expect(res).toMatchObject({ title: 'Upcoming Post' })
+  })
+
+  it('makes a new link once the old one has expired', async () => {
+    const db = getCurrentTestDb()
+    const first = await generateToken()
+    await db.update(contentItems)
+      .set({ previewTokenExpiresAt: new Date(Date.now() - 1000).toISOString() })
+      .where(eq(contentItems.id, draftId))
+    const second = await generateToken()
+    expect(second.token).not.toBe(first.token)
+  })
+
   it('rejects an expired token', async () => {
     const { token } = await generateToken()
     await getCurrentTestDb().update(contentItems)
