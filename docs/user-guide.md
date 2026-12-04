@@ -114,6 +114,8 @@ Click a block to edit it. To add one, use **Add block** in the editor's toolbar 
 
 **Tip**: You can drag blocks by their handle to reorder them. On a touch screen, use the up and down arrows on the block instead.
 
+**Unsaved changes are kept in your browser.** Autosave runs 10 seconds after you stop typing, and a new page isn't saved until you press Save. So that a crash, a closed laptop or a lost connection doesn't lose your work, the editor also keeps unsaved changes in this browser. When you open the page again, it offers **Restore them** or **Throw them away**. Saving clears the copy. A page password is never kept this way.
+
 ### Workflow States & Revision History
 Content follows a simple workflow:
 1.  **Draft**: Not on the public site. Everyone on the site's team can open it in the admin; only its author and editors can change it.

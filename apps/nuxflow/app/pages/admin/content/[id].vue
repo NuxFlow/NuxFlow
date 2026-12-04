@@ -6,6 +6,7 @@ import type { CustomFieldValues } from '#shared/lib/custom-fields'
 import { eventDay, floatingDate, todayIn, utcToZoned, zonedToUtc, type EventRecurrence } from '@nuxflow/canvas/events'
 import { renderTipTap } from '#shared/lib/render-tiptap'
 import { contentSlugShapeProblem, normalizeContentSlug, slugify } from '#shared/lib/slug'
+import { backupDiffers, clearEditorBackup, editorBackupKey, readEditorBackup, writeEditorBackup, type EditorBackup } from '~/utils/editor-backup'
 import { ulid } from 'ulid'
 import type { ProductForm, ProductFormVariant } from '~/types/admin-forms'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -468,6 +469,52 @@ watch(form, () => {
 })
 
 useUnsavedChangesGuard(() => dirty.value)
+
+// ── Unsaved work kept in this browser (editor-backup.ts, audit F2) ───────────
+// Written a second after each edit while there are unsaved changes, cleared by a save.
+const backupKey = computed(() => import.meta.client ? editorBackupKey(window.location.host, id.value, activeTypeSlug.value) : '')
+// A copy found on opening, offered back until restored or thrown away.
+const offeredBackup = ref<EditorBackup | null>(null)
+let backupTimer: ReturnType<typeof setTimeout> | undefined
+function writeBackupNow() {
+  clearTimeout(backupTimer)
+  if (!backupKey.value || !dirty.value || !canEdit.value) return
+  writeEditorBackup(localStorage, backupKey.value, form as unknown as Record<string, unknown>, isNew.value ? null : itemVersion.value)
+}
+function forgetBackup() {
+  clearTimeout(backupTimer)
+  if (backupKey.value) clearEditorBackup(localStorage, backupKey.value)
+}
+watch(form, () => {
+  if (!dirty.value || offeredBackup.value) return // never overwrite a copy not yet looked at
+  clearTimeout(backupTimer)
+  backupTimer = setTimeout(writeBackupNow, 1000)
+})
+// The copy is shown once the item has loaded, and only if it holds something the page doesn't.
+const showBackupOffer = computed(() => Boolean(offeredBackup.value) && (isNew.value || Boolean(item.value))
+  && backupDiffers(offeredBackup.value!, form as unknown as Record<string, unknown>))
+const backupSavedSince = computed(() => Boolean(offeredBackup.value?.baseVersion) && itemVersion.value !== null
+  && offeredBackup.value!.baseVersion !== itemVersion.value)
+function restoreBackup() {
+  const copy = offeredBackup.value
+  if (!copy) return
+  offeredBackup.value = null
+  Object.assign(form, copy.form)
+}
+function throwAwayBackup() {
+  offeredBackup.value = null
+  forgetBackup()
+}
+// Leaving or hiding the tab writes at once (the second's wait could lose the last words).
+function onPageHide() { writeBackupNow() }
+onMounted(() => {
+  offeredBackup.value = readEditorBackup(localStorage, backupKey.value)
+  window.addEventListener('pagehide', onPageHide)
+})
+onBeforeUnmount(() => {
+  writeBackupNow()
+  window.removeEventListener('pagehide', onPageHide)
+})
 // Ctrl/Cmd+S saves (keys pressed inside the Canvas frame arrive as the editor's `save` event).
 function onSaveShortcut(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -614,6 +661,7 @@ async function saveNow(overrideStatus?: string, opts?: SaveOptions) {
         body: { ...body, typeSlug: (route.query.type as string) || 'page' },
       })
       dirty.value = false
+      forgetBackup()
       if (!sentAiAssist) editorAiChanges.value.splice(0, sentAiChanges)
       await navigateTo(`/admin/content/${result.id}`, { replace: true })
     } else {
@@ -657,6 +705,7 @@ async function saveNow(overrideStatus?: string, opts?: SaveOptions) {
       // Clean only if nothing was typed while the save ran and no status change is waiting
       // (otherwise leaving the page now would lose it without a warning).
       dirty.value = editCount !== editsAtStart || statusPending.value
+      if (!dirty.value) forgetBackup()
     }
   } catch (e: unknown) {
     const conflictData = (e as { data?: { data?: { code?: string; currentVersion?: number } } }).data?.data
@@ -721,6 +770,7 @@ async function discardWorkingCopy() {
     formSeeded = false
     await refresh()
     dirty.value = false
+    forgetBackup()
     saveError.value = ''
     versionConflict.value = false
   }, { successTitle: 'Changes discarded', errorTitle: "Couldn't discard the changes", key: 'discard' })
@@ -818,6 +868,19 @@ onUnmounted(() => {
       icon="i-lucide-lock"
       title="Read-only"
       :description="siteRole.can('author') ? 'Authors can only edit their own drafts and items in review. Ask an editor to make changes to this item.' : 'You have view-only access on this site.'"
+    />
+    <UAlert
+      v-if="showBackupOffer && canEdit"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-history"
+      title="Unsaved changes found"
+      :description="`This browser kept changes from ${formatLocalDateTime(new Date(offeredBackup!.savedAt).toISOString())} that weren't saved.${backupSavedSince ? ' The page has been saved since then, so restoring replaces those newer changes in this form.' : ''}`"
+      :actions="[
+        { label: 'Restore them', color: 'warning', variant: 'solid', onClick: restoreBackup },
+        { label: 'Throw them away', color: 'neutral', variant: 'outline', onClick: throwAwayBackup },
+      ]"
+      data-testid="backup-offer"
     />
     <!-- Top bar -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
