@@ -101,6 +101,14 @@ describe('GET /api/v1/taxonomies', () => {
     await expect((listHandler as Handler)(event)).rejects.toMatchObject({ statusCode: 401 })
   })
 
+  it('counts the terms in each taxonomy', async () => {
+    const taxId = await seedTaxonomy()
+    await seedTerm(taxId)
+    await seedTerm(taxId)
+    const res = await (listHandler as Handler)(authorEvent()) as { taxonomies: { id: string; termCount: number }[] }
+    expect(res.taxonomies.find(t => t.id === taxId)?.termCount).toBe(2)
+  })
+
   it('lists taxonomies scoped to the current site only', async () => {
     const id = await seedTaxonomy({ name: 'Visible Here' })
     await seedTaxonomy({ id: ulid(), siteId: OTHER_SITE, name: 'Other Site Taxonomy', slug: 'other' })

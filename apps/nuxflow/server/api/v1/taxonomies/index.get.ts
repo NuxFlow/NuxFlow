@@ -19,7 +19,10 @@ export default defineEventHandler(async (event) => {
     isHierarchical: taxonomies.isHierarchical,
     noindex: taxonomies.noindex,
     createdAt: taxonomies.createdAt,
-    termCount: sql<number>`(SELECT count(*) FROM ${taxonomyTerms} WHERE ${taxonomyTerms.taxonomyId} = ${taxonomies.id})`,
+    // The outer column is named in full: with one table in the query Drizzle writes
+    // ${taxonomies.id} as a bare "id", which inside the subquery meant the term's own id,
+    // so every taxonomy counted 0 terms.
+    termCount: sql<number>`(SELECT count(*) FROM ${taxonomyTerms} WHERE ${taxonomyTerms.taxonomyId} = "taxonomies"."id")`,
   })
     .from(taxonomies)
     .where(eq(taxonomies.siteId, siteId))

@@ -47,7 +47,9 @@ export default defineEventHandler(async (event) => {
           createdAt: taxonomyTerms.createdAt,
           // Items of any status tagged with the term directly — what an editor needs to judge
           // whether a term is in use before renaming or deleting it.
-          count: sql<number>`(SELECT count(*) FROM ${contentTaxonomyTerms} WHERE ${contentTaxonomyTerms.termId} = ${taxonomyTerms.id})`,
+          // "taxonomy_terms"."id" in full: in a select list Drizzle writes a column as a bare
+          // name, and a bare "id" would mean an inner table's own id if it ever had one.
+          count: sql<number>`(SELECT count(*) FROM ${contentTaxonomyTerms} WHERE ${contentTaxonomyTerms.termId} = "taxonomy_terms"."id")`,
         }),
   }
 
