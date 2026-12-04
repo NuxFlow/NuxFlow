@@ -88,6 +88,20 @@ export interface CanvasEventItem {
   status?: 'scheduled' | 'postponed' | 'cancelled'
 }
 
+/** One link of a menu for the Links block (CanvasHost.loadMenu): its address already worked out. */
+export interface CanvasMenuLink {
+  id: string
+  label: string
+  /** Empty for a heading (a label over the links under it). */
+  href: string
+  target: '_self' | '_blank'
+  rel?: string
+  /** A Lucide icon name (shown as i-lucide-<name>). */
+  icon?: string
+  /** Top-level items only. */
+  children?: CanvasMenuLink[]
+}
+
 export interface CanvasClassPass {
   id: string
   name: string
@@ -233,6 +247,8 @@ export interface CanvasHost {
   /** Client proofing: saves (or, with `submit`, sends) a visitor's picks. */
   saveGalleryPicks?(input: CanvasGalleryPicksSave): Promise<{ count: number; submitted: boolean }>
   listEvents(query: CanvasEventsQuery): Promise<CanvasEventList>
+  /** A menu from Admin → Navigation by id, in the page's language, or null when it's gone. */
+  loadMenu?(menuId: string): Promise<CanvasMenuLink[] | null>
   /** The class passes on sale, and where to go to buy one. */
   listClassPasses?(): Promise<{ passes: CanvasClassPass[]; canBuy: boolean }>
   /** Products on sale; an empty list where the site has no shop. */

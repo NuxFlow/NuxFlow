@@ -552,7 +552,7 @@ async function updateMenu(args: unknown, ctx: McpToolContext): Promise<McpToolRe
   const nextLocale = changes.locale === undefined ? existing.locale : changes.locale
   const freeLocation = nextLocation && (changes.location !== undefined || changes.locale !== undefined) ? [freeMenuLocation(ctx.db, ctx.siteId, nextLocation, existing.id, nextLocale)] : []
   await batchWithAudit(ctx.db, [...freeLocation, update], buildAuditLogInsert(ctx.event, ctx.apiKeyUserId, { action: 'update', resource: 'menu', resourceId: existing.id, before: existing, after: changes }))
-  await purgeMenuLocations(ctx.event, ctx.siteId, [existing.location, changes.location === undefined ? existing.location : changes.location])
+  await purgeMenuLocations(ctx.event, ctx.siteId, [existing.location, changes.location === undefined ? existing.location : changes.location], existing.id)
   return textResult(`Success: Menu ${existing.id} updated.`)
 }
 
@@ -565,7 +565,7 @@ async function deleteMenu(args: unknown, ctx: McpToolContext): Promise<McpToolRe
   if (!existing) return textResult(`Error: Menu "${p.data.id}" not found.`)
   await batchWithAudit(ctx.db, [ctx.db.delete(menus).where(scopedById(menus.id, existing.id, menus.siteId, ctx.siteId))],
     buildAuditLogInsert(ctx.event, ctx.apiKeyUserId, { action: 'delete', resource: 'menu', resourceId: existing.id, before: existing }))
-  await purgeMenuLocations(ctx.event, ctx.siteId, [existing.location])
+  await purgeMenuLocations(ctx.event, ctx.siteId, [existing.location], existing.id)
   return textResult(`Success: Menu ${existing.id} deleted.`)
 }
 

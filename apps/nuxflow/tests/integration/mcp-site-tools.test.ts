@@ -274,7 +274,7 @@ describe('MCP menu tools', () => {
 
     purgeEdgeCache.mockClear()
     expect(text(await call('update_menu', { id, location: 'footer' }))).toContain('Success')
-    expect(purgeEdgeCache).toHaveBeenCalledWith(expect.anything(), ['/api/public/menus/sidebar', '/api/public/menus/footer'])
+    expect(purgeEdgeCache).toHaveBeenCalledWith(expect.anything(), ['/api/public/menus/sidebar', '/api/public/menus/footer', `/api/public/menus/${id}`])
 
     expect(text(await call('delete_menu', { id }))).toContain('Success')
     expect(await db.query.menus.findFirst({ where: eq(menus.id, id) })).toBeUndefined()

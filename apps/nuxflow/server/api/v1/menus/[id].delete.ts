@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   })
 
   await batchWithAudit(db, [menuDelete], auditInsert)
-  await purgeMenuLocations(event, siteId, [existing.location])
+  await purgeMenuLocations(event, siteId, [existing.location], id)
 
   return noContent(event)
 })

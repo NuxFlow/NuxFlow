@@ -1507,6 +1507,52 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
 
   // ── Class passes ──────────────────────────────────────────────────────────
   {
+    id: 'canvas-links',
+    name: 'Links',
+    description: 'Shows a menu from Navigation in the page: a row of links, a list or buttons',
+    icon: 'i-lucide-list-tree',
+    category: 'layout',
+    component: 'CanvasBlockLinks',
+    // Needs one of the site's menus, which AI can't see.
+    ai: { exclude: true },
+    thumbnailColor: '#eef2ff',
+    fields: [
+      { key: 'menuId', label: 'Menu', type: 'text', source: 'menus', translatable: false, placeholder: 'Choose a menu' },
+      { key: 'title', label: 'Heading', type: 'text', placeholder: 'Optional' },
+      {
+        key: 'layout',
+        label: 'Show as',
+        type: 'select',
+        options: [
+          { label: 'A row of links', value: 'row' },
+          { label: 'A list (headings over their links)', value: 'list' },
+          { label: 'Buttons', value: 'buttons' },
+        ],
+      },
+      {
+        key: 'align',
+        label: 'Alignment',
+        type: 'select',
+        options: [
+          { label: 'Left', value: 'left' },
+          { label: 'Centre', value: 'center' },
+          { label: 'Right', value: 'right' },
+        ],
+      },
+      { key: 'bgColor', label: 'Background colour', type: 'color' },
+      { key: 'textColor', label: 'Text colour', type: 'color' },
+      { key: 'padding', label: 'Padding', type: 'spacing' },
+    ],
+    defaultProps: {
+      menuId: '',
+      title: '',
+      layout: 'row',
+      align: 'left',
+      padding: { top: 32, right: 24, bottom: 32, left: 24, unit: 'px' },
+    },
+  },
+
+  {
     id: 'canvas-class-passes',
     name: 'Class Passes',
     description: 'Lists the blocks of sessions on sale, with a button to buy',
