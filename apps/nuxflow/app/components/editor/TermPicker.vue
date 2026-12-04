@@ -27,30 +27,77 @@ const { data: taxData } = await useFetch<{ taxonomies: AdminTaxonomy[] }>('/api/
 const applicable = computed(() => taxData.value.taxonomies.filter(t =>
   t.contentTypes.length === 0 || t.contentTypes.includes(props.contentType)))
 
-// Every applicable taxonomy's terms are loaded up front — the selected-term chips need
-// names for terms in panels that were never opened.
-const termsByTaxonomy = ref<Record<string, AdminTerm[]>>({})
-async function loadTerms(taxonomyId: string) {
-  const url: string = `/api/v1/taxonomies/${taxonomyId}/terms`
-  const res = await run(() => $fetch<{ terms: AdminTerm[] }>(url), { errorTitle: "Couldn't load terms", key: `load:${taxonomyId}` })
-  if (res) termsByTaxonomy.value[taxonomyId] = res.terms
+// A small taxonomy's terms are all loaded up front — the selected-term chips need names
+// for terms in panels that were never opened. A big one (thousands of tags) would mean
+// downloading every term on every editor visit, so for those only the item's own terms are
+// loaded, plus what a search in the panel finds.
+const selectedSet = computed(() => new Set(selected.value))
+const BIG_TAXONOMY = 200
+type PickerTerm = Pick<AdminTerm, 'id' | 'slug' | 'name' | 'parentId' | 'sortOrder'>
+const isBig = (tax: AdminTaxonomy) => tax.termCount > BIG_TAXONOMY
+const termsByTaxonomy = ref<Record<string, PickerTerm[]>>({})
+// Matches for what's typed in a big taxonomy's panel, from the server.
+const searchResults = ref<Record<string, PickerTerm[]>>({})
+
+function termsUrl(taxonomyId: string, params: Record<string, string>): string {
+  return `/api/v1/taxonomies/${taxonomyId}/terms?${new URLSearchParams({ lean: '1', ...params })}`
+}
+async function fetchTerms(taxonomyId: string, params: Record<string, string> = {}) {
+  const url = termsUrl(taxonomyId, params)
+  const res = await run(() => $fetch<{ terms: PickerTerm[] }>(url), { errorTitle: "Couldn't load terms", key: `load:${taxonomyId}` })
+  return res?.terms
+}
+/** Adds terms to what the picker knows of a big taxonomy (by id, no duplicates). */
+function remember(taxonomyId: string, found: PickerTerm[]) {
+  const known = new Map((termsByTaxonomy.value[taxonomyId] ?? []).map(t => [t.id, t]))
+  for (const t of found) known.set(t.id, t)
+  termsByTaxonomy.value[taxonomyId] = [...known.values()]
+}
+async function loadTerms(tax: AdminTaxonomy) {
+  if (!isBig(tax)) {
+    const terms = await fetchTerms(tax.id)
+    if (terms) termsByTaxonomy.value[tax.id] = terms
+    return
+  }
+  termsByTaxonomy.value[tax.id] ??= []
+  await loadSelected(tax)
+}
+const askedIds = new Map<string, Set<string>>()
+async function loadSelected(tax: AdminTaxonomy) {
+  // A term just ticked in the search results is already in hand.
+  const picked = (searchResults.value[tax.id] ?? []).filter(t => selectedSet.value.has(t.id))
+  if (picked.length) remember(tax.id, picked)
+  // The selection spans every taxonomy, so each id is asked about once per taxonomy —
+  // another taxonomy's term is never found here, and mustn't be asked for on every change.
+  const known = new Set((termsByTaxonomy.value[tax.id] ?? []).map(t => t.id))
+  const asked = askedIds.get(tax.id) ?? new Set<string>()
+  askedIds.set(tax.id, asked)
+  const missing = selected.value.filter(id => !known.has(id) && !asked.has(id))
+  if (!missing.length) return
+  for (const id of missing) asked.add(id)
+  const terms = await fetchTerms(tax.id, { ids: missing.join(',') })
+  if (terms) remember(tax.id, terms)
 }
 watch(applicable, (list) => {
-  for (const t of list) if (!termsByTaxonomy.value[t.id]) loadTerms(t.id)
+  for (const t of list) if (!termsByTaxonomy.value[t.id]) loadTerms(t)
 }, { immediate: true })
+// The item's terms can arrive or change after the picker loaded (the item loading, an AI
+// suggestion): fetch any big-taxonomy term it doesn't know yet, so its chip has a name.
+watch(selected, () => {
+  for (const t of applicable.value) if (isBig(t) && termsByTaxonomy.value[t.id]) loadSelected(t)
+})
 
 const termById = computed(() => {
-  const map = new Map<string, { term: AdminTerm; taxonomy: AdminTaxonomy }>()
+  const map = new Map<string, { term: PickerTerm; taxonomy: AdminTaxonomy }>()
   for (const tax of applicable.value) {
     for (const term of termsByTaxonomy.value[tax.id] ?? []) map.set(term.id, { term, taxonomy: tax })
   }
   return map
 })
 
-const selectedSet = computed(() => new Set(selected.value))
 const selectedChips = computed(() => selected.value
   .map(id => termById.value.get(id))
-  .filter((x): x is { term: AdminTerm; taxonomy: AdminTaxonomy } => Boolean(x)))
+  .filter((x): x is { term: PickerTerm; taxonomy: AdminTaxonomy } => Boolean(x)))
 
 function toggle(termId: string) {
   if (props.disabled) return
@@ -63,14 +110,43 @@ function toggle(termId: string) {
 const openTaxonomy = ref<string | null>(null)
 const search = ref<Record<string, string>>({})
 
+const SEARCH_LIMIT = 50
+const searchTimers = new Map<string, ReturnType<typeof setTimeout>>()
+watch(search, () => {
+  for (const tax of applicable.value) {
+    if (!isBig(tax)) continue
+    const q = search.value[tax.id]?.trim() ?? ''
+    clearTimeout(searchTimers.get(tax.id))
+    if (!q) {
+      searchResults.value[tax.id] = []
+      continue
+    }
+    searchTimers.set(tax.id, setTimeout(async () => {
+      const terms = await fetchTerms(tax.id, { q, limit: String(SEARCH_LIMIT) })
+      // Ignore an answer for text that has since changed.
+      if (terms && (search.value[tax.id]?.trim() ?? '') === q) searchResults.value[tax.id] = terms
+    }, 250))
+  }
+}, { deep: true })
+onBeforeUnmount(() => { for (const t of searchTimers.values()) clearTimeout(t) })
+
 function visibleTerms(tax: AdminTaxonomy) {
-  const tree = flattenTermTree(termsByTaxonomy.value[tax.id] ?? [])
   const q = search.value[tax.id]?.trim().toLowerCase()
+  if (isBig(tax)) {
+    // The item's own terms, then (while searching) the matches — flat, since a big list's
+    // parents aren't all loaded.
+    const own = (termsByTaxonomy.value[tax.id] ?? []).filter(t => selectedSet.value.has(t.id))
+    const ownIds = new Set(own.map(t => t.id))
+    const found = q ? (searchResults.value[tax.id] ?? []).filter(t => !ownIds.has(t.id)) : []
+    return [...own, ...found].map(t => ({ ...t, depth: 0 }))
+  }
+  const tree = flattenTermTree(termsByTaxonomy.value[tax.id] ?? [])
   return q ? tree.filter(t => t.name.toLowerCase().includes(q)).map(t => ({ ...t, depth: 0 })) : tree
 }
 function selectedCount(tax: AdminTaxonomy) {
   return (termsByTaxonomy.value[tax.id] ?? []).filter(t => selectedSet.value.has(t.id)).length
 }
+const taxonomyById = computed(() => new Map(applicable.value.map(t => [t.id, t])))
 
 // ── Inline creation (editor+) ─────────────────────────────────────────────────
 const newTermName = ref<Record<string, string>>({})
@@ -84,8 +160,10 @@ async function createTerm(taxonomyId: string, nameArg?: string) {
   }
   const url: string = `/api/v1/taxonomies/${taxonomyId}/terms`
   await run(async () => {
-    const res = await $fetch<{ id: string }>(url, { method: 'POST', body: { name } })
-    await loadTerms(taxonomyId)
+    const res = await $fetch<{ id: string; slug: string }>(url, { method: 'POST', body: { name } })
+    const tax = taxonomyById.value.get(taxonomyId)
+    if (tax && isBig(tax)) remember(taxonomyId, [{ id: res.id, slug: res.slug, name, parentId: null, sortOrder: 0 }])
+    else if (tax) await loadTerms(tax)
     if (!nameArg) newTermName.value[taxonomyId] = ''
     if (!selectedSet.value.has(res.id)) selected.value = [...selected.value, res.id]
   }, { errorTitle: "Couldn't add the term", key: `create:${taxonomyId}` })
@@ -206,11 +284,12 @@ const pendingNew = computed(() => (suggestions.value?.newTermSuggestions ?? []).
 
         <div v-if="openTaxonomy === taxonomy.id" class="px-3 pb-3 space-y-1 border-t border-gray-200 dark:border-gray-700 pt-2">
           <UInput
-            v-if="(termsByTaxonomy[taxonomy.id] ?? []).length > 12"
+            v-if="isBig(taxonomy) || (termsByTaxonomy[taxonomy.id] ?? []).length > 12"
             v-model="search[taxonomy.id]"
             size="xs"
             icon="i-lucide-search"
-            placeholder="Filter…"
+            :placeholder="isBig(taxonomy) ? `Search ${taxonomy.termCount} terms…` : 'Filter…'"
+            :aria-label="`Search ${taxonomy.name}`"
             class="w-full mb-1"
           />
           <div class="max-h-64 overflow-y-auto space-y-0.5">
@@ -230,7 +309,9 @@ const pendingNew = computed(() => (suggestions.value?.newTermSuggestions ?? []).
               {{ term.name }}
             </label>
           </div>
-          <p v-if="(termsByTaxonomy[taxonomy.id] ?? []).length === 0" class="text-xs text-gray-400 py-1">No terms yet</p>
+          <p v-if="isBig(taxonomy) && !search[taxonomy.id]?.trim()" class="text-xs text-gray-400 py-1">Type to find a term.</p>
+          <p v-else-if="isBig(taxonomy) && visibleTerms(taxonomy).length === 0 && !isRunning(`load:${taxonomy.id}`)" class="text-xs text-gray-400 py-1">No matching terms</p>
+          <p v-else-if="!isBig(taxonomy) && (termsByTaxonomy[taxonomy.id] ?? []).length === 0" class="text-xs text-gray-400 py-1">No terms yet</p>
 
           <!-- Inline new term -->
           <form v-if="canCreate && !disabled" class="flex gap-1 mt-2" @submit.prevent="createTerm(taxonomy.id)">

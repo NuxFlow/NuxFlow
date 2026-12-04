@@ -193,6 +193,30 @@ describe('taxonomy terms', () => {
     expect(result.terms.some(t => t.id === termId)).toBe(true)
   })
 
+  it('lean, ids and q options return only what the editor picker needs', async () => {
+    const taxId = await seedTaxonomy()
+    const rose = await seedTerm(taxId, { name: 'Rose garden', slug: 'rose-garden', seoTitle: 'SEO' })
+    const fern = await seedTerm(taxId, { name: 'Fern', slug: 'fern' })
+    await seedTerm(taxId, { name: '100%_off', slug: 'hundred-off' })
+    const foreign = await seedTerm(await seedTaxonomy(), { name: 'Rose elsewhere' })
+    const list = async (query: Record<string, string>) => ((await (termsListHandler as Handler)(
+      createMockEvent({ siteId: SITE, session: { user: { id: authorId, name: 'Author', email: 'author@tax.test' } }, params: { id: taxId }, query }) as unknown as H3Event,
+    )) as { terms: Record<string, unknown>[] }).terms
+
+    const lean = await list({ lean: '1' })
+    expect(lean).toHaveLength(3)
+    expect(Object.keys(lean[0]!).sort()).toEqual(['id', 'name', 'parentId', 'slug', 'sortOrder'])
+
+    // ids from another taxonomy are ignored.
+    expect((await list({ lean: '1', ids: `${fern},${foreign}` })).map(t => t.id)).toEqual([fern])
+    expect((await list({ lean: '1', q: 'ROSE' })).map(t => t.id)).toEqual([rose])
+    // % and _ are matched as characters, not wildcards.
+    expect((await list({ lean: '1', q: '%_' })).map(t => t.name)).toEqual(['100%_off'])
+    expect(await list({ lean: '1', limit: '1' })).toHaveLength(1)
+    // No options: the full rows with counts, as the Categories & tags page uses.
+    expect((await list({})).find(t => t.id === rose)).toMatchObject({ seoTitle: 'SEO', count: 0 })
+  })
+
   it('throws 404 listing terms for a taxonomy on another site', async () => {
     const taxId = await seedTaxonomy({ id: ulid(), siteId: OTHER_SITE, name: 'Foreign', slug: 'foreign2' })
     await expect(
