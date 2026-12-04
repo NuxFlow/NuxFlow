@@ -33,7 +33,8 @@ test.describe.serial('Taxonomies', () => {
     await dialog.getByRole('button', { name: 'Add term' }).click()
     await expect(page.getByText(TERM_NAME, { exact: true })).toBeVisible({ timeout: 10_000 })
 
-    await page.getByRole('button', { name: `Add a sub-term under ${TERM_NAME}` }).click()
+    await page.getByRole('button', { name: `More actions for ${TERM_NAME}` }).click()
+    await page.getByRole('menuitem', { name: 'Add a sub-term' }).click()
     await page.getByRole('dialog').getByRole('textbox').first().fill(SUB_NAME)
     await page.getByRole('dialog').getByRole('button', { name: 'Add term' }).click()
     await expect(page.getByText(SUB_NAME, { exact: true })).toBeVisible({ timeout: 10_000 })
