@@ -43,12 +43,15 @@ test('a custom type\'s fields go from the editor to the page', async ({ page }) 
   await page.getByLabel('Bedrooms').fill('3')
   await page.getByRole('checkbox', { name: 'Parking' }).click()
 
-  // Price is required to publish.
+  // Price is required to publish: the check before publishing says so.
   await page.getByRole('button', { name: 'Publish' }).click()
-  await expect(page.getByText('Fill in "Price".')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId('confirm-items')).toContainText('"Price" is required and empty.')
+  await page.getByRole('button', { name: 'Go back and fix' }).click()
 
   await page.getByLabel('Price').fill('250000')
   await page.getByRole('button', { name: 'Publish' }).click()
+  await expect(page.getByTestId('confirm-items')).not.toContainText('Price')
+  await page.getByRole('button', { name: 'Publish anyway' }).click()
   await expect(page).toHaveURL(/\/admin\/content\/[0-9A-Z]{26}/, { timeout: 15_000 })
   await expect(page.getByLabel('Status').first()).toContainText('Published', { timeout: 15_000 })
 

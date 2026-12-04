@@ -2,6 +2,8 @@
 const props = defineProps<{
   title: string
   description?: string
+  /** A short list shown under the description (e.g. the pre-publish check's findings). */
+  items?: string[]
   confirmLabel?: string
   cancelLabel?: string
   color?: 'error' | 'primary' | 'warning'
@@ -42,6 +44,9 @@ function onConfirm() {
   <UModal v-model:open="open" :title="props.title" @update:open="onUpdateOpen">
     <template #body>
       <p v-if="props.description" class="text-sm text-gray-600 dark:text-gray-300">{{ props.description }}</p>
+      <ul v-if="props.items?.length" class="mt-3 list-disc pl-5 space-y-1 text-sm text-gray-700 dark:text-gray-200" data-testid="confirm-items">
+        <li v-for="item in props.items" :key="item">{{ item }}</li>
+      </ul>
     </template>
     <template #footer>
       <div class="flex justify-end gap-2 w-full">

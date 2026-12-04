@@ -56,6 +56,7 @@ test.describe.serial('Booking classes', () => {
     await expect(page.getByText(/^Every week on /)).toBeVisible()
 
     await page.getByRole('button', { name: 'Publish' }).click()
+    await page.getByRole('button', { name: 'Publish anyway' }).click()
     await expect(page).toHaveURL(/\/admin\/content\/(?!new)/, { timeout: 15_000 })
     await page.reload()
     await expect(page.getByRole('group', { name: 'Days of the week' }).getByRole('button', { name: 'Sat' })).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 })

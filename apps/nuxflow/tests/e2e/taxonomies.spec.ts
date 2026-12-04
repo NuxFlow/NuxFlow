@@ -49,6 +49,7 @@ test.describe.serial('Taxonomies', () => {
     await page.getByRole('checkbox', { name: SUB_NAME }).check()
 
     await page.getByRole('button', { name: 'Publish' }).click()
+    await page.getByRole('button', { name: 'Publish anyway' }).click()
     await expect(page).toHaveURL(/\/admin\/content\/[0-9A-Z]{26}/, { timeout: 15_000 })
 
     // Reload: the selection must come back from the server, not from local state.
