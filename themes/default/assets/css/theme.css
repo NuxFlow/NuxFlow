@@ -242,3 +242,25 @@
 .dark .nux-content a { color: #00dc82; }
 
 .nux-content blockquote { border-left-color: #00dc82; }
+
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   SECTION 7 — Site menus (header, sidebar, footer)
+   ─────────────────────────────────────────────────────────────────────────────
+   The menus from Admin → Navigation. Hooks that don't depend on Tailwind classes:
+
+     nav[aria-label]              the header, sidebar and footer menus (labels are
+                                  in the page's language, so prefer the hooks below)
+     #site-mobile-menu            the header menu on phones, while open
+     a[aria-current="page"]       the link for the page being shown
+     [data-active-trail]          a drop-down's parent while on one of its pages
+     .nuxflow-menu-button         a header item set to "Show as a button"
+     .nuxflow-footer-columns      the footer's columns (items with links under them)
+       .nuxflow-footer-column     one column: its heading, then a list of links
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* A rounder, pill-shaped header button: */
+/* .nuxflow-menu-button { border-radius: 9999px; } */
+
+/* Underline the current page's link in every menu: */
+/* nav a[aria-current="page"] { text-decoration: underline; text-underline-offset: 4px; } */

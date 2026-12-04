@@ -26,7 +26,7 @@ test.beforeAll(async () => {
     created.content.push((await res.json() as { id: string }).id)
   }
   const list = await (await admin.get('/api/v1/menus')).json() as { menus: { id: string; location: string | null; locale: string | null }[] }
-  for (const m of list.menus) if (!m.locale && (m.location === 'header' || m.location === 'sidebar')) previous.push({ id: m.id, location: m.location })
+  for (const m of list.menus) if (!m.locale && (m.location === 'header' || m.location === 'sidebar' || m.location === 'footer')) previous.push({ id: m.id, location: m.location })
 
   const [parentId, childId] = created.content
   const link = (id: string, label: string, contentId: string, slug: string) => ({ id, label, type: 'page', contentId, slug, target: '_self' })
@@ -37,6 +37,10 @@ test.beforeAll(async () => {
       { id: 'b', label: 'Book now', type: 'url', url: `/${parentSlug}`, target: '_self', style: 'button', children: [] },
     ]],
     ['sidebar', [{ ...link('s', 'Side child', childId!, childSlug), children: [] }]],
+    ['footer', [
+      { id: 'fc', label: 'Company', type: 'heading', target: '_self', children: [link('f1', 'About the parent', parentId!, parentSlug)] },
+      { id: 'fl', label: 'Privacy notice', type: 'url', url: '/privacy', target: '_self', children: [] },
+    ]],
   ] as const) {
     const res = await admin.post('/api/v1/menus', { data: { name: `${location} ${run}`, location } })
     expect(res.ok(), await res.text()).toBe(true)
@@ -101,4 +105,15 @@ test('phone: the menu button says whether it is open, Escape closes it, and the 
   await expect(page.getByRole('button', { name: 'Open menu' })).toBeFocused()
 
   await expect(page.getByRole('navigation', { name: 'Side menu' }).getByRole('link', { name: 'Side child' })).toBeVisible()
+})
+
+test('footer: an item with links under it is a column; single links sit in the bottom row', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await gotoHydrated(page, `/${parentSlug}`)
+  const column = page.locator('.nuxflow-footer-column', { hasText: 'Company' })
+  await expect(column.getByRole('link', { name: 'About the parent' })).toBeVisible()
+  await expect(column.getByRole('link', { name: 'Company' })).toHaveCount(0)
+  await expect(page.locator('footer').getByRole('link', { name: 'Privacy notice' })).toBeVisible()
+  // One footer landmark: the columns.
+  await expect(page.getByRole('navigation', { name: 'Footer menu' })).toHaveCount(1)
 })
