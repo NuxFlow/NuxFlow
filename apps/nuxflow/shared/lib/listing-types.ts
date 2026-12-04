@@ -75,4 +75,10 @@ export interface TermCount {
 export interface TaxonomyOverview {
   taxonomy: { slug: string; name: string; description: string | null; isHierarchical: boolean; noindex: boolean }
   terms: TermCount[]
+  /** A flat taxonomy with more terms than one page shows comes a page at a time. */
+  page: number
+  totalPages: number
+  pageSize: number
+  /** Terms with published content, on every page. */
+  totalTerms: number
 }

@@ -313,6 +313,33 @@ describe('public taxonomy pages', () => {
     expect(res.terms.find(t => t.slug === childSlug)?.parentSlug).toBe(parentSlug)
   })
 
+  it('a long flat tag list comes a page at a time; a hierarchical one stays whole', async () => {
+    const db = getCurrentTestDb()
+    const flat = await newTaxonomy({ name: 'Many tags', slug: 'many-tags', isHierarchical: false })
+    const post = await seedContentItem(db, SITE, postTypeId, { slug: 'tagged-a-lot', status: 'published', visibility: 'public' })
+    const termIds: string[] = []
+    for (let i = 0; i < 205; i++) {
+      const id = ulid()
+      termIds.push(id)
+      await db.insert(taxonomyTerms).values({ id, taxonomyId: flat.id, slug: `t-${String(i).padStart(3, '0')}`, name: `T ${String(i).padStart(3, '0')}`, sortOrder: i })
+    }
+    await db.insert(contentTaxonomyTerms).values(termIds.map(termId => ({ contentItemId: post, termId })))
+
+    type Overview = { terms: { slug: string }[]; page: number; totalPages: number; pageSize: number; totalTerms: number }
+    const overview = async (query?: Record<string, string>) =>
+      await (overviewHandler as Handler)(ev({ anon: true, params: { taxonomySlug: 'many-tags' }, query })) as Overview
+    const first = await overview()
+    expect(first).toMatchObject({ page: 1, totalPages: 2, pageSize: 200, totalTerms: 205 })
+    expect(first.terms).toHaveLength(200)
+    expect((await overview({ page: '2' })).terms.map(t => t.slug)).toEqual(['t-200', 't-201', 't-202', 't-203', 't-204'])
+    // Past the end or nonsense: the nearest real page, never an error.
+    expect((await overview({ page: '99' })).page).toBe(2)
+    expect((await overview({ page: 'x' })).page).toBe(1)
+
+    const tree = await (overviewHandler as Handler)(ev({ anon: true, params: { taxonomySlug: taxSlug } })) as Overview
+    expect(tree).toMatchObject({ page: 1, totalPages: 1 })
+  })
+
   it('the posts API filters by taxonomy term (sub-terms included) and by type', async () => {
     const res = await (postsHandler as Handler)(ev({ anon: true, query: { taxonomy: taxSlug, term: parentSlug, type: 'post' } })) as {
       posts: { id: string }[]; total: number
