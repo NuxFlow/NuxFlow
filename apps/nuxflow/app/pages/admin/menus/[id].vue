@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { SITE_LANGUAGES } from '#shared/lib/site-locale'
-import { hiddenPageReason, isMenuIcon, type AdminMenuDetail, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
+import { hiddenPageReason, isMenuIcon, MENU_AUDIENCES, type MenuAudience, type AdminMenuDetail, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
 const route = useRoute()
@@ -30,9 +30,12 @@ const localeOptions = computed(() => [
   ...SITE_LANGUAGES.map(l => ({ label: l.label, value: l.value })),
 ])
 
+const AUDIENCE_LABELS: Record<MenuAudience, string> = { 'signed-in': 'Signed in only', 'signed-out': 'Signed out only', 'members': 'Members only' }
+
 // The optional icon and nofollow/sponsored choice, kept only when they're valid.
-function linkExtras(raw: Record<string, unknown>): Pick<MenuLink, 'icon' | 'rel'> {
+function linkExtras(raw: Record<string, unknown>): Pick<MenuLink, 'icon' | 'rel' | 'show'> {
   return {
+    ...((MENU_AUDIENCES as readonly unknown[]).includes(raw.show) ? { show: raw.show as MenuAudience } : {}),
     ...(isMenuIcon(raw.icon) ? { icon: raw.icon } : {}),
     ...(raw.rel === 'nofollow' || raw.rel === 'sponsored' ? { rel: raw.rel } : {}),
   }
@@ -294,6 +297,7 @@ function hiddenNote(item: MenuItem | MenuLink): string | null {
                 <span class="text-xs text-gray-400 ml-2">{{ itemHref(item) }}</span>
                 <span v-if="item.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
                 <span v-if="item.rel && item.type === 'url'" class="ml-1 text-xs text-gray-400">({{ item.rel }})</span>
+                <UBadge v-if="item.show" variant="soft" size="xs" color="neutral" class="ml-2" data-testid="menu-link-audience">{{ AUDIENCE_LABELS[item.show] }}</UBadge>
                 <UBadge v-if="item.style === 'button' && !item.children.length" color="primary" variant="soft" size="xs" class="ml-2">Button</UBadge>
                 <UBadge v-if="hiddenNote(item)" color="warning" variant="soft" size="xs" class="ml-2" data-testid="menu-link-hidden">{{ hiddenNote(item) }}</UBadge>
               </div>
@@ -332,6 +336,7 @@ function hiddenNote(item: MenuItem | MenuLink): string | null {
                   <span class="text-xs text-gray-400 ml-2">{{ itemHref(child) }}</span>
                   <span v-if="child.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
                   <span v-if="child.rel && child.type === 'url'" class="ml-1 text-xs text-gray-400">({{ child.rel }})</span>
+                  <UBadge v-if="child.show" variant="soft" size="xs" color="neutral" class="ml-2">{{ AUDIENCE_LABELS[child.show] }}</UBadge>
                   <UBadge v-if="hiddenNote(child)" color="warning" variant="soft" size="xs" class="ml-2" data-testid="menu-link-hidden">{{ hiddenNote(child) }}</UBadge>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">

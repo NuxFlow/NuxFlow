@@ -12,7 +12,9 @@ const { data: menu } = await useFetch<{ items: unknown[] } | null>('/api/public/
   query: menuLocaleQuery,
 })
 
-const navItems = computed<MenuItem[]>(() => (menu.value?.items ?? []) as MenuItem[])
+const menuItems = computed<MenuItem[]>(() => (menu.value?.items ?? []) as MenuItem[])
+// Items limited to signed-in, signed-out or member visitors appear once the page has loaded.
+const navItems = useMenuForVisitor(menuItems)
 
 function href(item: MenuItem | MenuLink) {
   return menuLinkHref(item)

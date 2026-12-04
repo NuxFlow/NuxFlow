@@ -232,7 +232,7 @@ describe('MCP menu tools', () => {
   it('writes and reads icons, and nofollow/sponsored only on outside addresses', async () => {
     const db = getCurrentTestDb()
     expect(text(await call('create_menu', { name: 'Extras', items: [
-      { label: 'Call', url: 'tel:0123', icon: 'phone' },
+      { label: 'Call', url: 'tel:0123', icon: 'phone', show: 'signed-in' },
       { label: 'Partner', url: 'https://partner.example', rel: 'sponsored', newTab: true },
       { label: 'Docs', url: '/docs', rel: 'nofollow' },
     ] }))).toContain('Success')
@@ -240,7 +240,7 @@ describe('MCP menu tools', () => {
     expect((row!.items as { icon?: string; rel?: string }[]).map(i => [i.icon, i.rel])).toEqual([['phone', undefined], [undefined, 'sponsored'], [undefined, undefined]])
     const listed = JSON.parse(text(await call('list_menus', {}))) as { name: string; items: unknown[] }[]
     expect(listed.find(m => m.name === 'Extras')!.items).toEqual([
-      { label: 'Call', url: 'tel:0123', icon: 'phone' },
+      { label: 'Call', url: 'tel:0123', icon: 'phone', show: 'signed-in' },
       { label: 'Partner', url: 'https://partner.example', newTab: true, rel: 'sponsored' },
       { label: 'Docs', url: '/docs' },
     ])

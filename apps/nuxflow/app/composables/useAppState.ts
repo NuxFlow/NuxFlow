@@ -3,6 +3,14 @@ import type { AssistantProposal } from '#shared/lib/assistant'
 // Shared `useState` slots, each defined once so every reader and writer agrees on its key,
 // type and default. (The signed-in user's slot is useSessionUserState() in useAuth.ts.)
 
+/**
+ * Whether the signed-in visitor has an active membership on this site, for menu items shown
+ * only to members (useMenuForVisitor). Null until looked up; reset on sign-out.
+ */
+export function useMenuMembershipState() {
+  return useState<boolean | null>('menu:member', () => null)
+}
+
 /** Whether this site still needs the setup wizard. Null until 00.setup-guard.global.ts has asked. */
 export function useNeedsSetup() {
   return useState<boolean | null>('setup:needs-setup', () => null)

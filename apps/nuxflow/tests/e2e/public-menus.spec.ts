@@ -40,6 +40,8 @@ test.beforeAll(async () => {
     ['footer', [
       { id: 'fc', label: 'Company', type: 'heading', target: '_self', children: [link('f1', 'About the parent', parentId!, parentSlug)] },
       { id: 'fl', label: 'Privacy notice', type: 'url', url: '/privacy', target: '_self', children: [] },
+      { id: 'fin', label: 'Members area', type: 'url', url: '/account', target: '_self', show: 'signed-in', children: [] },
+      { id: 'fout', label: 'Join us', type: 'url', url: '/register', target: '_self', show: 'signed-out', children: [] },
       { id: 'fx', label: 'Our partner', type: 'url', url: 'https://partner.example', target: '_blank', icon: 'gift', rel: 'sponsored', children: [] },
     ]],
   ] as const) {
@@ -125,4 +127,19 @@ test('a link can carry an icon and a sponsored rel', async ({ page }) => {
   await expect(partner).toHaveAttribute('rel', 'sponsored noopener noreferrer')
   await expect(partner).toHaveAttribute('target', '_blank')
   await expect(partner.locator('.nuxflow-menu-icon')).toBeVisible()
+})
+
+test('an item for signed-out visitors shows to them, and one for signed-in visitors to the team', async ({ page, browser }) => {
+  await gotoHydrated(page, `/${parentSlug}`)
+  const footer = page.getByRole('contentinfo')
+  await expect(footer.getByRole('link', { name: 'Join us' })).toBeVisible()
+  await expect(footer.getByRole('link', { name: 'Members area' })).toHaveCount(0)
+
+  const signedIn = await browser.newContext({ storageState: ADMIN_STORAGE_STATE_PATH })
+  const adminPage = await signedIn.newPage()
+  await gotoHydrated(adminPage, `/${parentSlug}`)
+  const adminFooter = adminPage.getByRole('contentinfo')
+  await expect(adminFooter.getByRole('link', { name: 'Members area' })).toBeVisible()
+  await expect(adminFooter.getByRole('link', { name: 'Join us' })).toHaveCount(0)
+  await signedIn.close()
 })

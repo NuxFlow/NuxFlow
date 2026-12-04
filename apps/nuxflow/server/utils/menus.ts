@@ -6,7 +6,7 @@ import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { contentItems, menus } from '@nuxflow/db/schema'
 import type { Db } from './db'
 import { withPublicPaths } from './seo'
-import { MENU_ICONS, MENU_LINK_RELS } from '../../shared/lib/menu-types'
+import { MENU_AUDIENCES, MENU_ICONS, MENU_LINK_RELS } from '../../shared/lib/menu-types'
 import type { MenuItem, MenuLink } from '../../shared/lib/menu-types'
 import { chunk } from '../../shared/lib/array'
 import { IN_LIST_CHUNK } from './db-helpers'
@@ -31,6 +31,8 @@ const menuLinkFields = {
   icon: z.enum(MENU_ICONS).optional(),
   // nofollow/sponsored only mean something on an outside address; the site ignores them on a page link.
   rel: z.enum(MENU_LINK_RELS).optional(),
+  // Only these visitors see it (decided in the browser; tidiness, not access control).
+  show: z.enum(MENU_AUDIENCES).optional(),
 }
 
 /**
