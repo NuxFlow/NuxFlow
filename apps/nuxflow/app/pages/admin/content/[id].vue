@@ -393,6 +393,20 @@ async function switchToTipTap() {
   form.content = modeBackup.tiptap ?? { ...EMPTY_DOC }
 }
 
+// A new item opens in its type's editor (Admin → Content types → New items start in; pages
+// default to Canvas). Types load in the browser, so this runs once they arrive, and only
+// while the body is still empty and nobody has picked an editor by hand.
+if (isNew.value && import.meta.client) {
+  let applied = false
+  watch(activeType, (type) => {
+    if (!type || applied) return
+    applied = true
+    if (type.startEditor === 'canvas' && editorMode.value === 'tiptap' && isEmptyBody(form.content) && !modeBackup.canvas && !modeBackup.tiptap) {
+      form.content = { ...EMPTY_CANVAS }
+    }
+  }, { immediate: true })
+}
+
 // Readability check (SeoPanel) needs rendered HTML — only meaningful for a TipTap prose
 // body; a Canvas page has no single HTML body to score, so this stays undefined for it and
 // SeoPanel hides the readability card entirely (see its `v-if="bodyHtml"`).

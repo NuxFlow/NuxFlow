@@ -12,6 +12,7 @@ import { conflict, created, forbidden, notFound, validationError } from '../../.
 import { purgeAllPublicPages } from '../../../utils/edge-cache'
 import { waitUntil } from '../../../utils/cf-env'
 import { fieldDefsProblem, parseFieldDefs } from '../../../../shared/lib/custom-fields'
+import { startEditorFor } from '../../../../shared/lib/content-type-types'
 
 // Admin → Content types. One POST with an `action`, not a route per action: each new route
 // address adds to the generated route types, and one more tipped `nuxt typecheck` into
@@ -33,6 +34,7 @@ const bodySchema = z.discriminatedUnion('action', [
     singularName: z.string().trim().min(1).max(60).optional(),
     hasComments: z.boolean().optional(),
     fields: z.array(z.unknown()).optional(),
+    startEditor: z.enum(['canvas', 'text']).optional(),
   }),
   // Deletes a type the site made, once nothing uses it (items cascade from their type).
   z.object({ action: z.literal('delete'), id: z.string().min(1) }),
@@ -86,6 +88,9 @@ export default defineEventHandler(async (event) => {
     const problem = fieldDefsProblem(body.fields)
     if (problem) throw validationError(problem)
     update.schema = { ...(type.schema ?? {}), fields: parseFieldDefs({ fields: body.fields }) }
+  }
+  if (body.startEditor && body.startEditor !== startEditorFor(type.slug, type.schema)) {
+    update.schema = { ...(update.schema ?? type.schema ?? {}), startEditor: body.startEditor }
   }
   if (!Object.keys(update).length) return { success: true }
   await db.update(contentTypes).set(update).where(scope)

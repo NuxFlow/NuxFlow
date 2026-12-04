@@ -71,6 +71,8 @@ The full instructions, including how to check it's working, are in the [Installa
 
 **Admin → Content types** (admins only) lists the kinds of content on your site: pages, posts, events and so on. Add your own with **New content type**, for example "Properties", "Menu items" or "Team members". Give it a name (Properties), a name for one of them (Property) and a key (`property`, which can't be changed later). Open it from its **Open** button to list, add and edit its items like posts.
 
+Each type also chooses which editor a new item **starts in**: Canvas (blocks, for laid-out pages) or the writing editor (for articles). Pages start in Canvas and everything else in the writing editor until you change it under **Fields → New items start in**. A new item can still be switched to the other editor before you write anything.
+
 Any type, built-in or your own, can have extra **fields**. Click **Fields** and add as many as you need:
 
 | Type | For | Shows as |
