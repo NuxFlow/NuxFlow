@@ -200,7 +200,8 @@ function goToPage(p: number) {
               <NuxImage
                 v-if="post.ogImage"
                 :src="post.ogImage"
-                :alt="post.title"
+                :alt="post.ogImageAlt || post.title"
+                :focus="post.ogImagePosition"
                 :width="600"
                 :height="450"
                 fit="cover"
@@ -237,7 +238,8 @@ function goToPage(p: number) {
             <NuxImage
               v-if="post.ogImage"
               :src="post.ogImage"
-              :alt="post.title"
+              :alt="post.ogImageAlt || post.title"
+              :focus="post.ogImagePosition"
               :width="800"
               :height="224"
               fit="cover"

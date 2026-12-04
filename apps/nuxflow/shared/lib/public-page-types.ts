@@ -58,6 +58,8 @@ export interface PageNavLink {
   path: string
   publishedAt?: string | null
   ogImage?: string | null
+  /** CSS object-position from the featured image's focal point, null = the middle. */
+  ogImagePosition?: string | null
   excerpt?: string | null
 }
 
@@ -90,6 +92,8 @@ export interface PublicPage {
   ogImage?: string | null
   /** The featured image's alt text from the media library (null = none written). */
   ogImageAlt?: string | null
+  /** CSS object-position from the featured image's focal point (featured-image.ts), null = the middle. */
+  ogImagePosition?: string | null
   canonicalUrl?: string | null
   metaRobots?: string | null
   /** The effective robots directive; null = index,follow. */

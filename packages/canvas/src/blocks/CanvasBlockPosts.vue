@@ -232,6 +232,7 @@ function formatDate(d: string) {
             <NuxImage
               :src="post.ogImage"
               alt=""
+              :focus="post.ogImagePosition"
               :width="layout === 'list' ? 160 : 480"
               :height="layout === 'list' ? 112 : 270"
               fit="cover"

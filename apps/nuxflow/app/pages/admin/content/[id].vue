@@ -8,6 +8,7 @@ import { renderTipTap } from '#shared/lib/render-tiptap'
 import { contentSlugShapeProblem, normalizeContentSlug, slugify } from '#shared/lib/slug'
 import { backupDiffers, clearEditorBackup, editorBackupKey, readEditorBackup, writeEditorBackup, type EditorBackup } from '~/utils/editor-backup'
 import { TRASH_DAYS } from '#shared/lib/content-trash'
+import { featuredImagePosition, parseFeaturedImage } from '#shared/lib/featured-image'
 import { ulid } from 'ulid'
 import { getBlockDefinition } from '@nuxflow/canvas'
 import { prePublishProblems } from '~/utils/prepublish-check'
@@ -97,6 +98,10 @@ const form = reactive({
   schemaType: '',
   excerpt: '',
   ogImage: '',
+  // The featured image's alt text and focal point (settings.featuredImage, featured-image.ts).
+  featuredAlt: '',
+  featuredFocalX: null as number | null,
+  featuredFocalY: null as number | null,
   access: 'public' as string,
   // Password-protected pages: a new password to send once (write-only), and whether the
   // page already has one (the server never returns the password or its hash).
@@ -290,6 +295,12 @@ watch(item, (loaded) => {
   form.schemaType = String((val.settings as Record<string, unknown> | null)?.schemaType ?? '')
   form.excerpt = val.excerpt ?? ''
   form.ogImage = val.ogImage ?? ''
+  {
+    const fi = parseFeaturedImage(val.settings)
+    form.featuredAlt = fi.alt
+    form.featuredFocalX = fi.focalX
+    form.featuredFocalY = fi.focalY
+  }
   form.access = (val.settings as Record<string, unknown> | null)?.access as string ?? ((val as { visibility?: string }).visibility === 'private' ? 'private' : 'public')
   form.hasPassword = Boolean((val.settings as Record<string, unknown> | null)?.hasPassword)
   form.pagePassword = ''
@@ -414,6 +425,23 @@ const saveError = ref('')
 const showRevisions = ref(false)
 const showTranslateModal = ref(false)
 const showImagePicker = ref(false)
+
+// Picking a featured image brings its alt text and focal point from the media library.
+function pickFeaturedImage(f: { url: string, altText?: string, focalX?: number | null, focalY?: number | null }) {
+  form.ogImage = f.url
+  form.featuredAlt = f.altText ?? ''
+  const both = typeof f.focalX === 'number' && typeof f.focalY === 'number'
+  form.featuredFocalX = both ? f.focalX! : null
+  form.featuredFocalY = both ? f.focalY! : null
+  showImagePicker.value = false
+}
+const featuredPosition = computed(() => featuredImagePosition({ alt: '', focalX: form.featuredFocalX, focalY: form.featuredFocalY }) ?? '50% 50%')
+function setFeaturedFocus(ev: MouseEvent) {
+  if (!canEdit.value) return
+  const box = (ev.currentTarget as HTMLElement).getBoundingClientRect()
+  form.featuredFocalX = Math.round(Math.min(100, Math.max(0, ((ev.clientX - box.left) / box.width) * 100)))
+  form.featuredFocalY = Math.round(Math.min(100, Math.max(0, ((ev.clientY - box.top) / box.height) * 100)))
+}
 
 const router = useRouter()
 // The form is filled from the item once (formSeeded); after a restore it has to be filled
@@ -673,6 +701,9 @@ async function saveNow(overrideStatus?: string, opts?: SaveOptions) {
         ...(form.socialDescription.trim() ? { socialDescription: form.socialDescription.trim() } : {}),
         ...(form.socialImage.trim() ? { socialImage: form.socialImage.trim() } : {}),
         ...(form.schemaType.trim() ? { schemaType: form.schemaType.trim() } : {}),
+        ...(form.ogImage && (form.featuredAlt.trim() || form.featuredFocalX !== null)
+          ? { featuredImage: { alt: form.featuredAlt.trim(), focalX: form.featuredFocalX, focalY: form.featuredFocalY } }
+          : {}),
       },
       allowComments: form.allowComments,
       eventStartAt: eventDateForSave(form.eventStartAt, form.eventAllDay),
@@ -1315,15 +1346,37 @@ onUnmounted(() => {
                   placeholder="https://…"
                   :disabled="!canEdit"
                   class="text-sm flex-1"
+                  @update:model-value="form.featuredAlt = ''; form.featuredFocalX = null; form.featuredFocalY = null"
                 />
                 <UButton v-if="canEdit" variant="outline" size="sm" icon="i-lucide-image" aria-label="Choose featured image" @click="showImagePicker = true" />
               </div>
-              <img
-                v-if="form.ogImage"
-                :src="form.ogImage"
-                alt="Featured image preview"
-                class="mt-2 w-full h-32 object-cover rounded-lg border border-gray-200 dark:border-gray-700"
-              >
+              <template v-if="form.ogImage">
+                <!-- Click the picture to choose the point that stays in view when it's cropped. -->
+                <div class="relative mt-2" :class="canEdit ? 'cursor-crosshair' : ''" data-testid="featured-focal" @click="setFeaturedFocus">
+                  <img
+                    :src="form.ogImage"
+                    alt="Featured image preview"
+                    class="w-full h-32 object-cover rounded-lg border border-gray-200 dark:border-gray-700"
+                    :style="{ objectPosition: featuredPosition }"
+                  >
+                  <span
+                    v-if="form.featuredFocalX !== null && form.featuredFocalY !== null"
+                    class="absolute w-4 h-4 -ml-2 -mt-2 rounded-full border-2 border-white bg-primary-500/80 shadow pointer-events-none"
+                    :style="{ left: `${form.featuredFocalX}%`, top: `${form.featuredFocalY}%` }"
+                  />
+                </div>
+                <p v-if="canEdit" class="text-[11px] text-gray-500 mt-1">
+                  Click the picture to choose what stays in view when it's cropped.
+                  <button v-if="form.featuredFocalX !== null" type="button" class="text-primary-500 hover:underline" @click="form.featuredFocalX = null; form.featuredFocalY = null">Use the middle</button>
+                </p>
+                <UInput
+                  v-model="form.featuredAlt"
+                  placeholder="Describe the picture (alt text)"
+                  aria-label="Featured image alt text"
+                  :disabled="!canEdit"
+                  class="text-sm w-full mt-2"
+                />
+              </template>
             </UFormField>
           </div>
         </UCard>
@@ -1377,7 +1430,7 @@ onUnmounted(() => {
     <!-- Image picker modal -->
     <UModal v-model:open="showImagePicker" title="Select featured image">
       <template #body>
-        <EditorMediaPicker @select="(f) => { form.ogImage = f.url; showImagePicker = false }" />
+        <EditorMediaPicker @select="pickFeaturedImage" />
       </template>
     </UModal>
 
