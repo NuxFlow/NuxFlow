@@ -13,10 +13,13 @@ import {
 } from '#shared/lib/editor-helpers'
 import type { ImageAlign, ImageSize } from '#shared/lib/editor-helpers'
 import { VideoNode } from '~/utils/tiptap-video'
+import type { SlashItem } from '~/utils/tiptap-find'
+import type { EditorKey } from '~/utils/tiptap-extensions'
 import {
   AudioNode,
   BODY_HEADING_LEVELS,
   demotePastedH1,
+  EditorKeyCapture,
   EmbedNode,
   ExtendedImage,
   HashToHeading2,
@@ -68,6 +71,7 @@ const mediaModalKind = ref<'image' | 'audio' | 'video'>('image')
 const pastePlainText = ref(false)
 const editorText = ref('')
 const { run } = useAdminAction()
+const toast = useToast()
 
 // Images pasted or dropped into the editor are uploaded to the media library and
 // inserted by URL. Base64 images are switched off below (`allowBase64: false`), so a
@@ -133,7 +137,9 @@ const editor = useEditor({
     TaskList,
     TaskItem,
     HashToHeading2,
-    Placeholder.configure({ placeholder: 'Start writing your content here…' }),
+    // Handed to onEditorKey (below) at key time, after the find bar and "/" menu exist.
+    EditorKeyCapture.configure({ onKey: key => onEditorKey(key) }),
+    Placeholder.configure({ placeholder: 'Start writing your content here… (type / to insert something)' }),
     Highlight,
     VideoNode,
     AudioNode,
@@ -176,12 +182,17 @@ const editor = useEditor({
       return true
     },
   },
+  onBlur() {
+    slashMenu.hide()
+  },
   onCreate({ editor: e }) {
     editorText.value = e.getText()
   },
   onUpdate({ editor: e }) {
     editorText.value = e.getText()
     emit('update:modelValue', e.getJSON())
+    if (!props.readonly) slashMenu.update(e)
+    if (findBar.open.value) findBar.refresh()
   },
   // `aiBar` is defined just below this call — safe because TipTap only invokes
   // `onSelectionUpdate` later, well after both consts in this module have been assigned
@@ -189,6 +200,7 @@ const editor = useEditor({
   onSelectionUpdate({ editor: e }) {
     if (props.readonly) return
     aiBar.handleSelectionUpdate(e)
+    slashMenu.update(e)
   },
 })
 
@@ -202,6 +214,50 @@ const aiBar = useTipTapAiSelectionBar(editor)
 // Link-insert panel — replaces window.prompt() with an inline panel matching the rest of
 // this toolbar's chrome.
 const linkPanel = useLinkPanel(editor)
+
+// Find and replace (Ctrl/Cmd+F or the toolbar) and the "/" insert menu.
+const findBar = useFindReplace(editor)
+const slashMenu = useSlashMenu(editor, runSlashItem)
+const findSummary = computed(() => {
+  if (!findBar.query.value) return ''
+  const n = findBar.matches.value.length
+  return n ? `${findBar.current.value + 1} of ${n}` : 'No matches'
+})
+
+function onEditorKey(key: EditorKey): boolean {
+  if (props.readonly) return false
+  if (key === 'Mod-f') {
+    findBar.show()
+    return true
+  }
+  return slashMenu.onKey(key)
+}
+
+function replaceAllMatches() {
+  const n = findBar.replaceAll()
+  if (n) toast.add({ title: `Replaced ${n} ${n === 1 ? 'match' : 'matches'}`, description: 'Undo puts them all back.', color: 'success' })
+}
+
+function runSlashItem(item: SlashItem, e: NonNullable<typeof editor.value>) {
+  const c = e.chain().focus()
+  switch (item.id) {
+    case 'heading': c.setHeading({ level: 2 }).run(); break
+    case 'subheading': c.setHeading({ level: 3 }).run(); break
+    case 'small-heading': c.setHeading({ level: 4 }).run(); break
+    case 'paragraph': c.setParagraph().run(); break
+    case 'bullet-list': c.toggleBulletList().run(); break
+    case 'numbered-list': c.toggleOrderedList().run(); break
+    case 'task-list': c.toggleTaskList().run(); break
+    case 'quote': c.toggleBlockquote().run(); break
+    case 'code': c.toggleCodeBlock().run(); break
+    case 'divider': c.setHorizontalRule().run(); break
+    case 'table': c.insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(); break
+    case 'image': openMediaModal('image'); break
+    case 'video': openVideoPanel(); break
+    case 'audio': openAudioPanel(); break
+    case 'embed': openEmbedPanel(); break
+  }
+}
 
 watch(() => props.modelValue, (val) => {
   if (!editor.value || !val) return
@@ -416,6 +472,7 @@ const { tools } = useTipTapToolbar(editor, {
   onInsertAudio: openAudioPanel,
   onInsertEmbed: openEmbedPanel,
   onSetLink: () => linkPanel.setLink(),
+  onFind: () => findBar.show(),
   pastePlainText,
   onTogglePastePlainText: () => { pastePlainText.value = !pastePlainText.value },
 })
@@ -581,6 +638,44 @@ const { tools } = useTipTapToolbar(editor, {
       </ul>
     </div>
 
+    <!-- Find and replace -->
+    <div
+      v-if="findBar.open.value && !readonly"
+      class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-900/30 px-4 py-2.5 flex flex-wrap items-center gap-2"
+      role="search"
+      aria-label="Find and replace"
+    >
+      <input
+        :ref="(el) => { findBar.findInputRef.value = el as HTMLInputElement | null }"
+        v-model="findBar.query.value"
+        type="text"
+        placeholder="Find"
+        aria-label="Find"
+        class="w-44 px-2 py-1 text-sm rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500"
+        @keydown.enter.prevent="findBar.step($event.shiftKey ? -1 : 1)"
+        @keydown.escape.prevent="findBar.close()"
+      >
+      <span class="text-xs text-gray-500 min-w-16" data-testid="find-count" aria-live="polite">{{ findSummary }}</span>
+      <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-chevron-up" aria-label="Previous match" :disabled="!findBar.matches.value.length" @click="findBar.step(-1)" />
+      <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-chevron-down" aria-label="Next match" :disabled="!findBar.matches.value.length" @click="findBar.step(1)" />
+      <label class="flex items-center gap-1.5 text-xs text-gray-600 dark:text-gray-300">
+        <input v-model="findBar.matchCase.value" type="checkbox" class="rounded">
+        Match case
+      </label>
+      <input
+        v-model="findBar.replacement.value"
+        type="text"
+        placeholder="Replace with"
+        aria-label="Replace with"
+        class="w-44 px-2 py-1 text-sm rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500"
+        @keydown.enter.prevent="findBar.replaceCurrent()"
+        @keydown.escape.prevent="findBar.close()"
+      >
+      <UButton size="xs" variant="outline" :disabled="!findBar.matches.value.length" @click="findBar.replaceCurrent()">Replace</UButton>
+      <UButton size="xs" variant="outline" :disabled="!findBar.matches.value.length" @click="replaceAllMatches">Replace all</UButton>
+      <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-x" aria-label="Close find" class="ml-auto" @click="findBar.close()" />
+    </div>
+
     <!-- Video panel -->
     <div
       v-if="showVideoPanel"
@@ -719,6 +814,34 @@ const { tools } = useTipTapToolbar(editor, {
       </span>
     </div>
 
+    <!-- "/" menu: things to insert, shown under the cursor -->
+    <Teleport to="body">
+      <div
+        v-if="slashMenu.open.value && !readonly"
+        class="fixed z-50 w-60 max-h-72 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-lg py-1"
+        :style="{ top: `${slashMenu.position.value.top}px`, left: `${slashMenu.position.value.left}px` }"
+        role="listbox"
+        aria-label="Insert"
+        data-testid="slash-menu"
+        @mousedown.prevent
+      >
+        <button
+          v-for="(item, i) in slashMenu.items.value"
+          :key="item.id"
+          type="button"
+          role="option"
+          :aria-selected="i === slashMenu.active.value"
+          class="w-full flex items-center gap-2 px-3 py-1.5 text-sm text-left text-gray-700 dark:text-gray-200"
+          :class="i === slashMenu.active.value ? 'bg-primary-50 dark:bg-primary-950/40 text-primary-700 dark:text-primary-300' : 'hover:bg-gray-50 dark:hover:bg-gray-800'"
+          @mouseenter="slashMenu.active.value = i"
+          @click="slashMenu.pick(item)"
+        >
+          <UIcon :name="item.icon" class="w-4 h-4 shrink-0" />
+          {{ item.label }}
+        </button>
+      </div>
+    </Teleport>
+
     <!-- Floating AI toolbar — appears above text selections -->
     <Teleport to="body">
       <div
@@ -776,6 +899,9 @@ const { tools } = useTipTapToolbar(editor, {
 
 .nux-editor-prose > * + * { margin-top: 0.75rem; }
 .nux-editor-prose p { margin: 0; }
+/* Find and replace (useFindReplace.ts, CSS Custom Highlight API). */
+::highlight(nux-find) { background-color: #fde68a; color: inherit; }
+::highlight(nux-find-current) { background-color: #f59e0b; color: #111827; }
 .nux-editor-prose a { color: #047857; text-decoration: underline; }
 .dark .nux-editor-prose a { color: #00dc82; }
 .nux-editor-prose a.nux-button { display: inline-block; padding: .5rem 1.1rem; border-radius: var(--ui-radius, .375rem); background: var(--ui-primary); color: #fff; text-decoration: none; font-weight: 600; }

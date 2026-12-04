@@ -33,6 +33,7 @@ export function useTipTapToolbar(
     onInsertAudio: () => void
     onInsertEmbed: () => void
     onSetLink: () => void
+    onFind: () => void
     pastePlainText: Ref<boolean>
     onTogglePastePlainText: () => void
   },
@@ -123,6 +124,12 @@ export function useTipTapToolbar(
           { icon: 'i-lucide-play-circle', label: 'Insert Video', action: () => opts.onInsertVideo() },
           { icon: 'i-lucide-volume-2', label: 'Insert Audio', action: () => opts.onInsertAudio() },
           { icon: 'i-lucide-code-2', label: 'Insert Embed', action: () => opts.onInsertEmbed() },
+        ],
+      },
+      {
+        group: 'find',
+        items: [
+          { icon: 'i-lucide-search', label: 'Find and replace', action: () => opts.onFind() },
         ],
       },
       {
