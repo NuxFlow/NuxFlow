@@ -7,6 +7,7 @@ import { eventDay, floatingDate, todayIn, utcToZoned, zonedToUtc, type EventRecu
 import { renderTipTap } from '#shared/lib/render-tiptap'
 import { contentSlugShapeProblem, normalizeContentSlug, slugify } from '#shared/lib/slug'
 import { backupDiffers, clearEditorBackup, editorBackupKey, readEditorBackup, writeEditorBackup, type EditorBackup } from '~/utils/editor-backup'
+import { TRASH_DAYS } from '#shared/lib/content-trash'
 import { ulid } from 'ulid'
 import { getBlockDefinition } from '@nuxflow/canvas'
 import { prePublishProblems } from '~/utils/prepublish-check'
@@ -50,6 +51,8 @@ const { data: item, error: loadError, refresh } = await useAsyncData(
     eventRsvpCloseHours?: number | null; eventReminderHours?: number | null; eventSecondReminderHours?: number | null; eventStatus?: 'scheduled' | 'postponed' | 'cancelled' | null
     fields?: CustomFieldValues | null
     canEdit?: boolean
+    canRestore?: boolean
+    trashedAt?: string | null
     version?: number
     publicPath?: string
     locale?: string | null
@@ -431,6 +434,25 @@ function onTranslated(newId: string) {
 // and a notice is shown rather than letting every save fail.
 const siteRole = useSiteRole()
 const canEdit = computed(() => (isNew.value ? siteRole.can('author') : item.value?.canEdit !== false))
+
+// In the Trash (content-trash.ts): read-only until restored, which brings it back as a draft.
+const isTrashed = computed(() => item.value?.status === 'trashed')
+const trashedUntil = computed(() => {
+  const at = item.value?.trashedAt
+  return at ? formatLocalDate(new Date(new Date(at).getTime() + TRASH_DAYS * 86_400_000).toISOString()) : null
+})
+async function restoreFromTrash() {
+  const contentUrl: string = `/api/v1/content/${id.value}`
+  await runAction(async () => {
+    const res = await $fetch<{ slug: string, slugChanged: boolean }>(contentUrl, { method: 'PATCH', body: { restore: true } })
+    await refresh()
+    return res
+  }, {
+    key: 'restore',
+    successTitle: res => res.slugChanged ? `Restored as a draft at /${res.slug}` : 'Restored as a draft',
+    errorTitle: "Couldn't restore it",
+  })
+}
 
 // AI suggestions: while one is on the canvas waiting for Keep/Discard nothing is saved —
 // autosave used to publish a generated draft on a live page before anyone had looked at
@@ -919,7 +941,17 @@ onUnmounted(() => {
       :actions="[{ label: 'Try again', color: 'error', variant: 'outline', onClick: () => refresh() }]"
     />
     <UAlert
-      v-if="!canEdit"
+      v-if="isTrashed"
+      color="error"
+      variant="subtle"
+      icon="i-lucide-trash-2"
+      title="This is in the Trash"
+      data-testid="trashed-notice"
+      :description="`It isn't on the site and can't be edited. ${trashedUntil ? `It will be deleted for good on ${trashedUntil}. ` : ''}Restore it to bring it back as a draft.`"
+      :actions="item?.canRestore ? [{ label: 'Restore', icon: 'i-lucide-undo-2', color: 'error', variant: 'outline', loading: isActionRunning('restore'), onClick: restoreFromTrash }] : []"
+    />
+    <UAlert
+      v-else-if="!canEdit"
       color="warning"
       variant="subtle"
       icon="i-lucide-lock"

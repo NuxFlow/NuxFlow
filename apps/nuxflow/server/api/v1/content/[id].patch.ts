@@ -3,6 +3,7 @@ import { afterContentWrite } from '../../../utils/content-after-write'
 import { z } from 'zod'
 import { assertDemoAllowsContent } from '../../../utils/demo-mode'
 import { useDb } from '../../../utils/db'
+import { restoreFromTrash } from '../../../utils/content-trash'
 import { requireRole, roleAtLeast, AUTHOR_SETTABLE_STATUSES, assertCanEditContentItem, getUserSiteRole, type Role } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit, writeAuditLog } from '../../../utils/audit'
 import { aiAssistSchema, aiAuditDetails, auditAction } from '../../../utils/ai-provenance'
@@ -77,6 +78,8 @@ const bodySchema = z.object({
   discardDraft: z.boolean().optional(),
   // The draft version the editor last saw, so two tabs can't overwrite each other's work.
   expectedDraftVersion: z.number().int().positive().optional(),
+  // Brings an item back from the Trash as a draft (content-trash.ts); nothing else changes.
+  restore: z.literal(true).optional(),
 })
 
 export default defineEventHandler(async (event) => {
@@ -94,6 +97,16 @@ export default defineEventHandler(async (event) => {
   }
 
   const existing = await getContentItemOrThrow(db, siteId, id, 'Not found')
+
+  // ── The Trash ───────────────────────────────────────────────────────────────
+  // Restoring is editor+, like moving to the Trash (DELETE).
+  if (body.restore) {
+    if (!roleAtLeast(role, 'editor')) forbidden('Only an editor or higher can restore content from the Trash')
+    const restored = await restoreFromTrash(event, db, siteId, id, userId)
+    const after = await getContentItemOrThrow(db, siteId, id, 'Not found', { version: true })
+    return { id, version: after.version, status: 'draft' as const, ...restored }
+  }
+  if (existing.status === 'trashed') conflict('This is in the Trash. Restore it first to change it.', { code: 'trashed' })
   assertCanEditContentItem(role, userId, existing)
 
   // ── Working copy of a live page ─────────────────────────────────────────────
@@ -163,7 +176,7 @@ export default defineEventHandler(async (event) => {
     if (ownTranslations) throw validationError('This page has translations of its own, so it can’t become a translation')
   }
 
-  const { expectedVersion, termIds: requestedTermIds, pagePassword, product: productInput, aiAssist, saveMode, target: _target, applyDraft: _applyDraft, discardDraft: _discardDraft, expectedDraftVersion: _expectedDraftVersion, ...updateFields } = body
+  const { expectedVersion, termIds: requestedTermIds, pagePassword, product: productInput, aiAssist, saveMode, target: _target, applyDraft: _applyDraft, discardDraft: _discardDraft, expectedDraftVersion: _expectedDraftVersion, restore: _restore, ...updateFields } = body
 
   const site = await getSiteInfo(event, siteId)
   const dateCheck = await checkContentDates(db, siteId, updateFields, { existing, sourceItemId: updateFields.sourceItemId, timeZone: site?.timezone || 'UTC' })

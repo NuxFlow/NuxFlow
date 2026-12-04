@@ -60,7 +60,9 @@ export default defineEventHandler(async (event) => {
 
   // Only callers who may edit this item can view or rotate its draft preview token.
   const { previewToken, previewTokenExpiresAt, ...safeItem } = item
-  const canEdit = canEditContentItem(role, userId, item)
+  // Nothing in the Trash is edited: it has to be restored first (PATCH refuses with 409 'trashed').
+  const trashed = item.status === 'trashed'
+  const canEdit = !trashed && canEditContentItem(role, userId, item)
   const includePreview = canEdit
 
   // Lets the editor show a read-only notice up front instead of failing on save —
@@ -77,7 +79,9 @@ export default defineEventHandler(async (event) => {
     product: productForEditor(product),
     // The shop's currency, which every product price is in.
     shopCurrency: shop?.currency ?? null,
-    canEdit: canEditContentItem(role, userId, item),
+    canEdit,
+    // Restoring is editor+ (PATCH `restore`).
+    canRestore: trashed && roleAtLeast(role, 'editor'),
     publicPath,
     languages: languages.map(l => ({ id: l.id, title: l.title, locale: l.locale, status: l.status, isOriginal: !l.sourceItemId })),
     ...(authors ? { authors } : {}),

@@ -5,6 +5,7 @@ import { contentItems, contentTaxonomyTerms, products, productVariants } from '@
 import { useDb } from '../../../../utils/db'
 import { requireRole } from '../../../../utils/permissions'
 import { getContentItemOrThrow } from '../../../../utils/content-queries'
+import { assertNotTrashed } from '../../../../utils/content-trash'
 import { requireSiteId } from '../../../../utils/site-context'
 import { assertWithinPlan } from '../../../../utils/hosting-plans'
 import { getContentTermIds } from '../../../../utils/taxonomy'
@@ -49,6 +50,7 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
 
   const existing = await getContentItemOrThrow(db, siteId, id, 'Content item not found')
+  assertNotTrashed(existing)
   await assertWithinPlan(event, 'content')
   const product = await db.query.products.findFirst({
     where: and(eq(products.contentItemId, id), eq(products.siteId, siteId)),

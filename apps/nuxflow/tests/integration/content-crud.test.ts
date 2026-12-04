@@ -94,11 +94,12 @@ function mkPatchEvent(body: unknown, id = existingItemId, role: 'author' | 'edit
   }) as unknown as H3Event
 }
 
-function mkDeleteEvent(id = existingItemId, role: 'author' | 'editor' = 'editor') {
+function mkDeleteEvent(id = existingItemId, role: 'author' | 'editor' = 'editor', permanent = false) {
   return createMockEvent({
     siteId: SITE,
     session: role === 'editor' ? asEditor() : asAuthor(),
     params: { id },
+    ...(permanent ? { query: { permanent: '1' } } : {}),
   }) as unknown as H3Event
 }
 
@@ -433,10 +434,15 @@ describe('DELETE /api/v1/content/[id]', () => {
     })
   })
 
-  it('removes the item and returns 204 No Content', async () => {
+  it('moves the item to the Trash, and deleting it again deletes it for good', async () => {
     const result = await (deleteHandler as HandlerFn)(mkDeleteEvent(deleteTargetId))
-    expect(result).toBeNull()
+    expect(result).toMatchObject({ trashed: true, ids: [deleteTargetId] })
+    const trashed = await getCurrentTestDb().query.contentItems.findFirst({
+      where: eq(contentItems.id, deleteTargetId),
+    })
+    expect(trashed?.status).toBe('trashed')
 
+    expect(await (deleteHandler as HandlerFn)(mkDeleteEvent(deleteTargetId))).toMatchObject({ deleted: true })
     const item = await getCurrentTestDb().query.contentItems.findFirst({
       where: eq(contentItems.id, deleteTargetId),
     })
@@ -452,7 +458,7 @@ describe('DELETE /api/v1/content/[id]', () => {
     const db = getCurrentTestDb()
     const original = await seedContentItem(db, SITE, typeId, { slug: 'about-translated', title: 'About' })
     const es = await seedContentItem(db, SITE, typeId, { slug: 'about-translated-es', title: 'Acerca de', locale: 'es', sourceItemId: original })
-    await (deleteHandler as HandlerFn)(mkDeleteEvent(original))
+    await (deleteHandler as HandlerFn)(mkDeleteEvent(original, 'editor', true))
     expect(await db.query.contentItems.findFirst({ where: eq(contentItems.id, es) })).toBeUndefined()
   })
 
@@ -555,7 +561,7 @@ describe('content routes — embedding sync wiring', () => {
     const id = await seedContentItem(db, SITE, typeId, { slug: 'delete-embedding-target', title: 'To Delete' })
     mockDeleteContentEmbedding.mockClear()
 
-    await (deleteHandler as HandlerFn)(mkDeleteEvent(id, 'editor'))
+    await (deleteHandler as HandlerFn)(mkDeleteEvent(id, 'editor', true))
 
     expect(mockDeleteContentEmbedding).toHaveBeenCalledWith(expect.anything(), id)
   })

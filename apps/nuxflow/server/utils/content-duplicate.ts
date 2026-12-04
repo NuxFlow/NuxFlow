@@ -4,6 +4,7 @@ import { ulid } from 'ulid'
 import { contentItems, contentTaxonomyTerms, contentTypes, products } from '@nuxflow/db/schema'
 import { useDb } from './db'
 import { getContentItemOrThrow } from './content-queries'
+import { assertNotTrashed } from './content-trash'
 import { contentSlugProblem } from './taxonomy'
 import { assertWithinPlan } from './hosting-plans'
 import { buildAuditLogInsert, batchWithAudit } from './audit'
@@ -19,6 +20,7 @@ import { validationError } from './response'
 export async function duplicateContentItem(event: H3Event, siteId: string, sourceId: string, userId: string): Promise<{ id: string; slug: string }> {
   const db = useDb(event)
   const src = await getContentItemOrThrow(db, siteId, sourceId)
+  assertNotTrashed(src)
   const isProduct = await db.query.products.findFirst({ where: and(eq(products.contentItemId, src.id), eq(products.siteId, siteId)), columns: { contentItemId: true } })
   const type = await db.query.contentTypes.findFirst({ where: and(eq(contentTypes.id, src.typeId), eq(contentTypes.siteId, siteId)), columns: { slug: true } })
   if (isProduct || type?.slug === 'product') validationError('Products can’t be duplicated yet. Create a new product instead.')

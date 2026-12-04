@@ -487,6 +487,9 @@ describe('the customer\'s own order and downloads', () => {
 
     // Once the download period is over, it can go.
     await db().update(orders).set({ paidAt: new Date(Date.now() - 31 * 86_400_000).toISOString() }).where(eq(orders.id, orderId))
+    // The first delete moves it to the Trash (its files stay, it can be restored); the second deletes it for good.
+    await (deleteContent as Handler)(ev({ userId: adminId, params: { id: productId }, method: 'DELETE' }))
+    expect(await db().query.productVariants.findFirst({ where: eq(productVariants.id, variantId) })).toBeDefined()
     await (deleteContent as Handler)(ev({ userId: adminId, params: { id: productId }, method: 'DELETE' }))
     expect(await db().query.productVariants.findFirst({ where: eq(productVariants.id, variantId) })).toBeUndefined()
   })

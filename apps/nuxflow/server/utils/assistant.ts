@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { generateObject, type LanguageModel } from 'ai'
 import type { H3Event } from 'h3'
-import { and, desc, eq, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, notInArray, sql } from 'drizzle-orm'
 import { contentItems } from '@nuxflow/db/schema'
 import { roleAtLeast, type Role } from '@nuxflow/db/roles'
 import {
@@ -70,7 +70,7 @@ export async function loadAssistantContext(event: H3Event, db: Db, opts: { siteI
       status: contentItems.status,
       canvas: sql<number>`coalesce(json_extract(${contentItems.content}, '$.type') = 'canvas', 0)`,
     }).from(contentItems)
-      .where(and(eq(contentItems.siteId, opts.siteId), ne(contentItems.status, 'archived')))
+      .where(and(eq(contentItems.siteId, opts.siteId), notInArray(contentItems.status, ['archived', 'trashed'])))
       .orderBy(desc(contentItems.updatedAt))
       .limit(MAX_PAGES),
     loadGuideSections(),

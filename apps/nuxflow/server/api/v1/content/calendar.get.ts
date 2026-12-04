@@ -3,7 +3,7 @@ import { useDb } from '../../../utils/db'
 import { canEditContentItem, requireRole } from '../../../utils/permissions'
 import { parseQuery } from '../../../utils/validate'
 import { contentItems, contentTypes } from '@nuxflow/db/schema'
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { addDays, eventDayRange, floatingDate, occurrencesBetween, utcToZoned } from '@nuxflow/canvas/events'
 import { lastEventDate } from '../../../utils/event-feed'
@@ -58,6 +58,7 @@ export default defineEventHandler(async (event) => {
     db.query.contentItems.findMany({
       where: and(
         eq(contentItems.siteId, siteId),
+        ne(contentItems.status, 'trashed'),
         or(
           and(gte(contentItems.publishedAt, fromTs), lte(contentItems.publishedAt, toTs)),
           and(gte(contentItems.scheduledAt, fromTs), lte(contentItems.scheduledAt, toTs)),

@@ -6,7 +6,7 @@ import { parsePagination } from '../../../utils/pagination'
 import { hasApiKeyScope, isSiteTeamMember } from '../../../utils/permissions'
 import { paginate, countRows } from '@nuxflow/db/queries'
 import { contentItems, contentTaxonomyTerms, productVariants, taxonomies, taxonomyTerms, users } from '@nuxflow/db/schema'
-import { and, asc, eq, desc, gt, inArray } from 'drizzle-orm'
+import { and, asc, eq, desc, gt, inArray, ne } from 'drizzle-orm'
 import { chunk } from '../../../../shared/lib/array'
 import { IN_LIST_CHUNK, containsText } from '../../../utils/db-helpers'
 import { requireSiteId } from '../../../utils/site-context'
@@ -27,7 +27,7 @@ const updatedAfterSchema = z.string().regex(
 
 const querySchema = z.object({
   type: z.string().optional(),
-  status: z.enum(['draft', 'review', 'published', 'scheduled', 'archived']).optional(),
+  status: z.enum(['draft', 'review', 'published', 'scheduled', 'archived', 'trashed']).optional(),
   locale: z.string().optional(),
   updatedAfter: updatedAfterSchema.optional(),
   // Only items tagged with this taxonomy term id (the term itself, not its sub-terms —
@@ -79,6 +79,9 @@ export default defineEventHandler(async (event) => {
     conditions.push(eq(contentItems.status, 'published'), eq(contentItems.visibility, 'public'))
   } else if (query.status) {
     conditions.push(eq(contentItems.status, query.status))
+  } else {
+    // The Trash is listed only when asked for (status=trashed).
+    conditions.push(ne(contentItems.status, 'trashed'))
   }
 
   // Filter by locale
@@ -117,7 +120,7 @@ export default defineEventHandler(async (event) => {
   const where = and(...conditions)
   const columns = {
     id: true, title: true, slug: true, status: true, publishedAt: true, updatedAt: true, authorId: true, version: true, locale: true, sourceItemId: true,
-    eventStartAt: true, eventEndAt: true, eventAllDay: true,
+    eventStartAt: true, eventEndAt: true, eventAllDay: true, trashedAt: true,
   } as const
 
   if (query.updatedAfter) {

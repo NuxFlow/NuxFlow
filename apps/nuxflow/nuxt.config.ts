@@ -107,7 +107,7 @@ export default defineNuxtConfig({
       '0 2 * * *': ['usage-snapshot'],
       '0 3 * * *': ['prune-old-data', 'demo-nightly-reset'],
       '30 3 * * *': ['scheduled-backups'],
-      '0 4 * * *': ['stale-content-scan', 'prune-ended-sites'],
+      '0 4 * * *': ['stale-content-scan', 'prune-ended-sites', 'empty-trash'],
     },
     serverAssets: [
       { baseName: 'migrations', dir: resolve(_dirname, '../../packages/db/migrations'), pattern: '*.sql' },

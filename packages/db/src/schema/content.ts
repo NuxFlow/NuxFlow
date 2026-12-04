@@ -41,7 +41,8 @@ export const contentItems = sqliteTable('content_items', {
   authorId: text('author_id').references(() => users.id, { onDelete: 'set null' }),
   slug: text('slug').notNull(),
   title: text('title').notNull(),
-  status: text('status', { enum: ['draft', 'review', 'published', 'scheduled', 'archived'] }).notNull().default('draft'),
+  // 'trashed': in the Trash (content-trash.ts) — off the site, deleted for good after 30 days.
+  status: text('status', { enum: ['draft', 'review', 'published', 'scheduled', 'archived', 'trashed'] }).notNull().default('draft'),
   // 'password' was removed from this enum — it was scaffolded (a dead branch in
   // checkContentAccess and this enum value) but never actually implemented: nothing ever
   // wrote it (deriveVisibilityFromSettings only ever produces 'public'/'members'), and the
@@ -57,6 +58,9 @@ export const contentItems = sqliteTable('content_items', {
   ogImage: text('og_image'),
   publishedAt: text('published_at'),
   scheduledAt: text('scheduled_at'),
+  // When it went into the Trash, and the address it had (its slug is freed meanwhile).
+  trashedAt: text('trashed_at'),
+  trashedSlug: text('trashed_slug'),
   previewToken: text('preview_token'),
   previewTokenExpiresAt: text('preview_token_expires_at'),
   settings: text('settings', { mode: 'json' }).$type<Record<string, unknown>>(),

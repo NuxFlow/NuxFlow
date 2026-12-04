@@ -1,6 +1,7 @@
 import { afterContentWrite, type ContentRow } from './content-after-write'
 import { z } from 'zod'
-import { and, asc, eq, desc, inArray, sql } from 'drizzle-orm'
+import { and, asc, eq, desc, inArray, ne, sql } from 'drizzle-orm'
+import { deleteContentPermanently, moveToTrash, TRASH_DAYS } from './content-trash'
 import { ulid } from 'ulid'
 import { checkPlanLimit, planLimitMessage } from './hosting-plans'
 import { contentItems, contentRevisions, contentTypes, taxonomies, taxonomyTerms, users } from '@nuxflow/db/schema'
@@ -8,7 +9,7 @@ import { ASSISTANT_SETTINGS, type AssistantSettingDef } from '../../shared/lib/a
 import { checkAssistantSettings, readAssistantSettings, saveAssistantSettings } from './assistant-settings'
 import { hasApiKeyScope, canEditContentItem, AUTHOR_SETTABLE_STATUSES, type Role } from './permissions'
 import { deriveVisibilityFromSettings, getContentItem, getContentTypeBySlug } from './content-queries'
-import { hasPaidUpcomingBookings, reconcileBookings } from './event-rsvp'
+import { reconcileBookings } from './event-rsvp'
 import { scopedById } from './db-helpers'
 import { writeAuditLog } from './audit'
 import { semanticSearch } from './embeddings'
@@ -18,8 +19,7 @@ import { waitUntil } from './cf-env'
 import { checkContentDates, contentDateFields } from './content-dates'
 import { contentPageFields } from './content-seo-fields'
 import { checkFieldValues, fieldDefsForType } from './content-type-fields'
-import { defaultProductInput, loadProduct, planProductSave, productInputSchema } from './products'
-import { activeDownloadsProblem, deleteShopFiles } from './shop-downloads'
+import { defaultProductInput, planProductSave, productInputSchema } from './products'
 import { assertDemoAllowsContent } from './demo-mode'
 import { inlineImageProblem } from './inline-images'
 import { getSiteInfo } from './site-info'
@@ -141,6 +141,7 @@ const deleteTermArgsSchema = z.object({
 
 const deleteContentArgsSchema = z.object({
   id: z.string().min(1),
+  permanent: z.boolean().optional(),
 })
 
 const searchContentArgsSchema = z.object({
@@ -326,12 +327,13 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
     },
   },
   delete_content: {
-    description: 'Permanently delete a page or post in NuxFlow.',
+    description: 'Move a page or post to the Trash (with its translations). It is off the site at once and deleted for good after 30 days; it can be restored from Admin → Content → Trash until then. Pass permanent: true, or delete an item already in the Trash, to delete it for good now.',
     scope: 'write:content',
     inputSchema: {
       type: 'object',
       properties: {
         id: { type: 'string', description: 'The unique 26-character ULID of the content item to delete' },
+        permanent: { type: 'boolean', description: 'Delete for good instead of moving to the Trash (default false)' },
       },
       required: ['id'],
     },
@@ -457,6 +459,9 @@ async function listContent(args: unknown, ctx: McpToolContext): Promise<McpToolR
   }
   if (parsed.data.status) {
     conditions.push(eq(contentItems.status, parsed.data.status))
+  }
+  else {
+    conditions.push(ne(contentItems.status, 'trashed'))
   }
   if (parsed.data.locale) {
     conditions.push(eq(contentItems.locale, parsed.data.locale))
@@ -692,6 +697,9 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (!existing) {
     return textResult(`Error: Content item with ID "${id}" not found.`)
   }
+  if (existing.status === 'trashed') {
+    return textResult('Error: This item is in the Trash. Restore it from Admin → Content → Trash first.')
+  }
   // Same rule as PATCH /api/v1/content/:id — authors only touch their own unpublished items.
   if (!canEditContentItem((ctx.apiKeyRole ?? 'viewer') as Role, ctx.apiKeyUserId, existing)) {
     return textResult(`Error: Role "${ctx.apiKeyRole}" may only update its own draft or in-review content.`)
@@ -815,7 +823,7 @@ async function deleteContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (!parsed.success) {
     return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
   }
-  const { id } = parsed.data
+  const { id, permanent } = parsed.data
 
   // Enforce editor role minimum to perform deletions
   if (!apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
@@ -831,37 +839,20 @@ async function deleteContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     return textResult(`Error: Role "${ctx.apiKeyRole}" may only update its own draft or in-review content.`)
   }
 
-  if (existing.slug === 'home' && !existing.sourceItemId) {
-    return textResult('Error: Cannot delete the homepage.')
+  // The same rules and follow-ups as DELETE /api/v1/content/:id (content-trash.ts); a
+  // refusal (homepage, paid bookings, live downloads) comes back as its message.
+  try {
+    if (permanent || existing.status === 'trashed') {
+      await deleteContentPermanently(ctx.event, ctx.db, ctx.siteId, id, ctx.apiKeyUserId)
+      return textResult(`Success: Content item ${id} has been permanently deleted.`)
+    }
+    const { ids } = await moveToTrash(ctx.event, ctx.db, ctx.siteId, id, ctx.apiKeyUserId)
+    const extra = ids.length > 1 ? ` with ${ids.length - 1} translation${ids.length === 2 ? '' : 's'}` : ''
+    return textResult(`Success: Content item ${id} moved to the Trash${extra}. It is deleted for good after ${TRASH_DAYS} days unless restored in Admin → Content → Trash.`)
   }
-
-  if (await hasPaidUpcomingBookings(ctx.db, ctx.siteId, id)) {
-    return textResult('Error: This event has paid bookings still to come. Cancel its dates from the attendee list first, so people get their money back.')
+  catch (err) {
+    return textResult(`Error: ${(err as { message?: string }).message ?? 'Could not delete it.'}`)
   }
-  const downloadsProblem = await activeDownloadsProblem(ctx.event, { productId: id }, 'delete it')
-  if (downloadsProblem) return textResult(`Error: ${downloadsProblem}`)
-
-  const [termIds, existingProduct] = await Promise.all([
-    getContentTermIds(ctx.db, id),
-    loadProduct(ctx.db, ctx.siteId, id),
-  ])
-  const downloadKeys = existingProduct.variants.map(v => v.fileKey).filter((k): k is string => Boolean(k))
-  await ctx.db.delete(contentItems)
-    .where(and(eq(contentItems.siteId, ctx.siteId), eq(contentItems.sourceItemId, id)))
-  await ctx.db.delete(contentItems)
-    .where(scopedById(contentItems.id, id, contentItems.siteId, ctx.siteId))
-  if (downloadKeys.length) await deleteShopFiles(ctx.event, downloadKeys)
-
-  await writeAuditLog(ctx.event, ctx.apiKeyUserId, {
-    action: 'delete',
-    resource: 'content_item',
-    resourceId: id,
-    before: existing,
-  })
-
-  await syncAfterContentWrite(ctx, existing, null, termIds)
-
-  return textResult(`Success: Content item ${id} has been permanently deleted.`)
 }
 
 async function getSiteSettings(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {

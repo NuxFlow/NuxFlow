@@ -19,7 +19,7 @@ import {
 import { IN_LIST_CHUNK } from './db-helpers'
 import { chunk } from '../../shared/lib/array'
 import { parseFieldDefs } from '../../shared/lib/custom-fields'
-import { and, asc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { SENSITIVE_SETTING_KEYS, SERVER_MANAGED_SETTING_KEYS } from './settings'
 import { SHOP_ENABLED_KEY } from './shop'
 import { INTAKE_SETTING } from './booking-intake'
@@ -73,7 +73,8 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
     db.query.siteSettings.findMany({ where: eq(siteSettings.siteId, siteId) }),
     db.query.contentTypes.findMany({ where: eq(contentTypes.siteId, siteId) }),
     db.query.contentItems.findMany({
-      where: and(eq(contentItems.siteId, siteId)),
+      // The Trash is left out: it's on its way to being deleted.
+      where: and(eq(contentItems.siteId, siteId), ne(contentItems.status, 'trashed')),
       columns: {
         id: true, typeId: true, slug: true, title: true, status: true, visibility: true,
         content: true, excerpt: true, seoTitle: true, seoDescription: true, ogImage: true,
