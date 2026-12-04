@@ -5,10 +5,8 @@ import { addDays, daysBetween, floatingDate, utcToZoned, zonedToUtc } from '@nux
 export interface CalendarItem {
   id: string
   title: string
-  slug: string
   status: string
-  typeId: string
-  type: { id: string; slug: string; name: string; icon: string | null } | null
+  type: { slug: string; name: string } | null
   version: number
   canEdit: boolean
   publishedAt: string | null

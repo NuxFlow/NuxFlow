@@ -7,10 +7,8 @@ function item(overrides: Partial<CalendarItem>): CalendarItem {
   return {
     id: 'i',
     title: 'T',
-    slug: 't',
     status: 'draft',
-    typeId: 'x',
-    type: { id: 'x', slug: 'post', name: 'Posts', icon: null },
+    type: { slug: 'post', name: 'Posts' },
     version: 1,
     canEdit: true,
     publishedAt: null,
@@ -22,7 +20,7 @@ function item(overrides: Partial<CalendarItem>): CalendarItem {
     ...overrides,
   }
 }
-const eventType = { id: 'e', slug: 'event', name: 'Events', icon: null }
+const eventType = { slug: 'event', name: 'Events' }
 
 describe('monthCells', () => {
   it('starts the week on the chosen day and fills whole weeks', () => {
