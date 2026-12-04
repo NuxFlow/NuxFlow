@@ -27,6 +27,7 @@ import type { PublicPage } from '../../../../shared/lib/public-page-types'
 import { resolveBooleanSetting, resolveStringSetting } from '../../../utils/settings'
 import { getCommentSettings, isCommentsAutoClosed } from '../../../utils/comment-settings'
 import { queueNotFoundHit } from '../../../utils/not-found-log'
+import { featuredImagePosition, parseFeaturedImage } from '../../../../shared/lib/featured-image'
 
 type ContentItemRow = typeof contentItems.$inferSelect
 
@@ -228,12 +229,18 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
 
   // Previous / next and related posts for published public blog posts.
   const isPublicOriginalPost = type?.slug === 'post' && !page.sourceItemId && page.visibility === 'public' && Boolean(page.typeId)
-  const navFields = { title: contentItems.title, slug: contentItems.slug, locale: contentItems.locale, publishedAt: contentItems.publishedAt, ogImage: contentItems.ogImage, excerpt: contentItems.excerpt }
-  const toNavLink = (r: { title: string; slug: string; locale: string; publishedAt: string | null; ogImage: string | null; excerpt: string | null }) => ({
+  const navFields = {
+    title: contentItems.title, slug: contentItems.slug, locale: contentItems.locale, publishedAt: contentItems.publishedAt, ogImage: contentItems.ogImage, excerpt: contentItems.excerpt,
+    // Only the featured image's details, never the rest of settings.
+    featuredImage: sql<string | null>`json_extract(${contentItems.settings}, '$.featuredImage')`,
+  }
+  type NavRow = { title: string; slug: string; locale: string; publishedAt: string | null; ogImage: string | null; excerpt: string | null; featuredImage: string | null }
+  const toNavLink = (r: NavRow) => ({
     title: r.title,
     path: publicPathForItem({ slug: r.slug, locale: r.locale }, defaultLocale),
     publishedAt: r.publishedAt,
     ogImage: r.ogImage,
+    ogImagePosition: featuredImagePosition(parseFeaturedImage(r.featuredImage)),
     excerpt: r.excerpt,
   })
   const basePostWhere = isPublicOriginalPost
@@ -260,7 +267,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
           : Promise.resolve(null),
         (async () => {
           const termIds = [...new Set(ownTerms.map(t => t.termId))]
-          const picked: Array<{ id: string; title: string; slug: string; locale: string; publishedAt: string | null; ogImage: string | null; excerpt: string | null }> = []
+          const picked: Array<NavRow & { id: string }> = []
           if (termIds.length) {
             const shared = await db.select({ id: contentItems.id, ...navFields, shared: sql<number>`count(*)` })
               .from(contentItems)
@@ -334,6 +341,9 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
   // The featured image's alt text comes from the media library, read live, so describing
   // a picture in Media updates every page that uses it.
   const ogImage = page.ogImage || sourcePageResolved?.ogImage || null
+  // Alt text and focal point set with the image on the item it came from (the original's
+  // for a translation without its own image); the library's alt text when none is set.
+  const ogImageMeta = parseFeaturedImage(page.ogImage ? page.settings : sourcePageResolved?.settings)
   const pageImageUrls = extractImageUrlsFromContent(content, [
     ogImage,
     author?.image,
@@ -342,7 +352,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     ...(relatedPosts ?? []).map(p => p.ogImage),
   ])
   const [ogImageAlt, mediaVariants] = await Promise.all([
-    ogImage
+    ogImageMeta.alt ? Promise.resolve(ogImageMeta.alt) : ogImage
       ? db.select({ altText: media.altText }).from(media)
           .where(and(eq(media.siteId, siteId), eq(media.url, ogImage))).limit(1)
           .then(rows => rows[0]?.altText || null)
@@ -380,6 +390,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     // A translation without its own picture shows its original's.
     ogImage,
     ogImageAlt,
+    ogImagePosition: featuredImagePosition(ogImageMeta),
     canonicalUrl: page.canonicalUrl,
     metaRobots: page.metaRobots,
     // Effective robots directive: the item's own override, else the site's per-content-

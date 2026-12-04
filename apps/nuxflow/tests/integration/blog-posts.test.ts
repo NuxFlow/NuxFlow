@@ -4,6 +4,8 @@ import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedContentType, seedContentItem } from '../helpers/seed'
 import handler from '../../server/api/public/posts.get'
+import { eq } from 'drizzle-orm'
+import { contentItems } from '@nuxflow/db/schema'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
@@ -31,6 +33,12 @@ beforeAll(async () => {
       publishedAt: new Date(Date.now() - i * 60_000).toISOString(),
     })
   }
+  // Post 1 has a featured image with alt text and a focal point, beside a page-password hash
+  // that must never reach a listing.
+  await db.update(contentItems).set({
+    ogImage: 'https://img.example/door.jpg',
+    settings: { pagePasswordHash: 'secret-hash', featuredImage: { alt: 'A red door', focalX: 30, focalY: 70 } },
+  }).where(eq(contentItems.slug, 'post-1'))
   await seedContentItem(db, SITE, typeId, { slug: 'draft-post', title: 'Draft', status: 'draft', visibility: 'public' })
   await seedContentItem(db, SITE, typeId, { slug: 'private-post', title: 'Private', status: 'published', visibility: 'members' })
 })
@@ -52,6 +60,14 @@ function mkEvent(query: Record<string, string> = {}) {
 }
 
 describe('GET /api/public/posts', () => {
+  it('gives each card its featured image alt text and focal point, and nothing else from settings', async () => {
+    const result = await (handler as HandlerFn)(mkEvent()) as { posts: Record<string, unknown>[] }
+    const card = result.posts.find(p => p.slug === 'post-1')!
+    expect(card).toMatchObject({ ogImage: 'https://img.example/door.jpg', ogImageAlt: 'A red door', ogImagePosition: '30% 70%' })
+    expect(JSON.stringify(result)).not.toContain('secret-hash')
+    expect(result.posts.find(p => p.slug === 'post-2')).toMatchObject({ ogImageAlt: null, ogImagePosition: null })
+  })
+
   it('returns only published public posts', async () => {
     const result = await (handler as HandlerFn)(mkEvent()) as PostsResponse
     expect(result.total).toBe(12)

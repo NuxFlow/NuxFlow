@@ -219,7 +219,7 @@ Every Page and Post has an **SEO & Access** panel in the editor sidebar where yo
 - **Focus Keyword** — enter the primary keyword for the page; NuxFlow checks whether it appears in both the title and description and shows a ✓/✗ indicator for each.
 - **Canonical URL** — override the canonical link for this specific page (useful for syndicated content or content that lives under multiple URLs).
 - **Robots Override** — set `noindex`, `nofollow`, or combinations per-page. This overrides the content type's default (Admin → SEO → Indexing); the site-wide "hide from search engines" switch still wins.
-- **Featured image** — set in the **Excerpt & featured image** card, not in this panel. It's shown at the top of the post and used as the picture when the page is shared (`og:image` and the X/Twitter card). Its alt text comes from the image's alt text in **Media**.
+- **Featured image** — set in the **Excerpt & featured image** card, not in this panel. It's shown at the top of the post and used as the picture when the page is shared (`og:image` and the X/Twitter card). Picking it brings the image's alt text and focal point from **Media**; you can change both under the preview, just for this page. Type what the picture shows in the alt text box, and click the preview on the part that should stay in view when the picture is cropped (in blog lists, the Posts block, related posts and at the top of the post). **Use the middle** puts it back. With no alt text set here, the one in **Media** is used.
 - **Content Access** — control whether the page is public, members-only, tier-gated, or password protected.
 
 ### Password-protected pages
