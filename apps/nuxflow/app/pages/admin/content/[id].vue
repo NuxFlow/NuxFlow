@@ -67,9 +67,15 @@ const { data: item, error: loadError, refresh } = await useAsyncData(
     authors?: { id: string; name: string }[]
     // The working copy of a live page (content-drafts.ts): what was typed but not yet Updated.
     draft?: { data: Record<string, unknown>; version: number; updatedAt: string; authorName: string | null } | null
+    // The team's internal note (content-internal-note.ts) and whether this person may change it.
+    internalNote?: { text: string; byName: string | null; at: string } | null
+    canNote?: boolean
   }>(`/api/v1/content/${id.value}`),
   { server: false },
 )
+// The team's note, kept apart from `item` (a shallow ref) so saving it shows straight away.
+const teamNote = ref<{ text: string; byName: string | null; at: string } | null>(null)
+watch(item, (v) => { teamNote.value = v?.internalNote ?? null }, { immediate: true })
 
 const EMPTY_DOC = { type: 'doc', content: [{ type: 'paragraph' }] }
 const EMPTY_CANVAS = { type: 'canvas', blocks: [] }
@@ -1195,6 +1201,14 @@ onUnmounted(() => {
           @save="save()"
           @publish="publish()"
           @discard="discardWorkingCopy()"
+        />
+
+        <EditorInternalNote
+          v-if="!isNew && item"
+          :item-id="id"
+          :note="teamNote"
+          :can-note="Boolean(item.canNote)"
+          @saved="n => { teamNote = n }"
         />
 
         <!-- This item's other language versions -->

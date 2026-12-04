@@ -38,7 +38,10 @@ export async function duplicateContentItem(event: H3Event, siteId: string, sourc
   const {
     id: _id, slug: _slug, title, status: _status, publishedAt: _publishedAt, scheduledAt: _scheduledAt,
     authorId: _authorId, version: _version, previewToken: _previewToken, previewTokenExpiresAt: _previewTokenExpiresAt,
-    createdAt: _createdAt, updatedAt: _updatedAt, ...copied
+    createdAt: _createdAt, updatedAt: _updatedAt,
+    // The team's note is about the original, not the copy.
+    internalNote: _internalNote, internalNoteBy: _internalNoteBy, internalNoteAt: _internalNoteAt,
+    ...copied
   } = src
   const insert = db.insert(contentItems).values({
     ...copied,

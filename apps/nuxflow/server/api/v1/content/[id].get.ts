@@ -1,6 +1,7 @@
 import { defineEventHandler, getRouterParam } from 'h3'
 import { useDb } from '../../../utils/db'
 import { requireAuth, canEditContentItem, roleAtLeast } from '../../../utils/permissions'
+import { canWriteInternalNote, internalNoteForEditor } from '../../../utils/content-internal-note'
 import { getContentItemOrThrow } from '../../../utils/content-queries'
 import { contentItems, contentTypes, userSiteRoles, users } from '@nuxflow/db/schema'
 import { and, asc, eq, inArray, ne, or } from 'drizzle-orm'
@@ -59,7 +60,7 @@ export default defineEventHandler(async (event) => {
   const shop = product.product || type?.slug === 'product' ? await getShopSettings(event) : null
 
   // Only callers who may edit this item can view or rotate its draft preview token.
-  const { previewToken, previewTokenExpiresAt, ...safeItem } = item
+  const { previewToken, previewTokenExpiresAt, internalNote: _note, internalNoteBy: _noteBy, internalNoteAt: _noteAt, ...safeItem } = item
   // Nothing in the Trash is edited: it has to be restored first (PATCH refuses with 409 'trashed').
   const trashed = item.status === 'trashed'
   const canEdit = !trashed && canEditContentItem(role, userId, item)
@@ -87,5 +88,8 @@ export default defineEventHandler(async (event) => {
     ...(authors ? { authors } : {}),
     // Only people who may edit see someone's unpublished work in progress.
     draft: canEdit ? draft : null,
+    // The team's internal note, and whether this person may change it.
+    internalNote: await internalNoteForEditor(db, item),
+    canNote: canWriteInternalNote(role, userId, item),
   }
 })

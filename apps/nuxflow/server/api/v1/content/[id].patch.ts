@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { assertDemoAllowsContent } from '../../../utils/demo-mode'
 import { useDb } from '../../../utils/db'
 import { restoreFromTrash } from '../../../utils/content-trash'
+import { INTERNAL_NOTE_MAX, saveInternalNote } from '../../../utils/content-internal-note'
 import { requireRole, roleAtLeast, AUTHOR_SETTABLE_STATUSES, assertCanEditContentItem, getUserSiteRole, type Role } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit, writeAuditLog } from '../../../utils/audit'
 import { aiAssistSchema, aiAuditDetails, auditAction } from '../../../utils/ai-provenance'
@@ -80,6 +81,9 @@ const bodySchema = z.object({
   expectedDraftVersion: z.number().int().positive().optional(),
   // Brings an item back from the Trash as a draft (content-trash.ts); nothing else changes.
   restore: z.literal(true).optional(),
+  // The team's internal note (content-internal-note.ts). Sent on its own; nothing else changes
+  // and `version` isn't bumped. null or blank clears it.
+  internalNote: z.string().max(INTERNAL_NOTE_MAX).nullable().optional(),
 })
 
 export default defineEventHandler(async (event) => {
@@ -107,6 +111,12 @@ export default defineEventHandler(async (event) => {
     return { id, version: after.version, status: 'draft' as const, ...restored }
   }
   if (existing.status === 'trashed') conflict('This is in the Trash. Restore it first to change it.', { code: 'trashed' })
+  // ── Internal note ───────────────────────────────────────────────────────────
+  // Its own rule (an author may note their own item at any status), so before the edit check.
+  if (body.internalNote !== undefined) {
+    const internalNote = await saveInternalNote(event, db, siteId, existing, userId, role, body.internalNote)
+    return { id, version: existing.version, internalNote }
+  }
   assertCanEditContentItem(role, userId, existing)
 
   // ── Working copy of a live page ─────────────────────────────────────────────
@@ -176,7 +186,7 @@ export default defineEventHandler(async (event) => {
     if (ownTranslations) throw validationError('This page has translations of its own, so it can’t become a translation')
   }
 
-  const { expectedVersion, termIds: requestedTermIds, pagePassword, product: productInput, aiAssist, saveMode, target: _target, applyDraft: _applyDraft, discardDraft: _discardDraft, expectedDraftVersion: _expectedDraftVersion, restore: _restore, ...updateFields } = body
+  const { expectedVersion, termIds: requestedTermIds, pagePassword, product: productInput, aiAssist, saveMode, target: _target, applyDraft: _applyDraft, discardDraft: _discardDraft, expectedDraftVersion: _expectedDraftVersion, restore: _restore, internalNote: _internalNote, ...updateFields } = body
 
   const site = await getSiteInfo(event, siteId)
   const dateCheck = await checkContentDates(db, siteId, updateFields, { existing, sourceItemId: updateFields.sourceItemId, timeZone: site?.timezone || 'UTC' })
