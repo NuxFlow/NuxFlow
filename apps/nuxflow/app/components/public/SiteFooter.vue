@@ -52,7 +52,9 @@ const socialLinks = computed(() => {
       <div v-if="navItems.length || socialLinks.length || showCookieLink" class="flex flex-wrap items-center gap-x-6 gap-y-2">
         <nav v-if="navItems.length || showCookieLink" class="flex flex-wrap gap-x-6 gap-y-2" :aria-label="t('footerMenu')">
           <template v-for="item in navItems" :key="item.id">
+            <span v-if="item.type === 'heading'" class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ item.label }}</span>
             <NuxtLink
+              v-else
               :to="href(item)"
               :target="item.target"
               class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white"

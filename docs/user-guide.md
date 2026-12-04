@@ -1074,8 +1074,10 @@ Build your site's menus at **Admin → Navigation**. A menu goes in one of three
   - **Page or post**: any of your content (pages, posts, events, products or your own content types). Pick the type and search by title. The link follows the item if you rename it, and it's hidden while the item isn't published.
   - **Category or tag**: a category or tag's archive, or the page listing all of them.
   - **Address**: a path on your site (`/about`), a section of a page (`#contact`), another website, `mailto:` or `tel:`. The **Home**, **Blog** and **Search** buttons fill in the common ones.
+  - **Heading only**: a label like "Services" that opens a drop-down instead of going to a page. Put links under it; it isn't shown until it has some.
 
   Items can open in a new tab.
+- **Buttons**: tick **Show as a button** on a top-level link with no drop-down (like "Book now") and the header shows it as a button in your theme colour. The footer and sidebar show it as an ordinary link.
 - **Edit an item**: the pencil next to it changes its link, label, tab and where it sits.
 - **Nesting**: choose **Where** to put an item in another item's drop-down, one level deep. An item with its own drop-down stays at the top level.
 - **Order**: drag items to reorder them, or use the arrow buttons next to each item.

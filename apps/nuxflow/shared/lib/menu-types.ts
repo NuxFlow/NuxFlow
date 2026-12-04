@@ -2,11 +2,14 @@
 // GET /api/public/menus/:location and GET /api/v1/menus/:id. The shape is enforced on save
 // by the Zod schema in server/api/v1/menus/[id].patch.ts — change both together.
 
-/** One link: a page on the site (`contentId` + `slug`) or any address (`url`). */
+/**
+ * One link: a page on the site (`contentId` + `slug`) or any address (`url`). A top-level item
+ * can instead be a `heading`: no address, it only opens the drop-down of links under it.
+ */
 export interface MenuLink {
   id: string
   label: string
-  type: 'page' | 'url'
+  type: 'page' | 'url' | 'heading'
   url?: string
   /** The linked page's id. Only the menu editor uses it; public menus link by `slug`. */
   contentId?: string
@@ -14,10 +17,13 @@ export interface MenuLink {
   /** Public menus only: the linked page's current address (worked out on the server). */
   path?: string
   target: '_self' | '_blank'
+  /** Top-level header items only: shown as a button (e.g. "Book now") instead of a plain link. */
+  style?: 'link' | 'button'
 }
 
 /** Where a menu link goes: a page's current address, or the typed one. */
 export function menuLinkHref(item: MenuLink): string {
+  if (item.type === 'heading') return ''
   if (item.type === 'url') return item.url || '/'
   if (item.path) return item.path
   return !item.slug || item.slug === 'home' ? '/' : `/${item.slug}`

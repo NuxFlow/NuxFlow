@@ -30,6 +30,10 @@ function href(item: MenuItem | MenuLink) {
 
 const { t } = usePublicText()
 
+// A top-level item set to "Show as a button" (e.g. "Book now"): filled in the theme's colour.
+const BUTTON_CLASS = 'inline-flex items-center justify-center gap-1 px-3.5 py-1.5 rounded-lg text-sm font-semibold bg-primary-500 hover:bg-primary-600 text-[color:var(--nuxflow-on-primary,#0f172a)] transition-colors nuxflow-menu-button'
+const isButton = (item: MenuItem) => item.style === 'button' && item.type !== 'heading' && !(item.children ?? []).length
+
 // A drop-down's parent is lit while the visitor is on one of its pages (the "active trail");
 // NuxtLink's own aria-current only marks the exact link.
 const currentPath = computed(() => route.path.replace(/\/+$/, '') || '/')
@@ -225,6 +229,21 @@ onUnmounted(() => {
             @focusout="onDropdownFocusOut($event, item.id)"
           >
             <div class="flex items-center rounded-lg hover:bg-black/5 dark:hover:bg-white/5">
+              <!-- A heading has no page of its own: the whole label opens the drop-down. -->
+              <button
+                v-if="item.type === 'heading'"
+                type="button"
+                class="flex items-center gap-1 pl-3 pr-2 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors data-[active-trail]:text-gray-900 dark:data-[active-trail]:text-white"
+                :data-active-trail="childActive(item) || undefined"
+                :aria-expanded="openDropdownId === item.id"
+                :aria-controls="`site-submenu-${item.id}`"
+                aria-haspopup="true"
+                @click.stop="toggleDropdown(item.id)"
+              >
+                {{ item.label }}
+                <UIcon name="i-lucide-chevron-down" class="w-3 h-3 transition-transform" :class="openDropdownId === item.id ? 'rotate-180' : ''" />
+              </button>
+              <template v-else>
               <NuxtLink
                 :to="href(item)"
                 :target="item.target"
@@ -244,6 +263,7 @@ onUnmounted(() => {
               >
                 <UIcon name="i-lucide-chevron-down" class="w-3 h-3 transition-transform" :class="openDropdownId === item.id ? 'rotate-180' : ''" />
               </button>
+              </template>
             </div>
             <!-- Deliberately v-show + opacity/pointer-events, not v-if or visibility:hidden:
             v-if would unmount the links, and visibility:hidden removes descendants from the
@@ -270,10 +290,10 @@ onUnmounted(() => {
 
           <!-- Simple link -->
           <NuxtLink
-            v-else
+            v-else-if="item.type !== 'heading'"
             :to="href(item)"
             :target="item.target"
-            class="flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white"
+            :class="isButton(item) ? ['ml-1', BUTTON_CLASS] : 'flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white'"
           >
             {{ item.label }}
             <UIcon v-if="item.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 text-gray-400" />
@@ -372,7 +392,22 @@ onUnmounted(() => {
     >
       <nav v-if="mobileOpen" id="site-mobile-menu" :aria-label="t('mainMenu')" class="lg:hidden border-t border-gray-200 dark:border-gray-700 px-4 py-3 space-y-1">
         <template v-for="item in navItems" :key="item.id">
+          <p
+            v-if="item.type === 'heading'"
+            class="px-3 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400"
+          >
+            {{ item.label }}
+          </p>
           <NuxtLink
+            v-else-if="isButton(item)"
+            :to="href(item)"
+            :target="item.target"
+            :class="['w-full my-1', BUTTON_CLASS]"
+          >
+            {{ item.label }}
+          </NuxtLink>
+          <NuxtLink
+            v-else
             :to="href(item)"
             :target="item.target"
             :data-active-trail="childActive(item) || undefined"

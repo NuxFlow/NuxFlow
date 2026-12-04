@@ -211,6 +211,24 @@ describe('MCP menu tools', () => {
     expect(await db.query.menus.findFirst({ where: and(eq(menus.siteId, SITE), eq(menus.name, 'Bad')) })).toBeUndefined()
   })
 
+  it('writes and reads headings and header buttons, top level only', async () => {
+    const db = getCurrentTestDb()
+    const res = await call('create_menu', { name: 'Shaped', items: [
+      { label: 'Services', heading: true, children: [{ label: 'Docs', url: '/docs' }] },
+      { label: 'Book now', url: '/book', button: true },
+    ] })
+    expect(text(res)).toContain('Success')
+    const row = await db.query.menus.findFirst({ where: and(eq(menus.siteId, SITE), eq(menus.name, 'Shaped')) })
+    expect((row!.items as { type: string; style?: string }[]).map(i => [i.type, i.style])).toEqual([['heading', undefined], ['url', 'button']])
+    const listed = JSON.parse(text(await call('list_menus', {}))) as { name: string; items: unknown[] }[]
+    expect(listed.find(m => m.name === 'Shaped')!.items).toEqual([
+      { label: 'Services', heading: true, children: [{ label: 'Docs', url: '/docs' }] },
+      { label: 'Book now', url: '/book', button: true },
+    ])
+    expect(text(await call('create_menu', { name: 'Bad2', items: [{ label: 'X', url: '/x', children: [{ label: 'Y', heading: true }] }] }))).toMatch(/top-level items only/)
+    expect(text(await call('create_menu', { name: 'Bad2', items: [{ label: 'X', heading: true, url: '/x' }] }))).toMatch(/a heading has neither/)
+  })
+
   it('moves and deletes a menu, purging both locations; authors may not', async () => {
     const db = getCurrentTestDb()
     const id = ulid()

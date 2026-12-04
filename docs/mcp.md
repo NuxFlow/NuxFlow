@@ -66,7 +66,7 @@ All MCP requests must be authenticated.
 | `upload_media` | `write:content` | Adds a file from a public URL (up to 20 MB) or as base64 (up to 5 MB). Same file types, SVG cleaning and storage limit as uploading in the admin. Needs file storage (R2). Author or above. |
 | `delete_media` | `write:content` | Permanently deletes a file from the media library and storage. Refuses if the file is still referenced unless `force: true` is passed. Editor or above. |
 | `list_menus` | `read:content` | Lists menus, where each shows (header, footer, sidebar), and their links. |
-| `create_menu` / `update_menu` / `delete_menu` | `write:content` | Creates, renames, moves or deletes a menu, or replaces its links. Links point at a page by its slug or at a URL. Editor or above. |
+| `create_menu` / `update_menu` / `delete_menu` | `write:content` | Creates, renames, moves or deletes a menu, or replaces its links. Links point at a page by its slug or at a URL; a top-level item can be a `heading` (no link, opens its children) or a header `button`. Editor or above. |
 | `list_redirects` | `read:content` | Lists redirects. Editor or above. |
 | `create_redirect` / `delete_redirect` | `write:content` | Adds a redirect (301, 302, 307, 308 or 410 Gone) or removes one. Chains are flattened, as in **SEO → Redirects**. Editor or above. |
 | `list_forms` | `read:personal` | Lists forms with their fields and how many submissions are new. Editor or above. |

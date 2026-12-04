@@ -31,7 +31,11 @@ test.beforeAll(async () => {
   const [parentId, childId] = created.content
   const link = (id: string, label: string, contentId: string, slug: string) => ({ id, label, type: 'page', contentId, slug, target: '_self' })
   for (const [location, items] of [
-    ['header', [{ ...link('p', 'Parent', parentId!, parentSlug), children: [link('c', 'Child', childId!, childSlug)] }]],
+    ['header', [
+      { ...link('p', 'Parent', parentId!, parentSlug), children: [link('c', 'Child', childId!, childSlug)] },
+      { id: 'h', label: 'Services', type: 'heading', target: '_self', children: [{ id: 'hc', label: 'Our blog', type: 'url', url: '/blog', target: '_self' }] },
+      { id: 'b', label: 'Book now', type: 'url', url: `/${parentSlug}`, target: '_self', style: 'button', children: [] },
+    ]],
     ['sidebar', [{ ...link('s', 'Side child', childId!, childSlug), children: [] }]],
   ] as const) {
     const res = await admin.post('/api/v1/menus', { data: { name: `${location} ${run}`, location } })
@@ -66,6 +70,19 @@ test('desktop: the drop-down parent is lit on its page, and Escape closes the dr
   await expect(page.getByRole('navigation', { name: 'Side menu' }).getByRole('link', { name: 'Side child' })).toBeVisible()
 })
 
+test('desktop: a heading opens its drop-down without going anywhere, and a button item looks like one', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await gotoHydrated(page, `/${parentSlug}`)
+  const mainMenu = page.getByRole('navigation', { name: 'Main menu' })
+  await expect(mainMenu.getByRole('link', { name: 'Services' })).toHaveCount(0)
+  const heading = mainMenu.getByRole('button', { name: 'Services' })
+  await heading.click()
+  await expect(heading).toHaveAttribute('aria-expanded', 'true')
+  await expect(page).toHaveURL(new RegExp(`/${parentSlug}$`))
+  await expect(mainMenu.getByRole('link', { name: 'Our blog' })).toBeVisible()
+  await expect(mainMenu.getByRole('link', { name: 'Book now' })).toHaveClass(/nuxflow-menu-button/)
+})
+
 test('phone: the menu button says whether it is open, Escape closes it, and the sidebar is below the page', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 })
   await gotoHydrated(page, `/${parentSlug}`)
@@ -74,7 +91,11 @@ test('phone: the menu button says whether it is open, Escape closes it, and the 
   await button.click()
   const close = page.getByRole('button', { name: 'Close menu' })
   await expect(close).toHaveAttribute('aria-expanded', 'true')
-  await expect(page.locator('#site-mobile-menu').getByRole('link', { name: 'Child' })).toBeVisible()
+  const mobileMenu = page.locator('#site-mobile-menu')
+  await expect(mobileMenu.getByRole('link', { name: 'Child' })).toBeVisible()
+  await expect(mobileMenu.getByText('Services', { exact: true })).toBeVisible()
+  await expect(mobileMenu.getByRole('link', { name: 'Services' })).toHaveCount(0)
+  await expect(mobileMenu.getByRole('link', { name: 'Book now' })).toHaveClass(/nuxflow-menu-button/)
   await page.keyboard.press('Escape')
   await expect(page.locator('#site-mobile-menu')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Open menu' })).toBeFocused()
