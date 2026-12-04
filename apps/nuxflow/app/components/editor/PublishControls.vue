@@ -14,6 +14,8 @@ const props = defineProps<{
   timeZone?: string
   /** The item can't be changed by this person (someone else's, or already published). */
   readonly?: boolean
+  /** The status as stored; unset for a new item. A different choice waits for Save/Publish. */
+  savedStatus?: string
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: PublishModel]
@@ -36,6 +38,10 @@ const ALL_STATUSES = [
 const statusOptions = computed(() => canPublish.value
   ? ALL_STATUSES
   : ALL_STATUSES.filter(s => s.value === 'draft' || s.value === 'review' || s.value === props.modelValue.status))
+
+// Autosave never changes the status, so say what a changed choice is waiting for.
+const statusChangePending = computed(() => Boolean(props.savedStatus) && props.modelValue.status !== props.savedStatus)
+const savedStatusLabel = computed(() => ALL_STATUSES.find(s => s.value === props.savedStatus)?.label ?? props.savedStatus)
 
 const authorOptions = computed(() => (props.authors ?? []).map(a => ({ label: a.name, value: a.id })))
 
@@ -64,6 +70,9 @@ function submitForReview() {
           :disabled="readonly"
           @update:model-value="(val) => $emit('update:modelValue', { ...modelValue, status: val as string })"
         />
+        <p v-if="statusChangePending && !readonly" class="mt-1 text-xs text-amber-600 dark:text-amber-400" data-testid="status-change-pending">
+          Still {{ savedStatusLabel }} until you press Save.
+        </p>
       </UFormField>
 
       <UFormField
