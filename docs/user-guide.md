@@ -130,6 +130,8 @@ Content follows a simple workflow:
 4.  **Published**: Live on your website.
 5.  **Archived**: Hidden from the site but preserved in the database.
 
+**Taking a page down on a date.** For an offer, a job advert or anything else that should only be up for a while, set **Take down on** under Publish (editors only). At that time the page is archived: it leaves the site, search, feeds and the sitemap, and is still in **Admin → Content** to edit or publish again. Times are in your site's time zone. On a live page, press **Update** for a new date to count. The homepage can't be given one.
+
 **A check before publishing.** When you publish or schedule a page that isn't live yet, the editor first lists anything worth a second look: no content, images without alt text, no search description or excerpt, no featured image (writing-editor pages), or required details left empty. These are suggestions: press **Go back and fix**, or **Publish anyway**. Pressing Update on a page that's already live doesn't ask.
 
 **Changing a page that's already live.** Your edits on a published page don't appear on the site until you press **Update**. They're still saved as you go, every 10 seconds, so nothing is lost if you close the tab: the page shows **Changes not live yet**, and when you come back the editor opens with your changes (and who saved them last, and when). **Update** puts all of them on the site at once. **Discard changes** throws them away and goes back to what's live. If someone else changed the live page while you were working, Update asks before replacing their version with yours. Restoring an old version from **Revisions** works the same way: it goes into your changes, so you can check it before pressing Update.

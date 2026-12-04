@@ -58,6 +58,9 @@ export const contentItems = sqliteTable('content_items', {
   ogImage: text('og_image'),
   publishedAt: text('published_at'),
   scheduledAt: text('scheduled_at'),
+  // Take it down on this date (ISO 8601): the every-minute publish-scheduled task archives a
+  // published item once it has passed (content-editor audit F6).
+  unpublishAt: text('unpublish_at'),
   // When it went into the Trash, and the address it had (its slug is freed meanwhile).
   trashedAt: text('trashed_at'),
   trashedSlug: text('trashed_slug'),
@@ -158,6 +161,8 @@ export const contentItems = sqliteTable('content_items', {
   // once a minute. Partial, so it only ever holds the handful of scheduled items. A plain
   // CREATE INDEX — no table rebuild (see the landmine note on this table).
   index('idx_content_items_scheduled').on(t.scheduledAt).where(sql`${t.status} = 'scheduled'`),
+  // The same task's take-down sweep: only the few items with a take-down date set.
+  index('idx_content_items_unpublish').on(t.unpublishAt).where(sql`unpublish_at is not null`),
   // For a timetable filtered by teacher or room, and for finding a room booked twice.
   index('idx_content_items_event_teacher').on(t.siteId, t.eventTeacherId).where(sql`event_teacher_id is not null`),
   index('idx_content_items_event_room').on(t.siteId, t.eventRoomId).where(sql`event_room_id is not null`),

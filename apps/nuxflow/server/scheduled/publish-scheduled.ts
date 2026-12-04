@@ -1,14 +1,14 @@
 import { getFallbackEnv } from '../utils/cf-env'
 import { useDb } from '../utils/db'
 import { contentItems, sites } from '@nuxflow/db/schema'
-import { and, eq, isNotNull, lte, notInArray, or, sql } from 'drizzle-orm'
+import { and, eq, isNotNull, lte, ne, notInArray, or, sql } from 'drizzle-orm'
 import { indexablePathsForItems, submitToIndexNow } from '../utils/indexnow'
 import { bumpCacheVersionInKv } from '../utils/cache-version'
 import { createSystemEvent } from '../utils/system-event'
 import { dispatchContentHook } from '../utils/plugin-hooks'
 import { pushContentPublished } from '../utils/push-content'
 import { archiveReplacedTranslations } from '../utils/content-queries'
-import { upsertContentEmbedding } from '../utils/embeddings'
+import { deleteContentEmbedding, upsertContentEmbedding } from '../utils/embeddings'
 import { reindexContentItems } from '../utils/search'
 
 /** What Nitro hands a Cloudflare cron task (`context.cloudflare`). */
@@ -119,5 +119,62 @@ export const publishScheduled = async (cloudflare?: ScheduledCloudflareContext) 
     }
   }
 
-  return { published: due.length }
+  const unpublished = await takeDownExpired(cloudflare)
+  return { published: due.length, unpublished }
+}
+
+/**
+ * "Take down on" (content-editor audit F6): a published item whose `unpublish_at` has passed
+ * is archived — off the site, out of search, feeds and sitemaps — with the same follow-up as
+ * unpublishing by hand: cache, IndexNow, the `content.unpublished` hook and its search vector.
+ * The date is cleared, so republishing it later doesn't take it straight down again.
+ */
+async function takeDownExpired(cloudflare?: ScheduledCloudflareContext): Promise<number> {
+  const db = useDb()
+  const where = and(
+    isNotNull(contentItems.unpublishAt),
+    eq(contentItems.status, 'published'),
+    // Same text-date care as above: the first test uses the partial index, the second is exact.
+    lte(contentItems.unpublishAt, sql`strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`),
+    sql`datetime(${contentItems.unpublishAt}) <= datetime('now')`,
+    // Never the homepage (the write rules refuse a date on it; this is the backstop).
+    ne(contentItems.slug, 'home'),
+    notInArray(contentItems.siteId, db.select({ id: sites.id }).from(sites).where(or(eq(sites.status, 'suspended'), isNotNull(sites.moveState)))),
+  )
+  const due = await db.query.contentItems.findMany({
+    where,
+    columns: { id: true, siteId: true, slug: true, title: true, locale: true, sourceItemId: true, typeId: true, metaRobots: true, visibility: true, publishedAt: true },
+    limit: 50,
+  })
+  if (!due.length) return 0
+
+  await db.update(contentItems)
+    .set({ status: 'archived', unpublishAt: null, version: sql`${contentItems.version} + 1` })
+    .where(where)
+
+  const kv = getFallbackEnv()?.PLUGIN_KV ?? null
+  for (const siteId of new Set(due.map(item => item.siteId))) {
+    await bumpCacheVersionInKv(kv, siteId)
+  }
+
+  const env = cloudflare?.env ?? getFallbackEnv()
+  for (const siteId of new Set(due.map(item => item.siteId))) {
+    const items = due.filter(i => i.siteId === siteId)
+    const event = createSystemEvent({ env, ctx: cloudflare?.context, siteId })
+    const visible = items.filter(i => i.visibility === 'public')
+    // Search engines are told the address changed (it now answers 404), as on a manual unpublish.
+    try {
+      await submitToIndexNow(db, siteId, await indexablePathsForItems(db, siteId, visible))
+    } catch (err) {
+      console.error(`[publish-scheduled] IndexNow notification failed for site ${siteId}:`, err)
+    }
+    for (const item of items) {
+      if (cloudflare) {
+        await dispatchContentHook(event, siteId, { status: 'published', visibility: item.visibility }, { status: 'archived', visibility: item.visibility }, item)
+          .catch(err => console.error(`[publish-scheduled] Plugin hook failed for ${item.id}:`, err))
+      }
+      await deleteContentEmbedding(event, item.id)
+    }
+  }
+  return due.length
 }

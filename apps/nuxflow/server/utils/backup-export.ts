@@ -79,7 +79,7 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
         id: true, typeId: true, slug: true, title: true, status: true, visibility: true,
         content: true, excerpt: true, seoTitle: true, seoDescription: true, ogImage: true,
         publishedAt: true, settings: true, locale: true, sourceItemId: true,
-        authorId: true, scheduledAt: true, createdAt: true,
+        authorId: true, scheduledAt: true, unpublishAt: true, createdAt: true,
         canonicalUrl: true, metaRobots: true, focusKeyword: true, allowComments: true,
         eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRsvpEnabled: true, eventRsvpCapacity: true, eventRsvpClosesAt: true, eventRsvpCloseHours: true, eventStatus: true, eventRecurrence: true, eventPrice: true, eventCurrency: true, eventCancelHours: true, eventPassesAllowed: true, eventReminderHours: true, eventSecondReminderHours: true, fields: true,
       },
@@ -380,6 +380,7 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
       availability: availabilityByItem.get(item.id) ?? null,
       authorEmail: item.authorId ? (authorEmailById.get(item.authorId) ?? null) : null,
       scheduledAt: item.scheduledAt,
+      unpublishAt: item.unpublishAt,
       createdAt: item.createdAt,
     })
   }

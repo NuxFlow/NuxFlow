@@ -54,7 +54,7 @@ All MCP requests must be authenticated.
 | `list_revisions` | `read:content` | Lists saved revisions (milestones and autosaves) for a content item, newest first. |
 | `list_taxonomies` | `read:content` | Lists the site's taxonomies and their terms as `taxonomy/term` paths. |
 | `create_content` | `write:content` | Creates a page, post, event, product, or custom content type item, including excerpt, SEO, featured/OG image, access, custom fields, locale, and event details. |
-| `update_content` | `write:content` | Changes an item's title, slug, content, status, excerpt, SEO, images, access, custom fields, language, product, or event details. Moving or removing dates tells the people booked, and refunds them if a date is gone. |
+| `update_content` | `write:content` | Changes an item's title, slug, content, status, take-down date (`unpublishAt`), excerpt, SEO, images, access, custom fields, language, product, or event details. Moving or removing dates tells the people booked, and refunds them if a date is gone. |
 | `create_translation` | `write:content` | Creates a translation of an existing content item in another language, linked to the source item. |
 | `set_content_terms` | `write:content` | Replaces an item's categories/tags, given as `taxonomy/term` paths. |
 | `create_term` / `update_term` / `delete_term` | `write:content` | Creates, edits (name, slug, description, parent), or deletes a taxonomy term. Editor or above. |

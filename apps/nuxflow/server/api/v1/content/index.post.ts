@@ -78,6 +78,7 @@ export default defineEventHandler(async (event) => {
   if (body.status && !AUTHOR_SETTABLE_STATUSES.has(body.status) && !roleAtLeast(role, 'editor')) {
     forbidden('Only an editor or higher can publish, schedule, or archive content')
   }
+  if (body.unpublishAt && !roleAtLeast(role, 'editor')) forbidden('Only an editor or higher can set a take-down date')
 
   if (body.typeSlug === 'post') await requirePlanFeature(event, 'blog')
   if (body.typeSlug === 'event') await requirePlanFeature(event, 'events')
@@ -139,6 +140,7 @@ export default defineEventHandler(async (event) => {
       ? body.publishedAt
       : (body.status === 'published' ? sql`(datetime('now'))` : null),
     scheduledAt: body.scheduledAt || null,
+    unpublishAt: body.unpublishAt || null,
     visibility: deriveVisibilityFromSettings(body.settings),
     content: body.content,
     seoTitle: body.seoTitle,

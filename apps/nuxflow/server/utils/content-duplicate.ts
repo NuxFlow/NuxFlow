@@ -41,6 +41,8 @@ export async function duplicateContentItem(event: H3Event, siteId: string, sourc
     createdAt: _createdAt, updatedAt: _updatedAt,
     // The team's note is about the original, not the copy.
     internalNote: _internalNote, internalNoteBy: _internalNoteBy, internalNoteAt: _internalNoteAt,
+    // A copy starts as a draft with no take-down date of its own.
+    unpublishAt: _unpublishAt,
     ...copied
   } = src
   const insert = db.insert(contentItems).values({
