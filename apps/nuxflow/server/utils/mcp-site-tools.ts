@@ -82,7 +82,10 @@ const mcpMenuLink = z.object({
   page: z.string().trim().min(1).max(500).optional(),
   url: z.string().trim().min(1).max(2048).optional(),
   newTab: z.boolean().optional(),
-}).refine(l => Boolean(l.page) !== Boolean(l.url), { message: 'Each link needs either page (a content slug) or url, not both' })
+  // Top level only: a label with no address that opens its children; a header button.
+  heading: z.boolean().optional(),
+  button: z.boolean().optional(),
+}).refine(l => l.heading ? !l.page && !l.url : Boolean(l.page) !== Boolean(l.url), { message: 'Each link needs either page (a content slug) or url, not both; a heading has neither' })
 
 const mcpMenuItems = z.array(mcpMenuLink.and(z.object({ children: z.array(mcpMenuLink).max(50).optional() }))).max(50)
 
@@ -108,6 +111,8 @@ const MENU_LINK_SCHEMA = {
     page: { type: 'string', description: 'Link to one of this site\'s pages or posts, by its slug (see list_content). Give page or url.' },
     url: { type: 'string', description: 'Any other link: a site path like "/blog" or a full https:// address' },
     newTab: { type: 'boolean', description: 'Open in a new tab' },
+    heading: { type: 'boolean', description: 'Top level only: a label with no page or url that opens the links in its children (e.g. "Services"). Not shown until it has children.' },
+    button: { type: 'boolean', description: 'Top level only, no children: show it as a button in the header (e.g. "Book now")' },
   },
   required: ['label'],
 }
@@ -437,6 +442,7 @@ async function toStoredMenuItems(ctx: McpToolContext, items: McpMenuItems): Prom
   const missing = slugs.filter(s => !idBySlug.has(s))
   if (missing.length) return { error: `No page or post with slug ${missing.map(s => `"${s}"`).join(', ')}. Use list_content to find slugs.` }
 
+  if (items.some(i => (i.children ?? []).some(c => c.heading || c.button))) return { error: 'heading and button are for top-level items only.' }
   const badUrl = items.flatMap(i => [i, ...(i.children ?? [])]).find(l => l.url && !l.url.startsWith('/') && !/^https?:\/\//i.test(l.url) && !/^mailto:|^tel:/i.test(l.url))
   if (badUrl) return { error: `"${badUrl.url}" isn't a link — use a site path starting with /, or a full https:// address.` }
 
@@ -448,7 +454,13 @@ async function toStoredMenuItems(ctx: McpToolContext, items: McpMenuItems): Prom
       ? { type: 'page' as const, contentId: idBySlug.get(l.page)!, slug: l.page }
       : { type: 'url' as const, url: l.url! }),
   })
-  return { items: items.map(i => ({ ...link(i), children: (i.children ?? []).map(link) })) }
+  return {
+    items: items.map(i => ({
+      ...(i.heading ? { id: ulid(), label: i.label, type: 'heading' as const, target: '_self' as const } : link(i)),
+      ...(i.button && !i.heading && !(i.children ?? []).length ? { style: 'button' as const } : {}),
+      children: (i.children ?? []).map(link),
+    })),
+  }
 }
 
 /** Stored links back in the shape assistants write them in. */
@@ -457,10 +469,10 @@ function describeMenuItems(raw: unknown[]): unknown[] {
   if (!parsed.success) return raw
   const link = (l: StoredMenuItems[number] | StoredMenuItems[number]['children'][number]) => ({
     label: l.label,
-    ...(l.type === 'url' || (!l.slug && l.url) ? { url: l.url ?? '' } : { page: l.slug ?? '' }),
+    ...(l.type === 'heading' ? { heading: true } : l.type === 'url' || (!l.slug && l.url) ? { url: l.url ?? '' } : { page: l.slug ?? '' }),
     ...(l.target === '_blank' ? { newTab: true } : {}),
   })
-  return parsed.data.map(i => ({ ...link(i), ...(i.children.length ? { children: i.children.map(link) } : {}) }))
+  return parsed.data.map(i => ({ ...link(i), ...(i.style === 'button' ? { button: true } : {}), ...(i.children.length ? { children: i.children.map(link) } : {}) }))
 }
 
 async function listMenus(_args: unknown, ctx: McpToolContext): Promise<McpToolResult> {

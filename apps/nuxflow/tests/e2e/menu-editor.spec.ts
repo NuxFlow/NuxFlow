@@ -70,3 +70,33 @@ test('flags a link to a page the site hides, and shows its current address', asy
 
   await page.request.delete(`/api/v1/content/${contentId}`)
 })
+
+test('adds a heading (flagged until it has links) and a button link', async ({ page }) => {
+  await page.request.patch(`/api/v1/menus/${menuId}`, { data: { items: [] } })
+  await gotoHydrated(page, `/admin/menus/${menuId}`)
+
+  await page.getByRole('tab', { name: 'Heading only' }).click()
+  await expect(page.getByRole('button', { name: 'Add to menu' })).toBeDisabled()
+  await page.getByPlaceholder('e.g. Services').fill('Services')
+  await page.getByRole('button', { name: 'Add to menu' }).click()
+  await expect(page.getByText('Not shown until it has links under it')).toBeVisible()
+
+  await page.getByRole('tab', { name: 'Address' }).click()
+  await page.getByPlaceholder(/\/about, #contact/).fill('/book')
+  await page.getByPlaceholder('Optional').first().fill('Book now')
+  await page.getByRole('checkbox', { name: 'Show as a button' }).check()
+  await page.getByRole('button', { name: 'Add to menu' }).click()
+
+  // Straight under the heading from the Add item form ("Where" used to be greyed out there).
+  await page.getByPlaceholder(/\/about, #contact/).fill('/docs')
+  await page.getByPlaceholder('Optional').first().fill('Docs')
+  await page.getByRole('combobox', { name: 'Where' }).click()
+  await page.getByRole('option', { name: 'Under “Services”' }).click()
+  await page.getByRole('button', { name: 'Add to menu' }).click()
+  await expect(page.getByText('Not shown until it has links under it')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByText('Menu saved').first()).toBeVisible()
+  const menu = await (await page.request.get(`/api/v1/menus/${menuId}`)).json() as { items: Array<{ label: string; type: string; style?: string; children: { label: string }[] }> }
+  expect(menu.items.map(i => [i.label, i.type, i.style, i.children.map(c => c.label)])).toEqual([['Services', 'heading', undefined, ['Docs']], ['Book now', 'url', 'button', []]])
+})

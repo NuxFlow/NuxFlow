@@ -28,11 +28,17 @@ const menuLinkFields = {
   target: z.enum(['_self', '_blank']).default('_self'),
 }
 
-/** A menu's items: links with at most one level of children. */
+/**
+ * A menu's items: links with at most one level of children. A top-level item may instead be
+ * a `heading` (no address — on the site it only opens its drop-down) and may be shown as a
+ * `button` (header only); neither applies to a child.
+ */
 export const menuItemsSchema = z.array(z.object({
   ...menuLinkFields,
+  type: z.enum(['page', 'url', 'heading']).optional(),
+  style: z.enum(['link', 'button']).optional(),
   children: z.array(z.object(menuLinkFields)).default([]),
-}))
+}).refine(i => i.type !== 'heading' || i.label.trim() !== '', 'A heading needs a label'))
 
 /**
  * Purges what a menu change can affect: each location's public menu JSON, and — because
@@ -57,7 +63,7 @@ export async function purgeMenuLocations(event: H3Event, siteId: string, locatio
  */
 export async function resolvePublicMenuLinks(db: Db, siteId: string, items: MenuItem[], locale?: string | null): Promise<MenuItem[]> {
   const ids = [...new Set(items.flatMap(i => [i, ...(i.children ?? [])]).filter(l => l.type !== 'url' && l.contentId).map(l => l.contentId!))]
-  if (!ids.length) return items
+  if (!ids.length) return items.filter(i => !(i.type === 'heading' && !(i.children ?? []).length))
   // On a page in another language, a link to an original goes to its published translation
   // in that language when there is one — so a single menu works for every language.
   // In chunks: D1 takes at most 100 parameters a statement, and a big menu has more links.
@@ -84,7 +90,8 @@ export async function resolvePublicMenuLinks(db: Db, siteId: string, items: Menu
   }
   return items
     .map(i => { const top = resolve(i); return top ? { ...top, children: (i.children ?? []).map(resolve).filter((c): c is MenuLink => c !== null) } : null })
-    .filter((i): i is MenuItem => i !== null)
+    // A heading only opens its drop-down: with nothing left under it, it isn't shown.
+    .filter((i): i is MenuItem => i !== null && !(i.type === 'heading' && i.children.length === 0))
 }
 
 type StoredMenuItem = z.infer<typeof menuItemsSchema>[number]

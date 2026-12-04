@@ -201,6 +201,26 @@ describe('public menus', () => {
     expect(menu.items.map(i => [i.label, i.path])).toEqual([['Home', '/'], ['About', '/about-us'], ['Docs', undefined]])
   })
 
+  it('shows a heading only while it has links under it, and saves top-level headings and buttons only', async () => {
+    await seedMenu(SITE, {
+      location: 'footer',
+      updatedAt: '2999-12-31 00:00:00',
+      items: [
+        { id: 'h1', label: 'Services', type: 'heading', target: '_self', children: [{ id: 'k', label: 'Docs', type: 'url', url: '/docs', target: '_self' }] },
+        { id: 'h2', label: 'Empty', type: 'heading', target: '_self', children: [] },
+        { id: 'b', label: 'Book', type: 'url', url: '/book', target: '_self', style: 'button', children: [] },
+      ],
+    })
+    const menu = await (publicMenuHandler as Handler)(createMockEvent({ siteId: SITE, params: { location: 'footer' } }) as unknown as H3Event) as { items: { label: string; style?: string }[] }
+    expect(menu.items.map(i => [i.label, i.style])).toEqual([['Services', undefined], ['Book', 'button']])
+
+    const id = await seedMenu(SITE)
+    const patch = (items: unknown) => (patchMenuHandler as Handler)(ev(editorId, { params: { id }, body: { items } }))
+    await expect(patch([{ id: 'h', label: 'Services', type: 'heading', children: [] }])).resolves.toMatchObject({ ok: true })
+    await expect(patch([{ id: 'h', label: ' ', type: 'heading', children: [] }])).rejects.toMatchObject({ statusCode: 422 })
+    await expect(patch([{ id: 'p', label: 'P', type: 'url', url: '/p', children: [{ id: 'c', label: 'C', type: 'heading' }] }])).rejects.toMatchObject({ statusCode: 422 })
+  })
+
   it('keeps every page link in a big menu (more than one D1 statement of ids)', async () => {
     const db = getCurrentTestDb()
     const typeId = await seedContentType(db, SITE, { slug: 'big-menu-page', name: 'Page', singularName: 'Page' })

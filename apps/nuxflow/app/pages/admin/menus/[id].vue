@@ -32,7 +32,7 @@ const localeOptions = computed(() => [
 
 function normalizeItem(raw: Record<string, unknown>): MenuItem {
   const id = String(raw.id ?? (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)))
-  const type: 'page' | 'url' = raw.type === 'page' ? 'page' : (raw.url ? 'url' : 'page')
+  const type: MenuItem['type'] = raw.type === 'heading' ? 'heading' : raw.type === 'page' ? 'page' : (raw.url ? 'url' : 'page')
   const children = ((raw.children as Record<string, unknown>[]) ?? []).map(c => ({
     id: String(c.id ?? (Date.now().toString(36) + Math.random().toString(36).slice(2, 6))),
     label: String(c.label ?? ''),
@@ -50,6 +50,7 @@ function normalizeItem(raw: Record<string, unknown>): MenuItem {
     contentId: raw.contentId as string | undefined,
     slug: raw.slug as string | undefined,
     target: (raw.target === '_blank' ? '_blank' : '_self') as '_self' | '_blank',
+    ...(raw.style === 'button' ? { style: 'button' as const } : {}),
     children,
   }
 }
@@ -206,6 +207,7 @@ const checkedIds = computed(() => new Set(((menuData.value?.items ?? []) as Reco
   .map(l => l.contentId).filter((v): v is string => typeof v === 'string')))
 
 function itemHref(item: MenuItem | MenuLink) {
+  if (item.type === 'heading') return 'opens its drop-down'
   if (item.type === 'url') return item.url ?? '#'
   const page = item.contentId ? pages.value[item.contentId] : undefined
   if (page) return page.path
@@ -214,6 +216,7 @@ function itemHref(item: MenuItem | MenuLink) {
 
 /** Why the site hides this link (a deleted, unpublished or non-public page); null if it shows. */
 function hiddenNote(item: MenuItem | MenuLink): string | null {
+  if (item.type === 'heading') return 'children' in item && item.children.length ? null : 'Not shown until it has links under it'
   if (item.type === 'url' || !item.contentId || !checkedIds.value.has(item.contentId)) return null
   return hiddenPageReason(pages.value[item.contentId])
 }
@@ -264,13 +267,14 @@ function hiddenNote(item: MenuItem | MenuLink): string | null {
                 <UIcon name="i-lucide-grip-vertical" class="w-4 h-4" />
               </span>
               <UIcon
-                :name="item.type === 'url' ? 'i-lucide-link' : 'i-lucide-file-text'"
+                :name="item.type === 'heading' ? 'i-lucide-heading' : item.type === 'url' ? 'i-lucide-link' : 'i-lucide-file-text'"
                 class="w-4 h-4 text-gray-400 shrink-0"
               />
               <div class="flex-1 min-w-0">
                 <span class="text-sm font-medium text-gray-900 dark:text-white">{{ item.label }}</span>
                 <span class="text-xs text-gray-400 ml-2">{{ itemHref(item) }}</span>
                 <span v-if="item.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
+                <UBadge v-if="item.style === 'button' && !item.children.length" color="primary" variant="soft" size="xs" class="ml-2">Button</UBadge>
                 <UBadge v-if="hiddenNote(item)" color="warning" variant="soft" size="xs" class="ml-2" data-testid="menu-link-hidden">{{ hiddenNote(item) }}</UBadge>
               </div>
               <div class="flex items-center gap-1 shrink-0">

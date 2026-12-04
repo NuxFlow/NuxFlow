@@ -5,12 +5,16 @@
 //   with its id, so it follows the item when its address changes (server/utils/menus.ts);
 // - a category or tag archive (`/{taxonomy}/{term}`), stored as a site path — renaming a
 //   term writes a 301 from the old address, so the link keeps working;
-// - any address: a site path, #anchor, https://, mailto: or tel:.
+// - any address: a site path, #anchor, https://, mailto: or tel:;
+// - nothing (a heading): a top-level label that only opens the drop-down of links under it.
+// A top-level link can also be shown as a button in the header ("Book now").
 import type { MenuLink } from '#shared/lib/menu-types'
 import type { ContentListResponse } from '#shared/lib/content-list-types'
 import type { ContentTypesResponse } from '#shared/lib/content-type-types'
 
-const props = defineProps<{
+// canNest defaults to true: Vue reads a missing boolean prop as false, which greyed out
+// "Where" in the Add item form (it never passes the prop).
+const props = withDefaults(defineProps<{
   /** The link being edited; absent when adding one. */
   initial?: MenuLink | null
   /** The item it sits under (null = top level). */
@@ -20,20 +24,21 @@ const props = defineProps<{
   /** An item with a dropdown of its own can't move under another one (one level only). */
   canNest?: boolean
   submitLabel: string
-}>()
+}>(), { initial: null, initialParentId: null, canNest: true })
 
 const emit = defineEmits<{
   submit: [link: MenuLink, parentId: string | null]
   cancel: []
 }>()
 
-type Kind = 'content' | 'term' | 'url'
+type Kind = 'content' | 'term' | 'url' | 'heading'
 const TOP = '__top__'
 
 const kind = ref<Kind>('content')
 const label = ref('')
 const target = ref<'_self' | '_blank'>('_self')
 const parentId = ref<string>(TOP)
+const asButton = ref(false)
 const url = ref('')
 // The chosen content item, or category/tag archive.
 const content = ref<{ id: string; title: string; slug: string } | null>(null)
@@ -49,8 +54,13 @@ function reset() {
   url.value = link?.type === 'url' ? link.url ?? '' : ''
   termPath.value = ''
   termName.value = ''
-  kind.value = link?.type === 'url' ? 'url' : 'content'
+  kind.value = link?.type === 'heading' ? 'heading' : link?.type === 'url' ? 'url' : 'content'
+  asButton.value = link?.style === 'button'
 }
+// A heading lives at the top level (its links go under it).
+watch(kind, (k) => { if (k === 'heading') parentId.value = TOP })
+// "Show as a button": a top-level link with no drop-down of its own.
+const canBeButton = computed(() => kind.value !== 'heading' && parentId.value === TOP && props.canNest)
 watch(() => [props.initial, props.initialParentId], reset, { immediate: true })
 
 // ── Content: a type, then search its items ───────────────────────────────────
@@ -114,6 +124,7 @@ const urlProblem = computed(() => kind.value === 'url' && url.value.trim() && !U
   : '')
 
 const ready = computed(() => {
+  if (kind.value === 'heading') return Boolean(label.value.trim())
   if (kind.value === 'content') return Boolean(content.value)
   if (kind.value === 'term') return Boolean(termPath.value)
   return Boolean(url.value.trim()) && !urlProblem.value
@@ -123,13 +134,16 @@ function submit() {
   if (!ready.value) return
   const id = props.initial?.id ?? Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
   let link: MenuLink
-  if (kind.value === 'content') {
+  if (kind.value === 'heading') {
+    link = { id, type: 'heading', label: label.value.trim(), target: '_self' }
+  } else if (kind.value === 'content') {
     link = { id, type: 'page', contentId: content.value!.id, slug: content.value!.slug, label: label.value.trim() || content.value!.title, target: target.value }
   } else if (kind.value === 'term') {
     link = { id, type: 'url', url: termPath.value, label: label.value.trim() || termName.value, target: target.value }
   } else {
     link = { id, type: 'url', url: url.value.trim(), label: label.value.trim() || url.value.trim(), target: target.value }
   }
+  if (canBeButton.value && asButton.value) link.style = 'button'
   emit('submit', link, parentId.value === TOP ? null : parentId.value)
   // Ready for the next one, on the same tab (adding several addresses in a row is common).
   if (!props.initial) {
@@ -138,6 +152,7 @@ function submit() {
     content.value = null
     termPath.value = ''
     termName.value = ''
+    asButton.value = false
   }
 }
 
@@ -151,7 +166,7 @@ const parentOptions = computed(() => [
   <div class="space-y-3">
     <div class="flex flex-wrap rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden w-fit text-xs" role="tablist" aria-label="What it links to">
       <button
-        v-for="k in ([['content', 'Page or post'], ['term', 'Category or tag'], ['url', 'Address']] as const)"
+        v-for="k in ([['content', 'Page or post'], ['term', 'Category or tag'], ['url', 'Address'], ['heading', 'Heading only']] as const)"
         :key="k[0]"
         type="button"
         role="tab"
@@ -215,6 +230,11 @@ const parentOptions = computed(() => [
       </ul>
     </div>
 
+    <!-- No address: a heading for a drop-down -->
+    <p v-else-if="kind === 'heading'" class="text-xs text-gray-500 dark:text-gray-400">
+      A label like “Services” that opens a drop-down instead of going to a page. Put links under it with <strong>Where</strong>; it isn't shown until it has some.
+    </p>
+
     <!-- Any address -->
     <div v-else class="space-y-2">
       <UFormField label="Address" :error="urlProblem || undefined">
@@ -228,17 +248,23 @@ const parentOptions = computed(() => [
     </div>
 
     <div class="grid gap-3 sm:grid-cols-3">
-      <UFormField label="Label" hint="Blank = its title">
-        <UInput v-model="label" placeholder="Optional" class="w-full" />
+      <UFormField label="Label" :hint="kind === 'heading' ? 'Needed' : 'Blank = its title'">
+        <UInput v-model="label" :placeholder="kind === 'heading' ? 'e.g. Services' : 'Optional'" class="w-full" />
       </UFormField>
       <UFormField label="Where">
-        <USelect v-model="parentId" :items="parentOptions" :disabled="canNest === false" class="w-full" />
+        <USelect v-model="parentId" :items="parentOptions" :disabled="!canNest || kind === 'heading'" class="w-full" />
       </UFormField>
-      <UFormField label="Opens in">
+      <UFormField v-if="kind !== 'heading'" label="Opens in">
         <USelect v-model="target" :items="[{ label: 'Same tab', value: '_self' }, { label: 'New tab', value: '_blank' }]" class="w-full" />
       </UFormField>
     </div>
-    <p v-if="canNest === false" class="text-xs text-gray-400">This item has its own dropdown, so it stays at the top level.</p>
+    <UCheckbox
+      v-if="canBeButton"
+      v-model="asButton"
+      label="Show as a button"
+      description="In the header, filled in your theme colour — for something like “Book now”."
+    />
+    <p v-if="!canNest" class="text-xs text-gray-400">This item has its own dropdown, so it stays at the top level.</p>
 
     <div class="flex gap-2">
       <UButton :icon="initial ? 'i-lucide-check' : 'i-lucide-plus'" :variant="initial ? 'solid' : 'outline'" :disabled="!ready" @click="submit">
