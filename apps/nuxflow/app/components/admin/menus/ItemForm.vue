@@ -8,7 +8,7 @@
 // - any address: a site path, #anchor, https://, mailto: or tel:;
 // - nothing (a heading): a top-level label that only opens the drop-down of links under it.
 // A top-level link can also be shown as a button in the header ("Book now").
-import { MENU_ICONS, type MenuIcon, type MenuLink, type MenuLinkRel } from '#shared/lib/menu-types'
+import { MENU_ICONS, type MenuAudience, type MenuIcon, type MenuLink, type MenuLinkRel } from '#shared/lib/menu-types'
 import type { ContentListResponse } from '#shared/lib/content-list-types'
 import type { ContentTypesResponse } from '#shared/lib/content-type-types'
 
@@ -42,6 +42,8 @@ const asButton = ref(false)
 // Optional: an icon before the label, and (outside addresses) nofollow/sponsored.
 const icon = ref<MenuIcon | ''>('')
 const rel = ref<MenuLinkRel | ''>('')
+// Who sees it: everyone, or only signed-in / signed-out / member visitors.
+const show = ref<MenuAudience | 'all'>('all')
 const url = ref('')
 // The chosen content item, or category/tag archive.
 const content = ref<{ id: string; title: string; slug: string } | null>(null)
@@ -61,6 +63,7 @@ function reset() {
   asButton.value = link?.style === 'button'
   icon.value = link?.icon ?? ''
   rel.value = link?.type === 'url' ? link.rel ?? '' : ''
+  show.value = link?.show ?? 'all'
 }
 // A heading lives at the top level (its links go under it).
 watch(kind, (k) => { if (k === 'heading') parentId.value = TOP })
@@ -146,6 +149,13 @@ const relModel = computed({
   set: (v: string) => { rel.value = v === REL_NONE ? '' : v as MenuLinkRel },
 })
 
+const showOptions = [
+  { label: 'Everyone', value: 'all' },
+  { label: 'Signed-in visitors', value: 'signed-in' },
+  { label: 'Signed-out visitors', value: 'signed-out' },
+  { label: 'Members (active membership)', value: 'members' },
+]
+
 const URL_RE = /^(?:\/(?!\/)|#|https?:\/\/|mailto:|tel:)/i
 const urlProblem = computed(() => kind.value === 'url' && url.value.trim() && !URL_RE.test(url.value.trim()) && url.value.trim() !== '/'
   ? 'Use a site path like /about, a #section, a full https:// address, mailto: or tel:'
@@ -174,6 +184,7 @@ function submit() {
   if (canBeButton.value && asButton.value) link.style = 'button'
   if (icon.value) link.icon = icon.value
   if (isOutsideAddress.value && rel.value) link.rel = rel.value
+  if (show.value !== 'all') link.show = show.value
   emit('submit', link, parentId.value === TOP ? null : parentId.value)
   // Ready for the next one, on the same tab (adding several addresses in a row is common).
   if (!props.initial) {
@@ -185,6 +196,7 @@ function submit() {
     asButton.value = false
     icon.value = ''
     rel.value = ''
+    show.value = 'all'
   }
 }
 
@@ -298,10 +310,16 @@ const parentOptions = computed(() => [
           </template>
         </USelectMenu>
       </UFormField>
-      <UFormField v-if="isOutsideAddress" label="For search engines" class="sm:col-span-2">
+      <UFormField label="Who sees it">
+        <USelect v-model="show" :items="showOptions" class="w-full" aria-label="Who sees it" />
+      </UFormField>
+      <UFormField v-if="isOutsideAddress" label="For search engines">
         <USelect v-model="relModel" :items="relOptions" class="w-full" aria-label="For search engines" />
       </UFormField>
     </div>
+    <p v-if="show !== 'all'" class="text-xs text-gray-500 dark:text-gray-400">
+      Only the menu changes: the page itself stays open to anyone with its address. To keep a page for members, set that in the page's own settings.
+    </p>
     <UCheckbox
       v-if="canBeButton"
       v-model="asButton"

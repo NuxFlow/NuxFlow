@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { hiddenPageReason, isMenuIcon, menuLinkRel, MENU_ICONS } from '../../shared/lib/menu-types'
+import { hiddenPageReason, isMenuIcon, menuForVisitor, menuLinkRel, menuNeedsMembership, MENU_ICONS, type MenuItem } from '../../shared/lib/menu-types'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
@@ -33,5 +33,30 @@ describe('MENU_ICONS', () => {
     expect(MENU_ICONS.filter(n => !lucide.icons[n] && !lucide.aliases?.[n])).toEqual([])
     expect(isMenuIcon('phone')).toBe(true)
     expect(isMenuIcon('skull')).toBe(false)
+  })
+})
+
+describe('menuForVisitor()', () => {
+  const link = (id: string, show?: MenuItem['show']) => ({ id, label: id, type: 'url' as const, url: `/${id}`, target: '_self' as const, ...(show && { show }) })
+  const items: MenuItem[] = [
+    { ...link('home'), children: [] },
+    { ...link('join', 'signed-out'), children: [] },
+    { ...link('account', 'signed-in'), children: [] },
+    { id: 'club', label: 'Club', type: 'heading', target: '_self', children: [link('videos', 'members'), link('faq')] },
+    { id: 'extras', label: 'Extras', type: 'heading', target: '_self', children: [link('library', 'members')] },
+  ]
+  const ids = (v: Parameters<typeof menuForVisitor>[1]) => menuForVisitor(items, v).map(i => [i.id, ...i.children.map(c => c.id)].join('>'))
+
+  it('shows only the items for everyone while the visitor is unknown (server render)', () => {
+    expect(ids(null)).toEqual(['home', 'club>faq'])
+  })
+  it('signed out, signed in, member', () => {
+    expect(ids({ signedIn: false, member: false })).toEqual(['home', 'join', 'club>faq'])
+    expect(ids({ signedIn: true, member: false })).toEqual(['home', 'account', 'club>faq'])
+    expect(ids({ signedIn: true, member: true })).toEqual(['home', 'account', 'club>videos>faq', 'extras>library'])
+  })
+  it('knows when membership needs looking up', () => {
+    expect(menuNeedsMembership(items)).toBe(true)
+    expect(menuNeedsMembership(items.slice(0, 3))).toBe(false)
   })
 })

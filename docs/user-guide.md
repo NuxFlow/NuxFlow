@@ -1080,6 +1080,7 @@ Build your site's menus at **Admin → Navigation**. A menu goes in one of three
 - **Buttons**: tick **Show as a button** on a top-level link with no drop-down (like "Book now") and the header shows it as a button in your theme colour. The footer and sidebar show it as an ordinary link.
 - **Edit an item**: the pencil next to it changes its link, label, tab and where it sits.
 - **Icons and search engines**: any item can show a small **icon** before its label (phone, mail, basket, calendar and so on). A link to another website can be marked **Don't vouch for it** (`nofollow`) or **Paid or sponsored** (`sponsored`), so search engines don't count it as your recommendation.
+- **Who sees it**: show an item to everyone (the usual), or only to **signed-in** visitors ("My bookings"), **signed-out** visitors ("Join"), or **members** with an active membership. It appears a moment after the page loads, because pages are shared by every visitor. This only tidies the menu: the page it links to stays open to anyone with its address — keep a page for members in its own settings.
 - **Nesting**: choose **Where** to put an item in another item's drop-down, one level deep. An item with its own drop-down stays at the top level.
 - **Order**: drag items to reorder them, or use the arrow buttons next to each item.
 - On your site, the menu link for the page a visitor is on is highlighted, and so is the drop-down it sits in.

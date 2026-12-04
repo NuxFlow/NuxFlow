@@ -23,6 +23,8 @@ export interface MenuLink {
   icon?: MenuIcon
   /** Addresses only: tells search engines not to vouch for the link (paid or untrusted). */
   rel?: MenuLinkRel
+  /** Shown only to these visitors (absent = everyone). Tidiness, never access control. */
+  show?: MenuAudience
 }
 
 /**
@@ -42,6 +44,45 @@ export type MenuIcon = typeof MENU_ICONS[number]
 
 export const MENU_LINK_RELS = ['nofollow', 'sponsored'] as const
 export type MenuLinkRel = typeof MENU_LINK_RELS[number]
+
+/**
+ * Who an item can be limited to. Decided in the browser after the page loads (pages are cached
+ * for everyone), so it only tidies the menu: the page a hidden link points to stays reachable.
+ */
+export const MENU_AUDIENCES = ['signed-in', 'signed-out', 'members'] as const
+export type MenuAudience = typeof MENU_AUDIENCES[number]
+
+/** Who's looking: null while not known yet (server render, before the page has loaded). */
+export interface MenuVisitor {
+  signedIn: boolean
+  /** An active (or trialing) membership on this site. */
+  member: boolean
+}
+
+function shownTo(link: MenuLink, visitor: MenuVisitor | null): boolean {
+  if (!link.show) return true
+  if (!visitor) return false
+  if (link.show === 'signed-in') return visitor.signedIn
+  if (link.show === 'signed-out') return !visitor.signedIn
+  return visitor.member
+}
+
+/**
+ * A menu as this visitor sees it: items limited to other visitors left out (all of them while
+ * the visitor isn't known, so the server render and the browser's first render agree), and a
+ * heading left with no links under it dropped.
+ */
+export function menuForVisitor(items: MenuItem[], visitor: MenuVisitor | null): MenuItem[] {
+  return items
+    .filter(i => shownTo(i, visitor))
+    .map(i => ({ ...i, children: (i.children ?? []).filter(c => shownTo(c, visitor)) }))
+    .filter(i => !(i.type === 'heading' && i.children.length === 0))
+}
+
+/** Whether any item or link is limited to members (only then is membership looked up). */
+export function menuNeedsMembership(items: MenuItem[]): boolean {
+  return items.some(i => i.show === 'members' || (i.children ?? []).some(c => c.show === 'members'))
+}
 
 export function isMenuIcon(value: unknown): value is MenuIcon {
   return typeof value === 'string' && (MENU_ICONS as readonly string[]).includes(value)
