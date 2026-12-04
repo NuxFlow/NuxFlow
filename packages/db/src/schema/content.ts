@@ -419,6 +419,19 @@ export const contentDrafts = sqliteTable('content_drafts', {
   index('idx_content_drafts_site').on(t.siteId),
 ])
 
+// Who has an item open in the editor right now (content-editor audit F4): one row per
+// person per item, its seen_at refreshed by the editor every 30 s. A notice, not a lock.
+// Rows older than a day are pruned; not backed up, not moved (people reopen the editor).
+export const contentPresence = sqliteTable('content_presence', {
+  itemId: text('item_id').notNull().references(() => contentItems.id, { onDelete: 'cascade' }),
+  siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  seenAt: text('seen_at').notNull(),
+}, (t) => [
+  uniqueIndex('uniq_content_presence_item_user').on(t.itemId, t.userId),
+  index('idx_content_presence_site_seen').on(t.siteId, t.seenAt),
+])
+
 export const contentRevisions = sqliteTable('content_revisions', {
   id: text('id').primaryKey(),
   itemId: text('item_id').notNull().references(() => contentItems.id, { onDelete: 'cascade' }),

@@ -1,7 +1,7 @@
 import { useRuntimeConfig } from 'nitropack/runtime'
 import { getFallbackEnv } from '../utils/cf-env'
 import { useDb } from '../utils/db'
-import { aiGenerationJobs, appointments, auditLogs, comments, contentRevisions, formSubmissions, galleryPicks, hostingSubscriptions, rateLimits, notifications, emailLog, emailMessages, crawlerHits, siteUsageDaily, siteInvitations, siteAuthCodes, siteSessions, siteSettings, pluginStorage, orders, chatConversations, consentLogs, eventRsvps, mailingListSubscribers, sessions, siteMoves, starterInstalls, verifications } from '@nuxflow/db/schema'
+import { aiGenerationJobs, appointments, auditLogs, comments, contentPresence, contentRevisions, formSubmissions, galleryPicks, hostingSubscriptions, rateLimits, notifications, emailLog, emailMessages, crawlerHits, siteUsageDaily, siteInvitations, siteAuthCodes, siteSessions, siteSettings, pluginStorage, orders, chatConversations, consentLogs, eventRsvps, mailingListSubscribers, sessions, siteMoves, starterInstalls, verifications } from '@nuxflow/db/schema'
 import { and, count, eq, inArray, lt, ne, notInArray, sql, isNotNull, isNull, or } from 'drizzle-orm'
 import { chunk } from '../../shared/lib/array'
 import { utcDayAgo } from '../utils/utc-day'
@@ -109,6 +109,12 @@ export const pruneOldData = async () => {
   const nowIso = new Date().toISOString()
   const prunedRateLimits = changesCount(
     await db.delete(rateLimits).where(lt(rateLimits.resetAt, nowIso)),
+  )
+
+  // Editor presence (content-presence.ts): a row only means something for a minute; keep a
+  // day so the table stays one row per person per item they've opened recently.
+  const prunedPresence = changesCount(
+    await db.delete(contentPresence).where(lt(contentPresence.seenAt, new Date(Date.now() - 86_400_000).toISOString())),
   )
 
   // --- Notifications ---
@@ -392,6 +398,7 @@ export const pruneOldData = async () => {
   )
 
   return {
+    prunedPresence,
     prunedSessions,
     prunedAbandonedCheckouts,
     prunedVerifications,

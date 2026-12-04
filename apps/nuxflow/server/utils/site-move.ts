@@ -28,14 +28,15 @@ import { httpError } from './response'
  * What a site owns is read from the schema itself, so a table added later moves too:
  * every table with a `site_id` column, plus tables that belong to a site through a parent
  * (`content_revisions` → `content_items`, …), in foreign-key order. Not moved: sign-in
- * state (`site_sessions`, `site_auth_codes` — people sign in again), and data that isn't
+ * state (`site_sessions`, `site_auth_codes` — people sign in again), who has the editor open
+ * (`content_presence`, a minute's worth), and data that isn't
  * the site's (accounts live on the control plane; pools keep copies). Media and email
  * files are in the R2 bucket every pool shares, so only their rows move. A site's plugin
  * code and theme CSS live in the Worker's own KV, so those keys are copied too.
  */
 
 /** Tables with a `site_id` that aren't copied. */
-const NOT_MOVED = new Set(['site_sessions', 'site_auth_codes'])
+const NOT_MOVED = new Set(['site_sessions', 'site_auth_codes', 'content_presence'])
 /** Tables that background work can still add rows to while a site is locked; copied again just before the switch. */
 export const CATCH_UP_TABLES = ['email_messages', 'email_log', 'notifications', 'audit_logs'] as const
 /** Per-site KV prefixes (cf-plugin-kv.ts, cf-theme-kv.ts, stream.ts, settings.ts). */
