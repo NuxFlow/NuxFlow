@@ -50,7 +50,7 @@ test('a status picked in the drop-down is only applied by Save, not by autosave'
   await expect(page.getByText('Unsaved changes')).toBeVisible()
 
   // An edit as well, so autosave really runs (it fires 10 s after the last change).
-  await page.getByPlaceholder('Page title').fill('Save behaviour test, edited')
+  await page.getByTestId('content-title').locator('input').fill('Save behaviour test, edited')
   await page.waitForTimeout(13_000)
   expect((await (await page.request.get(`/api/v1/content/${contentId}`)).json()).title).toBe('Save behaviour test, edited')
   expect(await storedStatus(page, contentId)).toBe('draft')
@@ -67,7 +67,7 @@ test('a new page keeps an address typed by hand when the title changes', async (
   await gotoHydrated(page, '/admin/content/new?type=page')
   await expect(page.getByText('Not saved yet')).toBeVisible()
 
-  const title = page.getByPlaceholder('Page title')
+  const title = page.getByTestId('content-title').locator('input')
   const slug = page.getByLabel('Slug')
   await title.fill('First title')
   await expect(slug).toHaveValue('first-title')

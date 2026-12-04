@@ -15,8 +15,11 @@ import type { ImageAlign, ImageSize } from '#shared/lib/editor-helpers'
 import { VideoNode } from '~/utils/tiptap-video'
 import {
   AudioNode,
+  BODY_HEADING_LEVELS,
+  demotePastedH1,
   EmbedNode,
   ExtendedImage,
+  HashToHeading2,
   Subscript,
   Superscript,
   TaskItem,
@@ -110,6 +113,7 @@ const editor = useEditor({
     // StarterKit v3 already bundles Link and Underline — configure them here rather
     // than adding the separate extensions too (a duplicate is what TipTap warns about).
     StarterKit.configure({
+      heading: { levels: BODY_HEADING_LEVELS },
       link: {
         openOnClick: false,
         autolink: true,
@@ -128,6 +132,7 @@ const editor = useEditor({
     Subscript,
     TaskList,
     TaskItem,
+    HashToHeading2,
     Placeholder.configure({ placeholder: 'Start writing your content here…' }),
     Highlight,
     VideoNode,
@@ -143,6 +148,7 @@ const editor = useEditor({
   editable: !props.readonly,
   editorProps: {
     attributes: { class: 'nux-editor-prose' },
+    transformPastedHTML: demotePastedH1,
     handlePaste(view, event) {
       const files = imageFilesOf(event.clipboardData)
       if (files.length) {

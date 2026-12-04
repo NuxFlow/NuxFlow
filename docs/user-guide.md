@@ -101,7 +101,7 @@ To let visitors narrow the list, tick **Use as a filter on listings** on the fie
 
 ### The editors
 A post or page is written in one of two editors:
-- **The writing editor** (posts, and pages in Text mode): paragraphs, headings 1–3, bold, italic, underline, strikethrough, highlight, inline code, links, bullet and numbered lists, quotes, code blocks, dividers, tables, images and videos.
+- **The writing editor** (posts, and pages in Text mode): paragraphs, headings (three sizes; the title is already the page's main heading, so typing `# ` gives the largest one in the text), bold, italic, underline, strikethrough, highlight, inline code, links, bullet, numbered and task lists, quotes, code blocks, dividers, tables, images, videos, audio and embeds (a map or other iframe).
 - **Canvas** (pages built from blocks — see **Canvas Page Builder** below): sections such as Hero, Text, Image, Gallery, Columns, Buttons, Forms, Pricing and many more. Canvas text blocks have bold, italic, lists and links; headings come from the blocks themselves (a Hero's headline, a Text block's title), not from a heading button.
 
 **Links.** The link button takes a page on your site (`/about`), a section of a page (`#contact`), another website, `mailto:` or `tel:`. In the writing editor you can also type a page's name and pick it from the list. A link opens in the same tab unless you tick **New tab**. The Button, CTA, Hero and Pricing blocks have their own **Open in a new tab** switch, and the Image block can link somewhere when it's clicked (when the lightbox is off).
@@ -118,7 +118,7 @@ Click a block to edit it. To add one, use **Add block** in the editor's toolbar 
 Content follows a simple workflow:
 1.  **Draft**: Not on the public site. Everyone on the site's team can open it in the admin; only its author and editors can change it.
 2.  **Pending Review**: (Optional) Ready for an editor or admin to check and publish.
-3.  **Scheduled**: Will go live automatically at a future date.
+3.  **Scheduled**: Will go live automatically at a future date. If the time you pick has already passed, the editor says so, and it goes live within a minute of saving.
 4.  **Published**: Live on your website.
 5.  **Archived**: Hidden from the site but preserved in the database.
 

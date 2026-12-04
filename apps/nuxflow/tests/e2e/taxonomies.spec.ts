@@ -44,7 +44,7 @@ test.describe.serial('Taxonomies', () => {
     // Typed before hydration, the title shows in the box but never reaches the form, and
     // Publish sends an empty title.
     await gotoHydrated(page, '/admin/content/new?type=post')
-    await page.getByPlaceholder('Page title').fill(POST_TITLE)
+    await page.getByTestId('content-title').locator('input').fill(POST_TITLE)
     await page.getByRole('button', { name: /^Categories\b/ }).click()
     await page.getByRole('checkbox', { name: SUB_NAME }).check()
 

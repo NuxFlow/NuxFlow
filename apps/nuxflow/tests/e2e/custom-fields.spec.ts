@@ -39,7 +39,7 @@ test('a custom type\'s fields go from the editor to the page', async ({ page }) 
   await expect(page.getByText(`Properties ${run}`)).toBeVisible()
 
   await gotoHydrated(page, `/admin/content/new?type=${typeSlug}`)
-  await page.getByPlaceholder('Page title').fill(`Rose Cottage ${run}`)
+  await page.getByTestId('content-title').locator('input').fill(`Rose Cottage ${run}`)
   await page.getByLabel('Bedrooms').fill('3')
   await page.getByRole('checkbox', { name: 'Parking' }).click()
 

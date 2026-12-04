@@ -50,7 +50,7 @@ test('the writing editor shows a read-only item without letting it be changed', 
   const id = await create(page, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Locked words' }] }] })
   await openReadOnly(page, id)
 
-  await expect(page.getByPlaceholder('Page title')).toBeDisabled()
+  await expect(page.getByTestId('content-title').locator('input')).toBeDisabled()
   await expect(page.getByLabel('Slug')).toBeDisabled()
   await expect(page.locator('.ProseMirror')).toHaveAttribute('contenteditable', 'false')
   await expect(page.locator('.ProseMirror')).toContainText('Locked words')
