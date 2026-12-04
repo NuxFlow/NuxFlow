@@ -50,6 +50,7 @@ export const GDPR_REDACTION_TARGETS: GdprRedactionTarget[] = [
 export const GDPR_REDACTION_EXEMPT: Record<string, string> = {
   'content_items.author_id': 'Site content, not personal data about the author — the body is the site\'s, not the person\'s (matches data-export.get.ts\'s own exclusion of full content bodies from the personal-data export).',
   'content_revisions.author_id': 'Same reasoning as content_items.author_id — historical site content, not the person\'s personal data.',
+  'content_drafts.author_id': 'Same reasoning as content_items.author_id — an unpublished working copy of a site page, not personal data about whoever last saved it.',
   'canvas_templates.created_by': 'Same reasoning as content_items.author_id — reusable site layout templates/global blocks belong to the site, not personal data about the author.',
   'media.uploaded_by': 'The uploaded file is the site\'s media library content, not personal data about the uploader — uploadedBy is attribution only, already nulled by the FK\'s own cascade.',
   'video_assets.uploaded_by': 'Same reasoning as media.uploaded_by.',

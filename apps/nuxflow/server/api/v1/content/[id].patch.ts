@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { assertDemoAllowsContent } from '../../../utils/demo-mode'
 import { useDb } from '../../../utils/db'
 import { requireRole, roleAtLeast, AUTHOR_SETTABLE_STATUSES, assertCanEditContentItem, getUserSiteRole, type Role } from '../../../utils/permissions'
-import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
+import { buildAuditLogInsert, batchWithAudit, writeAuditLog } from '../../../utils/audit'
 import { aiAssistSchema, aiAuditDetails, auditAction } from '../../../utils/ai-provenance'
 import { getContentItemOrThrow, deriveVisibilityFromSettings, getContentItem } from '../../../utils/content-queries'
 import { contentItems, contentRevisions, contentTypes } from '@nuxflow/db/schema'
@@ -27,6 +27,7 @@ import { checkFieldValues, fieldDefsForType } from '../../../utils/content-type-
 import { contentPageFields } from '../../../utils/content-seo-fields'
 import { promoteAllWaitlists, reconcileBookings } from '../../../utils/event-rsvp'
 import { buildRevisionSnapshot, decideRevisionCapture } from '../../../utils/revisions'
+import { deleteContentDraftStatement, draftDataFromBody, getContentDraft, saveContentDraft } from '../../../utils/content-drafts'
 
 const bodySchema = z.object({
   title: z.string().min(1).max(500).optional(),
@@ -68,6 +69,14 @@ const bodySchema = z.object({
   aiAssist: aiAssistSchema.optional(),
   // 'autosave' coalesces revisions within 10 min per author; 'manual' always records a milestone.
   saveMode: z.enum(['autosave', 'manual']).optional(),
+  // Working copy of a published item (content-drafts.ts, MYSTUFF/plan/21). 'draft' keeps
+  // this save off the live page; applyDraft (Update) saves the working copy with this
+  // request on top and removes it; discardDraft removes it and changes nothing else.
+  target: z.enum(['live', 'draft']).optional(),
+  applyDraft: z.boolean().optional(),
+  discardDraft: z.boolean().optional(),
+  // The draft version the editor last saw, so two tabs can't overwrite each other's work.
+  expectedDraftVersion: z.number().int().positive().optional(),
 })
 
 export default defineEventHandler(async (event) => {
@@ -75,7 +84,7 @@ export default defineEventHandler(async (event) => {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const id = getRouterParam(event, 'id')!
-  const body = await parseBody(event, bodySchema)
+  let body = await parseBody(event, bodySchema)
   assertDemoAllowsContent(event, body.content)
 
   // Only editor+ may publish/schedule directly — mirrors the identical check already
@@ -86,6 +95,43 @@ export default defineEventHandler(async (event) => {
 
   const existing = await getContentItemOrThrow(db, siteId, id, 'Not found')
   assertCanEditContentItem(role, userId, existing)
+
+  // ── Working copy of a live page ─────────────────────────────────────────────
+  if (body.discardDraft) {
+    const draft = await getContentDraft(db, siteId, id)
+    if (draft) {
+      await batchWithAudit(db, [deleteContentDraftStatement(db, siteId, id)], buildAuditLogInsert(event, userId, {
+        action: 'discard_draft', resource: 'content_item', resourceId: id,
+      }))
+    }
+    return { id, version: existing.version, draft: null }
+  }
+  const leavesPublished = existing.status === 'published' && body.status !== undefined && body.status !== 'published'
+  if (body.target === 'draft' && existing.status === 'published' && !leavesPublished && !body.applyDraft) {
+    const imageProblem = inlineImageProblem(body)
+    if (imageProblem) throw validationError(imageProblem)
+    const saved = await saveContentDraft(db, {
+      siteId,
+      itemId: id,
+      authorId: userId,
+      data: draftDataFromBody(body),
+      liveVersion: body.expectedVersion ?? existing.version,
+      expectedDraftVersion: body.expectedDraftVersion,
+    })
+    if (!saved.ok) {
+      throw conflict('These changes were saved somewhere else since you last loaded them', { code: 'draft_conflict', currentDraftVersion: saved.currentVersion })
+    }
+    // Saved every 10 s while typing, so only the first save of a working copy is audited;
+    // Update is audited as the page update it is.
+    if (saved.created) {
+      await writeAuditLog(event, userId, { action: 'start_draft', resource: 'content_item', resourceId: id })
+    }
+    return { id, version: existing.version, draft: { version: saved.version, updatedAt: saved.updatedAt } }
+  }
+  // Update, or taking a page off the site: the working copy is saved for real, with this
+  // request's own fields on top, and then removed (decision 4 in plan 21).
+  const draft = body.applyDraft || leavesPublished ? await getContentDraft(db, siteId, id) : null
+  if (draft) body = { ...draft.data, ...stripUndefined(body) } as typeof body
 
   // Reassigning authorship is editor+ only, and the target must be a staff member on this site.
   if (body.authorId !== undefined && body.authorId !== existing.authorId) {
@@ -117,7 +163,7 @@ export default defineEventHandler(async (event) => {
     if (ownTranslations) throw validationError('This page has translations of its own, so it can’t become a translation')
   }
 
-  const { expectedVersion, termIds: requestedTermIds, pagePassword, product: productInput, aiAssist, saveMode, ...updateFields } = body
+  const { expectedVersion, termIds: requestedTermIds, pagePassword, product: productInput, aiAssist, saveMode, target: _target, applyDraft: _applyDraft, discardDraft: _discardDraft, expectedDraftVersion: _expectedDraftVersion, ...updateFields } = body
 
   const site = await getSiteInfo(event, siteId)
   const dateCheck = await checkContentDates(db, siteId, updateFields, { existing, sourceItemId: updateFields.sourceItemId, timeZone: site?.timezone || 'UTC' })
@@ -196,7 +242,8 @@ export default defineEventHandler(async (event) => {
     .filter(key => updateFields[key] !== undefined && !sameStoredValue(updateFields[key], existing[key])))
   const visibilityChanged = visibility !== undefined && visibility !== existing.visibility
   if (changedFields.size === 0 && !termsChanged && !visibilityChanged && !productChanged) {
-    return { id, version: existing.version }
+    if (draft) await db.batch([deleteContentDraftStatement(db, siteId, id)])
+    return { id, version: existing.version, ...(draft ? { draft: null } : {}) }
   }
 
   const titleChanged = updateFields.title !== undefined && updateFields.title !== existing.title
@@ -262,6 +309,7 @@ export default defineEventHandler(async (event) => {
     : [itemUpdate]
   if (termsChanged) writes.push(...replaceContentTermsStatements(db, id, nextTermIds))
   if (productChanged) writes.push(...productPlan!.statements)
+  if (draft) writes.push(deleteContentDraftStatement(db, siteId, id))
   await batchWithAudit(db, writes, auditInsert)
   if (productPlan?.filesToDelete.length) await deleteShopFiles(event, productPlan.filesToDelete)
 
@@ -337,8 +385,12 @@ export default defineEventHandler(async (event) => {
     waitUntil(event, reconcileBookings(event, id, { timesChanged, placeChanged }).catch(err => console.error('[event-rsvp] Updating bookings failed:', err)))
   }
 
-  return { id, version: nextVersion }
+  return { id, version: nextVersion, ...(draft ? { draft: null } : {}) }
 })
+
+function stripUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>
+}
 
 // Compares a submitted field with its stored value: null and undefined are the same
 // "unset", and JSON columns (content, settings) compare by their serialized form.

@@ -10,6 +10,7 @@ import { requireSiteId } from '../../../utils/site-context'
 import { loadProduct, productForEditor } from '../../../utils/products'
 import { getShopSettings } from '../../../utils/shop'
 import { itemPublicPath } from '../../../utils/public-page'
+import { getContentDraftForEditor } from '../../../utils/content-drafts'
 
 export default defineEventHandler(async (event) => {
   const { userId, role } = await requireAuth(event)
@@ -20,7 +21,7 @@ export default defineEventHandler(async (event) => {
   const item = await getContentItemOrThrow(db, siteId, id, 'Not found')
 
   const canReassignAuthor = roleAtLeast(role, 'editor')
-  const [type, termIds, product, publicPath, languages, authors] = await Promise.all([
+  const [type, termIds, product, publicPath, languages, authors, draft] = await Promise.all([
     db.query.contentTypes.findFirst({
       where: and(eq(contentTypes.id, item.typeId), eq(contentTypes.siteId, siteId)),
       columns: { hasComments: true, slug: true },
@@ -51,6 +52,9 @@ export default defineEventHandler(async (event) => {
           ))
           .orderBy(asc(users.name))
       : Promise.resolve(undefined),
+    // The working copy of a live page (content-drafts.ts): what the editor shows instead of
+    // the live fields, with who saved it and when.
+    item.status === 'published' ? getContentDraftForEditor(db, siteId, id) : Promise.resolve(null),
   ])
   const shop = product.product || type?.slug === 'product' ? await getShopSettings(event) : null
 
@@ -77,5 +81,7 @@ export default defineEventHandler(async (event) => {
     publicPath,
     languages: languages.map(l => ({ id: l.id, title: l.title, locale: l.locale, status: l.status, isOriginal: !l.sourceItemId })),
     ...(authors ? { authors } : {}),
+    // Only people who may edit see someone's unpublished work in progress.
+    draft: canEdit ? draft : null,
   }
 })
