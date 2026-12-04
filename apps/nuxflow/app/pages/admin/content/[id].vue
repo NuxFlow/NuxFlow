@@ -73,6 +73,15 @@ const { data: item, error: loadError, refresh } = await useAsyncData(
   }>(`/api/v1/content/${id.value}`),
   { server: false },
 )
+// Anyone else with this item open right now (a notice, not a lock). Only for a saved,
+// editable item: there's nothing to clash over otherwise.
+const { others: othersEditing } = useEditingPresence(computed(() => (!isNew.value && item.value && item.value.canEdit !== false) ? id.value : null))
+const othersEditingText = computed(() => {
+  const names = othersEditing.value.map(p => p.name || 'Someone')
+  if (!names.length) return ''
+  return names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+})
+
 // The team's note, kept apart from `item` (a shallow ref) so saving it shows straight away.
 const teamNote = ref<{ text: string; byName: string | null; at: string } | null>(null)
 watch(item, (v) => { teamNote.value = v?.internalNote ?? null }, { immediate: true })
@@ -1013,6 +1022,15 @@ onUnmounted(() => {
       icon="i-lucide-lock"
       title="Read-only"
       :description="siteRole.can('author') ? 'Authors can only edit their own drafts and items in review. Ask an editor to make changes to this item.' : 'You have view-only access on this site.'"
+    />
+    <UAlert
+      v-if="othersEditing.length && canEdit"
+      color="info"
+      variant="subtle"
+      icon="i-lucide-users"
+      :title="`${othersEditingText} ${othersEditing.length === 1 ? 'is' : 'are'} also editing this`"
+      data-testid="editing-others"
+      description="Changes save as you type, so whoever saves second is asked to copy their changes and reload. Agree who goes first."
     />
     <UAlert
       v-if="showBackupOffer && canEdit"

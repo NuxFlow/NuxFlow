@@ -138,6 +138,8 @@ Content follows a simple workflow:
 
 **Previewing.** **Preview** opens the saved version in a new tab: for a draft, the page as it will be once published; for a live page with changes waiting, the page as it will be after Update (visitors still see the live page). **Preview link** copies a link you can send to someone without an account. A page has one link: pressing Preview or Preview link again keeps the same one and gives it another 48 hours, so a link you've already sent keeps working. A draft's link stops working once the draft is published, and any link stops when you change the page's password or who can see it.
 
+**When someone else has it open.** If another member of your team has the same page open in the editor, a notice at the top names them. Nothing is locked, but changes save as you type, so whoever saves second is asked to copy their changes and reload. Agree who goes first.
+
 **Team notes.** The **Team note** card in the editor holds one note for your team, such as "please check the prices before this goes live". It's never shown on the site, and saving it doesn't change the page or count as an edit. Editors can note any item; authors can note their own, even while it waits for review. The card shows who wrote the note last and when. Notes aren't in site backups.
 
 **Finding and changing several at once.** Above the list, **Author** shows only your own items (**Mine**) or one person's. Editors can tick several items and **Publish**, **Move to drafts**, **Send for review**, **Archive**, **Tag** or **Move to Trash** them together; each is changed just as if you'd done it on its own.
