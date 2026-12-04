@@ -106,6 +106,8 @@ A post or page is written in one of two editors:
 
 **Links.** The link button takes a page on your site (`/about`), a section of a page (`#contact`), another website, `mailto:` or `tel:`. In the writing editor you can also type a page's name and pick it from the list. A link opens in the same tab unless you tick **New tab**. The Button, CTA, Hero and Pricing blocks have their own **Open in a new tab** switch, and the Image block can link somewhere when it's clicked (when the lightbox is off).
 
+**Writing with AI.** In the writing editor, the sparkle button drafts text from a short description (needs an AI provider, Settings → AI). The draft is shown first: read it, press **Try again** for another, or **Insert** to add it — to an empty post as its text, otherwise where your cursor is. Nothing is added until you press Insert, and the save is marked **AI-assisted** in the audit log.
+
 The Canvas editor shows your page the way visitors see it: your theme, colours, fonts and light or dark mode are all applied while you edit. (The site's header and footer aren't shown — use **View** or **Preview link** to see the whole page.) The buttons in the editor's toolbar switch between **Desktop**, **Tablet** and **Phone** widths, or **Fit to editor**; your choice is remembered in that browser. On a phone, the page always uses the phone's own width.
 
 Click a block to edit it. To add one, use **Add block** in the editor's toolbar (or the **+** between two blocks). The block picker has a search box (it searches block names and descriptions; press Enter to add the first match) and buttons to show one category at a time.
