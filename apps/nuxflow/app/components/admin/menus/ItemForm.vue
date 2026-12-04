@@ -8,7 +8,7 @@
 // - any address: a site path, #anchor, https://, mailto: or tel:;
 // - nothing (a heading): a top-level label that only opens the drop-down of links under it.
 // A top-level link can also be shown as a button in the header ("Book now").
-import type { MenuLink } from '#shared/lib/menu-types'
+import { MENU_ICONS, type MenuIcon, type MenuLink, type MenuLinkRel } from '#shared/lib/menu-types'
 import type { ContentListResponse } from '#shared/lib/content-list-types'
 import type { ContentTypesResponse } from '#shared/lib/content-type-types'
 
@@ -39,6 +39,9 @@ const label = ref('')
 const target = ref<'_self' | '_blank'>('_self')
 const parentId = ref<string>(TOP)
 const asButton = ref(false)
+// Optional: an icon before the label, and (outside addresses) nofollow/sponsored.
+const icon = ref<MenuIcon | ''>('')
+const rel = ref<MenuLinkRel | ''>('')
 const url = ref('')
 // The chosen content item, or category/tag archive.
 const content = ref<{ id: string; title: string; slug: string } | null>(null)
@@ -56,6 +59,8 @@ function reset() {
   termName.value = ''
   kind.value = link?.type === 'heading' ? 'heading' : link?.type === 'url' ? 'url' : 'content'
   asButton.value = link?.style === 'button'
+  icon.value = link?.icon ?? ''
+  rel.value = link?.type === 'url' ? link.rel ?? '' : ''
 }
 // A heading lives at the top level (its links go under it).
 watch(kind, (k) => { if (k === 'heading') parentId.value = TOP })
@@ -118,6 +123,29 @@ function pickCommon(c: { label: string; url: string }) {
   if (!label.value) label.value = c.label
 }
 
+// ── Icon and search-engine hint ──────────────────────────────────────────────
+const NO_ICON = '__none__'
+const iconOptions = [
+  { label: 'No icon', value: NO_ICON },
+  ...MENU_ICONS.map(name => ({ label: name.replace(/-\d+$/, '').replace(/-/g, ' '), value: name, icon: `i-lucide-${name}` })),
+]
+const iconModel = computed({
+  get: () => icon.value || NO_ICON,
+  set: (v: string) => { icon.value = v === NO_ICON ? '' : v as MenuIcon },
+})
+// nofollow/sponsored are for links to other websites.
+const isOutsideAddress = computed(() => kind.value === 'url' && /^https?:\/\//i.test(url.value.trim()))
+const REL_NONE = '__none__'
+const relOptions = [
+  { label: 'Normal link', value: REL_NONE },
+  { label: "Don't vouch for it (nofollow)", value: 'nofollow' },
+  { label: 'Paid or sponsored (sponsored)', value: 'sponsored' },
+]
+const relModel = computed({
+  get: () => rel.value || REL_NONE,
+  set: (v: string) => { rel.value = v === REL_NONE ? '' : v as MenuLinkRel },
+})
+
 const URL_RE = /^(?:\/(?!\/)|#|https?:\/\/|mailto:|tel:)/i
 const urlProblem = computed(() => kind.value === 'url' && url.value.trim() && !URL_RE.test(url.value.trim()) && url.value.trim() !== '/'
   ? 'Use a site path like /about, a #section, a full https:// address, mailto: or tel:'
@@ -144,6 +172,8 @@ function submit() {
     link = { id, type: 'url', url: url.value.trim(), label: label.value.trim() || url.value.trim(), target: target.value }
   }
   if (canBeButton.value && asButton.value) link.style = 'button'
+  if (icon.value) link.icon = icon.value
+  if (isOutsideAddress.value && rel.value) link.rel = rel.value
   emit('submit', link, parentId.value === TOP ? null : parentId.value)
   // Ready for the next one, on the same tab (adding several addresses in a row is common).
   if (!props.initial) {
@@ -153,6 +183,8 @@ function submit() {
     termPath.value = ''
     termName.value = ''
     asButton.value = false
+    icon.value = ''
+    rel.value = ''
   }
 }
 
@@ -256,6 +288,18 @@ const parentOptions = computed(() => [
       </UFormField>
       <UFormField v-if="kind !== 'heading'" label="Opens in">
         <USelect v-model="target" :items="[{ label: 'Same tab', value: '_self' }, { label: 'New tab', value: '_blank' }]" class="w-full" />
+      </UFormField>
+    </div>
+    <div class="grid gap-3 sm:grid-cols-3">
+      <UFormField label="Icon" hint="Optional">
+        <USelectMenu v-model="iconModel" :items="iconOptions" value-key="value" :search-input="{ placeholder: 'Find an icon' }" class="w-full" aria-label="Icon">
+          <template #leading>
+            <UIcon v-if="icon" :name="`i-lucide-${icon}`" class="size-4" />
+          </template>
+        </USelectMenu>
+      </UFormField>
+      <UFormField v-if="isOutsideAddress" label="For search engines" class="sm:col-span-2">
+        <USelect v-model="relModel" :items="relOptions" class="w-full" aria-label="For search engines" />
       </UFormField>
     </div>
     <UCheckbox

@@ -229,6 +229,24 @@ describe('MCP menu tools', () => {
     expect(text(await call('create_menu', { name: 'Bad2', items: [{ label: 'X', heading: true, url: '/x' }] }))).toMatch(/a heading has neither/)
   })
 
+  it('writes and reads icons, and nofollow/sponsored only on outside addresses', async () => {
+    const db = getCurrentTestDb()
+    expect(text(await call('create_menu', { name: 'Extras', items: [
+      { label: 'Call', url: 'tel:0123', icon: 'phone' },
+      { label: 'Partner', url: 'https://partner.example', rel: 'sponsored', newTab: true },
+      { label: 'Docs', url: '/docs', rel: 'nofollow' },
+    ] }))).toContain('Success')
+    const row = await db.query.menus.findFirst({ where: and(eq(menus.siteId, SITE), eq(menus.name, 'Extras')) })
+    expect((row!.items as { icon?: string; rel?: string }[]).map(i => [i.icon, i.rel])).toEqual([['phone', undefined], [undefined, 'sponsored'], [undefined, undefined]])
+    const listed = JSON.parse(text(await call('list_menus', {}))) as { name: string; items: unknown[] }[]
+    expect(listed.find(m => m.name === 'Extras')!.items).toEqual([
+      { label: 'Call', url: 'tel:0123', icon: 'phone' },
+      { label: 'Partner', url: 'https://partner.example', newTab: true, rel: 'sponsored' },
+      { label: 'Docs', url: '/docs' },
+    ])
+    expect(text(await call('create_menu', { name: 'Bad3', items: [{ label: 'X', url: '/x', icon: 'skull' }] }))).not.toContain('Success')
+  })
+
   it('makes a menu for one language, keeping the site language menu in its place', async () => {
     const db = getCurrentTestDb()
     expect(text(await call('create_menu', { name: 'Side site', location: 'sidebar' }))).toContain('Success')

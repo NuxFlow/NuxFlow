@@ -19,6 +19,44 @@ export interface MenuLink {
   target: '_self' | '_blank'
   /** Top-level header items only: shown as a button (e.g. "Book now") instead of a plain link. */
   style?: 'link' | 'button'
+  /** An icon shown before the label: one of MENU_ICONS (a Lucide name). */
+  icon?: MenuIcon
+  /** Addresses only: tells search engines not to vouch for the link (paid or untrusted). */
+  rel?: MenuLinkRel
+}
+
+/**
+ * The icons a menu item can show. A fixed list, so the site never asks for an icon it doesn't
+ * ship: nuxt.config.ts bundles exactly these (`icon.clientBundle.icons`), the save rules accept
+ * only these, and the menu editor offers them.
+ */
+export const MENU_ICONS = [
+  'house', 'phone', 'mail', 'map-pin', 'calendar', 'clock', 'message-circle', 'globe',
+  'shopping-cart', 'shopping-bag', 'gift', 'ticket', 'download', 'search',
+  'user', 'users', 'log-in', 'info', 'circle-help', 'settings',
+  'book-open', 'newspaper', 'file-text', 'image', 'camera', 'video', 'music',
+  'heart', 'star', 'sparkles', 'briefcase', 'building-2', 'graduation-cap', 'stethoscope',
+  'utensils', 'coffee', 'bed', 'leaf', 'paw-print', 'dumbbell',
+] as const
+export type MenuIcon = typeof MENU_ICONS[number]
+
+export const MENU_LINK_RELS = ['nofollow', 'sponsored'] as const
+export type MenuLinkRel = typeof MENU_LINK_RELS[number]
+
+export function isMenuIcon(value: unknown): value is MenuIcon {
+  return typeof value === 'string' && (MENU_ICONS as readonly string[]).includes(value)
+}
+
+/**
+ * The `rel` for a menu link: its nofollow/sponsored choice (addresses only), plus
+ * noopener/noreferrer for a new tab — NuxtLink only adds those itself when `rel` is unset.
+ */
+export function menuLinkRel(item: MenuLink): string | undefined {
+  const parts: string[] = []
+  if (item.type === 'url' && item.rel && (MENU_LINK_RELS as readonly string[]).includes(item.rel)) parts.push(item.rel)
+  if (!parts.length) return undefined
+  if (item.target === '_blank') parts.push('noopener', 'noreferrer')
+  return parts.join(' ')
 }
 
 /** Where a menu link goes: a page's current address, or the typed one. */

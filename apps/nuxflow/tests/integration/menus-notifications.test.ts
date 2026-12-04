@@ -166,6 +166,18 @@ describe('POST /api/v1/menus with copyFrom (duplicate)', () => {
 })
 
 describe('PATCH /api/v1/menus/:id', () => {
+  it('keeps an icon from the list and a nofollow/sponsored choice; refuses any other icon', async () => {
+    const id = await seedMenu(SITE)
+    await (patchMenuHandler as Handler)(ev(editorId, { params: { id }, body: { items: [
+      { id: 'a', label: 'Shop', type: 'url', url: 'https://shop.example', icon: 'shopping-bag', rel: 'sponsored', children: [] },
+    ] } }))
+    const [row] = await getCurrentTestDb().select().from(menus).where(eq(menus.id, id))
+    expect((row!.items as { icon?: string; rel?: string }[])[0]).toMatchObject({ icon: 'shopping-bag', rel: 'sponsored' })
+    await expect((patchMenuHandler as Handler)(ev(editorId, { params: { id }, body: { items: [
+      { id: 'a', label: 'Shop', type: 'url', url: '/shop', icon: 'not-an-icon', children: [] },
+    ] } }))).rejects.toMatchObject({ statusCode: 422 })
+  })
+
   it('updates nested items, applying the default target', async () => {
     const id = await seedMenu(SITE, { location: 'sidebar' })
     await (patchMenuHandler as Handler)(ev(editorId, {

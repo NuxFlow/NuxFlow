@@ -10,6 +10,7 @@ import { findMediaUsage, isMediaInUse } from './media-usage'
 import { purgeContentCache } from './edge-cache'
 import { MAX_MEDIA_UPLOAD_BYTES, bareMimeType, storeMediaFile } from './media-upload'
 import { freeMenuLocation, MENU_LOCATIONS, menuItemsSchema, purgeMenuLocations } from './menus'
+import { MENU_ICONS, MENU_LINK_RELS } from '../../shared/lib/menu-types'
 import { redirectRuleSchema, saveRedirect } from './redirects'
 import { clearRedirectCache } from './redirect-cache'
 import { publicSubmissionData } from './form-files'
@@ -86,6 +87,8 @@ const mcpMenuLink = z.object({
   // Top level only: a label with no address that opens its children; a header button.
   heading: z.boolean().optional(),
   button: z.boolean().optional(),
+  icon: z.enum(MENU_ICONS).optional(),
+  rel: z.enum(MENU_LINK_RELS).optional(),
 }).refine(l => l.heading ? !l.page && !l.url : Boolean(l.page) !== Boolean(l.url), { message: 'Each link needs either page (a content slug) or url, not both; a heading has neither' })
 
 const mcpMenuItems = z.array(mcpMenuLink.and(z.object({ children: z.array(mcpMenuLink).max(50).optional() }))).max(50)
@@ -119,6 +122,8 @@ const MENU_LINK_SCHEMA = {
     newTab: { type: 'boolean', description: 'Open in a new tab' },
     heading: { type: 'boolean', description: 'Top level only: a label with no page or url that opens the links in its children (e.g. "Services"). Not shown until it has children.' },
     button: { type: 'boolean', description: 'Top level only, no children: show it as a button in the header (e.g. "Book now")' },
+    icon: { type: 'string', enum: [...MENU_ICONS], description: 'Optional icon shown before the label (a Lucide icon name from this list)' },
+    rel: { type: 'string', enum: [...MENU_LINK_RELS], description: 'Optional, for a url to another website: nofollow (not vouched for) or sponsored (paid link)' },
   },
   required: ['label'],
 }
@@ -463,13 +468,15 @@ async function toStoredMenuItems(ctx: McpToolContext, items: McpMenuItems): Prom
     id: ulid(),
     label: l.label,
     target: l.newTab ? '_blank' as const : '_self' as const,
+    ...(l.icon ? { icon: l.icon } : {}),
+    ...(l.rel && l.url && /^https?:\/\//i.test(l.url) ? { rel: l.rel } : {}),
     ...(l.page
       ? { type: 'page' as const, contentId: idBySlug.get(l.page)!, slug: l.page }
       : { type: 'url' as const, url: l.url! }),
   })
   return {
     items: items.map(i => ({
-      ...(i.heading ? { id: ulid(), label: i.label, type: 'heading' as const, target: '_self' as const } : link(i)),
+      ...(i.heading ? { id: ulid(), label: i.label, type: 'heading' as const, target: '_self' as const, ...(i.icon ? { icon: i.icon } : {}) } : link(i)),
       ...(i.button && !i.heading && !(i.children ?? []).length ? { style: 'button' as const } : {}),
       children: (i.children ?? []).map(link),
     })),
@@ -484,6 +491,8 @@ function describeMenuItems(raw: unknown[]): unknown[] {
     label: l.label,
     ...(l.type === 'heading' ? { heading: true } : l.type === 'url' || (!l.slug && l.url) ? { url: l.url ?? '' } : { page: l.slug ?? '' }),
     ...(l.target === '_blank' ? { newTab: true } : {}),
+    ...(l.icon ? { icon: l.icon } : {}),
+    ...(l.rel && l.type === 'url' ? { rel: l.rel } : {}),
   })
   return parsed.data.map(i => ({ ...link(i), ...(i.style === 'button' ? { button: true } : {}), ...(i.children.length ? { children: i.children.map(link) } : {}) }))
 }
