@@ -155,6 +155,18 @@ body {
 .nux-content a { color: #047857; text-decoration: underline; } /* 5.5:1 on white; #00a86b was 3:1 */
 .nux-content a:hover { opacity: .8; }
 .dark .nux-content a { color: #00dc82; }
+/* A link the author marked "Show as a button" (render-tiptap.ts LINK_BUTTON_CLASS). */
+.nux-content a.nux-button,
+.dark .nux-content a.nux-button {
+  display: inline-block;
+  padding: .6rem 1.25rem;
+  border-radius: calc(var(--ui-radius, .25rem) * 2);
+  background: var(--ui-primary);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+.nux-content a.nux-button:hover { opacity: .9; }
 
 .nux-content strong { font-weight: 700; }
 .nux-content em { font-style: italic; }

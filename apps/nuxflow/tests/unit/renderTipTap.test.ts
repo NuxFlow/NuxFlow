@@ -138,6 +138,18 @@ describe('renderTipTap', () => {
       expect(result).toContain('target="_blank"')
     })
 
+    it('keeps nofollow and sponsored, and nothing else a stored rel says', () => {
+      const node = { type: 'text', text: 'deal', marks: [{ type: 'link', attrs: { href: 'https://shop.example', rel: 'Sponsored NOFOLLOW opener" onclick="x', target: '_blank' } }] }
+      expect(renderTipTap(node)).toBe('<a href="https://shop.example" target="_blank" rel="nofollow sponsored noopener noreferrer">deal</a>')
+    })
+
+    it('marks a button link with its class, and ignores any other class', () => {
+      const button = { type: 'text', text: 'Book', marks: [{ type: 'link', attrs: { href: '/book', class: 'nux-button' } }] }
+      expect(renderTipTap(button)).toBe('<a href="/book" class="nux-button">Book</a>')
+      const other = { type: 'text', text: 'Book', marks: [{ type: 'link', attrs: { href: '/book', class: 'evil" onclick="x' } }] }
+      expect(renderTipTap(other)).toBe('<a href="/book">Book</a>')
+    })
+
     it('renders highlight with color', () => {
       const node = { type: 'text', text: 'hi', marks: [{ type: 'highlight', attrs: { color: '#ff0' } }] }
       expect(renderTipTap(node)).toBe('<mark style="background-color:#ff0">hi</mark>')

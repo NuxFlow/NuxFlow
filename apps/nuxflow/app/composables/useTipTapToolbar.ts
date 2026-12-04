@@ -51,6 +51,7 @@ export function useTipTapToolbar(
       {
         group: 'headings',
         items: [
+          { icon: 'i-lucide-pilcrow', label: 'Paragraph', active: e.isActive('paragraph'), action: () => e.chain().focus().setParagraph().run() },
           { icon: 'i-lucide-heading-2', label: 'Heading', active: e.isActive('heading', { level: 2 }), action: () => e.chain().focus().toggleHeading({ level: 2 }).run() },
           { icon: 'i-lucide-heading-3', label: 'Subheading', active: e.isActive('heading', { level: 3 }), action: () => e.chain().focus().toggleHeading({ level: 3 }).run() },
           { icon: 'i-lucide-heading-4', label: 'Small heading', active: e.isActive('heading', { level: 4 }), action: () => e.chain().focus().toggleHeading({ level: 4 }).run() },
@@ -67,6 +68,9 @@ export function useTipTapToolbar(
           { icon: 'i-lucide-code', label: 'Inline code', active: e.isActive('code'), action: () => e.chain().focus().toggleCode().run() },
           { icon: 'i-lucide-superscript', label: 'Superscript', active: e.isActive('superscript'), action: () => e.chain().focus().toggleSuperscript().run() },
           { icon: 'i-lucide-subscript', label: 'Subscript', active: e.isActive('subscript'), action: () => e.chain().focus().toggleSubscript().run() },
+          // Text pasted from Word, or a heading/list/quote wanted back as plain text: drops
+          // every mark (bold, links, colours…) and turns blocks back into paragraphs.
+          { icon: 'i-lucide-remove-formatting', label: 'Clear formatting', action: () => e.chain().focus().unsetAllMarks().clearNodes().run() },
         ],
       },
       {
