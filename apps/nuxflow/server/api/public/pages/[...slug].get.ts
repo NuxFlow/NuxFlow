@@ -6,6 +6,7 @@ import { describeRecurrence, upcomingOccurrences } from '@nuxflow/canvas/events'
 import { withEdgeCache } from '../../../utils/edge-cache'
 import { findRedirect } from '../../../utils/redirect-cache'
 import { findPreviewItem } from '../../../utils/preview'
+import { getContentDraft, itemWithDraft } from '../../../utils/content-drafts'
 import { findPublishedPage, parseLocalePath } from '../../../utils/public-page'
 import { effectiveItemRobots, getSeoSettings, publicPathForItem } from '../../../utils/seo'
 import { getPublicItemTerms, termArchivePath } from '../../../utils/taxonomy'
@@ -61,7 +62,10 @@ export default defineEventHandler(async (event) => {
   if (previewItem) {
     setHeader(event, 'Cache-Control', 'private, no-store')
     setHeader(event, 'X-Robots-Tag', 'noindex')
-    const response = await assemblePageResponse(useDb(event), previewItem, siteId)
+    // A live page with unpublished changes previews as those changes (content-drafts.ts).
+    const draft = previewItem.status === 'published' ? await getContentDraft(useDb(event), siteId, previewItem.id) : null
+    const shown = draft ? itemWithDraft(previewItem, draft.data) : previewItem
+    const response = await assemblePageResponse(useDb(event), shown, siteId)
     return { ...response, robots: 'noindex,nofollow' }
   }
 

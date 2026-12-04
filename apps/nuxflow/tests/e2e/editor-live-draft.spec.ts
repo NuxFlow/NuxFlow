@@ -98,3 +98,25 @@ test('Update asks before replacing a live page someone else changed', async ({ p
   await expect(page.getByTestId('live-page-note')).toContainText('This page is live', { timeout: 15_000 })
   expect(await liveTitle(page)).toBe('My version')
 })
+
+test('Preview on a live page shows the unpublished changes', async ({ page, context }) => {
+  await gotoHydrated(page, `/admin/content/${contentId}`)
+  const title = page.getByPlaceholder('Page title')
+  await expect(title).toHaveValue('Live title', { timeout: 15_000 })
+  // Nothing waiting: View is enough, so there's no Preview.
+  await expect(page.getByTestId('preview-button')).toHaveCount(0)
+
+  await title.fill('Previewed changes')
+  await saveWithShortcut(page)
+
+  const [tab] = await Promise.all([
+    context.waitForEvent('page'),
+    page.getByTestId('preview-button').click(),
+  ])
+  await tab.waitForLoadState()
+  await expect(tab.getByRole('heading', { name: 'Previewed changes' }).first()).toBeVisible({ timeout: 15_000 })
+  await tab.close()
+  // Visitors (no preview cookie, which this browser now has) still see the live page.
+  await context.clearCookies({ name: '__nuxflow_preview' })
+  expect(await liveTitle(page)).toBe('Live title')
+})

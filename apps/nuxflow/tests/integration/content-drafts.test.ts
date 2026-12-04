@@ -15,6 +15,7 @@ import { seedSite, seedUser, seedRole, seedContentType, seedContentItem } from '
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
+  useReplicaDb: () => getCurrentTestDb(),
   getD1: () => null,
 }))
 
@@ -25,6 +26,10 @@ vi.mock('../../server/utils/content-after-write', () => ({
 
 const { default: patchHandler } = await import('../../server/api/v1/content/[id].patch')
 const { default: getHandler } = await import('../../server/api/v1/content/[id].get')
+const { default: previewLinkHandler } = await import('../../server/api/v1/content/[id]/preview-link.post')
+const { default: pageHandler } = await import('../../server/api/public/pages/[...slug].get')
+const { default: restoreHandler } = await import('../../server/api/v1/content/[id]/revisions/[revisionId]/restore.post')
+const { PREVIEW_COOKIE } = await import('../../server/utils/preview')
 
 const SITE = 'site-drafts-01'
 let editorId: string
@@ -223,5 +228,48 @@ describe('Update and Discard', () => {
     await patch(id, { excerpt: 'From the API' }, otherEditorId)
     expect((await row(id))!.excerpt).toBe('From the API')
     expect((await draftRow(id))!.data).toMatchObject({ title: 'Mine' })
+  })
+})
+
+describe('preview and history on a live page', () => {
+  it('the preview link shows the working copy; the public page stays live', async () => {
+    const id = await livePage('draft-preview')
+    await patch(id, { title: 'Previewed title', target: 'draft' })
+    const { url } = await (previewLinkHandler as Handler)(createMockEvent({
+      siteId: SITE, session: as(editorId), params: { id }, headers: { host: 'drafts.localhost' },
+    }) as unknown as H3Event) as { url: string }
+    const token = url.split('/').pop()!
+
+    const preview = await (pageHandler as Handler)(createMockEvent({
+      siteId: SITE, params: { slug: 'draft-preview' }, cookies: { [PREVIEW_COOKIE]: token },
+    }) as unknown as H3Event) as { title: string }
+    expect(preview.title).toBe('Previewed title')
+
+    const live = await (pageHandler as Handler)(createMockEvent({
+      siteId: SITE, params: { slug: 'draft-preview' },
+    }) as unknown as H3Event) as { title: string }
+    expect(live.title).toBe('Live title')
+  })
+
+  it('restoring an old version of a live page puts it in the working copy, not on the site', async () => {
+    const id = await livePage('draft-restore')
+    const before = await row(id)
+    // A real update, so there's a revision of "Live title" to go back to.
+    await patch(id, { title: 'Second title', target: 'draft' })
+    await patch(id, { applyDraft: true })
+    const revision = await getCurrentTestDb().query.contentRevisions.findFirst({
+      where: eq(contentRevisions.itemId, id), orderBy: [desc(contentRevisions.createdAt)],
+    })
+    afterWrite.mockClear()
+
+    const res = await (restoreHandler as Handler)(createMockEvent({
+      siteId: SITE, session: as(editorId), params: { id, revisionId: revision!.id }, body: { scope: 'full' },
+    }) as unknown as H3Event) as { toWorkingCopy?: boolean }
+
+    expect(res.toWorkingCopy).toBe(true)
+    expect((await row(id))!.title).toBe('Second title')
+    expect((await row(id))!.version).toBe(before!.version + 1)
+    expect((await draftRow(id))!.data).toMatchObject({ title: 'Live title' })
+    expect(JSON.stringify((await draftRow(id))!.data)).not.toContain('passwordHash')
   })
 })

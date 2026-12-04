@@ -113,14 +113,19 @@ async function restore(revisionId: string, scope: 'full' | 'content' = 'full') {
   })
   if (!ok) return
   const done = await run(async () => {
-    await $fetch<Record<string, unknown>>(`/api/v1/content/${props.contentId}/revisions/${revisionId}/restore`, {
+    const res = await $fetch<{ toWorkingCopy?: boolean }>(`/api/v1/content/${props.contentId}/revisions/${revisionId}/restore`, {
       method: 'POST',
       body: { scope },
     })
     emit('restored')
     await refresh()
-    return true
-  }, { successTitle: 'Revision restored', errorTitle: "Couldn't restore revision", key: revisionId })
+    return res
+  }, {
+    // On a live page the old version goes into the unpublished changes, not onto the site.
+    successTitle: res => res.toWorkingCopy ? 'Restored into your changes. Press Update to put it on the site.' : 'Revision restored',
+    errorTitle: "Couldn't restore revision",
+    key: revisionId,
+  })
   if (done) showModal.value = false
 }
 </script>

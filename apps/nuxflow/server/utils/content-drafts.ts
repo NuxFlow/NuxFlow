@@ -8,8 +8,8 @@
  * the working copy goes. Other writers (API keys, MCP, bulk actions, scheduled publishing)
  * still write the live row; the editor finds out through the live version check.
  */
-import { and, eq, sql } from 'drizzle-orm'
-import { contentDrafts, users } from '@nuxflow/db/schema'
+import { and, eq, getTableColumns, sql } from 'drizzle-orm'
+import { contentDrafts, contentItems, users } from '@nuxflow/db/schema'
 import type { Db } from './db'
 
 /** Request fields that steer a save rather than describe the page; never kept in a draft. */
@@ -118,4 +118,28 @@ export async function saveContentDraft(db: Db, opts: {
 export function deleteContentDraftStatement(db: Db, siteId: string, itemId: string) {
   return db.delete(contentDrafts)
     .where(and(eq(contentDrafts.itemId, itemId), eq(contentDrafts.siteId, siteId)))
+}
+
+const ITEM_COLUMNS = new Set(Object.keys(getTableColumns(contentItems)))
+// Never taken from a working copy: who/what/where the row is, and what only the server sets.
+const NEVER_FROM_DRAFT = new Set(['id', 'siteId', 'typeId', 'status', 'version', 'visibility', 'previewToken', 'previewTokenExpiresAt', 'createdAt', 'updatedAt'])
+
+/**
+ * A live item as its working copy would make it, for the preview link. Only the item's own
+ * columns are taken (tags and product options show as live); the page password's hash and
+ * the gating it implies stay the live page's.
+ */
+export function itemWithDraft<T extends { settings?: unknown }>(item: T, data: Record<string, unknown>): T {
+  const merged: Record<string, unknown> = { ...item }
+  for (const [key, value] of Object.entries(data)) {
+    if (!ITEM_COLUMNS.has(key) || NEVER_FROM_DRAFT.has(key)) continue
+    merged[key] = value
+  }
+  if (data.settings !== undefined) {
+    const liveSettings = (item.settings ?? {}) as Record<string, unknown>
+    const draftSettings = { ...(data.settings as Record<string, unknown> | null ?? {}) }
+    if (typeof liveSettings.passwordHash === 'string') draftSettings.passwordHash = liveSettings.passwordHash
+    merged.settings = draftSettings
+  }
+  return merged as T
 }

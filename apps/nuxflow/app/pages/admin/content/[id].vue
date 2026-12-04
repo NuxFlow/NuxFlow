@@ -914,8 +914,10 @@ onUnmounted(() => {
         >
           View
         </UButton>
+        <!-- A live page with unpublished changes: Preview shows them, View shows the site. -->
         <UButton
-          v-else-if="!isNew && canEdit"
+          v-if="!isNew && canEdit && (item?.status !== 'published' || workingCopy || (isLive && dirty))"
+          data-testid="preview-button"
           variant="outline"
           size="sm"
           icon="i-lucide-eye"

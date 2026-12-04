@@ -16,7 +16,7 @@ import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole, seedContentType, seedContentItem } from '../helpers/seed'
-import { taxonomies, taxonomyTerms, contentTaxonomyTerms, contentRevisions, contentItems, auditLogs } from '@nuxflow/db/schema'
+import { taxonomies, taxonomyTerms, contentTaxonomyTerms, contentRevisions, contentItems, contentDrafts, auditLogs } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -190,7 +190,8 @@ describe('revisions', () => {
 
   beforeAll(async () => {
     const db = getCurrentTestDb()
-    itemId = await seedContentItem(db, SITE, typeId, { title: 'Current title', content: { type: 'doc', content: [{ type: 'paragraph' }] } })
+    // A draft: restoring onto a live page goes to its working copy instead (tested below).
+    itemId = await seedContentItem(db, SITE, typeId, { title: 'Current title', status: 'draft', publishedAt: null, content: { type: 'doc', content: [{ type: 'paragraph' }] } })
     oldRev = ulid()
     await db.insert(contentRevisions).values([
       { id: oldRev, itemId, title: 'Old title', content: { type: 'doc', content: [] }, createdAt: '2026-01-01 00:00:00' },
@@ -225,9 +226,9 @@ describe('revisions', () => {
     expect(row?.content).toEqual({ type: 'doc', content: [] })
   })
 
-  it('keeps the version it replaces as a revision, bumps the version, and clears a live page\'s cache', async () => {
+  it('keeps the version it replaces as a revision and bumps the version', async () => {
     const db = getCurrentTestDb()
-    const live = await seedContentItem(db, SITE, typeId, { slug: 'restore-live', title: 'Current', status: 'published', content: { type: 'doc', content: [{ type: 'paragraph' }] } })
+    const live = await seedContentItem(db, SITE, typeId, { slug: 'restore-draft', title: 'Current', status: 'draft', publishedAt: null, content: { type: 'doc', content: [{ type: 'paragraph' }] } })
     const before = (await db.query.contentItems.findFirst({ where: eq(contentItems.id, live) }))!
     const rev = ulid()
     await db.insert(contentRevisions).values({ id: rev, itemId: live, title: 'Earlier', content: { type: 'doc', content: [] } })
@@ -241,7 +242,27 @@ describe('revisions', () => {
     expect(res.version).toBe(row.version)
     const kept = await db.query.contentRevisions.findMany({ where: eq(contentRevisions.itemId, live) })
     expect(kept.find(r => r.title === 'Current')).toMatchObject({ content: before.content, summary: 'Before restoring an earlier version' })
-    expect(mockPurge).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ published: true, slugs: ['restore-live'] }))
+  })
+
+  // MYSTUFF/plan/21: a live page's old version goes into its working copy, checked and
+  // previewed before Update puts it on the site (which then purges like any save).
+  it('on a live page, restores into the working copy and leaves the site alone', async () => {
+    const db = getCurrentTestDb()
+    const live = await seedContentItem(db, SITE, typeId, { slug: 'restore-live', title: 'Current', status: 'published', content: { type: 'doc', content: [{ type: 'paragraph' }] } })
+    const before = (await db.query.contentItems.findFirst({ where: eq(contentItems.id, live) }))!
+    const rev = ulid()
+    await db.insert(contentRevisions).values({ id: rev, itemId: live, title: 'Earlier', content: { type: 'doc', content: [] } })
+    mockPurge.mockClear()
+
+    const res = await (restoreHandler as Handler)(ev(editorId, { params: { id: live, revisionId: rev } })) as { version: number; toWorkingCopy?: boolean }
+
+    const row = (await db.query.contentItems.findFirst({ where: eq(contentItems.id, live) }))!
+    expect(row.title).toBe('Current')
+    expect(row.version).toBe(before.version)
+    expect(res.toWorkingCopy).toBe(true)
+    const draft = await db.query.contentDrafts.findFirst({ where: eq(contentDrafts.itemId, live) })
+    expect(draft?.data).toMatchObject({ title: 'Earlier', content: { type: 'doc', content: [] } })
+    expect(mockPurge).not.toHaveBeenCalled()
   })
 
   it('does nothing when the revision matches what is already there', async () => {

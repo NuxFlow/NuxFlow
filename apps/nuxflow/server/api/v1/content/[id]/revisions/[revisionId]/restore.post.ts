@@ -7,20 +7,16 @@ import { contentRevisions, contentItems, taxonomies, taxonomyTerms } from '@nuxf
 import { useDb } from '../../../../../../utils/db'
 import { requireRole } from '../../../../../../utils/permissions'
 import { parseBody } from '../../../../../../utils/validate'
-import { buildAuditLogInsert, batchWithAudit } from '../../../../../../utils/audit'
+import { buildAuditLogInsert, batchWithAudit, writeAuditLog } from '../../../../../../utils/audit'
 import { getContentItemOrThrow, deriveVisibilityFromSettings } from '../../../../../../utils/content-queries'
 import { scopedById } from '../../../../../../utils/db-helpers'
-import { purgeContentCache } from '../../../../../../utils/edge-cache'
-import { itemPublicPath } from '../../../../../../utils/public-page'
-import { waitUntil } from '../../../../../../utils/cf-env'
-import { upsertContentEmbedding } from '../../../../../../utils/embeddings'
 import { makePageVideosPrivate } from '../../../../../../utils/stream'
-import { indexablePathsForItems, submitToIndexNow } from '../../../../../../utils/indexnow'
 import { queueContentHook } from '../../../../../../utils/plugin-hooks'
 import { requireSiteId } from '../../../../../../utils/site-context'
 import { getContentTermIds, replaceContentTermsStatements } from '../../../../../../utils/taxonomy'
 import { buildRevisionSnapshot } from '../../../../../../utils/revisions'
 import { syncSearchIndex } from '../../../../../../utils/search'
+import { getContentDraft, saveContentDraft } from '../../../../../../utils/content-drafts'
 
 const bodySchema = z.object({
   /** 'full' restores title, body, SEO, excerpt, settings, custom fields & tags; 'content' restores title & body only. */
@@ -28,8 +24,10 @@ const bodySchema = z.object({
 }).optional()
 
 /**
- * Restores an earlier revision. Always snapshots the current version first (`kind: 'restore'`)
- * so a restore is itself reversible. Supports restoring either the full snapshot (SEO, excerpt,
+ * Restores an earlier revision. On a live page it goes into the page's working copy
+ * (content-drafts.ts), so nothing changes on the site until Update — which then does the
+ * cache purge, search, IndexNow and hooks a save does. Otherwise it always snapshots the
+ * current version first (`kind: 'restore'`) so a restore is itself reversible. Supports restoring either the full snapshot (SEO, excerpt,
  * settings, custom fields, and tags) or title & body only.
  */
 export default defineEventHandler(async (event) => {
@@ -91,6 +89,27 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // A live page: the old version goes into its working copy, to be checked (and previewed)
+  // before Update puts it on the site — restoring used to change the live page at once.
+  if (existing.status === 'published') {
+    const draft = await getContentDraft(db, siteId, id)
+    const { visibility: _visibility, ...draftFields } = updateFields
+    if (draftFields.settings !== undefined) {
+      const { passwordHash: _hash, ...settings } = (draftFields.settings ?? {}) as Record<string, unknown>
+      draftFields.settings = settings
+    }
+    const saved = await saveContentDraft(db, {
+      siteId,
+      itemId: id,
+      authorId: userId,
+      data: { ...(draft?.data ?? {}), ...draftFields, ...(restoredTermIds !== null ? { termIds: restoredTermIds } : {}) },
+      liveVersion: existing.version,
+    })
+    if (!saved.ok) throw conflict('These changes were saved somewhere else just now. Try again.')
+    await writeAuditLog(event, userId, { action: 'restore', resource: 'content_revision', resourceId: revisionId, after: { scope, toWorkingCopy: true } })
+    return { success: true, version: existing.version, scope, toWorkingCopy: true }
+  }
+
   const nextVersion = existing.version + 1
   const currentSnapshot = buildRevisionSnapshot(existing, currentTermIds)
 
@@ -144,27 +163,6 @@ export default defineEventHandler(async (event) => {
     visibility: nextVisibility,
   })
 
-  if (existing.status === 'published') {
-    const path = await itemPublicPath(db, siteId, existing)
-    await purgeContentCache(event, { published: true, slugs: [existing.slug], extraPaths: [path] })
-
-    if (nextVisibility === 'public') {
-      waitUntil(event, indexablePathsForItems(db, siteId, [existing])
-        .then(paths => submitToIndexNow(db, siteId, paths))
-        .catch(err => console.error('[indexnow] Revision restore notification failed:', err)))
-    }
-    if (nextVisibility !== existing.visibility || revision.title !== existing.title || nextExcerpt !== existing.excerpt || nextSeoDescription !== existing.seoDescription) {
-      waitUntil(event, upsertContentEmbedding(event, {
-        contentItemId: id,
-        siteId,
-        title: revision.title,
-        excerpt: nextExcerpt,
-        seoDescription: nextSeoDescription,
-        status: existing.status,
-        visibility: nextVisibility,
-      }))
-    }
-  }
   await makePageVideosPrivate(event, siteId, { content: revision.content, visibility: nextVisibility })
 
   const state = { status: existing.status, visibility: nextVisibility }
