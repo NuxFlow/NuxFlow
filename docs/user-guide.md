@@ -71,6 +71,8 @@ The full instructions, including how to check it's working, are in the [Installa
 
 **Admin → Content types** (admins only) lists the kinds of content on your site: pages, posts, events and so on. Add your own with **New content type**, for example "Properties", "Menu items" or "Team members". Give it a name (Properties), a name for one of them (Property) and a key (`property`, which can't be changed later). Open it from its **Open** button to list, add and edit its items like posts.
 
+Each type also chooses which editor a new item **starts in**: Canvas (blocks, for laid-out pages) or the writing editor (for articles). Pages start in Canvas and everything else in the writing editor until you change it under **Fields → New items start in**. A new item can still be switched to the other editor before you write anything.
+
 Any type, built-in or your own, can have extra **fields**. Click **Fields** and add as many as you need:
 
 | Type | For | Shows as |
@@ -137,6 +139,8 @@ Content follows a simple workflow:
 **Previewing.** **Preview** opens the saved version in a new tab: for a draft, the page as it will be once published; for a live page with changes waiting, the page as it will be after Update (visitors still see the live page). **Preview link** copies a link you can send to someone without an account. A page has one link: pressing Preview or Preview link again keeps the same one and gives it another 48 hours, so a link you've already sent keeps working. A draft's link stops working once the draft is published, and any link stops when you change the page's password or who can see it.
 
 **Team notes.** The **Team note** card in the editor holds one note for your team, such as "please check the prices before this goes live". It's never shown on the site, and saving it doesn't change the page or count as an edit. Editors can note any item; authors can note their own, even while it waits for review. The card shows who wrote the note last and when. Notes aren't in site backups.
+
+**Finding and changing several at once.** Above the list, **Author** shows only your own items (**Mine**) or one person's. Editors can tick several items and **Publish**, **Move to drafts**, **Send for review**, **Archive**, **Tag** or **Move to Trash** them together; each is changed just as if you'd done it on its own.
 
 **The Trash.** Deleting a page or post from **Admin → Content** moves it to the Trash instead of deleting it straight away. It comes off your site at once, and its web address is free for another page. Pick **Trash** in the status filter to see what's there: **Restore** brings an item back as a draft, at its old address if nothing else has taken it meanwhile (otherwise at the nearest free one, which the message tells you), and **Delete for good** removes it with its comments and history. Anything left in the Trash for 30 days is deleted for good automatically. Translations go to the Trash and come back with their original. Your homepage, an event with paid bookings still to come, and a product customers can still download can't be moved to the Trash, for the same reasons they can't be deleted. Items in the Trash aren't in site backups or exports.
 
@@ -223,7 +227,7 @@ Every Page and Post has an **SEO & Access** panel in the editor sidebar where yo
 - **Focus Keyword** — enter the primary keyword for the page; NuxFlow checks whether it appears in both the title and description and shows a ✓/✗ indicator for each.
 - **Canonical URL** — override the canonical link for this specific page (useful for syndicated content or content that lives under multiple URLs).
 - **Robots Override** — set `noindex`, `nofollow`, or combinations per-page. This overrides the content type's default (Admin → SEO → Indexing); the site-wide "hide from search engines" switch still wins.
-- **Featured image** — set in the **Excerpt & featured image** card, not in this panel. It's shown at the top of the post and used as the picture when the page is shared (`og:image` and the X/Twitter card). Its alt text comes from the image's alt text in **Media**.
+- **Featured image** — set in the **Excerpt & featured image** card, not in this panel. It's shown at the top of the post and used as the picture when the page is shared (`og:image` and the X/Twitter card). Picking it brings the image's alt text and focal point from **Media**; you can change both under the preview, just for this page. Type what the picture shows in the alt text box, and click the preview on the part that should stay in view when the picture is cropped (in blog lists, the Posts block, related posts and at the top of the post). **Use the middle** puts it back. With no alt text set here, the one in **Media** is used.
 - **Content Access** — control whether the page is public, members-only, tier-gated, or password protected.
 
 ### Password-protected pages

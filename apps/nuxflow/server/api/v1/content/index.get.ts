@@ -145,6 +145,15 @@ export default defineEventHandler(async (event) => {
   // Each item's public address, so the team's list can show its views (a translation lives
   // at /{locale}/{original's slug}, not at its own slug).
   const paths = isTeam ? await withPublicPaths(db, siteId, items) : []
+  // The Author filter's choices: everyone with an item of this type (first page only —
+  // the list asks again only when the filters change). Bounded by the site's team.
+  const authors = isTeam && page === 1
+    ? (await db.selectDistinct({ id: users.id, name: users.name })
+        .from(contentItems)
+        .innerJoin(users, eq(users.id, contentItems.authorId))
+        .where(and(eq(contentItems.siteId, siteId), eq(contentItems.typeId, type.id)))
+        .orderBy(asc(users.name)))
+    : undefined
   const withAuthors = items.map((i, n) => ({
     ...i,
     authorName: i.authorId ? (names.get(i.authorId) ?? null) : null,
@@ -183,8 +192,8 @@ export default defineEventHandler(async (event) => {
         lowStock,
       }
     })
-    return { items: withProducts, type, page, limit, total } satisfies ContentListResponse
+    return { items: withProducts, type, page, limit, total, ...(authors ? { authors } : {}) } satisfies ContentListResponse
   }
 
-  return { items: withAuthors, type, page, limit, total } satisfies ContentListResponse
+  return { items: withAuthors, type, page, limit, total, ...(authors ? { authors } : {}) } satisfies ContentListResponse
 })

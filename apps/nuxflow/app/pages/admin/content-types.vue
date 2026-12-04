@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ContentTypeInfo } from '#shared/lib/content-type-types'
+import type { ContentTypeInfo, StartEditor } from '#shared/lib/content-type-types'
 import { CUSTOM_FIELD_TYPES, REPEATER_SUBFIELD_TYPES, fieldKeyFrom, type CustomFieldDef, type CustomFieldSubFieldDef, type CustomFieldType } from '#shared/lib/custom-fields'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -46,13 +46,17 @@ async function createType() {
 const editingId = ref<string | null>(null)
 const drafts = ref<FieldDraft[]>([])
 // The type's own name and comments switch, edited along with its fields.
-const typeDraft = reactive({ name: '', singularName: '', hasComments: false })
+const typeDraft = reactive<{ name: string, singularName: string, hasComments: boolean, startEditor: StartEditor }>({ name: '', singularName: '', hasComments: false, startEditor: 'text' })
+const startEditorItems = [
+  { label: 'The writing editor', value: 'text' },
+  { label: 'Canvas (blocks)', value: 'canvas' },
+]
 const typeItems = CUSTOM_FIELD_TYPES.map(t => ({ label: t.label, value: t.value }))
 const subFieldTypeItems = REPEATER_SUBFIELD_TYPES.map(t => ({ label: t.label, value: t.value }))
 
 function startEditing(type: ContentTypeInfo) {
   editingId.value = type.id
-  Object.assign(typeDraft, { name: type.name, singularName: type.singularName, hasComments: type.hasComments })
+  Object.assign(typeDraft, { name: type.name, singularName: type.singularName, hasComments: type.hasComments, startEditor: type.startEditor })
   drafts.value = type.fields.map(f => ({
     ...f,
     optionsText: (f.options ?? []).join('\n'),
@@ -117,6 +121,7 @@ async function saveFields(type: ContentTypeInfo) {
       id: type.id,
       fields,
       hasComments: typeDraft.hasComments,
+      startEditor: typeDraft.startEditor,
       ...(typeDraft.name.trim() ? { name: typeDraft.name.trim() } : {}),
       ...(typeDraft.singularName.trim() ? { singularName: typeDraft.singularName.trim() } : {}),
     },
@@ -211,6 +216,9 @@ async function deleteType(type: ContentTypeInfo) {
           label="Allow comments"
           description="Visitors can comment on these items. Each item can still turn its own comments off in the editor."
         />
+        <UFormField label="New items start in" help="You can still switch a new item to the other editor before writing anything.">
+          <USelect v-model="typeDraft.startEditor" :items="startEditorItems" class="w-full sm:w-64" data-testid="start-editor" />
+        </UFormField>
         <p class="text-sm font-medium text-gray-900 dark:text-white pt-2">Fields</p>
         <p v-if="!drafts.length" class="text-sm text-gray-500">No fields yet. Add one below.</p>
         <div v-for="(field, i) in drafts" :key="i" class="rounded-lg border border-gray-200 dark:border-gray-800 p-3 space-y-3">

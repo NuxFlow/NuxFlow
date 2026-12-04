@@ -168,7 +168,7 @@ function goToPage(p: number) {
           </p>
         </div>
         <NuxtLink v-if="item.ogImage" :to="item.path" class="shrink-0" tabindex="-1" aria-hidden="true">
-          <NuxImage :src="item.ogImage" alt="" :width="160" :height="112" fit="cover" class="w-32 h-24 sm:w-40 sm:h-28 object-cover rounded-lg" />
+          <NuxImage :src="item.ogImage" alt="" :focus="item.ogImagePosition" :width="160" :height="112" fit="cover" class="w-32 h-24 sm:w-40 sm:h-28 object-cover rounded-lg" />
         </NuxtLink>
       </article>
     </div>

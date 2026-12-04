@@ -315,6 +315,7 @@ onMounted(async () => {
           v-if="page.ogImage && !page.product"
           :src="page.ogImage"
           :alt="page.ogImageAlt || page.title"
+          :focus="page.ogImagePosition"
           :width="1200"
           :height="512"
           fit="cover"
@@ -495,6 +496,7 @@ onMounted(async () => {
               <NuxImage
                 v-if="rel.ogImage"
                 :src="rel.ogImage"
+                :focus="rel.ogImagePosition"
                 :alt="rel.title"
                 :width="400"
                 :height="225"

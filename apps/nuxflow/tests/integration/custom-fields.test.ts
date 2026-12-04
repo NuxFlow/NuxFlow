@@ -92,6 +92,18 @@ describe('Admin → Content types', () => {
     expect(row?.hasComments).toBe(false)
   })
 
+  it('remembers which editor new items start in, keeping the fields', async () => {
+    const id = await createPropertyType()
+    type Listed = { types: Array<{ id: string; slug: string; startEditor: string; fields: unknown[] }> }
+    let { types } = await (typesGet as Handler)(as(editorId)) as Listed
+    expect(types.find(t => t.id === id)!.startEditor).toBe('text')
+    await (typesPost as Handler)(as(adminId, { action: 'update', id, startEditor: 'canvas', fields: FIELDS }))
+    ;({ types } = await (typesGet as Handler)(as(editorId)) as Listed)
+    expect(types.find(t => t.id === id)).toMatchObject({ startEditor: 'canvas' })
+    expect(types.find(t => t.id === id)!.fields).toHaveLength(FIELDS.length)
+    await expect((typesPost as Handler)(as(adminId, { action: 'update', id, startEditor: 'word' }))).rejects.toMatchObject({ statusCode: 422 })
+  })
+
   it('refuses a duplicate key and bad fields', async () => {
     const id = await createPropertyType()
     const type = await getCurrentTestDb().query.contentTypes.findFirst({ where: eq(contentTypes.id, id) })

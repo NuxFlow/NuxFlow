@@ -37,6 +37,12 @@ const props = withDefaults(defineProps<{
   fit?: 'cover' | 'contain' | 'scale-down' | 'crop' | 'pad'
   quality?: number
   loading?: 'lazy' | 'eager'
+  /**
+   * The point to keep in view when the image is cropped, as CSS object-position ("30% 70%").
+   * Applied to the <img> and, when Cloudflare resizes a `fit="cover"` crop, as its gravity,
+   * so the server-side crop keeps the same point.
+   */
+  focus?: string | null
 }>(), {
   src: '',
   alt: '',
@@ -48,6 +54,16 @@ const props = withDefaults(defineProps<{
   fit: undefined,
   quality: 85,
   loading: 'lazy',
+  focus: null,
+})
+
+/** "30% 70%" → Cloudflare's gravity "0.3x0.7"; null for anything else. */
+const gravity = computed(() => {
+  const m = /^(\d{1,3})% (\d{1,3})%$/.exec(props.focus ?? '')
+  if (!m) return null
+  const x = Math.min(100, Number(m[1])) / 100
+  const y = Math.min(100, Number(m[2])) / 100
+  return `${x}x${y}`
 })
 
 const enabled = inject(imageTransformsEnabledKey, ref(false))
@@ -96,6 +112,7 @@ const transformedSrc = computed(() => {
     }
     if (w && props.height && props.fit && (!props.maxWidth || !props.width || props.maxWidth >= props.width)) {
       params.push(`fit=${props.fit}`)
+      if (gravity.value && (props.fit === 'cover' || props.fit === 'crop')) params.push(`gravity=${gravity.value}`)
     }
     return `${origin}/cdn-cgi/image/${params.join(',')}/${props.src}`
   }
@@ -169,6 +186,7 @@ const sizesAttr = computed(() => {
     :width="width"
     :height="height"
     :loading="loading"
+    :style="focus ? { objectPosition: focus } : undefined"
     decoding="async"
   >
 </template>

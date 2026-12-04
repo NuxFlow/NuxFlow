@@ -9,6 +9,8 @@ export interface CanvasPostItem {
   path: string
   excerpt: string | null
   ogImage: string | null
+  /** CSS object-position from the featured image's focal point, null = the middle. */
+  ogImagePosition?: string | null
   publishedAt: string | null
   /** The type's custom fields, formatted ("Price", "£250,000"), when the listing has a type. */
   details?: Array<{ key: string; label: string; text: string }>
