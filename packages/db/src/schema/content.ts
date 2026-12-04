@@ -25,7 +25,7 @@ export const contentTypes = sqliteTable('content_types', {
   index('idx_content_types_site_slug').on(t.siteId, t.slug),
 ])
 
-// Target of ON DELETE CASCADE from contentRevisions.itemId, contentTaxonomyTerms.contentItemId,
+// Target of ON DELETE CASCADE from contentRevisions.itemId, contentDrafts.itemId, contentTaxonomyTerms.contentItemId,
 // eventRsvps.contentItemId, galleryPicks.contentItemId, availabilityFeeds/availabilityBlocks.contentItemId, comments.itemId and (shop.ts) products/productVariants.contentItemId — same DROP-TABLE-triggers-FK-actions landmine documented in full
 // on `sites` in sites.ts. Also self-referenced by sourceItemId below (ON DELETE SET
 // NULL, used for translation/duplication tracking) — unlike taxonomyTerms.parentId/
@@ -384,6 +384,26 @@ export interface RevisionSnapshot {
   fields?: Record<string, unknown> | null
   termIds?: string[]
 }
+
+/**
+ * The working copy of a published item (MYSTUFF/plan/21): while someone edits a live page,
+ * the editor's saves land here instead of on the live row, and "Update" applies them
+ * through the normal PATCH. At most one per item. `data` is the PATCH body the editor sent
+ * (never a page password); `base_version` is the live version it started from.
+ * Not in the per-site backup (work in progress, like revisions).
+ */
+export const contentDrafts = sqliteTable('content_drafts', {
+  itemId: text('item_id').primaryKey().references(() => contentItems.id, { onDelete: 'cascade' }),
+  siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
+  authorId: text('author_id').references(() => users.id, { onDelete: 'set null' }),
+  data: text('data', { mode: 'json' }).$type<Record<string, unknown>>().notNull(),
+  baseVersion: integer('base_version').notNull(),
+  version: integer('version').notNull().default(1),
+  createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+  updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
+}, (t) => [
+  index('idx_content_drafts_site').on(t.siteId),
+])
 
 export const contentRevisions = sqliteTable('content_revisions', {
   id: text('id').primaryKey(),
