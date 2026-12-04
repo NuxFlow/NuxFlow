@@ -229,6 +229,25 @@ describe('MCP menu tools', () => {
     expect(text(await call('create_menu', { name: 'Bad2', items: [{ label: 'X', heading: true, url: '/x' }] }))).toMatch(/a heading has neither/)
   })
 
+  it('makes a menu for one language, keeping the site language menu in its place', async () => {
+    const db = getCurrentTestDb()
+    expect(text(await call('create_menu', { name: 'Side site', location: 'sidebar' }))).toContain('Success')
+    expect(text(await call('create_menu', { name: 'Side es', location: 'sidebar', locale: 'es' }))).toContain('Success')
+    const site = await db.query.menus.findFirst({ where: and(eq(menus.siteId, SITE), eq(menus.name, 'Side site')) })
+    const es = await db.query.menus.findFirst({ where: and(eq(menus.siteId, SITE), eq(menus.name, 'Side es')) })
+    // Different languages: both keep the sidebar.
+    expect([site!.location, site!.locale, es!.location, es!.locale]).toEqual(['sidebar', null, 'sidebar', 'es'])
+
+    const listed = JSON.parse(text(await call('list_menus', {}))) as { name: string; locale: string | null }[]
+    expect(listed.find(m => m.name === 'Side es')!.locale).toBe('es')
+
+    // Moving the Spanish menu to the site language takes the place from the other one.
+    expect(text(await call('update_menu', { id: es!.id, locale: null }))).toContain('Success')
+    const after = await db.query.menus.findFirst({ where: eq(menus.id, site!.id) })
+    expect(after!.location).toBeNull()
+    expect(text(await call('create_menu', { name: 'Bad', locale: 'not a language' }))).toMatch(/Not a language code/)
+  })
+
   it('moves and deletes a menu, purging both locations; authors may not', async () => {
     const db = getCurrentTestDb()
     const id = ulid()
