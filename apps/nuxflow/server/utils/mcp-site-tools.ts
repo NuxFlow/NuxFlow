@@ -16,6 +16,7 @@ import { publicSubmissionData } from './form-files'
 import { fetchBytesCapped } from './bounded-fetch'
 import { errorMessage } from './errors'
 import { base64ToBytes } from '../../shared/lib/base64'
+import { isValidLocale } from '../../shared/lib/site-locale'
 import { planIncludes } from './hosting-plans'
 import { apiKeyRoleAtLeast, toolJsonResult, parseToolArgs, toolRoleError, textResult, type McpToolContext, type McpToolDefinition, type McpToolResult } from './mcp-common'
 
@@ -89,9 +90,13 @@ const mcpMenuLink = z.object({
 
 const mcpMenuItems = z.array(mcpMenuLink.and(z.object({ children: z.array(mcpMenuLink).max(50).optional() }))).max(50)
 
+// The language a menu is for (null = the site's own, also shown for languages without one).
+const menuLocale = z.string().max(20).refine(v => isValidLocale(v), 'Not a language code').nullish()
+
 const createMenuArgs = z.object({
   name: z.string().trim().min(1).max(100),
   location: z.enum(MENU_LOCATIONS).nullish(),
+  locale: menuLocale,
   items: mcpMenuItems.optional(),
 })
 
@@ -99,6 +104,7 @@ const updateMenuArgs = z.object({
   id: z.string().min(1),
   name: z.string().trim().min(1).max(100).optional(),
   location: z.enum(MENU_LOCATIONS).nullish(),
+  locale: menuLocale,
   items: mcpMenuItems.optional(),
 })
 
@@ -115,6 +121,11 @@ const MENU_LINK_SCHEMA = {
     button: { type: 'boolean', description: 'Top level only, no children: show it as a button in the header (e.g. "Book now")' },
   },
   required: ['label'],
+}
+
+const MENU_LOCALE_SCHEMA = {
+  type: ['string', 'null'],
+  description: 'The language this menu is for, as a code like "es". null (the default) = the main site language, also shown on pages in a language without a menu of its own. One menu per location per language.',
 }
 
 const MENU_ITEMS_SCHEMA = {
@@ -200,7 +211,7 @@ export const MCP_SITE_TOOLS: Record<string, McpToolDefinition> = {
     },
   },
   list_menus: {
-    description: 'List the site\'s menus with their links. location says where a menu shows: header, footer or sidebar (none = not shown yet).',
+    description: 'List the site\'s menus with their links. location says where a menu shows: header, footer or sidebar (none = not shown yet); locale is the language it is for (null = the main site language). Each location has one menu per language.',
     scope: 'read:content',
     inputSchema: { type: 'object', properties: {} },
   },
@@ -212,6 +223,7 @@ export const MCP_SITE_TOOLS: Record<string, McpToolDefinition> = {
       properties: {
         name: { type: 'string' },
         location: { type: ['string', 'null'], enum: [...MENU_LOCATIONS, null] },
+        locale: MENU_LOCALE_SCHEMA,
         items: MENU_ITEMS_SCHEMA,
       },
       required: ['name'],
@@ -226,6 +238,7 @@ export const MCP_SITE_TOOLS: Record<string, McpToolDefinition> = {
         id: { type: 'string' },
         name: { type: 'string' },
         location: { type: ['string', 'null'], enum: [...MENU_LOCATIONS, null], description: 'null takes it off the site without deleting it' },
+        locale: MENU_LOCALE_SCHEMA,
         items: MENU_ITEMS_SCHEMA,
       },
       required: ['id'],
@@ -479,7 +492,7 @@ async function listMenus(_args: unknown, ctx: McpToolContext): Promise<McpToolRe
   const rows = await ctx.db.query.menus.findMany({
     where: eq(menus.siteId, ctx.siteId),
     orderBy: [asc(menus.name)],
-    columns: { id: true, name: true, location: true, items: true, updatedAt: true },
+    columns: { id: true, name: true, location: true, locale: true, items: true, updatedAt: true },
   })
   return toolJsonResult(rows.map(r => ({ ...r, items: describeMenuItems(r.items) })))
 }
@@ -494,8 +507,9 @@ async function createMenu(args: unknown, ctx: McpToolContext): Promise<McpToolRe
 
   const id = ulid()
   const location = p.data.location ?? null
-  await batchWithAudit(ctx.db, [...(location ? [freeMenuLocation(ctx.db, ctx.siteId, location, id)] : []), ctx.db.insert(menus).values({ id, siteId: ctx.siteId, name: p.data.name, location, items: converted.items })],
-    buildAuditLogInsert(ctx.event, ctx.apiKeyUserId, { action: 'create', resource: 'menu', resourceId: id, after: { name: p.data.name, location, items: converted.items } }))
+  const locale = p.data.locale ?? null
+  await batchWithAudit(ctx.db, [...(location ? [freeMenuLocation(ctx.db, ctx.siteId, location, id, locale)] : []), ctx.db.insert(menus).values({ id, siteId: ctx.siteId, name: p.data.name, location, locale, items: converted.items })],
+    buildAuditLogInsert(ctx.event, ctx.apiKeyUserId, { action: 'create', resource: 'menu', resourceId: id, after: { name: p.data.name, location, locale, items: converted.items } }))
   await purgeMenuLocations(ctx.event, ctx.siteId, [location])
   return textResult(`Success: Menu created with ID: ${id}`)
 }
@@ -511,15 +525,19 @@ async function updateMenu(args: unknown, ctx: McpToolContext): Promise<McpToolRe
   const changes: Partial<typeof menus.$inferInsert> = {}
   if (p.data.name !== undefined) changes.name = p.data.name
   if (p.data.location !== undefined) changes.location = p.data.location
+  if (p.data.locale !== undefined) changes.locale = p.data.locale
   if (p.data.items !== undefined) {
     const converted = await toStoredMenuItems(ctx, p.data.items)
     if ('error' in converted) return textResult(`Error: ${converted.error}`)
     changes.items = converted.items
   }
-  if (!Object.keys(changes).length) return textResult('Error: Nothing to change — give name, location or items.')
+  if (!Object.keys(changes).length) return textResult('Error: Nothing to change — give name, location, locale or items.')
 
   const update = ctx.db.update(menus).set({ ...changes, updatedAt: sql`(datetime('now'))` }).where(scopedById(menus.id, existing.id, menus.siteId, ctx.siteId))
-  const freeLocation = typeof changes.location === 'string' && changes.location ? [freeMenuLocation(ctx.db, ctx.siteId, changes.location, existing.id, existing.locale)] : []
+  // Taking a place, or moving to another language, frees it from that language's other menu.
+  const nextLocation = changes.location === undefined ? existing.location : changes.location
+  const nextLocale = changes.locale === undefined ? existing.locale : changes.locale
+  const freeLocation = nextLocation && (changes.location !== undefined || changes.locale !== undefined) ? [freeMenuLocation(ctx.db, ctx.siteId, nextLocation, existing.id, nextLocale)] : []
   await batchWithAudit(ctx.db, [...freeLocation, update], buildAuditLogInsert(ctx.event, ctx.apiKeyUserId, { action: 'update', resource: 'menu', resourceId: existing.id, before: existing, after: changes }))
   await purgeMenuLocations(ctx.event, ctx.siteId, [existing.location, changes.location === undefined ? existing.location : changes.location])
   return textResult(`Success: Menu ${existing.id} updated.`)
