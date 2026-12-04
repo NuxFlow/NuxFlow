@@ -183,14 +183,14 @@ async function move(term: AdminTerm, direction: -1 | 1) {
   if (index < 0 || swapWith < 0 || swapWith >= siblings.length) return
   const ordered = [...siblings]
   ;[ordered[index], ordered[swapWith]] = [ordered[swapWith]!, ordered[index]!]
+  const url: string = `/api/v1/taxonomies/${tax.id}/terms`
   await run(async () => {
-    // Renumber the whole sibling group — equal sortOrders (e.g. all 0 from an import)
-    // otherwise can't be swapped.
-    await Promise.all(ordered.map((t, i) => {
-      if (t.sortOrder === i) return Promise.resolve()
-      const url: string = `/api/v1/taxonomies/${tax.id}/terms/${t.id}`
-      return $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { sortOrder: i } })
-    }))
+    // Saves the whole sibling group's order in one request — equal sortOrders (e.g. all 0
+    // from an import) otherwise can't be swapped, and one request per term meant thousands.
+    await $fetch<{ updated: number }>(url, {
+      method: 'POST',
+      body: { action: 'reorder', parentId: term.parentId ?? null, termIds: ordered.map(t => t.id) },
+    })
     await loadTerms()
   }, { errorTitle: "Couldn't reorder", key: 'reorder' })
 }

@@ -5,14 +5,15 @@ import { requireRole } from '../../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../../utils/audit'
 import { getTaxonomyByIdOrThrow } from '../../../../utils/resource-queries'
 import { created } from '../../../../utils/response'
-import { TAXONOMY_SLUG_RE, assertValidTermParent, slugify, termArchivePath } from '../../../../utils/taxonomy'
+import { TAXONOMY_SLUG_RE, assertValidTermParent, purgeTaxonomyCache, slugify, termArchivePath } from '../../../../utils/taxonomy'
 import { saveRedirects } from '../../../../utils/redirects'
 import { taxonomyTerms } from '@nuxflow/db/schema'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { chunk } from '#shared/lib/array'
 import { ulid } from 'ulid'
 import { requireSiteId } from '../../../../utils/site-context'
 
-const bodySchema = z.object({
+const createSchema = z.object({
   name: z.string().trim().min(1).max(200),
   // Derived from the name when omitted.
   slug: z.string().trim().max(200).optional(),
@@ -24,6 +25,19 @@ const bodySchema = z.object({
   ogImage: z.string().max(2048).nullish(),
 })
 
+// Saves the manual order of one group of sibling terms in one request. (An action on
+// this route rather than a new route file: one more typed route address trips TS2589.)
+const reorderSchema = z.object({
+  action: z.literal('reorder'),
+  parentId: z.string().nullable(),
+  termIds: z.array(z.string()).min(1).max(20000),
+})
+
+const bodySchema = z.union([reorderSchema, createSchema])
+
+// 3 bound values per row + the taxonomy id stays under D1's 100-parameter cap.
+const REORDER_ROWS_PER_STATEMENT = 30
+
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'editor')
   const db = useDb(event)
@@ -32,6 +46,36 @@ export default defineEventHandler(async (event) => {
   const body = await parseBody(event, bodySchema)
 
   const taxonomy = await getTaxonomyByIdOrThrow(db, siteId, taxonomyId)
+
+  if ('action' in body) {
+    const siblings = await db.select({ id: taxonomyTerms.id, sortOrder: taxonomyTerms.sortOrder })
+      .from(taxonomyTerms)
+      .where(and(
+        eq(taxonomyTerms.taxonomyId, taxonomyId),
+        body.parentId ? eq(taxonomyTerms.parentId, body.parentId) : isNull(taxonomyTerms.parentId),
+      ))
+    // The whole group, each once: a partial or stale list would leave two terms on one number.
+    const known = new Map(siblings.map(t => [t.id, t.sortOrder]))
+    if (new Set(body.termIds).size !== body.termIds.length || body.termIds.length !== known.size || body.termIds.some(id => !known.has(id))) {
+      conflict('The list of terms has changed — reload the page and try again')
+    }
+    const changed = body.termIds.map((id, order) => ({ id, order })).filter(t => known.get(t.id) !== t.order)
+    if (changed.length === 0) return { updated: 0 }
+
+    const writes = chunk(changed, REORDER_ROWS_PER_STATEMENT).map(rows => db.update(taxonomyTerms)
+      .set({ sortOrder: sql`CASE ${taxonomyTerms.id} ${sql.join(rows.map(r => sql`WHEN ${r.id} THEN ${r.order}`), sql` `)} END` })
+      .where(and(eq(taxonomyTerms.taxonomyId, taxonomyId), inArray(taxonomyTerms.id, rows.map(r => r.id)))))
+    const auditInsert = buildAuditLogInsert(event, userId, {
+      action: 'reorder',
+      resource: 'taxonomy',
+      resourceId: taxonomyId,
+      after: { parentId: body.parentId, termIds: body.termIds },
+    })
+    await batchWithAudit(db, writes, auditInsert)
+    // Order shows on the taxonomy's overview page and in its listings.
+    await purgeTaxonomyCache(event, db, { taxonomySlugs: [taxonomy.slug] })
+    return { updated: changed.length }
+  }
 
   const slug = body.slug || slugify(body.name)
   if (!slug) validationError('Enter a slug — the name has no letters or digits to build one from')

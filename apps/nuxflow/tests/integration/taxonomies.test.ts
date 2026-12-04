@@ -269,6 +269,45 @@ describe('taxonomy terms', () => {
     expect(rule?.to).toBe(`/${taxSlug}/guides`)
   })
 
+  it('saves a sibling group order in one request, touching only rows that moved', async () => {
+    const taxId = await seedTaxonomy({ isHierarchical: true })
+    const parent = await seedTerm(taxId, { name: 'Parent', sortOrder: 0 })
+    // 70 top-level terms all on 0 (as an import leaves them) — more than one statement's worth.
+    const ids = [parent]
+    for (let i = 0; i < 70; i++) ids.push(await seedTerm(taxId, { name: `T${i}`, sortOrder: 0 }))
+    const child = await seedTerm(taxId, { name: 'Child', parentId: parent, sortOrder: 5 })
+
+    const order = [...ids].reverse()
+    const res = await (termCreateHandler as Handler)(
+      editorEvent({ params: { id: taxId }, body: { action: 'reorder', parentId: null, termIds: order } }),
+    ) as { updated: number }
+    expect(res.updated).toBe(70) // the term that stayed on 0 isn't rewritten
+
+    const db = getCurrentTestDb()
+    const rows = await db.select().from(taxonomyTerms).where(eq(taxonomyTerms.taxonomyId, taxId))
+    const byId = new Map(rows.map(r => [r.id, r.sortOrder]))
+    order.forEach((id, i) => expect(byId.get(id)).toBe(i))
+    expect(byId.get(child)).toBe(5)
+
+    const audits = await db.select().from(auditLogs).where(and(eq(auditLogs.resourceId, taxId), eq(auditLogs.action, 'reorder')))
+    expect(audits).toHaveLength(1)
+  })
+
+  it('refuses a reorder whose list is not exactly the sibling group', async () => {
+    const taxId = await seedTaxonomy()
+    const a = await seedTerm(taxId, { name: 'A' })
+    const b = await seedTerm(taxId, { name: 'B' })
+    const foreign = await seedTerm(await seedTaxonomy(), { name: 'Elsewhere' })
+    for (const termIds of [[a], [a, a, b], [a, b, foreign]]) {
+      await expect((termCreateHandler as Handler)(
+        editorEvent({ params: { id: taxId }, body: { action: 'reorder', parentId: null, termIds } }),
+      )).rejects.toMatchObject({ statusCode: 409 })
+    }
+    await expect((termCreateHandler as Handler)(
+      authorEvent({ params: { id: taxId }, body: { action: 'reorder', parentId: null, termIds: [b, a] } }),
+    )).rejects.toMatchObject({ statusCode: 403 })
+  })
+
   it('throws 404 when the term does not belong to the given taxonomy', async () => {
     const taxA = await seedTaxonomy()
     const taxB = await seedTaxonomy()
