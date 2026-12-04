@@ -41,4 +41,6 @@ export interface ContentListResponse {
   limit: number
   /** Left out for a delta sync (`updatedAfter`), which returns every changed item at once. */
   total?: number
+  /** Everyone who wrote an item of this type, for the team list's Author filter (first page only). */
+  authors?: Array<{ id: string; name: string }>
 }
