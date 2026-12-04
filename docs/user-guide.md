@@ -99,6 +99,8 @@ To let visitors narrow the list, tick **Use as a filter on listings** on the fie
 - tick boxes for several-choice fields, where only items with every ticked option are shown ("Parking" and "EV charger"),
 - **Sort by** each number field, low to high or high to low.
 
+**The page's address.** Under the **Slug** box, the editor shows the page's full web address, with a button to copy it. A translation's address is the language plus the original's slug (`/es/about`), whatever its own slug. If you change a live page's slug, the editor reminds you that the old address will keep working: visitors are sent to the new one.
+
 ### The editors
 A post or page is written in one of two editors:
 - **The writing editor** (posts, and pages in Text mode): paragraphs, headings (three sizes; the title is already the page's main heading, so typing `# ` gives the largest one in the text), bold, italic, underline, strikethrough, highlight, inline code, links, bullet, numbered and task lists, quotes, code blocks, dividers, tables, images, videos, audio and embeds (a map or other iframe).
@@ -113,6 +115,8 @@ The Canvas editor shows your page the way visitors see it: your theme, colours, 
 Click a block to edit it. To add one, use **Add block** in the editor's toolbar (or the **+** between two blocks). The block picker has a search box (it searches block names and descriptions; press Enter to add the first match) and buttons to show one category at a time.
 
 **Tip**: You can drag blocks by their handle to reorder them. On a touch screen, use the up and down arrows on the block instead.
+
+**Unsaved changes are kept in your browser.** Autosave runs 10 seconds after you stop typing, and a new page isn't saved until you press Save. So that a crash, a closed laptop or a lost connection doesn't lose your work, the editor also keeps unsaved changes in this browser. When you open the page again, it offers **Restore them** or **Throw them away**. Saving clears the copy. A page password is never kept this way.
 
 ### Workflow States & Revision History
 Content follows a simple workflow:

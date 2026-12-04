@@ -6,6 +6,7 @@ import type { CustomFieldValues } from '#shared/lib/custom-fields'
 import { eventDay, floatingDate, todayIn, utcToZoned, zonedToUtc, type EventRecurrence } from '@nuxflow/canvas/events'
 import { renderTipTap } from '#shared/lib/render-tiptap'
 import { contentSlugShapeProblem, normalizeContentSlug, slugify } from '#shared/lib/slug'
+import { backupDiffers, clearEditorBackup, editorBackupKey, readEditorBackup, writeEditorBackup, type EditorBackup } from '~/utils/editor-backup'
 import { ulid } from 'ulid'
 import { getBlockDefinition } from '@nuxflow/canvas'
 import { prePublishProblems } from '~/utils/prepublish-check'
@@ -151,6 +152,36 @@ const typeSingular = computed(() => {
 // Podcast episodes (Settings → Podcast): items of the podcast's content type get an audio panel.
 const { data: publicSite } = usePublicSite({ server: false })
 const isEpisodeType = computed(() => Boolean(publicSite.value?.podcast) && publicSite.value?.podcast?.contentType === activeTypeSlug.value)
+
+const addressReady = ref(false)
+onMounted(() => { addressReady.value = true })
+// The page's full web address under the Slug box (audit F3). A translation lives at
+// /{language}/{original's slug}, whatever its own slug, so the server's path is used for it.
+const fullAddress = computed(() => {
+  const slug = normalizeContentSlug(form.slug) || form.slug
+  if (!slug && !item.value?.sourceItemId) return ''
+  const path = item.value?.sourceItemId
+    ? (item.value.publicPath ?? '')
+    : (slug === 'home' ? '/' : `/${slug}`)
+  if (!path) return ''
+  // Only after mount: the site's details load in the browser, so the server has neither.
+  if (!addressReady.value) return ''
+  const base = (publicSite.value?.canonicalBase || window.location.origin).replace(/\/$/, '')
+  return `${base}${path}`
+})
+// Renaming a live page's address: the old one sends visitors on (redirectMovedPaths).
+const addressWillRedirect = computed(() => savedStatus.value === 'published' && Boolean(item.value?.slug) && !item.value?.sourceItemId
+  && (normalizeContentSlug(form.slug) || form.slug) !== item.value?.slug)
+const toast = useToast()
+async function copyAddress() {
+  try {
+    await navigator.clipboard.writeText(fullAddress.value)
+    toast.add({ title: 'Address copied', color: 'success' })
+  }
+  catch {
+    toast.add({ title: "Couldn't copy the address", color: 'error' })
+  }
+}
 
 // Client proofing: a saved page with a gallery that lets clients pick favourites shows their picks.
 const hasAppointmentBlock = computed(() => !isNew.value && JSON.stringify(form.content ?? '').includes('canvas-appointment'))
@@ -470,6 +501,52 @@ watch(form, () => {
 })
 
 useUnsavedChangesGuard(() => dirty.value)
+
+// ── Unsaved work kept in this browser (editor-backup.ts, audit F2) ───────────
+// Written a second after each edit while there are unsaved changes, cleared by a save.
+const backupKey = computed(() => import.meta.client ? editorBackupKey(window.location.host, id.value, activeTypeSlug.value) : '')
+// A copy found on opening, offered back until restored or thrown away.
+const offeredBackup = ref<EditorBackup | null>(null)
+let backupTimer: ReturnType<typeof setTimeout> | undefined
+function writeBackupNow() {
+  clearTimeout(backupTimer)
+  if (!backupKey.value || !dirty.value || !canEdit.value) return
+  writeEditorBackup(localStorage, backupKey.value, form as unknown as Record<string, unknown>, isNew.value ? null : itemVersion.value)
+}
+function forgetBackup() {
+  clearTimeout(backupTimer)
+  if (backupKey.value) clearEditorBackup(localStorage, backupKey.value)
+}
+watch(form, () => {
+  if (!dirty.value || offeredBackup.value) return // never overwrite a copy not yet looked at
+  clearTimeout(backupTimer)
+  backupTimer = setTimeout(writeBackupNow, 1000)
+})
+// The copy is shown once the item has loaded, and only if it holds something the page doesn't.
+const showBackupOffer = computed(() => Boolean(offeredBackup.value) && (isNew.value || Boolean(item.value))
+  && backupDiffers(offeredBackup.value!, form as unknown as Record<string, unknown>))
+const backupSavedSince = computed(() => Boolean(offeredBackup.value?.baseVersion) && itemVersion.value !== null
+  && offeredBackup.value!.baseVersion !== itemVersion.value)
+function restoreBackup() {
+  const copy = offeredBackup.value
+  if (!copy) return
+  offeredBackup.value = null
+  Object.assign(form, copy.form)
+}
+function throwAwayBackup() {
+  offeredBackup.value = null
+  forgetBackup()
+}
+// Leaving or hiding the tab writes at once (the second's wait could lose the last words).
+function onPageHide() { writeBackupNow() }
+onMounted(() => {
+  offeredBackup.value = readEditorBackup(localStorage, backupKey.value)
+  window.addEventListener('pagehide', onPageHide)
+})
+onBeforeUnmount(() => {
+  writeBackupNow()
+  window.removeEventListener('pagehide', onPageHide)
+})
 // Ctrl/Cmd+S saves (keys pressed inside the Canvas frame arrive as the editor's `save` event).
 function onSaveShortcut(e: KeyboardEvent) {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -616,6 +693,7 @@ async function saveNow(overrideStatus?: string, opts?: SaveOptions) {
         body: { ...body, typeSlug: (route.query.type as string) || 'page' },
       })
       dirty.value = false
+      forgetBackup()
       if (!sentAiAssist) editorAiChanges.value.splice(0, sentAiChanges)
       await navigateTo(`/admin/content/${result.id}`, { replace: true })
     } else {
@@ -659,6 +737,7 @@ async function saveNow(overrideStatus?: string, opts?: SaveOptions) {
       // Clean only if nothing was typed while the save ran and no status change is waiting
       // (otherwise leaving the page now would lose it without a warning).
       dirty.value = editCount !== editsAtStart || statusPending.value
+      if (!dirty.value) forgetBackup()
     }
   } catch (e: unknown) {
     const conflictData = (e as { data?: { data?: { code?: string; currentVersion?: number } } }).data?.data
@@ -748,6 +827,7 @@ async function discardWorkingCopy() {
     formSeeded = false
     await refresh()
     dirty.value = false
+    forgetBackup()
     saveError.value = ''
     versionConflict.value = false
   }, { successTitle: 'Changes discarded', errorTitle: "Couldn't discard the changes", key: 'discard' })
@@ -845,6 +925,19 @@ onUnmounted(() => {
       icon="i-lucide-lock"
       title="Read-only"
       :description="siteRole.can('author') ? 'Authors can only edit their own drafts and items in review. Ask an editor to make changes to this item.' : 'You have view-only access on this site.'"
+    />
+    <UAlert
+      v-if="showBackupOffer && canEdit"
+      color="warning"
+      variant="subtle"
+      icon="i-lucide-history"
+      title="Unsaved changes found"
+      :description="`This browser kept changes from ${formatLocalDateTime(new Date(offeredBackup!.savedAt).toISOString())} that weren't saved.${backupSavedSince ? ' The page has been saved since then, so restoring replaces those newer changes in this form.' : ''}`"
+      :actions="[
+        { label: 'Restore them', color: 'warning', variant: 'solid', onClick: restoreBackup },
+        { label: 'Throw them away', color: 'neutral', variant: 'outline', onClick: throwAwayBackup },
+      ]"
+      data-testid="backup-offer"
     />
     <!-- Top bar -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -980,6 +1073,14 @@ onUnmounted(() => {
         <UFormField label="Slug" :error="slugProblem ?? undefined">
           <!-- Tidied when you leave the field (spaces → dashes, lowercase), the rule the server applies. -->
           <UInput v-model="form.slug" size="sm" class="font-mono" :disabled="!canEdit" @update:model-value="onSlugInput(String($event ?? ''))" @blur="form.slug = normalizeContentSlug(form.slug) || form.slug" />
+          <div v-if="fullAddress" class="mt-1 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+            <span class="truncate font-mono" data-testid="full-address">{{ fullAddress }}</span>
+            <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-copy" aria-label="Copy address" @click="copyAddress" />
+          </div>
+          <p v-if="item?.sourceItemId" class="mt-1 text-xs text-gray-500 dark:text-gray-400">A translation's address follows the original's.</p>
+          <p v-else-if="addressWillRedirect" class="mt-1 text-xs text-amber-700 dark:text-amber-400" data-testid="address-redirect-note">
+            Once this is live, the old address will send visitors here automatically.
+          </p>
         </UFormField>
 
         <!-- overflow-clip, not hidden: hidden would stop the Canvas toolbar and settings panel sticking. -->
