@@ -120,6 +120,8 @@ Content follows a simple workflow:
 4.  **Published**: Live on your website.
 5.  **Archived**: Hidden from the site but preserved in the database.
 
+**Previewing a draft.** Until it's published, **Preview** opens the saved version in a new tab, and **Preview link** copies a link you can send to someone without an account. A draft has one link: pressing Preview or Preview link again keeps the same one and gives it another 48 hours, so a link you've already sent keeps working. It stops working once the page is published, or when you change its password or who can see it.
+
 In the editor sidebar you can also change an item's **Author** and **Publish date**, save named **Revision milestones**, compare revisions with a side-by-side **Diff preview**, and restore any earlier snapshot. From **Admin → Content**, use **Export** to download content as Markdown or JSON, or apply **Bulk tag** actions to selected items.
 
 ---
