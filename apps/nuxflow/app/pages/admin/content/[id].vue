@@ -150,6 +150,36 @@ const typeSingular = computed(() => {
 const { data: publicSite } = usePublicSite({ server: false })
 const isEpisodeType = computed(() => Boolean(publicSite.value?.podcast) && publicSite.value?.podcast?.contentType === activeTypeSlug.value)
 
+const addressReady = ref(false)
+onMounted(() => { addressReady.value = true })
+// The page's full web address under the Slug box (audit F3). A translation lives at
+// /{language}/{original's slug}, whatever its own slug, so the server's path is used for it.
+const fullAddress = computed(() => {
+  const slug = normalizeContentSlug(form.slug) || form.slug
+  if (!slug && !item.value?.sourceItemId) return ''
+  const path = item.value?.sourceItemId
+    ? (item.value.publicPath ?? '')
+    : (slug === 'home' ? '/' : `/${slug}`)
+  if (!path) return ''
+  // Only after mount: the site's details load in the browser, so the server has neither.
+  if (!addressReady.value) return ''
+  const base = (publicSite.value?.canonicalBase || window.location.origin).replace(/\/$/, '')
+  return `${base}${path}`
+})
+// Renaming a live page's address: the old one sends visitors on (redirectMovedPaths).
+const addressWillRedirect = computed(() => savedStatus.value === 'published' && Boolean(item.value?.slug) && !item.value?.sourceItemId
+  && (normalizeContentSlug(form.slug) || form.slug) !== item.value?.slug)
+const toast = useToast()
+async function copyAddress() {
+  try {
+    await navigator.clipboard.writeText(fullAddress.value)
+    toast.add({ title: 'Address copied', color: 'success' })
+  }
+  catch {
+    toast.add({ title: "Couldn't copy the address", color: 'error' })
+  }
+}
+
 // Client proofing: a saved page with a gallery that lets clients pick favourites shows their picks.
 const hasAppointmentBlock = computed(() => !isNew.value && JSON.stringify(form.content ?? '').includes('canvas-appointment'))
 const hasAvailabilityBlock = computed(() => !isNew.value && JSON.stringify(form.content ?? '').includes('canvas-availability'))
@@ -953,6 +983,14 @@ onUnmounted(() => {
         <UFormField label="Slug" :error="slugProblem ?? undefined">
           <!-- Tidied when you leave the field (spaces → dashes, lowercase), the rule the server applies. -->
           <UInput v-model="form.slug" size="sm" class="font-mono" :disabled="!canEdit" @update:model-value="onSlugInput(String($event ?? ''))" @blur="form.slug = normalizeContentSlug(form.slug) || form.slug" />
+          <div v-if="fullAddress" class="mt-1 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
+            <span class="truncate font-mono" data-testid="full-address">{{ fullAddress }}</span>
+            <UButton size="xs" variant="ghost" color="neutral" icon="i-lucide-copy" aria-label="Copy address" @click="copyAddress" />
+          </div>
+          <p v-if="item?.sourceItemId" class="mt-1 text-xs text-gray-500 dark:text-gray-400">A translation's address follows the original's.</p>
+          <p v-else-if="addressWillRedirect" class="mt-1 text-xs text-amber-700 dark:text-amber-400" data-testid="address-redirect-note">
+            Once this is live, the old address will send visitors here automatically.
+          </p>
         </UFormField>
 
         <!-- overflow-clip, not hidden: hidden would stop the Canvas toolbar and settings panel sticking. -->
