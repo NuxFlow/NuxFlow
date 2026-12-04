@@ -47,6 +47,12 @@ async function refreshAll() {
 const search = ref('')
 watch(activeId, () => { search.value = '' })
 
+// A tag list can run to thousands; drawing every row at once froze the page for seconds
+// (90 s on a phone at 3,000 tags). Show a page at a time — the filter reaches the rest.
+const TERMS_PAGE = 200
+const shownCount = ref(TERMS_PAGE)
+watch([activeId, search], () => { shownCount.value = TERMS_PAGE })
+
 const treeTerms = computed(() => flattenTermTree(terms.value))
 const visibleTerms = computed(() => {
   const q = search.value.trim().toLowerCase()
@@ -56,7 +62,10 @@ const visibleTerms = computed(() => {
     .filter(t => t.name.toLowerCase().includes(q) || t.slug.includes(q))
     .map(t => ({ ...t, depth: 0 }))
 })
-const parentName = (t: AdminTerm) => terms.value.find(p => p.id === t.parentId)?.name
+const shownTerms = computed(() => visibleTerms.value.slice(0, shownCount.value))
+const hiddenTermCount = computed(() => Math.max(0, visibleTerms.value.length - shownCount.value))
+const termNames = computed(() => new Map(terms.value.map(t => [t.id, t.name])))
+const parentName = (t: AdminTerm) => (t.parentId ? termNames.value.get(t.parentId) : undefined)
 
 // Admin content list filtered to a term — for the first content type the taxonomy
 // applies to (the list is per type), or posts when it applies to everything.
@@ -144,8 +153,25 @@ async function deleteTerm() {
 
 // ── Manual ordering (among siblings) ──────────────────────────────────────────
 const reordering = computed(() => isRunning('reorder'))
+// Siblings in tree order, grouped once per load — looking them up per row (twice, for
+// each arrow) scanned every term for every row.
+const siblingGroups = computed(() => {
+  const groups = new Map<string, AdminTerm[]>()
+  for (const t of treeTerms.value) {
+    const key = t.parentId ?? ''
+    const group = groups.get(key)
+    if (group) group.push(t)
+    else groups.set(key, [t])
+  }
+  return groups
+})
+const siblingIndex = computed(() => {
+  const index = new Map<string, number>()
+  for (const group of siblingGroups.value.values()) group.forEach((t, i) => index.set(t.id, i))
+  return index
+})
 function siblingsOf(term: AdminTerm) {
-  return treeTerms.value.filter(t => (t.parentId ?? null) === (term.parentId ?? null))
+  return siblingGroups.value.get(term.parentId ?? '') ?? []
 }
 
 async function move(term: AdminTerm, direction: -1 | 1) {
@@ -170,9 +196,19 @@ async function move(term: AdminTerm, direction: -1 | 1) {
 }
 
 function canMove(term: AdminTerm, direction: -1 | 1) {
-  const siblings = siblingsOf(term)
-  const index = siblings.findIndex(s => s.id === term.id)
-  return index + direction >= 0 && index + direction < siblings.length
+  const index = siblingIndex.value.get(term.id)
+  if (index === undefined) return false
+  return index + direction >= 0 && index + direction < siblingsOf(term).length
+}
+
+// The less used row actions share one menu, so a long list draws fewer buttons.
+function moreTermActions(term: AdminTerm) {
+  const tax = activeTaxonomy.value
+  const actions = []
+  if (tax?.isHierarchical) actions.push({ label: 'Add a sub-term', icon: 'i-lucide-list-plus', onSelect: () => openTermModal(null, term.id) })
+  if (terms.value.length >= 2) actions.push({ label: 'Merge into another term', icon: 'i-lucide-git-merge', onSelect: () => openMerge(term) })
+  if (tax) actions.push({ label: 'View archive', icon: 'i-lucide-external-link', to: `/${tax.slug}/${term.slug}`, target: '_blank' })
+  return [actions]
 }
 
 // ── Bulk delete & merge terms ─────────────────────────────────────────────────
@@ -346,7 +382,7 @@ async function mergeTerms() {
 
             <ul class="divide-y divide-gray-100 dark:divide-gray-800">
               <li
-                v-for="term in visibleTerms"
+                v-for="term in shownTerms"
                 :key="term.id"
                 class="flex items-center justify-between gap-2 py-2 pr-1 group"
                 :style="{ paddingLeft: `${term.depth * 1.25 + 0.25}rem` }"
@@ -381,39 +417,20 @@ async function mergeTerms() {
                     <UButton icon="i-lucide-arrow-up" size="xs" variant="ghost" color="neutral" :disabled="reordering || !canMove(term, -1)" aria-label="Move up" @click="move(term, -1)" />
                     <UButton icon="i-lucide-arrow-down" size="xs" variant="ghost" color="neutral" :disabled="reordering || !canMove(term, 1)" aria-label="Move down" @click="move(term, 1)" />
                   </template>
-                  <UButton
-                    v-if="activeTaxonomy.isHierarchical"
-                    icon="i-lucide-list-plus"
-                    size="xs"
-                    variant="ghost"
-                    color="neutral"
-                    :aria-label="`Add a sub-term under ${term.name}`"
-                    @click="openTermModal(null, term.id)"
-                  />
-                  <UButton
-                    v-if="terms.length >= 2"
-                    icon="i-lucide-git-merge"
-                    size="xs"
-                    variant="ghost"
-                    color="neutral"
-                    title="Merge into another term"
-                    :aria-label="`Merge ${term.name}`"
-                    @click="openMerge(term)"
-                  />
-                  <UButton
-                    :to="`/${activeTaxonomy.slug}/${term.slug}`"
-                    target="_blank"
-                    icon="i-lucide-external-link"
-                    size="xs"
-                    variant="ghost"
-                    color="neutral"
-                    aria-label="View archive"
-                  />
                   <UButton icon="i-lucide-pencil" size="xs" variant="ghost" color="neutral" :aria-label="`Edit ${term.name}`" @click="openTermModal(term)" />
                   <UButton icon="i-lucide-trash-2" size="xs" variant="ghost" color="error" :aria-label="`Delete ${term.name}`" @click="deleteTermTarget = term" />
+                  <UDropdownMenu :items="moreTermActions(term)">
+                    <UButton icon="i-lucide-ellipsis" size="xs" variant="ghost" color="neutral" :aria-label="`More actions for ${term.name}`" />
+                  </UDropdownMenu>
                 </div>
               </li>
             </ul>
+            <div v-if="hiddenTermCount > 0" class="flex items-center justify-between gap-2 px-1 pt-1 text-xs text-gray-400">
+              <span>Showing {{ shownTerms.length }} of {{ visibleTerms.length }} — use the filter to find one.</span>
+              <UButton size="xs" variant="soft" color="neutral" @click="shownCount += TERMS_PAGE">
+                Show {{ Math.min(TERMS_PAGE, hiddenTermCount) }} more
+              </UButton>
+            </div>
           </div>
           <p v-if="!loadingTerms && visibleTerms.length === 0" class="text-sm text-gray-400 py-2">
             {{ search ? 'No matching terms.' : 'No terms yet.' }}
