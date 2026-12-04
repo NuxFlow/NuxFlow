@@ -11,6 +11,7 @@ import { and, eq, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { buildAuditLogInsert } from '../../../utils/audit'
 import { getContentItemOrThrow, uniqueContentSlug } from '../../../utils/content-queries'
+import { assertNotTrashed } from '../../../utils/content-trash'
 import { contentSlugProblem } from '../../../utils/taxonomy'
 import { applyCanvasTranslations, collectCanvasStrings } from '@nuxflow/canvas/ai'
 import type { CanvasBlockData } from '@nuxflow/canvas'
@@ -116,6 +117,8 @@ export default defineEventHandler(async (event) => {
   const source = picked.sourceItemId
     ? await getContentItemOrThrow(db, siteId, picked.sourceItemId, 'The original of this translation no longer exists')
     : picked
+  assertNotTrashed(picked)
+  assertNotTrashed(source)
   if (source.locale && source.locale === targetLocale) {
     validationError('The original page is already in that language')
   }

@@ -130,7 +130,7 @@ export interface MenuPageInfo {
   /** Its public address now (follows renames). */
   path: string
   title: string
-  status: 'draft' | 'review' | 'published' | 'scheduled' | 'archived'
+  status: 'draft' | 'review' | 'published' | 'scheduled' | 'archived' | 'trashed'
   visibility: 'public' | 'private' | 'members' | 'password'
 }
 

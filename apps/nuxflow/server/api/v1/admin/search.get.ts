@@ -1,6 +1,6 @@
 import { defineEventHandler } from 'h3'
 import { z } from 'zod'
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, ne } from 'drizzle-orm'
 import {
   contentItems,
   contentTypes,
@@ -68,6 +68,7 @@ export default defineEventHandler(async (event): Promise<AdminSearchResponse> =>
       .innerJoin(contentTypes, eq(contentTypes.id, contentItems.typeId))
       .where(and(
         eq(contentItems.siteId, siteId),
+        ne(contentItems.status, 'trashed'),
         containsText([contentItems.title, contentItems.slug], q),
       ))
       .orderBy(desc(contentItems.updatedAt))

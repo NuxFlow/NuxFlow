@@ -3,6 +3,7 @@ import { SITE_LANGUAGES } from '#shared/lib/site-locale'
 import type { ContentTypesResponse } from '#shared/lib/content-type-types'
 import type { ContentListItem, ContentListResponse } from '#shared/lib/content-list-types'
 import { formatMoney } from '#shared/lib/money'
+import { TRASH_DAYS } from '#shared/lib/content-trash'
 import { formatEventWhen } from '@nuxflow/canvas/events'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
@@ -106,7 +107,16 @@ const statusOptions = [
   { label: 'Scheduled', value: 'scheduled' },
   { label: 'Published', value: 'published' },
   { label: 'Archived', value: 'archived' },
+  { label: 'Trash', value: 'trashed' },
 ]
+// The Trash is its own view: trashed items never show under "Any status".
+const inTrash = computed(() => statusFilter.value === 'trashed')
+/** Days until the nightly prune deletes a trashed item for good (content-trash.ts, 30 days). */
+function trashDaysLeft(row: ContentListItem): number | null {
+  if (!row.trashedAt) return null
+  const ends = new Date(row.trashedAt).getTime() + TRASH_DAYS * 86_400_000
+  return Math.max(0, Math.ceil((ends - Date.now()) / 86_400_000))
+}
 const sort = ref<'updated' | 'oldest' | 'title' | 'published'>('updated')
 const sortOptions = [
   { label: 'Recently updated', value: 'updated' },
@@ -170,6 +180,7 @@ const statusColor: Record<string, Color> = {
   scheduled: 'info',
   archived: 'warning',
   review: 'warning',
+  trashed: 'error',
 }
 
 const columns = computed(() => [
@@ -215,14 +226,23 @@ function toggleAll(on: boolean) {
   selected.value = on ? new Set(accumulated.value.map(r => r.id)) : new Set()
 }
 
-async function bulk(action: 'published' | 'draft' | 'delete') {
+const BULK_DONE: Record<BulkAction, string> = {
+  published: 'published',
+  draft: 'moved to drafts',
+  trash: 'moved to the Trash',
+  restore: 'restored as drafts',
+  purge: 'deleted for good',
+}
+type BulkAction = 'published' | 'draft' | 'trash' | 'restore' | 'purge'
+
+async function bulk(action: BulkAction) {
   const ids = [...selected.value]
   if (!ids.length) return
-  if (action === 'delete') {
+  if (action === 'purge') {
     const ok = await confirm({
-      title: `Delete ${ids.length} item${ids.length === 1 ? '' : 's'}?`,
+      title: `Delete ${ids.length} item${ids.length === 1 ? '' : 's'} for good?`,
       description: 'Each is deleted with its translations, comments and history. This can\'t be undone.',
-      confirmLabel: 'Delete',
+      confirmLabel: 'Delete for good',
     })
     if (!ok) return
   }
@@ -231,7 +251,9 @@ async function bulk(action: 'published' | 'draft' | 'delete') {
     for (const id of ids) {
       const url: string = `/api/v1/content/${id}`
       try {
-        if (action === 'delete') await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
+        if (action === 'trash') await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
+        else if (action === 'purge') await $fetch<Record<string, unknown>>(url, { method: 'DELETE', query: { permanent: '1' } })
+        else if (action === 'restore') await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { restore: true } })
         else await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { status: action } })
       }
       catch (err) {
@@ -243,7 +265,7 @@ async function bulk(action: 'published' | 'draft' | 'delete') {
     return ids.length
   }, {
     key: 'bulk',
-    successTitle: n => `${n} item${n === 1 ? '' : 's'} ${action === 'delete' ? 'deleted' : action === 'published' ? 'published' : 'moved to drafts'}`,
+    successTitle: n => `${n} item${n === 1 ? '' : 's'} ${BULK_DONE[action]}`,
     errorTitle: 'Some items weren\'t changed',
   })
 }
@@ -312,36 +334,46 @@ async function duplicate(row: ContentListItem) {
     await navigateTo(`/admin/content/${res.id}`)
   }, { key: `dup:${row.id}`, successTitle: 'Copy made — it\'s a draft', errorTitle: "Couldn't duplicate it" })
 }
-const deleteId = ref<string | null>(null)
-const deleting = computed(() => isRunning('delete'))
-const deleteConfirmInput = ref('')
-
-const isDeleteOpen = computed({
-  get: () => !!deleteId.value,
-  set: (v) => {
-    if (!v) {
-      deleteId.value = null
-      deleteConfirmInput.value = ''
-    }
-  },
-})
-
-function confirmDelete(id: string) {
-  deleteId.value = id
-  deleteConfirmInput.value = ''
-}
-
-async function doDelete() {
-  if (!deleteId.value) return
-  // See the matching comment in admin/content/[id].vue's save() — plain
-  // `string` widening works around a Nitro $fetch type-inference bug for
-  // this specific route (unrelated to any auth module).
-  const contentUrl: string = `/api/v1/content/${deleteId.value}`
+// Deleting moves an item to the Trash (content-trash.ts): nothing to type, it can be restored.
+async function moveToTrash(row: ContentListItem) {
+  const contentUrl: string = `/api/v1/content/${row.id}`
   await run(async () => {
     await $fetch<Record<string, unknown>>(contentUrl, { method: 'DELETE' })
-    deleteId.value = null
     await refresh()
-  }, { successTitle: 'Content deleted', errorTitle: "Couldn't delete content", key: 'delete' })
+  }, {
+    key: `trash:${row.id}`,
+    successTitle: `Moved to the Trash. You can restore it from there for ${TRASH_DAYS} days.`,
+    errorTitle: "Couldn't move it to the Trash",
+  })
+}
+
+async function restore(row: ContentListItem) {
+  const contentUrl: string = `/api/v1/content/${row.id}`
+  await run(async () => {
+    const res = await $fetch<{ slug: string, slugChanged: boolean }>(contentUrl, { method: 'PATCH', body: { restore: true } })
+    await refresh()
+    return res
+  }, {
+    key: `restore:${row.id}`,
+    successTitle: res => res.slugChanged
+      ? `Restored as a draft at /${res.slug} (its old address is used by another page now)`
+      : 'Restored as a draft',
+    errorTitle: "Couldn't restore it",
+  })
+}
+
+async function deleteForGood(row: ContentListItem) {
+  const ok = await confirm({
+    title: 'Delete this for good?',
+    description: `"${row.title}" is deleted with its translations, comments and history. This can't be undone.`,
+    confirmLabel: 'Delete for good',
+  })
+  if (!ok) return
+  const contentUrl: string = `/api/v1/content/${row.id}`
+  await run(async () => {
+    await $fetch<Record<string, unknown>>(contentUrl, { method: 'DELETE', query: { permanent: '1' } })
+    await refresh()
+  }, { key: `purge:${row.id}`, successTitle: 'Deleted for good', errorTitle: "Couldn't delete it" })
 }
 </script>
 
@@ -394,15 +426,26 @@ async function doDelete() {
 
     <div v-if="selected.size" class="flex flex-wrap items-center gap-2 rounded-lg border border-primary-200 dark:border-primary-900 bg-primary-50/60 dark:bg-primary-950/30 px-3 py-2">
       <span class="text-sm font-medium text-gray-900 dark:text-white">{{ selected.size }} selected</span>
-      <UButton size="xs" variant="soft" icon="i-lucide-globe" :loading="isRunning('bulk')" @click="bulk('published')">Publish</UButton>
-      <UButton size="xs" variant="soft" color="neutral" icon="i-lucide-file-pen" :loading="isRunning('bulk')" @click="bulk('draft')">Move to drafts</UButton>
-      <UButton size="xs" variant="soft" color="neutral" icon="i-lucide-tag" :loading="isRunning('bulk-tags')" @click="openBulkTag">Tag</UButton>
-      <UButton size="xs" variant="soft" color="error" icon="i-lucide-trash-2" :loading="isRunning('bulk')" @click="bulk('delete')">Delete</UButton>
+      <template v-if="inTrash">
+        <UButton size="xs" variant="soft" icon="i-lucide-undo-2" :loading="isRunning('bulk')" @click="bulk('restore')">Restore</UButton>
+        <UButton size="xs" variant="soft" color="error" icon="i-lucide-trash-2" :loading="isRunning('bulk')" @click="bulk('purge')">Delete for good</UButton>
+      </template>
+      <template v-else>
+        <UButton size="xs" variant="soft" icon="i-lucide-globe" :loading="isRunning('bulk')" @click="bulk('published')">Publish</UButton>
+        <UButton size="xs" variant="soft" color="neutral" icon="i-lucide-file-pen" :loading="isRunning('bulk')" @click="bulk('draft')">Move to drafts</UButton>
+        <UButton size="xs" variant="soft" color="neutral" icon="i-lucide-tag" :loading="isRunning('bulk-tags')" @click="openBulkTag">Tag</UButton>
+        <UButton size="xs" variant="soft" color="error" icon="i-lucide-trash-2" :loading="isRunning('bulk')" @click="bulk('trash')">Move to Trash</UButton>
+      </template>
       <UButton size="xs" variant="ghost" color="neutral" class="ml-auto" @click="toggleAll(false)">Clear</UButton>
     </div>
 
+    <p v-if="inTrash" class="text-sm text-gray-500" data-testid="trash-note">
+      Items stay in the Trash for {{ TRASH_DAYS }} days, then they're deleted for good. Restoring brings an item back as a draft.
+    </p>
+
     <UCard>
-      <p v-if="!accumulated.length && filtered" class="text-sm text-gray-500 text-center py-8">Nothing matches. <button type="button" class="text-primary-500 hover:underline" @click="clearFilters">Clear the search</button></p>
+      <p v-if="!accumulated.length && inTrash" class="text-sm text-gray-500 text-center py-8">The Trash is empty.</p>
+      <p v-else-if="!accumulated.length && filtered" class="text-sm text-gray-500 text-center py-8">Nothing matches. <button type="button" class="text-primary-500 hover:underline" @click="clearFilters">Clear the search</button></p>
       <UTable v-else :data="accumulated" :columns="columns">
         <template #select-header>
           <UCheckbox :model-value="allSelected" aria-label="Select all" @update:model-value="(v: boolean | 'indeterminate') => toggleAll(v === true)" />
@@ -475,7 +518,11 @@ async function doDelete() {
         </template>
 
         <template #status-cell="{ row }">
-          <UBadge :color="statusColor[row.original.status] ?? 'neutral'" variant="soft" size="xs" class="capitalize">
+          <div v-if="row.original.status === 'trashed'" class="flex flex-col items-start gap-0.5">
+            <UBadge color="error" variant="soft" size="xs">In Trash</UBadge>
+            <span v-if="trashDaysLeft(row.original) !== null" class="text-[11px] text-gray-400">Deleted for good in {{ trashDaysLeft(row.original) }} day{{ trashDaysLeft(row.original) === 1 ? '' : 's' }}</span>
+          </div>
+          <UBadge v-else :color="statusColor[row.original.status] ?? 'neutral'" variant="soft" size="xs" class="capitalize">
             {{ row.original.status }}
           </UBadge>
         </template>
@@ -487,10 +534,14 @@ async function doDelete() {
         </template>
 
         <template #actions-cell="{ row }">
-          <div class="flex items-center gap-1 justify-end">
+          <div v-if="row.original.status === 'trashed'" class="flex items-center gap-1 justify-end">
+            <UButton v-if="siteRole.can('editor')" variant="ghost" size="xs" icon="i-lucide-undo-2" :loading="isRunning(`restore:${row.original.id}`)" :aria-label="`Restore ${row.original.title}`" @click="restore(row.original)">Restore</UButton>
+            <UButton v-if="siteRole.can('editor')" variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" :loading="isRunning(`purge:${row.original.id}`)" :aria-label="`Delete ${row.original.title} for good`" @click="deleteForGood(row.original)" />
+          </div>
+          <div v-else class="flex items-center gap-1 justify-end">
             <UButton :to="`/admin/content/${row.original.id}`" variant="ghost" size="xs" icon="i-lucide-pencil" :aria-label="`Edit ${row.original.title}`" />
             <UButton v-if="siteRole.can('author')" variant="ghost" size="xs" icon="i-lucide-copy" :loading="isRunning(`dup:${row.original.id}`)" :aria-label="`Duplicate ${row.original.title}`" @click="duplicate(row.original)" />
-            <UButton v-if="siteRole.can('editor')" variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" :aria-label="`Delete ${row.original.title}`" @click="confirmDelete(row.original.id)" />
+            <UButton v-if="siteRole.can('editor')" variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" :loading="isRunning(`trash:${row.original.id}`)" :aria-label="`Move ${row.original.title} to the Trash`" @click="moveToTrash(row.original)" />
           </div>
         </template>
       </UTable>
@@ -500,39 +551,6 @@ async function doDelete() {
         </UButton>
       </div>
     </UCard>
-
-    <!-- Delete confirmation modal -->
-    <UModal v-model:open="isDeleteOpen" title="Delete content?">
-      <template #body>
-        <div class="space-y-4">
-          <p class="text-sm text-gray-500 dark:text-gray-400">
-            This permanently deletes the item with its translations, comments and revision history.
-          </p>
-          <div class="p-3 bg-red-50 dark:bg-red-950/20 border border-red-100 dark:border-red-900/30 rounded-lg flex items-start gap-2.5">
-            <UIcon name="i-lucide-alert-triangle" class="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
-            <div>
-              <p class="text-xs font-semibold text-red-800 dark:text-red-300">Warning: This action cannot be undone.</p>
-              <p class="text-[11px] text-red-700/80 dark:text-red-400/80 mt-0.5">Once deleted, you will not be able to recover this item or any of its history.</p>
-            </div>
-          </div>
-          <UFormField label="Type 'DELETE' to confirm:">
-            <UInput v-model="deleteConfirmInput" placeholder="DELETE" class="w-full font-mono uppercase" />
-          </UFormField>
-        </div>
-      </template>
-      <template #footer>
-        <UButton variant="outline" color="neutral" @click="isDeleteOpen = false">Cancel</UButton>
-        <UButton
-          variant="solid"
-          class="!bg-red-600 hover:!bg-red-700 !text-white font-semibold shadow-sm transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          :loading="deleting"
-          :disabled="deleteConfirmInput !== 'DELETE'"
-          @click="doDelete"
-        >
-          Delete permanently
-        </UButton>
-      </template>
-    </UModal>
 
     <!-- Bulk tag modal -->
     <UModal v-model:open="bulkTagOpen" :title="`Tag ${selected.size} selected item${selected.size === 1 ? '' : 's'}`">

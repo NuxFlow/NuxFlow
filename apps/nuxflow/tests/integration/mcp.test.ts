@@ -364,7 +364,7 @@ describe('POST /api/v1/mcp — content writes keep the edge cache and search ind
   it('deleting purges the page and deletes its vector', async () => {
     const id = await seedContentItem(getCurrentTestDb(), SITE, pageTypeId, { slug: 'mcp-deleted' })
 
-    expect(await call('delete_content', { id })).toMatch(/^Success/)
+    expect(await call('delete_content', { id, permanent: true })).toMatch(/^Success/)
 
     expect(purgeContentCache).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ slugs: ['mcp-deleted'] }))
     expect(deleteContentEmbedding).toHaveBeenCalledWith(expect.anything(), id)

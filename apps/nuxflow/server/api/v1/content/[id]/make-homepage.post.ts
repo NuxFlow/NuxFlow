@@ -5,6 +5,7 @@ import { useDb } from '../../../../utils/db'
 import { requireRole } from '../../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../../utils/audit'
 import { getContentItemOrThrow, uniqueContentSlug } from '../../../../utils/content-queries'
+import { assertNotTrashed } from '../../../../utils/content-trash'
 import { purgeContentCache } from '../../../../utils/edge-cache'
 import { redirectMovedPaths } from '../../../../utils/redirects'
 import { waitUntil } from '../../../../utils/cf-env'
@@ -30,6 +31,7 @@ export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, 'id')!
 
   const item = await getContentItemOrThrow(db, siteId, id, 'Not found')
+  assertNotTrashed(item)
   if (item.sourceItemId) {
     validationError('A translation can\'t be the homepage — make its original page the homepage instead')
   }

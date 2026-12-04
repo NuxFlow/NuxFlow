@@ -46,6 +46,13 @@ interface AllowlistEntry {
  * filter instead.
  */
 export const ALLOWLIST: AllowlistEntry[] = [
+  // ── The Trash (content-trash.ts): the nightly task finds expired items on every site ──
+  {
+    file: 'server/scheduled/empty-trash.ts',
+    match: /where \("content_items"\."status" = \? and "content_items"\."trashed_at" < \?\)/,
+    tables: ['content_items'],
+    reason: 'emptyExpiredTrash() lists items whose 30 days in the Trash are up across all sites, then deletes each with its own site id.',
+  },
   // ── Product variants (products.ts): ids are made in the editor and are global keys ──
   {
     match: /^select "id" from "product_variants" where "product_variants"\."id" in \(/,

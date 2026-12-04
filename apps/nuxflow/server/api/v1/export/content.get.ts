@@ -1,7 +1,7 @@
 import { defineEventHandler, sendStream, setHeader } from 'h3'
 import { z } from 'zod'
 import { strToU8, Zip, ZipDeflate } from 'fflate'
-import { and, asc, eq, gt } from 'drizzle-orm'
+import { and, asc, eq, gt, ne } from 'drizzle-orm'
 import { contentItems, contentTypes } from '@nuxflow/db/schema'
 import { useDb } from '../../../utils/db'
 import { parseQuery } from '../../../utils/validate'
@@ -33,9 +33,10 @@ export default defineEventHandler(async (event) => {
   const typeSlugById = new Map(types.map(t => [t.id, t.slug]))
   const matchedType = type ? types.find(t => t.slug === type) : undefined
 
+  // The Trash isn't exported (it's on its way out).
   const baseWhere = matchedType
-    ? and(eq(contentItems.siteId, siteId), eq(contentItems.typeId, matchedType.id))
-    : eq(contentItems.siteId, siteId)
+    ? and(eq(contentItems.siteId, siteId), eq(contentItems.typeId, matchedType.id), ne(contentItems.status, 'trashed'))
+    : and(eq(contentItems.siteId, siteId), ne(contentItems.status, 'trashed'))
 
   // Keyset pagination in chunks of 500 keeps D1 query memory & Worker heap bounded.
   async function* iterateContentChunks() {

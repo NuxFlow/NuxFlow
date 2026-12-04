@@ -67,7 +67,8 @@ export async function afterContentWrite(
   ])
   // A slug (or language/original) change 301s the old URLs, translations' included.
   const urls = before && after ? await contentUrlMoves(db, siteId, before, after) : null
-  if (urls) await redirectContentMoves(db, siteId, before!.status === 'published', urls.moves)
+  // Not into the Trash: a trashed item's address is only a placeholder (content-trash.ts).
+  if (urls && after?.status !== 'trashed') await redirectContentMoves(db, siteId, before!.status === 'published', urls.moves)
   await purgeContentCache(event, {
     published: rows.some(r => r.status === 'published'),
     slugs: [...new Set(rows.map(r => r.slug))],

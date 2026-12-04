@@ -1,7 +1,7 @@
 // What GET /api/v1/content sends (server/api/v1/content/index.get.ts): one page of a content
 // type's items, for Admin → Content and the menu editor's page picker. Import-free.
 
-export type ContentStatus = 'draft' | 'review' | 'published' | 'scheduled' | 'archived'
+export type ContentStatus = 'draft' | 'review' | 'published' | 'scheduled' | 'archived' | 'trashed'
 
 export interface ContentListItem {
   id: string
@@ -19,6 +19,8 @@ export interface ContentListItem {
   eventStartAt: string | null
   eventEndAt: string | null
   eventAllDay: boolean | null
+  /** When it went into the Trash (status 'trashed'); deleted for good TRASH_DAYS later. */
+  trashedAt: string | null
   /** The item's public address (`/`, `/about`, `/es/about`), for the team's list; absent for a delta sync. */
   path?: string
   /** The author's name, for the team's list; absent for a delta sync. */
