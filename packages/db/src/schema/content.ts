@@ -61,6 +61,11 @@ export const contentItems = sqliteTable('content_items', {
   // When it went into the Trash, and the address it had (its slug is freed meanwhile).
   trashedAt: text('trashed_at'),
   trashedSlug: text('trashed_slug'),
+  // The team's internal note (editor only, never public — content-editor audit F13): the
+  // text, who last wrote it (a user id, no FK) and when. Changing it doesn't bump `version`.
+  internalNote: text('internal_note'),
+  internalNoteBy: text('internal_note_by'),
+  internalNoteAt: text('internal_note_at'),
   previewToken: text('preview_token'),
   previewTokenExpiresAt: text('preview_token_expires_at'),
   settings: text('settings', { mode: 'json' }).$type<Record<string, unknown>>(),
