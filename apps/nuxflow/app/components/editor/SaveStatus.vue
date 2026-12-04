@@ -1,8 +1,14 @@
 <script setup lang="ts">
+// What the editor's save state really is: "Unsaved" used to show on an item that had no
+// changes, and "Saved 10:31" while edits were still waiting for the next autosave.
 defineProps<{
   saving: boolean
   error: string
   lastSaved: Date | null
+  /** There are changes not saved yet. */
+  dirty?: boolean
+  /** The item has never been saved (a new page or post). */
+  isNew?: boolean
 }>()
 </script>
 
@@ -10,7 +16,9 @@ defineProps<{
   <span class="text-sm text-gray-400">
     <span v-if="saving">Saving…</span>
     <span v-else-if="error" class="text-red-500">{{ error }}</span>
+    <span v-else-if="isNew" class="text-gray-400">Not saved yet</span>
+    <span v-else-if="dirty" class="text-amber-600 dark:text-amber-400">Unsaved changes</span>
     <span v-else-if="lastSaved">Saved {{ lastSaved.toLocaleTimeString() }}</span>
-    <span v-else class="text-gray-300">Unsaved</span>
+    <span v-else>All changes saved</span>
   </span>
 </template>

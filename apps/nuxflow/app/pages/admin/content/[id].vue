@@ -199,15 +199,22 @@ let formSeeded = false
 // tab, another person, a scheduled publish, a revision restore) is refused, not overwritten.
 const itemVersion = ref<number | null>(null)
 const versionConflict = ref(false)
+// The status (and publish-on date) as stored. Autosave always sends these, so changing the
+// Status drop-down only takes effect when someone presses Save or Publish — it used to be
+// autosaved 10 s later, publishing or archiving a page nobody had confirmed.
+const savedStatus = ref<string | null>(null)
+const savedScheduledAt = ref<string | undefined>(undefined)
 watch(item, (val) => {
   if (!val || formSeeded) return
   formSeeded = true
   itemVersion.value = val.version ?? null
+  savedStatus.value = val.status ?? 'draft'
   versionConflict.value = false
   form.title = val.title ?? ''
   form.slug = val.slug ?? ''
   form.status = val.status ?? 'draft'
   form.scheduledAt = utcToZoned(val.scheduledAt, siteTimeZone.value) || undefined
+  savedScheduledAt.value = form.scheduledAt
   form.publishedAt = utcToZoned(val.publishedAt, siteTimeZone.value) || undefined
   form.authorId = val.authorId ?? undefined
   form.content = val.content ?? EMPTY_DOC
@@ -329,8 +336,14 @@ function slugFromTitle(title: string): string {
 
 // Shown under the slug field while it isn't a valid address (the server refuses it too).
 const slugProblem = computed(() => (form.slug ? contentSlugShapeProblem(form.slug) : null))
+// A new item's address follows its title until someone types an address of their own
+// (emptying the field hands it back to the title).
+const slugTypedByHand = ref(false)
+function onSlugInput(value: string) {
+  slugTypedByHand.value = Boolean(value)
+}
 watch(() => form.title, (title) => {
-  if (isNew.value) form.slug = slugFromTitle(title)
+  if (isNew.value && !slugTypedByHand.value) form.slug = slugFromTitle(title)
 })
 
 const saving = ref(false)
@@ -403,13 +416,21 @@ let autoSaveTimer: ReturnType<typeof setTimeout>
 // Unsaved edits: warns before leaving the page (a new item is never autosaved, and autosave
 // waits 10 s), and cleared by every successful save.
 const dirty = ref(false)
+// Counts edits, so a save only marks the form clean if nothing was typed while it ran.
+let editCount = 0
+// Set while a save writes its result back into the form (new status, stock baseline,
+// password flag) — those aren't edits, and used to count as unsaved changes after Publish.
+let applyingSaveResult = false
+// A status picked in the drop-down but not yet saved (see savedStatus).
+const statusPending = computed(() => !isNew.value && savedStatus.value !== null && form.status !== savedStatus.value)
 watch(form, () => {
-  if (!canEdit.value) return
+  if (!canEdit.value || applyingSaveResult) return
   if (isNew.value) {
     if (form.title || !isEmptyBody(form.content)) dirty.value = true
     return // don't auto-save before first explicit save
   }
   if (!formSeeded) return  // don't auto-save while initial data is still loading
+  editCount++
   dirty.value = true
   if (aiReviewing.value) return
   if (versionConflict.value) return
@@ -438,11 +459,29 @@ onMounted(() => {
 // triggered mid-keystroke doesn't otherwise ship stale content.
 const canvasEditorRef = ref<{ flushPendingProps?: () => void } | null>(null)
 
+// One save at a time. Two at once (an autosave firing while Save or Publish was running)
+// both sent the same expectedVersion, so the second was refused as "changed somewhere
+// else" and autosave stopped. A save asked for while one runs waits for it, then goes.
+let saveInFlight: Promise<void> | null = null
+async function save(overrideStatus?: string, opts?: { autosave?: boolean }) {
+  clearTimeout(autoSaveTimer)
+  while (saveInFlight) await saveInFlight.catch(() => {})
+  const run = saveNow(overrideStatus, opts)
+  saveInFlight = run
+  try {
+    await run
+  } finally {
+    if (saveInFlight === run) saveInFlight = null
+  }
+}
+
 // Not useAdminAction(): autosave reports its state inline next to the back button
 // (saving / saved at / the error), not as a toast every 10 seconds.
-async function save(overrideStatus?: string, opts?: { autosave?: boolean }) {
+async function saveNow(overrideStatus?: string, opts?: { autosave?: boolean }) {
   // An item that didn't load leaves the form empty; never save that over it.
   if (!isNew.value && !item.value) return
+  // A save queued behind another one that hit a version conflict must not try again.
+  if (versionConflict.value && !isNew.value) return
   if (editorMode.value === 'canvas') {
     canvasEditorRef.value?.flushPendingProps?.()
     await nextTick()
@@ -462,14 +501,21 @@ async function save(overrideStatus?: string, opts?: { autosave?: boolean }) {
   const newPassword = form.access === 'password' && form.pagePassword ? form.pagePassword : undefined
   saving.value = true
   saveError.value = ''
+  const editsAtStart = editCount
+  const wasNew = isNew.value
+  // Autosave keeps the stored status, and a scheduled item's stored publish-on date:
+  // when something goes live (or comes down) is only decided by pressing Save or Publish.
+  const keepStoredStatus = Boolean(opts?.autosave && !isNew.value && savedStatus.value)
+  const statusToSend = overrideStatus ?? (keepStoredStatus ? savedStatus.value! : form.status)
+  const scheduledAtToSend = keepStoredStatus && savedStatus.value === 'scheduled' ? savedScheduledAt.value : form.scheduledAt
   try {
     const aiAssistToSend = aiAssistForSave()
     const sentAiChanges = editorAiChanges.value.length
     const body = {
       title: form.title,
       slug: form.slug,
-      status: overrideStatus ?? form.status,
-      scheduledAt: form.scheduledAt ? zonedToUtc(form.scheduledAt, siteTimeZone.value) : null,
+      status: statusToSend,
+      scheduledAt: scheduledAtToSend ? zonedToUtc(scheduledAtToSend, siteTimeZone.value) : null,
       ...(form.publishedAt ? { publishedAt: zonedToUtc(form.publishedAt, siteTimeZone.value) } : (item.value?.publishedAt ? { publishedAt: null } : {})),
       ...(form.authorId && form.authorId !== item.value?.authorId ? { authorId: form.authorId } : {}),
       content: form.content,
@@ -542,22 +588,29 @@ async function save(overrideStatus?: string, opts?: { autosave?: boolean }) {
       const contentUrl: string = `/api/v1/content/${id.value}`
       const result = await $fetch<{ id: string; version: number }>(contentUrl, { method: 'PATCH', body })
       itemVersion.value = result.version
-      dirty.value = false
       lastSaved.value = new Date()
+      savedStatus.value = body.status
+      savedScheduledAt.value = scheduledAtToSend
       if (sentAiAssist) {
         if (pendingAiAssist.value === sentAiAssist) pendingAiAssist.value = null
       } else {
         editorAiChanges.value.splice(0, sentAiChanges)
       }
+      applyingSaveResult = true
       // Stock just saved is the new starting point for the next change (sent as a difference).
       if (form.product) for (const v of form.product.variants) v.stockWas = v.stock
-      // Or the next autosave would send the old status and quietly unpublish the item.
       if (overrideStatus) form.status = overrideStatus
     }
     if (newPassword) {
+      applyingSaveResult = true
       form.hasPassword = true
       // Cleared only if nobody typed a different one while the save was in flight.
       if (form.pagePassword === newPassword) form.pagePassword = ''
+    }
+    if (!wasNew) {
+      // Clean only if nothing was typed while the save ran and no status change is waiting
+      // (otherwise leaving the page now would lose it without a warning).
+      dirty.value = editCount !== editsAtStart || statusPending.value
     }
   } catch (e: unknown) {
     if (getErrorStatus(e) === 409 && !isNew.value) {
@@ -569,6 +622,11 @@ async function save(overrideStatus?: string, opts?: { autosave?: boolean }) {
     else saveError.value = getErrorMessage(e, 'Failed to save. Please try again.')
   } finally {
     saving.value = false
+    if (applyingSaveResult) {
+      // The form watcher runs before the next tick; the writes above aren't edits.
+      await nextTick()
+      applyingSaveResult = false
+    }
   }
 }
 
@@ -672,7 +730,7 @@ onUnmounted(() => {
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <UButton :to="`/admin/content?type=${activeTypeSlug}`" variant="ghost" icon="i-lucide-arrow-left" size="sm" aria-label="Back to the list" />
-        <EditorSaveStatus :saving="saving" :error="saveError" :last-saved="lastSaved" />
+        <EditorSaveStatus :saving="saving" :error="saveError" :last-saved="lastSaved" :dirty="dirty" :is-new="isNew" />
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <!-- Editor mode switcher -->
@@ -793,7 +851,7 @@ onUnmounted(() => {
 
         <UFormField label="Slug" :error="slugProblem ?? undefined">
           <!-- Tidied when you leave the field (spaces → dashes, lowercase), the rule the server applies. -->
-          <UInput v-model="form.slug" size="sm" class="font-mono" @blur="form.slug = normalizeContentSlug(form.slug) || form.slug" />
+          <UInput v-model="form.slug" size="sm" class="font-mono" @update:model-value="onSlugInput(String($event ?? ''))" @blur="form.slug = normalizeContentSlug(form.slug) || form.slug" />
         </UFormField>
 
         <!-- overflow-clip, not hidden: hidden would stop the Canvas toolbar and settings panel sticking. -->
@@ -823,6 +881,7 @@ onUnmounted(() => {
           :saving="saving"
           :time-zone="siteTimeZone"
           :readonly="!canEdit"
+          :saved-status="isNew ? undefined : (savedStatus ?? undefined)"
           @update:model-value="v => { form.status = v.status; form.scheduledAt = v.scheduledAt; form.publishedAt = v.publishedAt; form.authorId = v.authorId }"
           @save="save()"
           @publish="publish()"
@@ -1032,7 +1091,7 @@ onUnmounted(() => {
       class="sticky -bottom-4 md:-bottom-6 z-20 -mx-4 -mb-4 md:-mx-6 md:-mb-6 flex items-center justify-between gap-3 px-4 py-2 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800"
       data-testid="editor-save-bar"
     >
-      <EditorSaveStatus class="min-w-0 truncate" :saving="saving" :error="saveError" :last-saved="lastSaved" />
+      <EditorSaveStatus class="min-w-0 truncate" :saving="saving" :error="saveError" :last-saved="lastSaved" :dirty="dirty" :is-new="isNew" />
       <div class="flex shrink-0 gap-2">
         <UButton variant="outline" size="sm" :loading="saving" @click="save()">
           {{ form.status === 'draft' ? 'Save draft' : 'Save' }}
