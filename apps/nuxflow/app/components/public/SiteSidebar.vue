@@ -14,16 +14,20 @@ const navItems = computed<MenuItem[]>(() => (menu.value?.items ?? []) as MenuIte
 function href(item: MenuItem | MenuLink) {
   return menuLinkHref(item)
 }
+
+const { t } = usePublicText()
 </script>
 
 <template>
-  <aside v-if="navItems.length" class="hidden lg:block w-52 shrink-0 border-l border-gray-200 dark:border-gray-800">
-    <nav class="sticky top-14 py-6 px-3 space-y-0.5">
+  <!-- Beside the page on wide screens; below it on phones and tablets, so its links are
+  never out of reach. -->
+  <aside v-if="navItems.length" class="w-full lg:w-52 shrink-0 border-t lg:border-t-0 lg:border-l border-gray-200 dark:border-gray-800">
+    <nav class="lg:sticky lg:top-14 py-6 px-4 lg:px-3 space-y-0.5 max-w-6xl mx-auto" :aria-label="t('sideMenu')">
       <template v-for="item in navItems" :key="item.id">
         <NuxtLink
           :to="href(item)"
           :target="item.target"
-          class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition-colors"
+          class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white aria-[current=page]:bg-black/5 dark:aria-[current=page]:bg-white/5"
         >
           {{ item.label }}
           <UIcon v-if="item.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 text-gray-400 ml-auto shrink-0" />
@@ -33,7 +37,7 @@ function href(item: MenuItem | MenuLink) {
           :key="child.id"
           :to="href(child)"
           :target="child.target"
-          class="flex items-center gap-2 pl-7 pr-3 py-1.5 rounded-lg text-sm text-gray-500 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition-colors"
+          class="flex items-center gap-2 pl-7 pr-3 py-1.5 rounded-lg text-sm text-gray-500 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white aria-[current=page]:bg-black/5 dark:aria-[current=page]:bg-white/5"
         >
           {{ child.label }}
           <UIcon v-if="child.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 text-gray-400 ml-auto shrink-0" />

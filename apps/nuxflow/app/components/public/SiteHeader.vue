@@ -28,6 +28,15 @@ function href(item: MenuItem | MenuLink) {
   return menuLinkHref(item)
 }
 
+const { t } = usePublicText()
+
+// A drop-down's parent is lit while the visitor is on one of its pages (the "active trail");
+// NuxtLink's own aria-current only marks the exact link.
+const currentPath = computed(() => route.path.replace(/\/+$/, '') || '/')
+function childActive(item: MenuItem): boolean {
+  return (item.children ?? []).some(c => (href(c).split(/[?#]/)[0]!.replace(/\/+$/, '') || '/') === currentPath.value)
+}
+
 const mobileOpen = ref(false)
 const route = useRoute()
 watch(() => route.path, () => { mobileOpen.value = false; openDropdownId.value = null })
@@ -44,15 +53,27 @@ function setDropdownRef(id: string, el: unknown) {
   else dropdownRefs.delete(id)
 }
 
+// Set while a drop-down is open only because the mouse is over it. A mouse reaching the
+// chevron opens it on the way, so that click must keep it open rather than close it.
+const hoverOpenedId = ref<string | null>(null)
+
 function openDropdown(id: string) {
   openDropdownId.value = id
 }
 
 function closeDropdown(id?: string) {
-  if (!id || openDropdownId.value === id) openDropdownId.value = null
+  if (!id || openDropdownId.value === id) {
+    openDropdownId.value = null
+    hoverOpenedId.value = null
+  }
 }
 
 function toggleDropdown(id: string) {
+  if (hoverOpenedId.value === id && openDropdownId.value === id) {
+    hoverOpenedId.value = null
+    return
+  }
+  hoverOpenedId.value = null
   openDropdownId.value = openDropdownId.value === id ? null : id
 }
 
@@ -64,7 +85,10 @@ function toggleDropdown(id: string) {
 // same way. Excluding non-mouse pointers here means touch is driven purely by the click
 // handler below (a plain, unambiguous open/closed toggle with no hover state to fight).
 function onPointerEnter(e: PointerEvent, id: string) {
-  if (e.pointerType === 'mouse') openDropdown(id)
+  if (e.pointerType === 'mouse' && openDropdownId.value !== id) {
+    openDropdown(id)
+    hoverOpenedId.value = id
+  }
 }
 
 function onPointerLeave(e: PointerEvent, id: string) {
@@ -121,6 +145,23 @@ function getLocalePath(item: { locale: string; slug: string }) {
   return localePath(item.locale, item.slug, site.value?.locale || 'en')
 }
 
+// Escape closes whatever is open and puts focus back on the button that opened it.
+const mobileButton = ref<HTMLElement | null>(null)
+const langButton = ref<HTMLElement | null>(null)
+function onKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape') return
+  if (openDropdownId.value) {
+    dropdownRefs.get(openDropdownId.value)?.querySelector<HTMLElement>('button[aria-haspopup]')?.focus()
+    openDropdownId.value = null
+  } else if (showLangMenu.value) {
+    showLangMenu.value = false
+    langButton.value?.focus()
+  } else if (mobileOpen.value) {
+    mobileOpen.value = false
+    mobileButton.value?.focus()
+  }
+}
+
 function handleClickOutside(e: MouseEvent) {
   if (langDropdown.value && !langDropdown.value.contains(e.target as Node)) {
     showLangMenu.value = false
@@ -135,10 +176,12 @@ function handleClickOutside(e: MouseEvent) {
 
 onMounted(() => {
   window.addEventListener('click', handleClickOutside)
+  window.addEventListener('keydown', onKeydown)
 })
 
 onUnmounted(() => {
   window.removeEventListener('click', handleClickOutside)
+  window.removeEventListener('keydown', onKeydown)
 })
 </script>
 
@@ -166,7 +209,7 @@ onUnmounted(() => {
       </NuxtLink>
 
       <!-- Desktop nav -->
-      <nav v-if="navItems.length" class="hidden lg:flex items-center gap-1 flex-1">
+      <nav v-if="navItems.length" class="hidden lg:flex items-center gap-1 flex-1" :aria-label="t('mainMenu')">
         <template v-for="item in navItems" :key="item.id">
           <!-- Item with dropdown — hover (mouse), focus (keyboard, via focusin/focusout
           below), and click/tap (touch) all drive the same `openDropdownId` state, rather
@@ -185,7 +228,8 @@ onUnmounted(() => {
               <NuxtLink
                 :to="href(item)"
                 :target="item.target"
-                class="pl-3 pr-1 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white"
+                :data-active-trail="childActive(item) || undefined"
+                class="pl-3 pr-1 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white data-[active-trail]:text-gray-900 dark:data-[active-trail]:text-white"
               >
                 {{ item.label }}
               </NuxtLink>
@@ -193,7 +237,8 @@ onUnmounted(() => {
                 type="button"
                 class="pr-2 pl-0.5 py-1.5 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
                 :aria-expanded="openDropdownId === item.id"
-                :aria-label="`${item.label} submenu`"
+                :aria-controls="`site-submenu-${item.id}`"
+                :aria-label="t('submenu', { label: item.label })"
                 aria-haspopup="true"
                 @click.stop="toggleDropdown(item.id)"
               >
@@ -206,6 +251,7 @@ onUnmounted(() => {
             regardless of how they were reopened. -->
             <div
               v-show="openDropdownId === item.id"
+              :id="`site-submenu-${item.id}`"
               class="absolute left-0 top-full mt-1 w-48 glass rounded-xl shadow-lg border border-gray-200 dark:border-gray-700 overflow-hidden z-50"
             >
               <NuxtLink
@@ -239,6 +285,11 @@ onUnmounted(() => {
         <!-- Language Switcher -->
         <div v-if="availableLocales && availableLocales.length > 1" ref="langDropdown" class="relative">
           <button
+            ref="langButton"
+            type="button"
+            :aria-expanded="showLangMenu"
+            aria-controls="site-language-menu"
+            :aria-label="t('chooseLanguage')"
             class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer select-none"
             @click.stop="showLangMenu = !showLangMenu"
           >
@@ -249,6 +300,7 @@ onUnmounted(() => {
           
           <div
             v-if="showLangMenu"
+            id="site-language-menu"
             class="absolute right-0 top-full mt-2 w-44 glass rounded-xl shadow-xl border border-gray-200 dark:border-gray-700 overflow-hidden z-50 py-1"
           >
             <NuxtLink
@@ -296,8 +348,12 @@ onUnmounted(() => {
         <!-- Mobile hamburger -->
         <button
           v-if="navItems.length"
+          ref="mobileButton"
+          type="button"
           class="lg:hidden flex items-center justify-center w-8 h-8 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-gray-600 dark:text-gray-400"
-          :aria-label="mobileOpen ? 'Close menu' : 'Open menu'"
+          :aria-label="mobileOpen ? t('closeMenu') : t('openMenu')"
+          :aria-expanded="mobileOpen"
+          aria-controls="site-mobile-menu"
           @click="mobileOpen = !mobileOpen"
         >
           <UIcon :name="mobileOpen ? 'i-lucide-x' : 'i-lucide-menu'" class="w-5 h-5" />
@@ -314,12 +370,13 @@ onUnmounted(() => {
       leave-from-class="max-h-96 opacity-100"
       leave-to-class="max-h-0 opacity-0"
     >
-      <nav v-if="mobileOpen" class="lg:hidden border-t border-gray-200 dark:border-gray-700 px-4 py-3 space-y-1">
+      <nav v-if="mobileOpen" id="site-mobile-menu" :aria-label="t('mainMenu')" class="lg:hidden border-t border-gray-200 dark:border-gray-700 px-4 py-3 space-y-1">
         <template v-for="item in navItems" :key="item.id">
           <NuxtLink
             :to="href(item)"
             :target="item.target"
-            class="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5 transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white aria-[current=page]:bg-black/5 dark:aria-[current=page]:bg-white/5"
+            :data-active-trail="childActive(item) || undefined"
+            class="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5 transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white aria-[current=page]:bg-black/5 dark:aria-[current=page]:bg-white/5 data-[active-trail]:text-gray-900 dark:data-[active-trail]:text-white"
           >
             {{ item.label }}
             <UIcon v-if="item.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 text-gray-400 ml-auto" />

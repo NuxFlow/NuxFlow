@@ -1,0 +1,83 @@
+import { test, expect, request as playwrightRequest, type APIRequestContext } from '@playwright/test'
+import { ADMIN_STORAGE_STATE_PATH } from './global-setup'
+import { gotoHydrated } from './helpers'
+
+/**
+ * The site's own menus as a visitor meets them: a drop-down's parent lit on its pages,
+ * Escape closing what's open, labelled menus, and the sidebar still there on a phone.
+ */
+
+const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:8787'
+const run = Date.now().toString(36)
+const parentSlug = `menu-parent-${run}`
+const childSlug = `menu-child-${run}`
+let admin: APIRequestContext
+const created: { content: string[]; menus: string[] } = { content: [], menus: [] }
+// Menus that held these places before, given them back afterwards.
+const previous: { id: string; location: string }[] = []
+
+test.beforeAll(async () => {
+  admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: ADMIN_STORAGE_STATE_PATH })
+  for (const [slug, title] of [[parentSlug, 'Menu parent'], [childSlug, 'Menu child']]) {
+    const res = await admin.post('/api/v1/content', {
+      data: { title, slug, status: 'published', content: { type: 'canvas', blocks: [{ id: 'a', type: 'canvas-text', props: { content: `<p>${title}</p>` } }] } },
+    })
+    expect(res.ok(), await res.text()).toBe(true)
+    created.content.push((await res.json() as { id: string }).id)
+  }
+  const list = await (await admin.get('/api/v1/menus')).json() as { menus: { id: string; location: string | null; locale: string | null }[] }
+  for (const m of list.menus) if (!m.locale && (m.location === 'header' || m.location === 'sidebar')) previous.push({ id: m.id, location: m.location })
+
+  const [parentId, childId] = created.content
+  const link = (id: string, label: string, contentId: string, slug: string) => ({ id, label, type: 'page', contentId, slug, target: '_self' })
+  for (const [location, items] of [
+    ['header', [{ ...link('p', 'Parent', parentId!, parentSlug), children: [link('c', 'Child', childId!, childSlug)] }]],
+    ['sidebar', [{ ...link('s', 'Side child', childId!, childSlug), children: [] }]],
+  ] as const) {
+    const res = await admin.post('/api/v1/menus', { data: { name: `${location} ${run}`, location } })
+    expect(res.ok(), await res.text()).toBe(true)
+    const id = (await res.json() as { id: string }).id
+    created.menus.push(id)
+    expect((await admin.patch(`/api/v1/menus/${id}`, { data: { items } })).ok()).toBe(true)
+  }
+})
+
+test.afterAll(async () => {
+  for (const id of created.menus) await admin.delete(`/api/v1/menus/${id}`)
+  for (const m of previous) await admin.patch(`/api/v1/menus/${m.id}`, { data: { location: m.location } })
+  for (const id of created.content) await admin.delete(`/api/v1/content/${id}`)
+  await admin.dispose()
+})
+
+test('desktop: the drop-down parent is lit on its page, and Escape closes the drop-down', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await gotoHydrated(page, `/${childSlug}`)
+  const mainMenu = page.getByRole('navigation', { name: 'Main menu' })
+  await expect(mainMenu.getByRole('link', { name: 'Parent' })).toHaveAttribute('data-active-trail', 'true')
+
+  const toggle = mainMenu.getByRole('button', { name: 'Parent submenu' })
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await expect(mainMenu.getByRole('link', { name: 'Child' })).toHaveAttribute('aria-current', 'page')
+  await page.keyboard.press('Escape')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(toggle).toBeFocused()
+
+  await expect(page.getByRole('navigation', { name: 'Side menu' }).getByRole('link', { name: 'Side child' })).toBeVisible()
+})
+
+test('phone: the menu button says whether it is open, Escape closes it, and the sidebar is below the page', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await gotoHydrated(page, `/${parentSlug}`)
+  const button = page.getByRole('button', { name: 'Open menu' })
+  await expect(button).toHaveAttribute('aria-expanded', 'false')
+  await button.click()
+  const close = page.getByRole('button', { name: 'Close menu' })
+  await expect(close).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.locator('#site-mobile-menu').getByRole('link', { name: 'Child' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#site-mobile-menu')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Open menu' })).toBeFocused()
+
+  await expect(page.getByRole('navigation', { name: 'Side menu' }).getByRole('link', { name: 'Side child' })).toBeVisible()
+})
