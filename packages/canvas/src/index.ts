@@ -38,7 +38,7 @@ export { canvasHostKey, useCanvasHost } from './host'
 export { useBlockData } from './composables/useBlockData'
 export { useSiteLocale } from './composables/useSiteLocale'
 export { formatAmount } from './utils/money-format'
-export type { CanvasHost, CanvasTemplateRecord, CanvasLoadedData, CanvasLoadOptions, CanvasClassPass, CanvasProductCard, CanvasProductPage, CanvasProductsQuery, CanvasPostItem, CanvasPostFilter, CanvasGalleryPicks, CanvasGalleryPicksSave, CanvasGoogleReviews, CanvasAvailability, CanvasEventItem, CanvasEventList, CanvasEventsQuery, CanvasPostsQuery, CanvasPageRequest, CanvasSiteStyles } from './host'
+export type { CanvasHost, CanvasTemplateRecord, CanvasLoadedData, CanvasLoadOptions, CanvasClassPass, CanvasMenuLink, CanvasProductCard, CanvasProductPage, CanvasProductsQuery, CanvasPostItem, CanvasPostFilter, CanvasGalleryPicks, CanvasGalleryPicksSave, CanvasGoogleReviews, CanvasAvailability, CanvasEventItem, CanvasEventList, CanvasEventsQuery, CanvasPostsQuery, CanvasPageRequest, CanvasSiteStyles } from './host'
 
 // Vue components
 //

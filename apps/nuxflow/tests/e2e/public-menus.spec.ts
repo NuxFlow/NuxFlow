@@ -166,3 +166,28 @@ test('a header menu too long for a small laptop folds into the menu button', asy
   await expect(page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Parent' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Open menu' })).toBeHidden()
 })
+
+test('a Links block shows a menu inside a page, without the items for some visitors only', async ({ page }) => {
+  const footerId = created.menus[2]!
+  const slug = `menu-links-${run}`
+  const res = await admin.post('/api/v1/content', {
+    data: { title: 'Links block page', slug, status: 'published', content: { type: 'canvas', blocks: [
+      { id: 'links', type: 'canvas-links', props: { menuId: footerId, title: 'Quick links', layout: 'list' } },
+    ] } },
+  })
+  expect(res.ok(), await res.text()).toBe(true)
+  created.content.push((await res.json() as { id: string }).id)
+
+  // Server-rendered (no JavaScript needed), so it's in the cached page for search engines.
+  const html = await (await page.request.get(`/${slug}`)).text()
+  expect(html).toContain('Quick links')
+  expect(html).toContain('About the parent')
+
+  await gotoHydrated(page, `/${slug}`)
+  const block = page.locator('main .canvas-links')
+  await expect(block.getByRole('heading', { name: 'Quick links' })).toBeVisible()
+  await expect(block.getByText('Company')).toBeVisible()
+  await expect(block.getByRole('link', { name: 'About the parent' })).toHaveAttribute('href', `/${parentSlug}`)
+  await expect(block.getByRole('link', { name: 'Our partner' })).toHaveAttribute('rel', 'sponsored noopener noreferrer')
+  await expect(block.getByRole('link', { name: 'Members area' })).toHaveCount(0)
+})

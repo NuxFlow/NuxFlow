@@ -31,6 +31,7 @@ describe('CANVAS_BLOCKS registry', () => {
     expect(ids).toContain('canvas-carousel')
     expect(ids).toContain('canvas-calendar')
     expect(ids).toContain('canvas-class-passes')
+    expect(ids).toContain('canvas-links')
     expect(ids).toContain('canvas-posts')
     expect(ids).toContain('canvas-products')
     expect(ids).toContain('canvas-product')
@@ -970,5 +971,17 @@ describe('canvas-appointment block', () => {
     expect(def.defaultProps.approval).toBe(false)
     expect(def.fields.find(f => f.key === 'approval')?.type).toBe('toggle')
     expect(def.defaultProps).toMatchObject({ duration: 60, step: 30, noticeHours: 12 })
+  })
+})
+
+describe('canvas-links block', () => {
+  it('is registered, picks a menu from the site, and is kept out of AI pages', async () => {
+    const { BUILTIN_BLOCK_COMPONENTS } = await import('../../../../packages/canvas/src/blocks/components')
+    const def = getBlockDefinition('canvas-links')!
+    expect(BUILTIN_BLOCK_COMPONENTS['canvas-links']).toBeDefined()
+    expect(def.ai?.exclude).toBe(true)
+    const menuField = def.fields.find(f => f.key === 'menuId')!
+    expect(menuField).toMatchObject({ source: 'menus', translatable: false })
+    expect(def.defaultProps).toMatchObject({ menuId: '', layout: 'row', align: 'left' })
   })
 })

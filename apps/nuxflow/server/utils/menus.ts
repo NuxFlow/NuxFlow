@@ -48,15 +48,16 @@ export const menuItemsSchema = z.array(z.object({
 }).refine(i => i.type !== 'heading' || i.label.trim() !== '', 'A heading needs a label'))
 
 /**
- * Purges what a menu change can affect: each location's public menu JSON, and — because
- * header/footer menus render into every page's shared chrome — every cached public page.
+ * Purges what a menu change can affect: each location's public menu JSON (and the menu's own,
+ * by id, when given), and — because header/footer menus render into every page's shared chrome,
+ * and a Links block can show any menu in any page — every cached public page.
  */
-export async function purgeMenuLocations(event: H3Event, siteId: string, locations: (string | null | undefined)[]): Promise<void> {
-  const unique = [...new Set(locations.filter((l): l is string => Boolean(l)))]
+export async function purgeMenuLocations(event: H3Event, siteId: string, locations: (string | null | undefined)[], menuId?: string): Promise<void> {
+  const unique = [...new Set([...locations, menuId].filter((l): l is string => Boolean(l)))]
   if (!unique.length) return
   await purgeEdgeCache(event, unique.map(l => `/api/public/menus/${l}`))
-  // Header, footer and sidebar menus are all rendered into every page.
-  if (unique.some(l => (MENU_LOCATIONS as readonly string[]).includes(l))) {
+  // Header, footer and sidebar menus are all rendered into every page; a Links block may be in any.
+  if (menuId || unique.some(l => (MENU_LOCATIONS as readonly string[]).includes(l))) {
     waitUntil(event, purgeAllPublicPages(event, siteId).catch((err) => {
       console.error('[menus] Failed to purge page cache after a menu change:', err)
     }))

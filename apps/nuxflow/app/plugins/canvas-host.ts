@@ -5,8 +5,9 @@
  */
 
 import { defineAsyncComponent, onMounted, type Ref } from 'vue'
-import { canvasHostKey, type AiPageEditResponse, type CanvasAvailability, type CanvasClassPass, type CanvasContent, type CanvasEventList, type CanvasHost, type CanvasTemplateRecord, type CanvasGalleryPicks, type CanvasGoogleReviews, type CanvasPostFilter, type CanvasPostItem, type CanvasProductCard, type CanvasSiteStyles } from '@nuxflow/canvas'
+import { canvasHostKey, type AiPageEditResponse, type CanvasAvailability, type CanvasClassPass, type CanvasMenuLink, type CanvasContent, type CanvasEventList, type CanvasHost, type CanvasTemplateRecord, type CanvasGalleryPicks, type CanvasGoogleReviews, type CanvasPostFilter, type CanvasPostItem, type CanvasProductCard, type CanvasSiteStyles } from '@nuxflow/canvas'
 import type { AdminFormsResponse } from '#shared/lib/form-types'
+import { menuForVisitor, menuLinkHref, menuLinkRel, type AdminMenu, type MenuItem, type MenuLink } from '#shared/lib/menu-types'
 
 // Every method rejects with an Error carrying the server's own message, which the package
 // shows to the user as-is.
@@ -93,6 +94,23 @@ export default defineNuxtPlugin((nuxtApp) => {
         path: product.path,
       }))
     },
+    async loadMenu(menuId) {
+      // In the page's language: links to originals go to that language's translations.
+      const query = nuxtApp.runWithContext(() => useMenuLocaleQuery().value)
+      const url: string = `/api/public/menus/${encodeURIComponent(menuId)}`
+      const data = await call(() => publicFetch<{ items: MenuItem[] } | null>(url, { query }), 'Could not load the menu')
+      if (!data) return null
+      // A block is part of the cached page, so it only shows the items meant for everyone.
+      const toLink = (l: MenuLink): CanvasMenuLink => ({
+        id: l.id,
+        label: l.label,
+        href: menuLinkHref(l),
+        target: l.target === '_blank' ? '_blank' : '_self',
+        ...(menuLinkRel(l) ? { rel: menuLinkRel(l) } : {}),
+        ...(l.icon ? { icon: l.icon } : {}),
+      })
+      return menuForVisitor(data.items ?? [], null).map(i => ({ ...toLink(i), children: i.children.map(toLink) }))
+    },
     async listClassPasses() {
       return call(() => publicFetch<{ passes: CanvasClassPass[]; canBuy: boolean }>('/api/public/class-passes'), 'Could not load passes')
     },
@@ -129,6 +147,14 @@ export default defineNuxtPlugin((nuxtApp) => {
       if (source === 'tiers') {
         const data = await call(() => $fetch<{ tiers: Array<{ name: string; active?: boolean }> }>('/api/v1/memberships'), 'Could not load membership tiers')
         return (data.tiers ?? []).map(t => ({ value: t.name, label: t.active === false ? `${t.name} (inactive)` : t.name }))
+      }
+      if (source === 'menus') {
+        const data = await call(() => $fetch<{ menus: AdminMenu[] }>('/api/v1/menus'), 'Could not load your menus')
+        const PLACES: Record<string, string> = { header: 'header', footer: 'footer', sidebar: 'sidebar' }
+        return data.menus.map(m => ({
+          value: m.id,
+          label: [m.name, m.location ? `(${PLACES[m.location] ?? m.location})` : '', m.locale ? `[${m.locale}]` : ''].filter(Boolean).join(' '),
+        }))
       }
       if (source === 'pages') {
         const url: string = '/api/v1/content'

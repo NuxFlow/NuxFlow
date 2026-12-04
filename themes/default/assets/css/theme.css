@@ -140,6 +140,9 @@
      .canvas-text          Rich text / prose block
      .canvas-columns       Multi-column layout block
      .canvas-testimonial   Testimonial / quote card block
+     .canvas-links[data-layout="row|list|buttons"]  Links block (a menu from Navigation in a page)
+       .canvas-links-heading                    its heading
+       .canvas-links-group                      a heading's links, in the list layout
      .canvas-menu          Menu block (food and drink)
        .canvas-menu-section                     one section (Breakfast, Drinks…)
        .canvas-menu-item                        one dish

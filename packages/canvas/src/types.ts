@@ -33,6 +33,7 @@ export type FieldOptionSource =
   | 'products'
   | 'tiers'
   | 'pages'
+  | 'menus'
 
 export interface SpacingValue {
   top: number

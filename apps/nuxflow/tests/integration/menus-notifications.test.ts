@@ -188,7 +188,7 @@ describe('PATCH /api/v1/menus/:id', () => {
     expect(row?.items).toEqual([
       { label: 'Docs', url: '/docs', target: '_self', children: [{ label: 'API', url: '/docs/api', target: '_self' }] },
     ])
-    expect(mockPurgeEdge).toHaveBeenCalledWith(expect.anything(), ['/api/public/menus/sidebar'])
+    expect(mockPurgeEdge).toHaveBeenCalledWith(expect.anything(), ['/api/public/menus/sidebar', `/api/public/menus/${id}`])
     // The sidebar is rendered into every page too, so cached pages are refreshed.
     expect(mockPurgeAllPages).toHaveBeenCalledWith(expect.anything(), SITE)
   })
@@ -197,7 +197,7 @@ describe('PATCH /api/v1/menus/:id', () => {
     const id = await seedMenu(SITE, { location: 'sidebar' })
     await (patchMenuHandler as Handler)(ev(editorId, { params: { id }, body: { location: 'footer' } }))
     const paths = mockPurgeEdge.mock.calls[0][1] as string[]
-    expect(paths.sort()).toEqual(['/api/public/menus/footer', '/api/public/menus/sidebar'])
+    expect(paths.sort()).toEqual([`/api/public/menus/${id}`, '/api/public/menus/footer', '/api/public/menus/sidebar'].sort())
     expect(mockPurgeAllPages).toHaveBeenCalledWith(expect.anything(), SITE)
   })
 
@@ -226,6 +226,15 @@ describe('PATCH /api/v1/menus/:id', () => {
 })
 
 describe('public menus', () => {
+  it("serves a menu by id (the Links block), only this site's, and refuses other addresses", async () => {
+    const id = await seedMenu(SITE, { name: 'Services', location: null, items: [{ id: 'a', label: 'Design', type: 'url', url: '/design', target: '_self', children: [] }] })
+    const theirs = await seedMenu(OTHER, { name: 'Theirs', items: [{ id: 'x', label: 'Secret', type: 'url', url: '/x', target: '_self', children: [] }] })
+    const get = (location: string) => (publicMenuHandler as Handler)(createMockEvent({ siteId: SITE, params: { location } }) as unknown as H3Event)
+    expect(await get(id)).toMatchObject({ id, items: [{ label: 'Design', url: '/design' }] })
+    expect(await get(theirs)).toBeNull()
+    await expect(get('not-a-place')).rejects.toMatchObject({ statusCode: 404 })
+  })
+
   it('links pages by their current address, the homepage at /, and drops unpublished pages', async () => {
     const db = getCurrentTestDb()
     const typeId = await seedContentType(db, SITE, { slug: 'menu-page', name: 'Page', singularName: 'Page' })
@@ -307,14 +316,15 @@ describe('DELETE /api/v1/menus/:id', () => {
     const id = await seedMenu(SITE, { location: 'header' })
     await (deleteMenuHandler as Handler)(ev(editorId, { params: { id } }))
     expect(await getCurrentTestDb().query.menus.findFirst({ where: eq(menus.id, id) })).toBeUndefined()
-    expect(mockPurgeEdge).toHaveBeenCalledWith(expect.anything(), ['/api/public/menus/header'])
+    expect(mockPurgeEdge).toHaveBeenCalledWith(expect.anything(), ['/api/public/menus/header', `/api/public/menus/${id}`])
     expect(mockPurgeAllPages).toHaveBeenCalled()
   })
 
-  it('skips cache purging for a menu with no location', async () => {
+  it('a menu with no place: purges its own address and every page (a Links block may show it)', async () => {
     const id = await seedMenu(SITE, { location: null })
     await (deleteMenuHandler as Handler)(ev(editorId, { params: { id } }))
-    expect(mockPurgeEdge).not.toHaveBeenCalled()
+    expect(mockPurgeEdge).toHaveBeenCalledWith(expect.anything(), [`/api/public/menus/${id}`])
+    expect(mockPurgeAllPages).toHaveBeenCalled()
   })
 })
 

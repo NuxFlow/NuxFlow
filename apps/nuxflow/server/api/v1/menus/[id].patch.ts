@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
 
   // Both the old and the new location: covers a move as well as an in-place items edit.
   const newLocation = 'location' in body ? (body.location ?? null) : existing.location
-  await purgeMenuLocations(event, siteId, [existing.location, newLocation])
+  await purgeMenuLocations(event, siteId, [existing.location, newLocation], id)
 
   return { ok: true }
 })
