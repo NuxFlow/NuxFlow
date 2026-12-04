@@ -67,7 +67,8 @@ const dirty = computed(() => savedSnapshot.value !== '' && currentSnapshot.value
 useUnsavedChangesGuard(() => dirty.value, { description: "Your menu changes aren't saved yet." })
 
 watch(menuData, (val) => {
-  if (!val) return
+  // A load never overwrites changes not saved yet (the page can fetch twice on first load).
+  if (!val || dirty.value) return
   name.value = val.name
   location.value = val.location as 'header' | 'footer' | 'sidebar' | null
   locale.value = val.locale ?? 'site'
@@ -194,6 +195,8 @@ async function save() {
       method: 'PATCH',
       body: { name: name.value, location: location.value, locale: locale.value === 'site' ? null : locale.value, items: items.value },
     })
+    // Saved: the reload may now replace the items with the stored ones.
+    savedSnapshot.value = currentSnapshot.value
     await refresh()
   }, { successTitle: 'Menu saved', errorTitle: "Couldn't save menu", key: 'save' })
 }
@@ -234,7 +237,12 @@ function hiddenNote(item: MenuItem | MenuLink): string | null {
       <UButton icon="i-lucide-save" :loading="saving" @click="save">Save</UButton>
     </template>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Only once the menu has loaded: a load landing after an item was added replaced the
+    items with the saved ones, losing it. -->
+    <div v-if="!menuData" class="flex items-center gap-2 text-sm text-muted py-8">
+      <UIcon name="i-lucide-loader-2" class="w-4 h-4 animate-spin" /> Loading menu…
+    </div>
+    <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Item list (left, 2/3) -->
       <div class="lg:col-span-2 space-y-3">
         <div class="flex items-center justify-between">

@@ -1087,7 +1087,7 @@ Build your site's menus at **Admin → Navigation**. A menu goes in one of three
 - **Languages**: on a page in another language, links go to that language's translation automatically. To translate the labels too, make a menu for that language (see [Multilingual Support](#multilingual-support-i18n)).
 - **Cookie settings**: a link to `#cookie-settings` reopens the cookie banner, if you'd like it in your footer.
 
-The footer always shows your copyright line (or your own footer text from **Settings → Appearance**); its menu sits beside it.
+The footer always shows your copyright line (or your own footer text from **Settings → Appearance**). In the footer menu, an item with links under it becomes a **column** headed by its label (use **Heading only** for a heading that isn't a link, such as "Company" or "Help"); single links sit beside the copyright line.
 
 ---
 
