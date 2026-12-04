@@ -255,6 +255,7 @@
      a[aria-current="page"]       the link for the page being shown
      [data-active-trail]          a drop-down's parent while on one of its pages
      .nuxflow-menu-button         a header item set to "Show as a button"
+     .nuxflow-menu-icon           a menu item's icon (an svg/span before its label)
      .nuxflow-footer-columns      the footer's columns (items with links under them)
        .nuxflow-footer-column     one column: its heading, then a list of links
    ───────────────────────────────────────────────────────────────────────────── */

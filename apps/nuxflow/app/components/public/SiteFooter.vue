@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { menuLinkHref, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
+import { menuLinkHref, menuLinkRel, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
 import { COOKIE_SETTINGS_HASH, cookieBannerApplies } from '#shared/lib/cookie-banner'
 import type { PublicSite } from '#shared/lib/public-site-types'
 import { localizeSiteName } from '#shared/lib/site-translations'
@@ -58,19 +58,20 @@ const socialLinks = computed(() => {
       :aria-label="t('footerMenu')"
     >
       <div v-for="col in columns" :key="col.id" class="nuxflow-footer-column">
-        <p v-if="col.type === 'heading'" class="text-sm font-semibold text-gray-900 dark:text-white mb-3">{{ col.label }}</p>
+        <p v-if="col.type === 'heading'" class="text-sm font-semibold text-gray-900 dark:text-white mb-3"><PublicMenuLabel :link="col" /></p>
         <NuxtLink
           v-else
           :to="href(col)"
           :target="col.target"
+          :rel="menuLinkRel(col)"
           class="block text-sm font-semibold text-gray-900 dark:text-white hover:text-primary-600 transition-colors mb-3"
         >
-          {{ col.label }}
+          <PublicMenuLabel :link="col" />
         </NuxtLink>
         <ul class="space-y-2">
           <li v-for="child in col.children" :key="child.id">
-            <NuxtLink :to="href(child)" :target="child.target" :class="LINK_CLASS">
-              {{ child.label }}
+            <NuxtLink :to="href(child)" :target="child.target" :rel="menuLinkRel(child)" :class="LINK_CLASS">
+              <PublicMenuLabel :link="child" />
               <UIcon v-if="child.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 inline ml-0.5 align-middle" />
             </NuxtLink>
           </li>
@@ -95,9 +96,10 @@ const socialLinks = computed(() => {
             :key="item.id"
             :to="href(item)"
             :target="item.target"
+            :rel="menuLinkRel(item)"
             :class="LINK_CLASS"
           >
-            {{ item.label }}
+            <PublicMenuLabel :link="item" />
             <UIcon v-if="item.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 inline ml-0.5 align-middle" />
           </NuxtLink>
           <a

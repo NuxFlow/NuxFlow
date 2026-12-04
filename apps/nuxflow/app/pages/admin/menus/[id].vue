@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { SITE_LANGUAGES } from '#shared/lib/site-locale'
-import { hiddenPageReason, type AdminMenuDetail, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
+import { hiddenPageReason, isMenuIcon, type AdminMenuDetail, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
 const route = useRoute()
@@ -30,6 +30,14 @@ const localeOptions = computed(() => [
   ...SITE_LANGUAGES.map(l => ({ label: l.label, value: l.value })),
 ])
 
+// The optional icon and nofollow/sponsored choice, kept only when they're valid.
+function linkExtras(raw: Record<string, unknown>): Pick<MenuLink, 'icon' | 'rel'> {
+  return {
+    ...(isMenuIcon(raw.icon) ? { icon: raw.icon } : {}),
+    ...(raw.rel === 'nofollow' || raw.rel === 'sponsored' ? { rel: raw.rel } : {}),
+  }
+}
+
 function normalizeItem(raw: Record<string, unknown>): MenuItem {
   const id = String(raw.id ?? (Date.now().toString(36) + Math.random().toString(36).slice(2, 6)))
   const type: MenuItem['type'] = raw.type === 'heading' ? 'heading' : raw.type === 'page' ? 'page' : (raw.url ? 'url' : 'page')
@@ -41,6 +49,7 @@ function normalizeItem(raw: Record<string, unknown>): MenuItem {
     contentId: c.contentId as string | undefined,
     slug: c.slug as string | undefined,
     target: (c.target === '_blank' ? '_blank' : '_self') as '_self' | '_blank',
+    ...linkExtras(c),
   }))
   return {
     id,
@@ -51,6 +60,7 @@ function normalizeItem(raw: Record<string, unknown>): MenuItem {
     slug: raw.slug as string | undefined,
     target: (raw.target === '_blank' ? '_blank' : '_self') as '_self' | '_blank',
     ...(raw.style === 'button' ? { style: 'button' as const } : {}),
+    ...linkExtras(raw),
     children,
   }
 }
@@ -279,9 +289,11 @@ function hiddenNote(item: MenuItem | MenuLink): string | null {
                 class="w-4 h-4 text-gray-400 shrink-0"
               />
               <div class="flex-1 min-w-0">
+                <UIcon v-if="item.icon" :name="`i-lucide-${item.icon}`" class="size-4 text-gray-500 inline align-text-bottom mr-1" />
                 <span class="text-sm font-medium text-gray-900 dark:text-white">{{ item.label }}</span>
                 <span class="text-xs text-gray-400 ml-2">{{ itemHref(item) }}</span>
                 <span v-if="item.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
+                <span v-if="item.rel && item.type === 'url'" class="ml-1 text-xs text-gray-400">({{ item.rel }})</span>
                 <UBadge v-if="item.style === 'button' && !item.children.length" color="primary" variant="soft" size="xs" class="ml-2">Button</UBadge>
                 <UBadge v-if="hiddenNote(item)" color="warning" variant="soft" size="xs" class="ml-2" data-testid="menu-link-hidden">{{ hiddenNote(item) }}</UBadge>
               </div>
@@ -315,9 +327,11 @@ function hiddenNote(item: MenuItem | MenuLink): string | null {
                   class="w-3.5 h-3.5 text-gray-300 shrink-0"
                 />
                 <div class="flex-1 min-w-0">
+                  <UIcon v-if="child.icon" :name="`i-lucide-${child.icon}`" class="size-4 text-gray-500 inline align-text-bottom mr-1" />
                   <span class="text-sm text-gray-700 dark:text-gray-300">{{ child.label }}</span>
                   <span class="text-xs text-gray-400 ml-2">{{ itemHref(child) }}</span>
                   <span v-if="child.target === '_blank'" class="ml-1 text-xs text-gray-400">(new tab)</span>
+                  <span v-if="child.rel && child.type === 'url'" class="ml-1 text-xs text-gray-400">({{ child.rel }})</span>
                   <UBadge v-if="hiddenNote(child)" color="warning" variant="soft" size="xs" class="ml-2" data-testid="menu-link-hidden">{{ hiddenNote(child) }}</UBadge>
                 </div>
                 <div class="flex items-center gap-1 shrink-0">

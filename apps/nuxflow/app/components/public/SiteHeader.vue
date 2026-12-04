@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PublicSite } from '#shared/lib/public-site-types'
 import { localizeSiteName } from '#shared/lib/site-translations'
-import { menuLinkHref, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
+import { menuLinkHref, menuLinkRel, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
 
 const logoHeightClass = computed(() => {
   const size = site.value?.logoSize ?? 'md'
@@ -240,17 +240,18 @@ onUnmounted(() => {
                 aria-haspopup="true"
                 @click.stop="toggleDropdown(item.id)"
               >
-                {{ item.label }}
+                <PublicMenuLabel :link="item" />
                 <UIcon name="i-lucide-chevron-down" class="w-3 h-3 transition-transform" :class="openDropdownId === item.id ? 'rotate-180' : ''" />
               </button>
               <template v-else>
               <NuxtLink
                 :to="href(item)"
                 :target="item.target"
+                :rel="menuLinkRel(item)"
                 :data-active-trail="childActive(item) || undefined"
                 class="pl-3 pr-1 py-1.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white data-[active-trail]:text-gray-900 dark:data-[active-trail]:text-white"
               >
-                {{ item.label }}
+                <PublicMenuLabel :link="item" />
               </NuxtLink>
               <button
                 type="button"
@@ -279,10 +280,11 @@ onUnmounted(() => {
                 :key="child.id"
                 :to="href(child)"
                 :target="child.target"
+                :rel="menuLinkRel(child)"
                 class="flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5 hover:text-primary-600 transition-colors aria-[current=page]:text-primary-600 aria-[current=page]:font-medium"
                 @click="closeDropdown(item.id)"
               >
-                {{ child.label }}
+                <PublicMenuLabel :link="child" />
                 <UIcon v-if="child.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 ml-auto text-gray-400" />
               </NuxtLink>
             </div>
@@ -293,9 +295,10 @@ onUnmounted(() => {
             v-else-if="item.type !== 'heading'"
             :to="href(item)"
             :target="item.target"
+            :rel="menuLinkRel(item)"
             :class="isButton(item) ? ['ml-1', BUTTON_CLASS] : 'flex items-center gap-1 px-3 py-1.5 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white'"
           >
-            {{ item.label }}
+            <PublicMenuLabel :link="item" />
             <UIcon v-if="item.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 text-gray-400" />
           </NuxtLink>
         </template>
@@ -396,24 +399,26 @@ onUnmounted(() => {
             v-if="item.type === 'heading'"
             class="px-3 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400"
           >
-            {{ item.label }}
+            <PublicMenuLabel :link="item" />
           </p>
           <NuxtLink
             v-else-if="isButton(item)"
             :to="href(item)"
             :target="item.target"
+            :rel="menuLinkRel(item)"
             :class="['w-full my-1', BUTTON_CLASS]"
           >
-            {{ item.label }}
+            <PublicMenuLabel :link="item" />
           </NuxtLink>
           <NuxtLink
             v-else
             :to="href(item)"
             :target="item.target"
+            :rel="menuLinkRel(item)"
             :data-active-trail="childActive(item) || undefined"
             class="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-black/5 dark:hover:bg-white/5 transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white aria-[current=page]:bg-black/5 dark:aria-[current=page]:bg-white/5 data-[active-trail]:text-gray-900 dark:data-[active-trail]:text-white"
           >
-            {{ item.label }}
+            <PublicMenuLabel :link="item" />
             <UIcon v-if="item.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 text-gray-400 ml-auto" />
           </NuxtLink>
           <NuxtLink
@@ -421,9 +426,10 @@ onUnmounted(() => {
             :key="child.id"
             :to="href(child)"
             :target="child.target"
+            :rel="menuLinkRel(child)"
             class="flex items-center gap-2 pl-7 pr-3 py-2 rounded-lg text-sm text-gray-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white aria-[current=page]:font-medium"
           >
-            {{ child.label }}
+            <PublicMenuLabel :link="child" />
             <UIcon v-if="child.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 text-gray-400 ml-auto" />
           </NuxtLink>
         </template>

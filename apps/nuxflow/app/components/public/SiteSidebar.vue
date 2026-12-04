@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { menuLinkHref, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
+import { menuLinkHref, menuLinkRel, type MenuLink, type MenuItem } from '#shared/lib/menu-types'
 
 // The page's language's own menu when it has one (or the site's, with links to that
 // language's translations) — see /api/public/menus/[location].
@@ -25,15 +25,16 @@ const { t } = usePublicText()
     <nav class="lg:sticky lg:top-14 py-6 px-4 lg:px-3 space-y-0.5 max-w-6xl mx-auto" :aria-label="t('sideMenu')">
       <template v-for="item in navItems" :key="item.id">
         <p v-if="item.type === 'heading'" class="px-3 pt-3 pb-1 text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
-          {{ item.label }}
+          <PublicMenuLabel :link="item" />
         </p>
         <NuxtLink
           v-else
           :to="href(item)"
           :target="item.target"
+          :rel="menuLinkRel(item)"
           class="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white aria-[current=page]:bg-black/5 dark:aria-[current=page]:bg-white/5"
         >
-          {{ item.label }}
+          <PublicMenuLabel :link="item" />
           <UIcon v-if="item.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 text-gray-400 ml-auto shrink-0" />
         </NuxtLink>
         <NuxtLink
@@ -41,9 +42,10 @@ const { t } = usePublicText()
           :key="child.id"
           :to="href(child)"
           :target="child.target"
+          :rel="menuLinkRel(child)"
           class="flex items-center gap-2 pl-7 pr-3 py-1.5 rounded-lg text-sm text-gray-500 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white aria-[current=page]:bg-black/5 dark:aria-[current=page]:bg-white/5"
         >
-          {{ child.label }}
+          <PublicMenuLabel :link="child" />
           <UIcon v-if="child.target === '_blank'" name="i-lucide-external-link" class="w-3 h-3 text-gray-400 ml-auto shrink-0" />
         </NuxtLink>
       </template>

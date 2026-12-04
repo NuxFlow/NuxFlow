@@ -40,6 +40,7 @@ test.beforeAll(async () => {
     ['footer', [
       { id: 'fc', label: 'Company', type: 'heading', target: '_self', children: [link('f1', 'About the parent', parentId!, parentSlug)] },
       { id: 'fl', label: 'Privacy notice', type: 'url', url: '/privacy', target: '_self', children: [] },
+      { id: 'fx', label: 'Our partner', type: 'url', url: 'https://partner.example', target: '_blank', icon: 'gift', rel: 'sponsored', children: [] },
     ]],
   ] as const) {
     const res = await admin.post('/api/v1/menus', { data: { name: `${location} ${run}`, location } })
@@ -116,4 +117,12 @@ test('footer: an item with links under it is a column; single links sit in the b
   await expect(page.locator('footer').getByRole('link', { name: 'Privacy notice' })).toBeVisible()
   // One footer landmark: the columns.
   await expect(page.getByRole('navigation', { name: 'Footer menu' })).toHaveCount(1)
+})
+
+test('a link can carry an icon and a sponsored rel', async ({ page }) => {
+  await gotoHydrated(page, `/${parentSlug}`)
+  const partner = page.getByRole('contentinfo').getByRole('link', { name: 'Our partner' })
+  await expect(partner).toHaveAttribute('rel', 'sponsored noopener noreferrer')
+  await expect(partner).toHaveAttribute('target', '_blank')
+  await expect(partner.locator('.nuxflow-menu-icon')).toBeVisible()
 })

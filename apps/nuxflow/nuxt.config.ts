@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
+import { MENU_ICONS } from './shared/lib/menu-types'
 
 const _dirname = fileURLToPath(new URL('.', import.meta.url))
 
@@ -122,7 +123,9 @@ export default defineNuxtConfig({
   // icons actually used ship. Anything the scan can't see (e.g. a name built at runtime)
   // still falls back to the remote server bundle.
   icon: {
-    clientBundle: { scan: true },
+    // The scan only reads .vue/.md files, so icons named in data are listed here: menu item
+    // icons come from the saved menu, and must ship with the site rather than load remotely.
+    clientBundle: { scan: true, icons: MENU_ICONS.map(name => `lucide:${name}`) },
   },
 
   ui: {
