@@ -8,8 +8,16 @@ import type { PublicSiteInfo } from '~/utils/seo'
 // hierarchical taxonomy, with counts (a parent's count includes its sub-terms').
 const props = defineProps<{ taxonomySlug: string }>()
 
+const route = useRoute()
+const router = useRouter()
+const { t: text } = usePublicText()
+// A long flat tag list comes a page at a time (?page=N, kept in the canonical like /blog's).
+const page = computed(() => Math.max(1, Number(route.query.page) || 1))
 const { data: site } = await usePublicSite()
-const { data, error } = await useFetch<TaxonomyOverview>(() => `/api/public/taxonomy/${props.taxonomySlug}`, { headers: useRequestHeaders(['host']) })
+const { data, error } = await useFetch<TaxonomyOverview>(
+  () => `/api/public/taxonomy/${props.taxonomySlug}${page.value > 1 ? `?page=${page.value}` : ''}`,
+  { headers: useRequestHeaders(['host']) },
+)
 
 if (error.value) {
   throw createError({ statusCode: error.value.statusCode ?? 500, message: error.value.statusCode === 404 ? 'Page not found' : 'Something went wrong' })
@@ -33,10 +41,15 @@ const siteName = computed(() => localizeSiteName(site.value, activeLocale.value)
 const title = computed(() => data.value ? localizeTaxonomyName(site.value, props.taxonomySlug, data.value.taxonomy.name, activeLocale.value) : '')
 const description = computed(() => data.value?.taxonomy.description
   || `All ${data.value?.taxonomy.name.toLowerCase() ?? ''}${siteName.value ? ` on ${siteName.value}` : ''}.`)
-const url = computed(() => canonicalBase.value ? `${canonicalBase.value}/${props.taxonomySlug}` : '')
+const shownPage = computed(() => data.value?.page ?? 1)
+const url = computed(() => canonicalBase.value ? `${canonicalBase.value}/${props.taxonomySlug}${shownPage.value > 1 ? `?page=${shownPage.value}` : ''}` : '')
+const pageOffset = computed(() => (shownPage.value - 1) * (data.value?.pageSize ?? 0))
+function goToPage(p: number) {
+  router.push({ query: { ...route.query, page: p > 1 ? p : undefined } })
+}
 
 useSeoMeta({
-  title,
+  title: computed(() => shownPage.value > 1 ? `${title.value} — Page ${shownPage.value}` : title.value),
   description,
   robots: computed(() => (site.value?.seo?.noindexTaxonomies || data.value?.taxonomy.noindex ? 'noindex,follow' : undefined)),
   ogTitle: title,
@@ -59,9 +72,9 @@ useHead({
         url: url.value,
         mainEntity: {
           '@type': 'ItemList',
-          numberOfItems: data.value.terms.length,
+          numberOfItems: data.value.totalTerms,
           itemListElement: data.value.terms.map((t, i) => ({
-            '@type': 'ListItem', position: i + 1, name: t.name, url: `${canonicalBase.value}/${props.taxonomySlug}/${t.slug}`,
+            '@type': 'ListItem', position: pageOffset.value + i + 1, name: t.name, url: `${canonicalBase.value}/${props.taxonomySlug}/${t.slug}`,
           })),
         },
       }),
@@ -92,5 +105,25 @@ useHead({
       </li>
     </ul>
     <p v-else class="text-gray-400 text-sm">Nothing has been published here yet.</p>
+
+    <div v-if="data.totalPages > 1" class="flex items-center justify-center gap-2">
+      <UButton
+        variant="outline"
+        size="sm"
+        icon="i-lucide-chevron-left"
+        :aria-label="text('previous')"
+        :disabled="shownPage <= 1"
+        @click="goToPage(shownPage - 1)"
+      />
+      <span class="text-sm text-gray-500">Page {{ shownPage }} of {{ data.totalPages }}</span>
+      <UButton
+        variant="outline"
+        size="sm"
+        icon="i-lucide-chevron-right"
+        :aria-label="text('next')"
+        :disabled="shownPage >= data.totalPages"
+        @click="goToPage(shownPage + 1)"
+      />
+    </div>
   </div>
 </template>
