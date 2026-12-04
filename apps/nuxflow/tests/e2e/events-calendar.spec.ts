@@ -67,6 +67,7 @@ test.describe.serial('Calendar and events', () => {
     await gotoHydrated(page, '/admin/content/new?type=event')
     await page.getByTestId('content-title').locator('input').fill(`No date ${RUN}`)
     await page.getByRole('button', { name: 'Publish' }).click()
+    await page.getByRole('button', { name: 'Publish anyway' }).click()
     await expect(page.getByText('Add a start date before publishing this event.')).toBeVisible({ timeout: 15_000 })
   })
 
@@ -77,6 +78,7 @@ test.describe.serial('Calendar and events', () => {
     await page.getByLabel('Let visitors RSVP on this page').check()
     await page.getByLabel('Places available').fill('1')
     await page.getByRole('button', { name: 'Publish' }).click()
+    await page.getByRole('button', { name: 'Publish anyway' }).click()
     await expect(page).toHaveURL(/\/admin\/content\/[0-9A-Z]{26}/, { timeout: 15_000 })
 
     for (let i = 0; i < 2; i++) {
@@ -182,6 +184,7 @@ test.describe.serial('Calendar and events', () => {
 
     await expect(page.getByLabel('Publish on')).toHaveValue(`${NEXT_MONTH_DAY}T09:00`, { timeout: 15_000 })
     await page.getByRole('button', { name: 'Schedule' }).click()
+    await page.getByRole('button', { name: 'Schedule anyway' }).click()
     await expect(page).toHaveURL(/\/admin\/content\/[0-9A-Z]{26}/, { timeout: 15_000 })
 
     await page.reload()

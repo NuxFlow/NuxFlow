@@ -3,6 +3,8 @@ import ConfirmDialog from '~/components/ConfirmDialog.vue'
 export interface ConfirmOptions {
   title: string
   description?: string
+  /** A short list shown under the description. */
+  items?: string[]
   confirmLabel?: string
   cancelLabel?: string
   color?: 'error' | 'primary' | 'warning'

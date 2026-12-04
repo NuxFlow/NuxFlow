@@ -8,6 +8,8 @@ import { renderTipTap } from '#shared/lib/render-tiptap'
 import { contentSlugShapeProblem, normalizeContentSlug, slugify } from '#shared/lib/slug'
 import { backupDiffers, clearEditorBackup, editorBackupKey, readEditorBackup, writeEditorBackup, type EditorBackup } from '~/utils/editor-backup'
 import { ulid } from 'ulid'
+import { getBlockDefinition } from '@nuxflow/canvas'
+import { prePublishProblems } from '~/utils/prepublish-check'
 import type { ProductForm, ProductFormVariant } from '~/types/admin-forms'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
@@ -766,7 +768,32 @@ async function saveNow(overrideStatus?: string, opts?: SaveOptions) {
   }
 }
 
+// Before a page first goes live: a list of things worth fixing (prepublish-check.ts, audit
+// F5). Warnings only; "Publish anyway" carries on. Not asked on Update of a live page.
+async function confirmPrePublish(): Promise<boolean> {
+  const problems = prePublishProblems({
+    content: form.content,
+    seoDescription: form.seoDescription,
+    excerpt: form.excerpt,
+    ogImage: form.ogImage,
+    fieldDefs: fieldDefs.value,
+    fields: form.fields as Record<string, unknown>,
+    blockFields: type => getBlockDefinition(type)?.fields,
+  })
+  if (!problems.length) return true
+  const scheduling = form.status === 'scheduled'
+  return await useConfirm().confirm({
+    title: scheduling ? 'Before you schedule this' : 'Before you publish',
+    description: 'A few things you might want to fix first:',
+    items: problems,
+    confirmLabel: scheduling ? 'Schedule anyway' : 'Publish anyway',
+    cancelLabel: 'Go back and fix',
+    color: 'primary',
+  })
+}
+
 async function publish() {
+  if (savedStatus.value !== 'published' && !await confirmPrePublish()) return
   await save(form.status === 'scheduled' ? 'scheduled' : 'published', { apply: true })
   if (liveChangedVersion.value === null) return
   const replace = await useConfirm().confirm({

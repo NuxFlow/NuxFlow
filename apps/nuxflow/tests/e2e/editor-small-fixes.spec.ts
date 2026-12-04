@@ -60,3 +60,24 @@ test('the Slug box shows the full address, and says a live page keeps its old on
   await expect(page.getByTestId('full-address')).toHaveText(new RegExp(`/${slug}-new$`))
   await expect(page.getByTestId('address-redirect-note')).toBeVisible()
 })
+
+test('publishing a page with gaps lists them first, and Publish anyway carries on', async ({ page }) => {
+  const res = await page.request.post('/api/v1/content', {
+    data: { title: 'Check before publishing', slug: `prepublish-${Date.now()}`, typeSlug: 'post', status: 'draft', content: { type: 'doc', content: [] } },
+  })
+  expect(res.ok()).toBeTruthy()
+  contentId = (await res.json()).id as string
+  await gotoHydrated(page, `/admin/content/${contentId}`)
+  await expect(page.getByPlaceholder('Post title')).toHaveValue('Check before publishing', { timeout: 15_000 })
+
+  await page.getByTestId('publish-button').click()
+  const items = page.getByTestId('confirm-items')
+  await expect(items).toContainText('no content yet')
+  await expect(items).toContainText('no featured image')
+  await page.getByRole('button', { name: 'Go back and fix' }).click()
+  expect((await (await page.request.get(`/api/v1/content/${contentId}`)).json()).status).toBe('draft')
+
+  await page.getByTestId('publish-button').click()
+  await page.getByRole('button', { name: 'Publish anyway' }).click()
+  await expect.poll(async () => (await (await page.request.get(`/api/v1/content/${contentId}`)).json()).status, { timeout: 15_000 }).toBe('published')
+})
