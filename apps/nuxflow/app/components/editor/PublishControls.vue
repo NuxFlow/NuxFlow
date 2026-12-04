@@ -4,6 +4,8 @@ import { zonedToUtc } from '@nuxflow/canvas/events'
 export interface PublishModel {
   status: string
   scheduledAt?: string
+  /** Take down on (site wall clock): the item is archived once this passes. */
+  unpublishAt?: string
   publishedAt?: string
   authorId?: string
 }
@@ -70,6 +72,8 @@ const scheduleHasPassed = computed(() => {
   return Boolean(utc) && Date.parse(utc!) <= now.value
 })
 // Publish date is shown on published/archived items, or whenever already set (for backdating).
+// A take-down date only means something for an item that is, or will be, live.
+const showsTakeDown = computed(() => props.modelValue.status === 'published' || props.modelValue.status === 'scheduled')
 const showsPublishDate = computed(() => props.modelValue.status === 'published' || props.modelValue.status === 'archived' || Boolean(props.modelValue.publishedAt))
 
 // A live page that stays live: saves go to a working copy and Update puts them on the site.
@@ -118,6 +122,33 @@ function submitForReview() {
         <p v-if="scheduleHasPassed && !readonly" class="mt-1 text-xs text-amber-700 dark:text-amber-400" data-testid="schedule-passed">
           This time has passed, so it will publish within a minute of saving.
         </p>
+      </UFormField>
+
+      <UFormField
+        v-if="showsTakeDown"
+        label="Take down on (optional)"
+        :help="timeZone ? `It is archived at this time (${timeZone}).` : 'It is archived at this time.'"
+      >
+        <div class="flex items-center gap-1">
+          <UInput
+            type="datetime-local"
+            class="flex-1"
+            aria-label="Take down on"
+            data-testid="unpublish-at"
+            :model-value="modelValue.unpublishAt"
+            :disabled="readonly || !canPublish"
+            @update:model-value="(val) => $emit('update:modelValue', { ...modelValue, unpublishAt: (val as string) || undefined })"
+          />
+          <UButton
+            v-if="modelValue.unpublishAt && !readonly && canPublish"
+            variant="ghost"
+            color="neutral"
+            size="xs"
+            icon="i-lucide-x"
+            aria-label="Remove the take-down date"
+            @click="$emit('update:modelValue', { ...modelValue, unpublishAt: undefined })"
+          />
+        </div>
       </UFormField>
 
       <UFormField

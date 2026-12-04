@@ -37,11 +37,16 @@ function restorableDate(value: string | null | undefined): string | null {
  * status becomes a draft; a scheduled item needs its date (older backups didn't carry it,
  * and a scheduled item without one never publishes), so without one it's a draft too.
  */
-function restoredSchedule(item: NuxFlowBackup['content'][number]): { status: ItemStatus; scheduledAt: string | null } {
+function restoredSchedule(item: NuxFlowBackup['content'][number]): { status: ItemStatus; scheduledAt: string | null; unpublishAt?: string | null } {
   const scheduledAt = restorableDate(item.scheduledAt)
+  // The take-down date comes back as it was (a passed one takes the item down within a
+  // minute, as it would have done). Left alone when an older backup doesn't carry it.
+  // Stored as ISO 8601 whatever the file says, since the task compares it as text.
+  const takeDown = parseStoredDate(item.unpublishAt)
+  const unpublishAt = item.unpublishAt === undefined ? {} : { unpublishAt: takeDown ? takeDown.toISOString() : null }
   const status = STATUSES.has(item.status) ? item.status as ItemStatus : 'draft'
-  if (status === 'scheduled' && !scheduledAt) return { status: 'draft', scheduledAt: null }
-  return { status, scheduledAt }
+  if (status === 'scheduled' && !scheduledAt) return { status: 'draft', scheduledAt: null, ...unpublishAt }
+  return { status, scheduledAt, ...unpublishAt }
 }
 
 // Per-page SEO + event columns. Only keys actually present in the backup are returned, so

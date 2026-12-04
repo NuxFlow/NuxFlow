@@ -23,7 +23,7 @@ import { PAGE_PASSWORD_MAX_LENGTH, resolvePageSettings } from '../../../utils/pa
 import type { BatchItem } from 'drizzle-orm/batch'
 import { requireSiteId } from '../../../utils/site-context'
 import { getSiteInfo } from '../../../utils/site-info'
-import { checkContentDates, contentDateFields } from '../../../utils/content-dates'
+import { checkContentDates, contentDateFields, sameInstant } from '../../../utils/content-dates'
 import { inlineImageProblem } from '../../../utils/inline-images'
 import { checkFieldValues, fieldDefsForType } from '../../../utils/content-type-fields'
 import { contentPageFields } from '../../../utils/content-seo-fields'
@@ -101,6 +101,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const existing = await getContentItemOrThrow(db, siteId, id, 'Not found')
+  if (body.unpublishAt !== undefined && !sameInstant(body.unpublishAt, existing.unpublishAt) && !roleAtLeast(role, 'editor')) {
+    forbidden('Only an editor or higher can set a take-down date')
+  }
 
   // ── The Trash ───────────────────────────────────────────────────────────────
   // Restoring is editor+, like moving to the Trash (DELETE).

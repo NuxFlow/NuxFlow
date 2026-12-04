@@ -16,7 +16,7 @@ import { semanticSearch } from './embeddings'
 import { searchIndex } from './search'
 import { purgeContentCache } from './edge-cache'
 import { waitUntil } from './cf-env'
-import { checkContentDates, contentDateFields } from './content-dates'
+import { checkContentDates, contentDateFields, sameInstant } from './content-dates'
 import { contentPageFields } from './content-seo-fields'
 import { checkFieldValues, fieldDefsForType } from './content-type-fields'
 import { defaultProductInput, planProductSave, productInputSchema } from './products'
@@ -196,6 +196,7 @@ const CONTENT_META_PROPERTIES = {
 // Advertised on create_content and update_content, alongside contentDateFields above.
 const DATE_INPUT_PROPERTIES = {
   scheduledAt: { type: 'string', description: 'When to publish, as ISO 8601 with a time zone (e.g. "2027-07-15T17:00:00Z"). Required when status is "scheduled".' },
+  unpublishAt: { type: ['string', 'null'], description: 'When to take a published item off the site (it becomes archived), as ISO 8601 with a time zone. Must be in the future; null removes it. Not for the homepage.' },
   eventStartAt: { type: 'string', description: 'Events: when it starts, as ISO 8601 with a time zone. Required to publish an event. For an all-day event, use the date at midnight UTC.' },
   eventEndAt: { type: 'string', description: 'Events: when it ends, as ISO 8601 with a time zone. For an all-day event, the last day at midnight UTC.' },
   eventAllDay: { type: 'boolean', description: 'Events: true for an all-day event' },
@@ -581,6 +582,9 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (!AUTHOR_SETTABLE_STATUSES.has(statusVal) && !apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
     return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to publish content.`)
   }
+  if (parsed.data.unpublishAt && !apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
+    return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to set a take-down date.`)
+  }
   const contentVal = parsed.data.content ?? ''
   assertDemoAllowsContent(ctx.event, contentVal)
   const typeSlug = parsed.data.type || 'page'
@@ -643,6 +647,7 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     sourceItemId: parsed.data.sourceItemId ?? null,
     publishedAt: statusVal === 'published' ? new Date().toISOString() : null,
     scheduledAt: parsed.data.scheduledAt ?? null,
+    unpublishAt: parsed.data.unpublishAt ?? null,
     eventStartAt: dateCheck.dates.eventStartAt ?? null,
     eventEndAt: dateCheck.dates.eventEndAt ?? null,
     eventAllDay: parsed.data.eventAllDay ?? null,
@@ -768,9 +773,12 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (dateCheck.problem !== undefined) return textResult(`Error: ${dateCheck.problem}`)
   const updateImageProblem = inlineImageProblem(parsedUpdate.data)
   if (updateImageProblem) return textResult(`Error: ${updateImageProblem}`)
-  const { scheduledAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed, eventReminderHours, eventSecondReminderHours } = parsedUpdate.data
+  const { scheduledAt, unpublishAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed, eventReminderHours, eventSecondReminderHours } = parsedUpdate.data
+  if (unpublishAt !== undefined && !sameInstant(unpublishAt, existing.unpublishAt) && !apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
+    return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to set a take-down date.`)
+  }
   Object.assign(updates, dateCheck.dates)
-  for (const [key, value] of Object.entries({ scheduledAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed, eventReminderHours, eventSecondReminderHours })) {
+  for (const [key, value] of Object.entries({ scheduledAt, unpublishAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed, eventReminderHours, eventSecondReminderHours })) {
     if (value !== undefined) Object.assign(updates, { [key]: value })
   }
 

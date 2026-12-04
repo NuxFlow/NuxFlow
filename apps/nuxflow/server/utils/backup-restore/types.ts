@@ -85,6 +85,8 @@ export interface BackupContentItem {
   authorEmail?: string | null
   /** When a scheduled item publishes (ISO 8601). Absent in older backups. */
   scheduledAt?: string | null
+  /** When a published item is taken down (ISO 8601). Absent in older backups. */
+  unpublishAt?: string | null
   /** When the item was first created. Absent in older backups. */
   createdAt?: string | null
 }
@@ -450,6 +452,7 @@ const backupContentItemSchema = z.object({
   availability: z.lazy(() => backupAvailabilitySchema).nullable().optional(),
   authorEmail: z.string().max(254).nullable().optional(),
   scheduledAt: z.string().max(40).nullable().optional(),
+  unpublishAt: z.string().max(40).nullable().optional(),
   createdAt: z.string().max(40).nullable().optional(),
 })
 

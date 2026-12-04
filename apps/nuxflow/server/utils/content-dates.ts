@@ -19,6 +19,8 @@ export const RSVP_MAX_CAPACITY = 100_000
 export const contentDateFields = {
   publishedAt: instant.nullish(),
   scheduledAt: instant.nullish(),
+  // Take down on (archived by the publish-scheduled task once it has passed).
+  unpublishAt: instant.nullish(),
   eventStartAt: instant.nullish(),
   eventEndAt: instant.nullish(),
   eventLocation: z.string().max(500).nullish(),
@@ -51,6 +53,9 @@ export const contentDateFields = {
 export interface ContentDateValues {
   status?: string | null
   scheduledAt?: string | null
+  unpublishAt?: string | null
+  /** The homepage (slug `home`) can't be given a take-down date. */
+  slug?: string | null
   eventStartAt?: string | null
   eventEndAt?: string | null
   eventAllDay?: boolean | null
@@ -70,6 +75,12 @@ export interface ContentDateContext {
 }
 
 const LIVE_STATUSES = new Set(['published', 'scheduled'])
+
+/** Two stored dates name the same moment (or are both unset), whatever their text form. */
+export function sameInstant(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return !a && !b
+  return parseStoredDate(a)?.getTime() === parseStoredDate(b)?.getTime()
+}
 
 /**
  * Checks a write's dates against what's stored. Returns what's wrong in words the author
@@ -122,6 +133,17 @@ export async function checkContentDates(db: Db, siteId: string, input: ContentDa
   const statusChanged = existing?.status !== status
   if (status === 'scheduled' && !scheduledAt && (statusChanged || existing?.scheduledAt)) {
     return { problem: 'Pick a date and time to schedule this for.' }
+  }
+
+  // A take-down date: in the future when it's set or changed, after the publish date, and
+  // never on the homepage (taking it down would leave the site with none).
+  const unpublishAt = merged('unpublishAt')
+  if (unpublishAt && input.unpublishAt !== undefined && !sameInstant(input.unpublishAt, existing?.unpublishAt)) {
+    const when = parseStoredDate(unpublishAt)
+    if (merged('slug') === 'home') return { problem: "The homepage can't be taken down on a date." }
+    if (when && when.getTime() <= Date.now()) return { problem: 'Pick a take-down time in the future.' }
+    const publishOn = status === 'scheduled' ? parseStoredDate(scheduledAt) : null
+    if (when && publishOn && when <= publishOn) return { problem: 'The take-down time must be after the publish time.' }
   }
 
   const goingLive = status != null && LIVE_STATUSES.has(status)

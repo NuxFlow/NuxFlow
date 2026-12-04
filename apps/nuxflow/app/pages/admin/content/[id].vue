@@ -36,7 +36,7 @@ const itemPageViews = computed<number | null>(() => {
 const { data: item, error: loadError, refresh } = await useAsyncData(
   `content-${id.value}`,
   () => isNew.value ? Promise.resolve(null) : $fetch<{
-    title: string; slug: string; status: string; scheduledAt?: string
+    title: string; slug: string; status: string; scheduledAt?: string; unpublishAt?: string | null
     content?: unknown; seoTitle?: string; seoDescription?: string
     canonicalUrl?: string | null; focusKeyword?: string | null; metaRobots?: string | null
     excerpt?: string; ogImage?: string
@@ -89,6 +89,8 @@ const form = reactive({
   slug: '',
   status: 'draft' as string,
   scheduledAt: undefined as string | undefined,
+  // Take down on (site wall clock, like scheduledAt): archived by the every-minute task.
+  unpublishAt: undefined as string | undefined,
   publishedAt: undefined as string | undefined,
   authorId: undefined as string | undefined,
   content: EMPTY_DOC as unknown,
@@ -283,6 +285,7 @@ watch(item, (loaded) => {
   form.scheduledAt = utcToZoned(val.scheduledAt, siteTimeZone.value) || undefined
   savedScheduledAt.value = form.scheduledAt
   form.publishedAt = utcToZoned(val.publishedAt, siteTimeZone.value) || undefined
+  form.unpublishAt = utcToZoned(val.unpublishAt, siteTimeZone.value) || undefined
   form.authorId = val.authorId ?? undefined
   form.content = val.content ?? EMPTY_DOC
   form.seoTitle = val.seoTitle ?? ''
@@ -662,6 +665,8 @@ async function saveNow(overrideStatus?: string, opts?: SaveOptions) {
       scheduledAt: scheduledAtToSend ? zonedToUtc(scheduledAtToSend, siteTimeZone.value) : null,
       ...(form.publishedAt ? { publishedAt: zonedToUtc(form.publishedAt, siteTimeZone.value) } : (item.value?.publishedAt ? { publishedAt: null } : {})),
       ...(form.authorId && form.authorId !== item.value?.authorId ? { authorId: form.authorId } : {}),
+      // Always sent, like scheduledAt; the server only checks it when the time changes.
+      unpublishAt: form.unpublishAt ? zonedToUtc(form.unpublishAt, siteTimeZone.value) : null,
       content: form.content,
       seoTitle: form.seoTitle,
       seoDescription: form.seoDescription,
@@ -1144,7 +1149,7 @@ onUnmounted(() => {
       <!-- Sidebar -->
       <div class="space-y-4">
         <EditorPublishControls
-          :model-value="{ status: form.status, scheduledAt: form.scheduledAt, publishedAt: form.publishedAt, authorId: form.authorId }"
+          :model-value="{ status: form.status, scheduledAt: form.scheduledAt, unpublishAt: form.unpublishAt, publishedAt: form.publishedAt, authorId: form.authorId }"
           :authors="item?.authors"
           :saving="saving"
           :time-zone="siteTimeZone"
@@ -1152,7 +1157,7 @@ onUnmounted(() => {
           :saved-status="isNew ? undefined : (savedStatus ?? undefined)"
           :working-copy="workingCopy"
           :discarding="isActionRunning('discard')"
-          @update:model-value="v => { form.status = v.status; form.scheduledAt = v.scheduledAt; form.publishedAt = v.publishedAt; form.authorId = v.authorId }"
+          @update:model-value="v => { form.status = v.status; form.scheduledAt = v.scheduledAt; form.unpublishAt = v.unpublishAt; form.publishedAt = v.publishedAt; form.authorId = v.authorId }"
           @save="save()"
           @publish="publish()"
           @discard="discardWorkingCopy()"
