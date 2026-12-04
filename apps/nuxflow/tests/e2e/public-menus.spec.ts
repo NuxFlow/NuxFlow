@@ -143,3 +143,26 @@ test('an item for signed-out visitors shows to them, and one for signed-in visit
   await expect(adminFooter.getByRole('link', { name: 'Join us' })).toHaveCount(0)
   await signedIn.close()
 })
+
+test('a header menu too long for a small laptop folds into the menu button', async ({ page }) => {
+  const headerId = created.menus[0]!
+  const original = (await (await admin.get(`/api/v1/menus/${headerId}`)).json() as { items: unknown[] }).items
+  const many = Array.from({ length: 14 }, (_, i) => ({ id: `long${i}`, label: `Long menu item ${i + 1}`, type: 'url', url: `/long-${i}`, target: '_self', children: [] }))
+  expect((await admin.patch(`/api/v1/menus/${headerId}`, { data: { items: many } })).ok()).toBe(true)
+  try {
+    await page.setViewportSize({ width: 1100, height: 800 })
+    await gotoHydrated(page, `/${parentSlug}`)
+    const button = page.getByRole('button', { name: 'Open menu' })
+    await expect(button).toBeVisible()
+    await expect(page.locator('header[data-menu-compact]')).toHaveCount(1)
+    await button.click()
+    await expect(page.locator('#site-mobile-menu').getByRole('link', { name: 'Long menu item 14' })).toBeVisible()
+  } finally {
+    expect((await admin.patch(`/api/v1/menus/${headerId}`, { data: { items: original } })).ok()).toBe(true)
+  }
+
+  // A short menu stays in the header at the same width.
+  await gotoHydrated(page, `/${parentSlug}`)
+  await expect(page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Parent' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Open menu' })).toBeHidden()
+})

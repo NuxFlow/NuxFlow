@@ -1084,6 +1084,7 @@ Build your site's menus at **Admin → Navigation**. A menu goes in one of three
 - **Nesting**: choose **Where** to put an item in another item's drop-down, one level deep. An item with its own drop-down stays at the top level.
 - **Order**: drag items to reorder them, or use the arrow buttons next to each item.
 - On your site, the menu link for the page a visitor is on is highlighted, and so is the drop-down it sits in.
+- **Long header menus**: when the header menu doesn't fit across the screen (lots of items on a small laptop), it folds into the menu button, as on a phone, and comes back when there's room.
 - **Sidebar**: beside the page on wide screens, and below the page on phones and tablets.
 - **Keyboard**: <kbd>Esc</kbd> closes an open drop-down, the phone menu or the language list.
 - **Languages**: on a page in another language, links go to that language's translation automatically. To translate the labels too, make a menu for that language (see [Multilingual Support](#multilingual-support-i18n)). The copy button on a menu in the list **duplicates** it: pick the language, and the new menu starts with every link of the original, ready to translate.
