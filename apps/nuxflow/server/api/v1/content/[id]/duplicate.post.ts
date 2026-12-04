@@ -1,7 +1,7 @@
 import { defineEventHandler, getRouterParam } from 'h3'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { contentItems, contentTaxonomyTerms } from '@nuxflow/db/schema'
+import { contentItems, contentTaxonomyTerms, products, productVariants } from '@nuxflow/db/schema'
 import { useDb } from '../../../../utils/db'
 import { requireRole } from '../../../../utils/permissions'
 import { getContentItemOrThrow } from '../../../../utils/content-queries'
@@ -10,6 +10,7 @@ import { assertWithinPlan } from '../../../../utils/hosting-plans'
 import { getContentTermIds } from '../../../../utils/taxonomy'
 import { buildAuditLogInsert, batchWithAudit } from '../../../../utils/audit'
 import { created } from '../../../../utils/response'
+import { getSiteInfo } from '../../../../utils/site-info'
 import type { BatchItem } from 'drizzle-orm/batch'
 
 function cloneCanvasWithFreshIds(content: unknown): unknown {
@@ -37,6 +38,9 @@ function cloneCanvasWithFreshIds(content: unknown): unknown {
 /**
  * Duplicates a content item (page, post, or custom type) as a fresh draft copy,
  * regenerating Canvas block IDs and preserving SEO metadata, custom fields, and tags.
+ * An event keeps its details (dates, place, bookings set-up) — the usual reason to copy one
+ * is next week's session — and a product keeps its options and variants. Neither takes
+ * bookings or orders until the copy is published.
  */
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'author')
@@ -46,6 +50,10 @@ export default defineEventHandler(async (event) => {
 
   const existing = await getContentItemOrThrow(db, siteId, id, 'Content item not found')
   await assertWithinPlan(event, 'content')
+  const product = await db.query.products.findFirst({
+    where: and(eq(products.contentItemId, id), eq(products.siteId, siteId)),
+  })
+  if (product) await assertWithinPlan(event, 'products')
 
   // Find a unique slug (`slug-copy`, `slug-copy-2`, ...)
   const baseSlug = `${existing.slug.replace(/-copy(?:-\d+)?$/, '')}-copy`.slice(0, 480)
@@ -71,6 +79,12 @@ export default defineEventHandler(async (event) => {
     if (Object.keys(rest).length > 0) nextSettings = rest
   }
 
+  // A copy of a translation stands on its own (another translation into the same language
+  // would clash with the one it was copied from), so it's in the site's own language.
+  const locale = existing.sourceItemId
+    ? ((await getSiteInfo(event, siteId))?.locale || existing.locale)
+    : existing.locale
+
   const newId = ulid()
   const newTitle = `Copy of ${existing.title}`.slice(0, 500)
   const termIds = await getContentTermIds(db, id)
@@ -95,12 +109,57 @@ export default defineEventHandler(async (event) => {
     settings: nextSettings,
     fields: existing.fields ? structuredClone(existing.fields) : null,
     allowComments: existing.allowComments,
-    locale: existing.locale,
+    locale,
+    // The event's details. A postponed/cancelled notice belongs to the original date.
+    eventStartAt: existing.eventStartAt,
+    eventEndAt: existing.eventEndAt,
+    eventAllDay: existing.eventAllDay,
+    eventLocation: existing.eventLocation,
+    eventUrl: existing.eventUrl,
+    eventRecurrence: existing.eventRecurrence,
+    eventRsvpEnabled: existing.eventRsvpEnabled,
+    eventRsvpCapacity: existing.eventRsvpCapacity,
+    eventRsvpClosesAt: existing.eventRsvpClosesAt,
+    eventRsvpCloseHours: existing.eventRsvpCloseHours,
+    eventReminderHours: existing.eventReminderHours,
+    eventSecondReminderHours: existing.eventSecondReminderHours,
+    eventPrice: existing.eventPrice,
+    eventCurrency: existing.eventCurrency,
+    eventCancelHours: existing.eventCancelHours,
+    eventPassesAllowed: existing.eventPassesAllowed,
+    eventPassCredits: existing.eventPassCredits,
+    eventTeacherId: existing.eventTeacherId,
+    eventRoomId: existing.eventRoomId,
   })
 
   const writes: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [itemInsert]
   if (termIds.length > 0) {
     writes.push(db.insert(contentTaxonomyTerms).values(termIds.map(termId => ({ contentItemId: newId, termId }))))
+  }
+  if (product) {
+    // Options, prices and stock come across; download files don't (each variant's file is
+    // its own object in storage — upload it again on the copy).
+    writes.push(db.insert(products).values({ contentItemId: newId, siteId, optionNames: product.optionNames, images: product.images }))
+    const variants = await db.query.productVariants.findMany({
+      where: and(eq(productVariants.contentItemId, id), eq(productVariants.siteId, siteId)),
+    })
+    for (const v of variants) {
+      writes.push(db.insert(productVariants).values({
+        id: ulid(),
+        siteId,
+        contentItemId: newId,
+        sku: v.sku,
+        options: v.options,
+        priceMinor: v.priceMinor,
+        compareAtMinor: v.compareAtMinor,
+        stock: v.stock,
+        weightGrams: v.weightGrams,
+        kind: v.kind,
+        imageUrl: v.imageUrl,
+        sortOrder: v.sortOrder,
+        isActive: v.isActive,
+      }))
+    }
   }
   const auditInsert = buildAuditLogInsert(event, userId, {
     action: 'create',

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { eq } from 'drizzle-orm'
-import { contentItems } from '@nuxflow/db/schema'
+import { products, productVariants, contentItems } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedContentItem, seedContentType, seedRole, seedSite, seedUser } from '../helpers/seed'
@@ -135,5 +135,56 @@ describe('Canvas reuse (integration)', () => {
     // Duplicating again picks services-copy-2
     const copy2 = await duplicateContentHandler(editorEvent({ method: 'POST', params: { id: origId } })) as { slug: string }
     expect(copy2.slug).toBe('services-copy-2')
+  })
+
+  // The usual reason to copy an event is next week's session: its details come along.
+  it("keeps an event's dates, place and bookings set-up, but not a cancelled notice", async () => {
+    const db = getCurrentTestDb()
+    const eventTypeId = await seedContentType(db, SITE, { slug: 'event', name: 'Events' })
+    const origId = await seedContentItem(db, SITE, eventTypeId, {
+      slug: 'yoga', title: 'Yoga', status: 'published',
+      eventStartAt: '2027-01-05T09:00:00.000Z', eventEndAt: '2027-01-05T10:00:00.000Z',
+      eventLocation: 'The Hall', eventRsvpEnabled: true, eventRsvpCapacity: 12,
+      eventPrice: 8, eventCurrency: 'GBP', eventRecurrence: { freq: 'weekly', interval: 1 },
+      eventStatus: 'cancelled',
+    })
+    const copy = await duplicateContentHandler(editorEvent({ method: 'POST', params: { id: origId } })) as { id: string }
+    const [row] = await db.select().from(contentItems).where(eq(contentItems.id, copy.id))
+    expect(row).toMatchObject({
+      status: 'draft',
+      eventStartAt: '2027-01-05T09:00:00.000Z', eventEndAt: '2027-01-05T10:00:00.000Z',
+      eventLocation: 'The Hall', eventRsvpEnabled: true, eventRsvpCapacity: 12,
+      eventPrice: 8, eventCurrency: 'GBP', eventRecurrence: { freq: 'weekly', interval: 1 },
+      eventStatus: null,
+    })
+  })
+
+  it("keeps a product's options and variants under new ids, without download files", async () => {
+    const db = getCurrentTestDb()
+    const productTypeId = await seedContentType(db, SITE, { slug: 'product', name: 'Products' })
+    const origId = await seedContentItem(db, SITE, productTypeId, { slug: 'mug', title: 'Mug', status: 'published' })
+    await db.insert(products).values({ contentItemId: origId, siteId: SITE, optionNames: ['Colour'], images: [] })
+    await db.insert(productVariants).values([
+      { id: 'var-red', siteId: SITE, contentItemId: origId, sku: 'MUG-R', options: ['Red'], priceMinor: 1200, stock: 5, sortOrder: 0 },
+      { id: 'var-pdf', siteId: SITE, contentItemId: origId, options: ['Guide'], priceMinor: 300, kind: 'digital', fileKey: `_private/${SITE}/shop/var-pdf/guide.pdf`, fileName: 'guide.pdf', fileSize: 10, sortOrder: 1 },
+    ])
+
+    const copy = await duplicateContentHandler(editorEvent({ method: 'POST', params: { id: origId } })) as { id: string }
+    const [copiedProduct] = await db.select().from(products).where(eq(products.contentItemId, copy.id))
+    expect(copiedProduct?.optionNames).toEqual(['Colour'])
+    const variants = await db.select().from(productVariants).where(eq(productVariants.contentItemId, copy.id)).orderBy(productVariants.sortOrder)
+    expect(variants.map(v => [v.sku, v.options, v.priceMinor, v.stock])).toEqual([['MUG-R', ['Red'], 1200, 5], [null, ['Guide'], 300, null]])
+    expect(variants.some(v => v.id === 'var-red' || v.id === 'var-pdf')).toBe(false)
+    expect(variants[1]).toMatchObject({ kind: 'digital', fileKey: null, fileName: null })
+  })
+
+  it("makes a copy of a translation a page of its own in the site's language", async () => {
+    const db = getCurrentTestDb()
+    const origId = await seedContentItem(db, SITE, pageTypeId, { slug: 'about', title: 'About', locale: 'en' })
+    const esId = await seedContentItem(db, SITE, pageTypeId, { slug: 'about-es', title: 'Sobre', locale: 'es', sourceItemId: origId })
+    const copy = await duplicateContentHandler(editorEvent({ method: 'POST', params: { id: esId } })) as { id: string }
+    const [row] = await db.select().from(contentItems).where(eq(contentItems.id, copy.id))
+    expect(row?.sourceItemId).toBeNull()
+    expect(row?.locale).toBe('en')
   })
 })
