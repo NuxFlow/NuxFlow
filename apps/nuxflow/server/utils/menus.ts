@@ -9,6 +9,7 @@ import { withPublicPaths } from './seo'
 import type { MenuItem, MenuLink } from '../../shared/lib/menu-types'
 import { chunk } from '../../shared/lib/array'
 import { IN_LIST_CHUNK } from './db-helpers'
+import { ulid } from 'ulid'
 
 // Shared by the menu routes (server/api/v1/menus/*) and the MCP menu tools.
 
@@ -156,6 +157,16 @@ export async function remapRestoredMenuItems(db: Db, siteId: string, raw: unknow
     return link
   }
   return { items: items.map(i => ({ ...remap(i), children: i.children.map(remap) })), invalid, unmatched }
+}
+
+/** A menu's items for a duplicate: the same links, each with a new id (ids key the editor's rows). */
+export function copyMenuItems(items: unknown): unknown[] {
+  if (!Array.isArray(items)) return []
+  const copy = (link: unknown): unknown => {
+    if (!isRecord(link)) return link
+    return { ...link, id: ulid(), ...(Array.isArray(link.children) && { children: link.children.map(copy) }) }
+  }
+  return items.map(copy)
 }
 
 /** Statements that free `location` from every other menu on the site for the same language (one menu per place, per language). */

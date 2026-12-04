@@ -44,6 +44,7 @@ vi.mock('../../server/utils/webpush', () => ({ sendPushToUser: mockSendPush }))
 const { renderEmailTemplate } = await import('../../server/utils/email-template')
 const { default: listMenusHandler } = await import('../../server/api/v1/menus/index.get')
 const { default: getMenuHandler } = await import('../../server/api/v1/menus/[id].get')
+const { default: createMenuHandler } = await import('../../server/api/v1/menus/index.post')
 const { default: patchMenuHandler } = await import('../../server/api/v1/menus/[id].patch')
 const { default: deleteMenuHandler } = await import('../../server/api/v1/menus/[id].delete')
 const { default: publicMenuHandler } = await import('../../server/api/public/menus/[location].get')
@@ -127,6 +128,40 @@ describe('menu reads', () => {
     expect(menu.pages['deleted-item']).toBeUndefined()
     // Another site's item is never described.
     expect(menu.pages[foreign]).toBeUndefined()
+  })
+})
+
+describe('POST /api/v1/menus with copyFrom (duplicate)', () => {
+  it('copies the items with new ids and no place, into the chosen language', async () => {
+    const source = await seedMenu(SITE, {
+      name: 'Main',
+      location: 'header',
+      items: [
+        { id: 'p1', label: 'Services', type: 'heading', target: '_self', children: [
+          { id: 'c1', label: 'Design', type: 'url', url: '/design', target: '_self' },
+        ] },
+        { id: 'p2', label: 'Book', type: 'url', url: '/book', target: '_self', style: 'button', children: [] },
+      ],
+    })
+    const { id } = await (createMenuHandler as Handler)(ev(editorId, { body: { name: 'Main (FR)', locale: 'fr', copyFrom: source } })) as { id: string }
+    const [copy] = await getCurrentTestDb().select().from(menus).where(eq(menus.id, id))
+    expect(copy).toMatchObject({ name: 'Main (FR)', location: null, locale: 'fr' })
+    const items = copy!.items as { id: string; label: string; type: string; style?: string; children: { id: string; label: string }[] }[]
+    expect(items.map(i => [i.label, i.type, i.style])).toEqual([['Services', 'heading', undefined], ['Book', 'url', 'button']])
+    expect(items[0]!.children.map(c => c.label)).toEqual(['Design'])
+    expect([items[0]!.id, items[1]!.id, items[0]!.children[0]!.id]).not.toContain('p1')
+    expect(new Set([items[0]!.id, items[1]!.id, items[0]!.children[0]!.id]).size).toBe(3)
+    // The original keeps its place and items.
+    const [original] = await getCurrentTestDb().select().from(menus).where(eq(menus.id, source))
+    expect(original).toMatchObject({ location: 'header' })
+    expect((original!.items as { id: string }[])[0]!.id).toBe('p1')
+  })
+
+  it("can't copy another site's menu", async () => {
+    const theirs = await seedMenu(OTHER, { name: 'Foreign', items: [{ id: 'x', label: 'Secret', type: 'url', url: '/s', target: '_self', children: [] }] })
+    await expect((createMenuHandler as Handler)(ev(editorId, { body: { name: 'Stolen', copyFrom: theirs } }))).rejects.toMatchObject({ statusCode: 404 })
+    const rows = await getCurrentTestDb().select().from(menus).where(and(eq(menus.siteId, SITE), eq(menus.name, 'Stolen')))
+    expect(rows).toHaveLength(0)
   })
 })
 
