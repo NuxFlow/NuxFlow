@@ -99,6 +99,8 @@ To let visitors narrow the list, tick **Use as a filter on listings** on the fie
 - tick boxes for several-choice fields, where only items with every ticked option are shown ("Parking" and "EV charger"),
 - **Sort by** each number field, low to high or high to low.
 
+**The page's address.** Under the **Slug** box, the editor shows the page's full web address, with a button to copy it. A translation's address is the language plus the original's slug (`/es/about`), whatever its own slug. If you change a live page's slug, the editor reminds you that the old address will keep working: visitors are sent to the new one.
+
 ### The editors
 A post or page is written in one of two editors:
 - **The writing editor** (posts, and pages in Text mode): paragraphs, headings (three sizes; the title is already the page's main heading, so typing `# ` gives the largest one in the text), bold, italic, underline, strikethrough, highlight, inline code, links, bullet, numbered and task lists, quotes, code blocks, dividers, tables, images, videos, audio and embeds (a map or other iframe).
