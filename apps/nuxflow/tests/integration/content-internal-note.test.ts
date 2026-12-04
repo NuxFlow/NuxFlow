@@ -23,6 +23,7 @@ vi.mock('../../server/utils/content-after-write', () => ({
 const { default: patchHandler } = await import('../../server/api/v1/content/[id].patch')
 const { default: getHandler } = await import('../../server/api/v1/content/[id].get')
 const { default: publicPage } = await import('../../server/api/public/pages/[...slug].get')
+const { duplicateContentItem } = await import('../../server/utils/content-duplicate')
 
 const SITE = 'site-note-01'
 let editorId: string
@@ -82,6 +83,13 @@ describe('team notes', () => {
     await expect(note(other, viewerId, 'Hi')).rejects.toMatchObject({ statusCode: 403 })
     const item = await (getHandler as Handler)(ev(viewerId, { params: { id: other } })) as Record<string, unknown>
     expect(item.canNote).toBe(false)
+  })
+
+  it('a copy of an item starts without its note', async () => {
+    const id = await seedContentItem(getCurrentTestDb(), SITE, typeId, { authorId, slug: 'copy-src', title: 'Copy source', status: 'draft' })
+    await note(id, editorId, 'Only about the original')
+    const copy = await duplicateContentItem(ev(editorId), SITE, id, editorId)
+    expect(await row(copy.id)).toMatchObject({ internalNote: null, internalNoteBy: null, internalNoteAt: null })
   })
 
   it('a blank note clears it, and a trashed item can’t be noted', async () => {
