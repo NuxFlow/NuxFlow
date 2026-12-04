@@ -1,6 +1,7 @@
 import type { Editor } from '@tiptap/vue-3'
 import { linkUrlProblem } from '@nuxflow/canvas'
 import type { ContentListResponse } from '#shared/lib/content-list-types'
+import { LINK_BUTTON_CLASS, linkRel, linkRelTokens } from '#shared/lib/render-tiptap'
 
 /** A page or post offered while typing in the link box. */
 export interface LinkSuggestion {
@@ -25,6 +26,11 @@ export function useLinkPanel(editor: Ref<Editor | undefined>) {
   const linkUrlDraft = ref('')
   const linkUrlError = ref('')
   const linkNewTab = ref(false)
+  // Google asks for these on paid and affiliate links (rel="sponsored") and on links you
+  // don't vouch for (rel="nofollow").
+  const linkNofollow = ref(false)
+  const linkSponsored = ref(false)
+  const linkButton = ref(false)
   const linkUrlInputRef = ref<HTMLInputElement | null>(null)
   const suggestions = ref<LinkSuggestion[]>([])
 
@@ -33,6 +39,10 @@ export function useLinkPanel(editor: Ref<Editor | undefined>) {
     const attrs = editor.value.getAttributes('link')
     linkUrlDraft.value = (attrs.href as string | undefined) || ''
     linkNewTab.value = attrs.target === '_blank'
+    const rel = linkRelTokens(attrs.rel)
+    linkNofollow.value = rel.includes('nofollow')
+    linkSponsored.value = rel.includes('sponsored')
+    linkButton.value = attrs.class === LINK_BUTTON_CLASS
     linkUrlError.value = ''
     suggestions.value = []
     showLinkPanel.value = true
@@ -87,7 +97,12 @@ export function useLinkPanel(editor: Ref<Editor | undefined>) {
     }
 
     editor.value.chain().focus().extendMarkRange('link')
-      .setLink({ href: url, target: linkNewTab.value ? '_blank' : null, rel: linkNewTab.value ? 'noopener noreferrer' : null })
+      .setLink({
+        href: url,
+        target: linkNewTab.value ? '_blank' : null,
+        rel: linkRel({ newTab: linkNewTab.value, nofollow: linkNofollow.value, sponsored: linkSponsored.value }),
+        class: linkButton.value ? LINK_BUTTON_CLASS : null,
+      })
       .run()
     showLinkPanel.value = false
     suggestions.value = []
@@ -104,6 +119,9 @@ export function useLinkPanel(editor: Ref<Editor | undefined>) {
     linkUrlDraft,
     linkUrlError,
     linkNewTab,
+    linkNofollow,
+    linkSponsored,
+    linkButton,
     linkUrlInputRef,
     suggestions,
     pickSuggestion,

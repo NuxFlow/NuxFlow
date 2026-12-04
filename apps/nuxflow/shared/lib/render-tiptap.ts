@@ -34,6 +34,24 @@ export function isSafeLinkUrl(url: string): boolean {
   return !/^(?:javascript|vbscript|data):/i.test(url.replace(/[\x00-\x1F]/g, '').trim())
 }
 
+/** The class a link gets when the author picks "Show as a button" (styled in main.css). */
+export const LINK_BUTTON_CLASS = 'nux-button'
+
+/** The rel words a stored link keeps; anything else in the stored value is dropped. */
+export function linkRelTokens(rel: unknown): string[] {
+  return typeof rel === 'string' ? rel.toLowerCase().split(/\s+/).filter(t => t === 'nofollow' || t === 'sponsored') : []
+}
+
+/** A link's rel attribute: noopener for a new tab, plus nofollow/sponsored when ticked. Null when empty. */
+export function linkRel(opts: { newTab: boolean, nofollow: boolean, sponsored: boolean }): string | null {
+  const words = [
+    ...(opts.nofollow ? ['nofollow'] : []),
+    ...(opts.sponsored ? ['sponsored'] : []),
+    ...(opts.newTab ? ['noopener', 'noreferrer'] : []),
+  ]
+  return words.length ? words.join(' ') : null
+}
+
 // esc() only escapes HTML metacharacters; it doesn't stop a scheme that executes.
 function escUrl(str: string): string {
   return isSafeLinkUrl(str) ? esc(str) : ''
@@ -77,10 +95,12 @@ function withMarks(text: string, marks: TipTapMark[]): string {
       case 'subscript': return `<sub>${acc}</sub>`
       case 'link': {
         const href = escUrl(String(mark.attrs?.href ?? ''))
-        const target = mark.attrs?.target
-          ? ` target="${esc(String(mark.attrs.target))}" rel="noopener noreferrer"`
-          : ''
-        return `<a href="${href}"${target}>${acc}</a>`
+        const newTab = Boolean(mark.attrs?.target)
+        const target = newTab ? ` target="${esc(String(mark.attrs!.target))}"` : ''
+        const tokens = linkRelTokens(mark.attrs?.rel)
+        const rel = linkRel({ newTab, nofollow: tokens.includes('nofollow'), sponsored: tokens.includes('sponsored') })
+        const cls = mark.attrs?.class === LINK_BUTTON_CLASS ? ` class="${LINK_BUTTON_CLASS}"` : ''
+        return `<a href="${href}"${target}${rel ? ` rel="${rel}"` : ''}${cls}>${acc}</a>`
       }
       case 'highlight': {
         const safeColor = mark.attrs?.color ? safeCssColor(String(mark.attrs.color)) : ''

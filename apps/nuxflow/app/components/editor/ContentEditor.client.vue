@@ -556,6 +556,20 @@ const { tools } = useTipTapToolbar(editor, {
         <UButton size="xs" variant="ghost" @click="linkPanel.cancelLink()">Cancel</UButton>
         <UButton size="xs" color="primary" @click="linkPanel.confirmLink()">{{ linkPanel.linkUrlDraft.value.trim() ? 'Apply' : 'Remove link' }}</UButton>
       </div>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-gray-600 dark:text-gray-300">
+        <label class="flex items-center gap-1.5" title="Tells search engines you don't vouch for the page you link to">
+          <input v-model="linkPanel.linkNofollow.value" type="checkbox" class="rounded" data-testid="link-nofollow">
+          No-follow
+        </label>
+        <label class="flex items-center gap-1.5" title="For paid, sponsored and affiliate links (Google asks for this)">
+          <input v-model="linkPanel.linkSponsored.value" type="checkbox" class="rounded" data-testid="link-sponsored">
+          Sponsored or affiliate
+        </label>
+        <label class="flex items-center gap-1.5">
+          <input v-model="linkPanel.linkButton.value" type="checkbox" class="rounded" data-testid="link-button">
+          Show as a button
+        </label>
+      </div>
       <p v-if="linkPanel.linkUrlError.value" class="text-xs text-red-500 mt-1.5">{{ linkPanel.linkUrlError.value }}</p>
       <ul v-if="linkPanel.suggestions.value.length" class="mt-2 rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 divide-y divide-gray-100 dark:divide-gray-700" aria-label="Pages and posts">
         <li v-for="s in linkPanel.suggestions.value" :key="s.id">
@@ -762,6 +776,9 @@ const { tools } = useTipTapToolbar(editor, {
 
 .nux-editor-prose > * + * { margin-top: 0.75rem; }
 .nux-editor-prose p { margin: 0; }
+.nux-editor-prose a { color: #047857; text-decoration: underline; }
+.dark .nux-editor-prose a { color: #00dc82; }
+.nux-editor-prose a.nux-button { display: inline-block; padding: .5rem 1.1rem; border-radius: var(--ui-radius, .375rem); background: var(--ui-primary); color: #fff; text-decoration: none; font-weight: 600; }
 .nux-editor-prose .nux-editor-video { margin: 1rem 0; }
 .nux-editor-prose .nux-editor-video-frame { position: relative; width: 100%; max-height: 480px; border-radius: 8px; overflow: hidden; background: #000; }
 .nux-editor-prose .nux-editor-video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }

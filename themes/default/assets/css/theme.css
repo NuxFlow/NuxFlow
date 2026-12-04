@@ -243,6 +243,8 @@
    ───────────────────────────────────────────────────────────────────────────── */
 .nux-content a       { color: #047857; }
 .dark .nux-content a { color: #00dc82; }
+/* A link the author marked "Show as a button" in the writing editor. */
+.nux-content a.nux-button { background: var(--ui-primary); color: #fff; }
 
 .nux-content blockquote { border-left-color: #00dc82; }
 
