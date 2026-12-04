@@ -180,20 +180,68 @@ function handleClickOutside(e: MouseEvent) {
   }
 }
 
+// ── A menu too long for the screen ──────────────────────────────────────────
+// From 1024px up the menu sits in the header row; when its items don't fit there (a long
+// menu on a small laptop), the header switches to the menu button, as on a phone, and
+// remembers how wide the menu needs to be so it switches back once there's room again.
+const compact = ref(false)
+const neededWidth = ref(0)
+const headerRow = ref<HTMLElement | null>(null)
+const desktopNav = ref<HTMLElement | null>(null)
+// Stands where the menu was while compact, so the room it would have is still measurable.
+const navSpace = ref<HTMLElement | null>(null)
+let rowObserver: ResizeObserver | null = null
+let wideQuery: MediaQueryList | null = null
+
+function checkMenuFits() {
+  if (!wideQuery?.matches) return
+  if (!compact.value) {
+    const nav = desktopNav.value
+    // An open drop-down sticks out of the menu and would read as overflow.
+    if (!nav || openDropdownId.value) return
+    if (nav.scrollWidth > nav.clientWidth + 1) {
+      neededWidth.value = nav.scrollWidth
+      openDropdownId.value = null
+      compact.value = true
+    }
+  } else if (navSpace.value && navSpace.value.clientWidth >= neededWidth.value) {
+    compact.value = false
+    mobileOpen.value = false
+  }
+}
+
+// Different items need a different width: measure again.
+watch(navItems, () => {
+  compact.value = false
+  void nextTick(checkMenuFits)
+})
+
 onMounted(() => {
   window.addEventListener('click', handleClickOutside)
   window.addEventListener('keydown', onKeydown)
+  wideQuery = window.matchMedia('(min-width: 1024px)')
+  rowObserver = new ResizeObserver(() => checkMenuFits())
+  if (headerRow.value) rowObserver.observe(headerRow.value)
+  checkMenuFits()
+  // A web font arriving changes the menu's width without the header changing size.
+  void document.fonts?.ready.then(checkMenuFits)
 })
 
 onUnmounted(() => {
   window.removeEventListener('click', handleClickOutside)
   window.removeEventListener('keydown', onKeydown)
+  rowObserver?.disconnect()
 })
 </script>
 
 <template>
-  <header v-if="site?.showHeader !== false" :class="['glass z-50', site?.showStickyHeader !== false ? 'sticky top-0' : '']" style="border-bottom: 1px solid var(--glass-border);">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center gap-6">
+  <header
+    v-if="site?.showHeader !== false"
+    :class="['glass z-50', site?.showStickyHeader !== false ? 'sticky top-0' : '']"
+    :data-menu-compact="compact || undefined"
+    style="border-bottom: 1px solid var(--glass-border);"
+  >
+    <div ref="headerRow" class="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center gap-6">
       <!-- Logo -->
       <NuxtLink to="/" class="shrink-0 flex items-center hover:opacity-80 transition-opacity">
         <template v-if="site?.logoUrl">
@@ -215,7 +263,13 @@ onUnmounted(() => {
       </NuxtLink>
 
       <!-- Desktop nav -->
-      <nav v-if="navItems.length" class="hidden lg:flex items-center gap-1 flex-1" :aria-label="t('mainMenu')">
+      <div v-if="navItems.length && compact" ref="navSpace" class="hidden lg:block flex-1 min-w-0" aria-hidden="true" />
+      <nav
+        v-else-if="navItems.length"
+        ref="desktopNav"
+        class="hidden lg:flex items-center gap-1 flex-1 min-w-0 whitespace-nowrap"
+        :aria-label="t('mainMenu')"
+      >
         <template v-for="item in navItems" :key="item.id">
           <!-- Item with dropdown — hover (mouse), focus (keyboard, via focusin/focusout
           below), and click/tap (touch) all drive the same `openDropdownId` state, rather
@@ -275,7 +329,7 @@ onUnmounted(() => {
             <div
               v-show="openDropdownId === item.id"
               :id="`site-submenu-${item.id}`"
-              class="absolute left-0 top-full mt-1 w-48 glass rounded-xl shadow-lg border border-gray-200 dark:border-gray-700 overflow-hidden z-50"
+              class="absolute left-0 top-full mt-1 w-48 whitespace-normal glass rounded-xl shadow-lg border border-gray-200 dark:border-gray-700 overflow-hidden z-50"
             >
               <NuxtLink
                 v-for="child in item.children"
@@ -375,7 +429,8 @@ onUnmounted(() => {
           v-if="navItems.length"
           ref="mobileButton"
           type="button"
-          class="lg:hidden flex items-center justify-center w-8 h-8 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-gray-600 dark:text-gray-400"
+          :class="compact ? '' : 'lg:hidden'"
+          class="flex items-center justify-center w-8 h-8 rounded-lg hover:bg-black/5 dark:hover:bg-white/5 transition-colors text-gray-600 dark:text-gray-400"
           :aria-label="mobileOpen ? t('closeMenu') : t('openMenu')"
           :aria-expanded="mobileOpen"
           aria-controls="site-mobile-menu"
@@ -395,7 +450,7 @@ onUnmounted(() => {
       leave-from-class="max-h-96 opacity-100"
       leave-to-class="max-h-0 opacity-0"
     >
-      <nav v-if="mobileOpen" id="site-mobile-menu" :aria-label="t('mainMenu')" class="lg:hidden border-t border-gray-200 dark:border-gray-700 px-4 py-3 space-y-1">
+      <nav v-if="mobileOpen" id="site-mobile-menu" :aria-label="t('mainMenu')" :class="compact ? '' : 'lg:hidden'" class="border-t border-gray-200 dark:border-gray-700 px-4 py-3 space-y-1">
         <template v-for="item in navItems" :key="item.id">
           <p
             v-if="item.type === 'heading'"
