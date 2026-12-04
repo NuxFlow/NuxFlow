@@ -15,6 +15,7 @@ import { purgeContentCache, purgeEdgeCache } from './edge-cache'
 import { badRequest, conflict, notFound, validationError } from './response'
 import type { PublicPostCard, TermCount } from '../../shared/lib/listing-types'
 import { contentSlugShapeProblem } from '../../shared/lib/slug'
+import { featuredImagePosition, parseFeaturedImage } from '../../shared/lib/featured-image'
 
 // ── Slugs ────────────────────────────────────────────────────────────────────
 
@@ -352,6 +353,8 @@ export async function listPublicItems(
       locale: contentItems.locale,
       excerpt: contentItems.excerpt,
       ogImage: contentItems.ogImage,
+      // Only the featured image's details, never the rest of settings (page password hash…).
+      featuredImage: sql<string | null>`json_extract(${contentItems.settings}, '$.featuredImage')`,
       publishedAt: contentItems.publishedAt,
       typeSlug: contentTypes.slug,
       ...(opts.withFields ? { fields: contentItems.fields } : {}),
@@ -367,10 +370,15 @@ export async function listPublicItems(
   const defaultLocale = site?.locale || 'en'
   return {
     total: Number(countRow?.total ?? 0),
-    items: rows.map(({ locale, ...r }) => ({
-      ...r,
-      path: publicPathForItem({ slug: r.slug, locale, sourceSlug: null }, defaultLocale),
-    })),
+    items: rows.map(({ locale, featuredImage, ...r }) => {
+      const image = parseFeaturedImage(featuredImage)
+      return {
+        ...r,
+        ogImageAlt: image.alt || null,
+        ogImagePosition: featuredImagePosition(image),
+        path: publicPathForItem({ slug: r.slug, locale, sourceSlug: null }, defaultLocale),
+      }
+    }),
   }
 }
 

@@ -74,6 +74,16 @@ describe('GET /api/v1/content for the team', () => {
     expect(byTitle.items.find(i => i.slug === 'autumn-walks')?.authorName).toBe('Eve Editor')
     expect(byTitle.items.find(i => i.slug === 'bread')?.authorName).toBeNull()
   })
+
+  it('filters by author and lists who wrote these for the Author filter', async () => {
+    const mine = await list({ author: editorId })
+    expect(mine.items.map(i => i.slug).sort()).toEqual(['autumn-walks', 'spring-recipes'])
+    // The choices stay the same whichever author is picked (page 1 only).
+    const res = await list({ author: editorId }) as unknown as { authors?: Array<{ id: string; name: string }> }
+    expect(res.authors).toEqual([{ id: editorId, name: 'Eve Editor' }])
+    const page2 = await list({ page: '2', limit: '1' }) as unknown as { authors?: unknown }
+    expect(page2.authors).toBeUndefined()
+  })
 })
 
 describe('POST /api/v1/content { duplicateOf }', () => {

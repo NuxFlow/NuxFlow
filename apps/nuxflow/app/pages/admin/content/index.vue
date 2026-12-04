@@ -92,11 +92,16 @@ watch(search, (v) => {
   searchTimer = setTimeout(() => { searchTerm.value = v.trim() }, 300)
 })
 const statusFilter = ref<string>('all')
+// Author: anyone, "Mine" (the signed-in person) or one person (?author=<user id>).
+const { user: sessionUser } = useUserSession()
+const authorFilter = ref<string>(typeof route.query.author === 'string' && route.query.author ? route.query.author : 'all')
+const authorId = computed(() => authorFilter.value === 'mine' ? (sessionUser.value?.id ?? '') : authorFilter.value === 'all' ? '' : authorFilter.value)
 // "Clear the search" when nothing matches: every filter, not only the words typed.
 function clearFilters() {
   search.value = ''
   searchTerm.value = ''
   statusFilter.value = 'all'
+  authorFilter.value = 'all'
   selectedLocale.value = 'all'
   if (termFilter.value) clearTermFilter()
 }
@@ -137,6 +142,7 @@ function listQuery(n: number): Record<string, string> {
   if (termFilter.value) q.term = termFilter.value
   if (searchTerm.value) q.q = searchTerm.value
   if (statusFilter.value !== 'all') q.status = statusFilter.value
+  if (authorId.value) q.author = authorId.value
   return q
 }
 
@@ -144,11 +150,22 @@ const { data: items, refresh: refreshFirstPage } = await useFetch<ContentListRes
   () => '/api/v1/content',
   {
     query: computed(() => listQuery(1)),
-    watch: [selectedLocale, typeSlug, termFilter, searchTerm, statusFilter, sort],
+    watch: [selectedLocale, typeSlug, termFilter, searchTerm, statusFilter, authorFilter, sort],
   }
 )
 const total = computed(() => items.value?.total ?? accumulated.value.length)
-const filtered = computed(() => Boolean(searchTerm.value) || statusFilter.value !== 'all' || Boolean(termFilter.value) || selectedLocale.value !== 'all')
+const filtered = computed(() => Boolean(searchTerm.value) || statusFilter.value !== 'all' || authorFilter.value !== 'all' || Boolean(termFilter.value) || selectedLocale.value !== 'all')
+// The page-1 answer lists everyone who wrote one of these; keep the last list while the
+// next loads, and keep a chosen person listed even if the answer leaves them out.
+const knownAuthors = ref<Array<{ id: string; name: string }>>([])
+watch(items, (val) => { if (val?.authors) knownAuthors.value = val.authors }, { immediate: true })
+const authorOptions = computed(() => [
+  { label: 'Anyone', value: 'all' },
+  { label: 'Mine', value: 'mine' },
+  ...knownAuthors.value
+    .filter(a => a.id !== sessionUser.value?.id)
+    .map(a => ({ label: a.name || 'No name', value: a.id })),
+])
 
 watch(items, (val) => {
   accumulated.value = val?.items ?? []
@@ -229,11 +246,13 @@ function toggleAll(on: boolean) {
 const BULK_DONE: Record<BulkAction, string> = {
   published: 'published',
   draft: 'moved to drafts',
+  review: 'sent for review',
+  archived: 'archived',
   trash: 'moved to the Trash',
   restore: 'restored as drafts',
   purge: 'deleted for good',
 }
-type BulkAction = 'published' | 'draft' | 'trash' | 'restore' | 'purge'
+type BulkAction = 'published' | 'draft' | 'review' | 'archived' | 'trash' | 'restore' | 'purge'
 
 async function bulk(action: BulkAction) {
   const ids = [...selected.value]
@@ -420,6 +439,7 @@ async function deleteForGood(row: ContentListItem) {
     <div class="flex flex-wrap items-center gap-2">
       <UInput v-model="search" icon="i-lucide-search" placeholder="Find by title or address…" size="sm" class="w-64" aria-label="Find by title or address" />
       <USelect v-model="statusFilter" :items="statusOptions" size="sm" class="w-36" aria-label="Status" />
+      <USelect v-model="authorFilter" :items="authorOptions" size="sm" class="w-40" aria-label="Author" />
       <USelect v-model="sort" :items="sortOptions" size="sm" class="w-44" aria-label="Sort" />
       <span class="text-xs text-gray-500 ml-auto">{{ total }} {{ total === 1 ? typeSingular : typeTitle.toLowerCase() }}{{ filtered ? ' found' : '' }}</span>
     </div>
@@ -433,6 +453,8 @@ async function deleteForGood(row: ContentListItem) {
       <template v-else>
         <UButton size="xs" variant="soft" icon="i-lucide-globe" :loading="isRunning('bulk')" @click="bulk('published')">Publish</UButton>
         <UButton size="xs" variant="soft" color="neutral" icon="i-lucide-file-pen" :loading="isRunning('bulk')" @click="bulk('draft')">Move to drafts</UButton>
+        <UButton size="xs" variant="soft" color="neutral" icon="i-lucide-eye" :loading="isRunning('bulk')" @click="bulk('review')">Send for review</UButton>
+        <UButton size="xs" variant="soft" color="neutral" icon="i-lucide-archive" :loading="isRunning('bulk')" @click="bulk('archived')">Archive</UButton>
         <UButton size="xs" variant="soft" color="neutral" icon="i-lucide-tag" :loading="isRunning('bulk-tags')" @click="openBulkTag">Tag</UButton>
         <UButton size="xs" variant="soft" color="error" icon="i-lucide-trash-2" :loading="isRunning('bulk')" @click="bulk('trash')">Move to Trash</UButton>
       </template>

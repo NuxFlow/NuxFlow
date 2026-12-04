@@ -11,6 +11,10 @@ export interface PublicPostCard {
   path: string
   excerpt: string | null
   ogImage: string | null
+  /** CSS object-position from the featured image's focal point (featured-image.ts), null = the middle. */
+  ogImagePosition?: string | null
+  /** The featured image's alt text set on the item, when there is one. */
+  ogImageAlt?: string | null
   publishedAt: string | null
   typeSlug: string | null
   /** A few of the type's custom fields, formatted, when the listing is of one type. */
