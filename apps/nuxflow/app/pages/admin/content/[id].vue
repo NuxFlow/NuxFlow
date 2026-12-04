@@ -58,6 +58,8 @@ const { data: item, error: loadError, refresh } = await useAsyncData(
     publishedAt?: string | null
     authorId?: string | null
     authors?: { id: string; name: string }[]
+    // The working copy of a live page (content-drafts.ts): what was typed but not yet Updated.
+    draft?: { data: Record<string, unknown>; version: number; updatedAt: string; authorName: string | null } | null
   }>(`/api/v1/content/${id.value}`),
   { server: false },
 )
@@ -204,11 +206,28 @@ const versionConflict = ref(false)
 // autosaved 10 s later, publishing or archiving a page nobody had confirmed.
 const savedStatus = ref<string | null>(null)
 const savedScheduledAt = ref<string | undefined>(undefined)
-watch(item, (val) => {
-  if (!val || formSeeded) return
+// A live page's working copy (MYSTUFF/plan/21): on a published page every save goes here,
+// and only Update puts it on the site. Null when there's nothing waiting.
+const workingCopy = ref<{ version: number; updatedAt: string; authorName: string | null } | null>(null)
+const isLive = computed(() => !isNew.value && savedStatus.value === 'published')
+// The live page with the working copy's fields on top, for filling the form.
+function withWorkingCopy<T extends { settings?: Record<string, unknown>; draft?: { data: Record<string, unknown> } | null }>(val: T): T {
+  const data = val.draft?.data
+  if (!data) return val
+  const settings = data.settings !== undefined
+    ? { ...(data.settings as Record<string, unknown>), hasPassword: val.settings?.hasPassword }
+    : val.settings
+  return { ...val, ...data, settings }
+}
+watch(item, (loaded) => {
+  if (!loaded || formSeeded) return
   formSeeded = true
-  itemVersion.value = val.version ?? null
-  savedStatus.value = val.status ?? 'draft'
+  const val = withWorkingCopy(loaded)
+  workingCopy.value = loaded.draft
+    ? { version: loaded.draft.version, updatedAt: loaded.draft.updatedAt, authorName: loaded.draft.authorName }
+    : null
+  itemVersion.value = loaded.version ?? null
+  savedStatus.value = loaded.status ?? 'draft'
   versionConflict.value = false
   form.title = val.title ?? ''
   form.slug = val.slug ?? ''
@@ -258,7 +277,8 @@ watch(item, (val) => {
   }
   form.termIds = val.termIds ?? []
   form.product = val.product
-    ? { ...val.product, variants: val.product.variants.map(v => ({ ...v, stockWas: v.stock })) }
+    // A working copy keeps the stock it started from, so Update adds only the change made.
+    ? { ...val.product, variants: val.product.variants.map(v => ({ ...v, stockWas: (v as Partial<ProductFormVariant>).stockWas ?? v.stock })) }
     : val.typeSlug === 'product' && !val.sourceItemId ? newProductForm() : null
   if (val.shopCurrency) shopCurrency.value = val.shopCurrency
   // Filling the form from the server isn't an edit: no unsaved-changes warning, no autosave.
@@ -463,7 +483,7 @@ const canvasEditorRef = ref<{ flushPendingProps?: () => void } | null>(null)
 // both sent the same expectedVersion, so the second was refused as "changed somewhere
 // else" and autosave stopped. A save asked for while one runs waits for it, then goes.
 let saveInFlight: Promise<void> | null = null
-async function save(overrideStatus?: string, opts?: { autosave?: boolean }) {
+async function save(overrideStatus?: string, opts?: SaveOptions) {
   clearTimeout(autoSaveTimer)
   while (saveInFlight) await saveInFlight.catch(() => {})
   const run = saveNow(overrideStatus, opts)
@@ -477,7 +497,15 @@ async function save(overrideStatus?: string, opts?: { autosave?: boolean }) {
 
 // Not useAdminAction(): autosave reports its state inline next to the back button
 // (saving / saved at / the error), not as a toast every 10 seconds.
-async function saveNow(overrideStatus?: string, opts?: { autosave?: boolean }) {
+interface SaveOptions {
+  autosave?: boolean
+  // Update: put a live page's working copy on the site (no effect on other pages).
+  apply?: boolean
+}
+// Set when Update was refused because the live page changed since the working copy began.
+const liveChangedVersion = ref<number | null>(null)
+
+async function saveNow(overrideStatus?: string, opts?: SaveOptions) {
   // An item that didn't load leaves the form empty; never save that over it.
   if (!isNew.value && !item.value) return
   // A save queued behind another one that hit a version conflict must not try again.
@@ -494,20 +522,23 @@ async function saveNow(overrideStatus?: string, opts?: { autosave?: boolean }) {
     saveError.value = 'Add a title before saving.'
     return
   }
-  if (form.access === 'password' && !form.hasPassword && !form.pagePassword) {
-    saveError.value = 'Enter a password for this page (under Content access) before saving.'
-    return
-  }
-  const newPassword = form.access === 'password' && form.pagePassword ? form.pagePassword : undefined
-  saving.value = true
-  saveError.value = ''
-  const editsAtStart = editCount
-  const wasNew = isNew.value
   // Autosave keeps the stored status, and a scheduled item's stored publish-on date:
   // when something goes live (or comes down) is only decided by pressing Save or Publish.
   const keepStoredStatus = Boolean(opts?.autosave && !isNew.value && savedStatus.value)
   const statusToSend = overrideStatus ?? (keepStoredStatus ? savedStatus.value! : form.status)
   const scheduledAtToSend = keepStoredStatus && savedStatus.value === 'scheduled' ? savedScheduledAt.value : form.scheduledAt
+  // On a live page that stays live, everything but Update goes to the working copy.
+  const toWorkingCopy = isLive.value && statusToSend === 'published' && !opts?.apply
+  // A new page password is only sent when it takes effect (never kept in a working copy).
+  if (!toWorkingCopy && form.access === 'password' && !form.hasPassword && !form.pagePassword) {
+    saveError.value = 'Enter a password for this page (under Content access) before saving.'
+    return
+  }
+  const newPassword = !toWorkingCopy && form.access === 'password' && form.pagePassword ? form.pagePassword : undefined
+  saving.value = true
+  saveError.value = ''
+  const editsAtStart = editCount
+  const wasNew = isNew.value
   try {
     const aiAssistToSend = aiAssistForSave()
     const sentAiChanges = editorAiChanges.value.length
@@ -565,6 +596,10 @@ async function saveNow(overrideStatus?: string, opts?: { autosave?: boolean }) {
       ...(aiAssistToSend ? { aiAssist: aiAssistToSend } : {}),
       ...(!isNew.value ? { saveMode: (opts?.autosave ? 'autosave' : 'manual') as 'autosave' | 'manual' } : {}),
       ...(!isNew.value && itemVersion.value ? { expectedVersion: itemVersion.value } : {}),
+      ...(toWorkingCopy
+        ? { target: 'draft' as const, ...(workingCopy.value ? { expectedDraftVersion: workingCopy.value.version } : {}) }
+        : {}),
+      ...(opts?.apply && !isNew.value ? { applyDraft: true } : {}),
     }
     const sentAiAssist = pendingAiAssist.value
     if (isNew.value) {
@@ -586,9 +621,13 @@ async function saveNow(overrideStatus?: string, opts?: { autosave?: boolean }) {
       // matching path entirely. Confirmed independent of any Nuxt auth
       // module — reproduces identically with none installed.
       const contentUrl: string = `/api/v1/content/${id.value}`
-      const result = await $fetch<{ id: string; version: number }>(contentUrl, { method: 'PATCH', body })
+      const result = await $fetch<{ id: string; version: number; draft?: { version: number; updatedAt: string } | null }>(contentUrl, { method: 'PATCH', body })
       itemVersion.value = result.version
       lastSaved.value = new Date()
+      liveChangedVersion.value = null
+      workingCopy.value = result.draft
+        ? { version: result.draft.version, updatedAt: result.draft.updatedAt, authorName: null }
+        : null
       savedStatus.value = body.status
       savedScheduledAt.value = scheduledAtToSend
       if (sentAiAssist) {
@@ -598,7 +637,8 @@ async function saveNow(overrideStatus?: string, opts?: { autosave?: boolean }) {
       }
       applyingSaveResult = true
       // Stock just saved is the new starting point for the next change (sent as a difference).
-      if (form.product) for (const v of form.product.variants) v.stockWas = v.stock
+      // A working copy isn't saved stock: its difference is applied at Update.
+      if (form.product && !toWorkingCopy) for (const v of form.product.variants) v.stockWas = v.stock
       if (overrideStatus) form.status = overrideStatus
     }
     if (newPassword) {
@@ -613,7 +653,18 @@ async function saveNow(overrideStatus?: string, opts?: { autosave?: boolean }) {
       dirty.value = editCount !== editsAtStart || statusPending.value
     }
   } catch (e: unknown) {
-    if (getErrorStatus(e) === 409 && !isNew.value) {
+    const conflictData = (e as { data?: { data?: { code?: string; currentVersion?: number } } }).data?.data
+    if (getErrorStatus(e) === 409 && opts?.apply && conflictData?.code !== 'draft_conflict' && conflictData?.currentVersion) {
+      // Update refused: the live page changed since this working copy began. The working copy
+      // is kept; publish() asks whether to replace the live page with it.
+      liveChangedVersion.value = conflictData.currentVersion
+    }
+    else if (getErrorStatus(e) === 409 && conflictData?.code === 'draft_conflict') {
+      versionConflict.value = true
+      clearTimeout(autoSaveTimer)
+      saveError.value = 'These changes were saved somewhere else since you opened the page (another tab, or another person). Copy anything you need, then reload to see them.'
+    }
+    else if (getErrorStatus(e) === 409 && !isNew.value) {
       // Someone (or something) saved a newer version. Stop autosaving rather than keep failing.
       versionConflict.value = true
       clearTimeout(autoSaveTimer)
@@ -631,7 +682,42 @@ async function saveNow(overrideStatus?: string, opts?: { autosave?: boolean }) {
 }
 
 async function publish() {
-  await save(form.status === 'scheduled' ? 'scheduled' : 'published')
+  await save(form.status === 'scheduled' ? 'scheduled' : 'published', { apply: true })
+  if (liveChangedVersion.value === null) return
+  const replace = await useConfirm().confirm({
+    title: 'The live page has changed',
+    description: 'Someone changed the live page since you started (another person, an import, or a scheduled task). Update replaces it with your version, including anything they changed. To check first, open History and compare.',
+    confirmLabel: 'Replace with my version',
+  })
+  if (!replace) {
+    saveError.value = 'Not updated yet: the live page changed since you started. Your changes are kept.'
+    return
+  }
+  itemVersion.value = liveChangedVersion.value
+  await save('published', { apply: true })
+}
+
+// Throws away a live page's working copy and goes back to what's on the site.
+async function discardWorkingCopy() {
+  const ok = await useConfirm().confirm({
+    title: 'Discard changes?',
+    description: 'Everything changed since the page was last updated is thrown away, and the editor shows the live page again.',
+    confirmLabel: 'Discard changes',
+    color: 'error',
+  })
+  if (!ok) return
+  await runAction(async () => {
+    clearTimeout(autoSaveTimer)
+    while (saveInFlight) await saveInFlight.catch(() => {})
+    const contentUrl: string = `/api/v1/content/${id.value}`
+    await $fetch<{ id: string; version: number }>(contentUrl, { method: 'PATCH', body: { discardDraft: true } })
+    workingCopy.value = null
+    formSeeded = false
+    await refresh()
+    dirty.value = false
+    saveError.value = ''
+    versionConflict.value = false
+  }, { successTitle: 'Changes discarded', errorTitle: "Couldn't discard the changes", key: 'discard' })
 }
 
 const { run: runAction, isRunning: isActionRunning } = useAdminAction()
@@ -646,7 +732,8 @@ async function makeHomepage() {
   })
   if (!ok) return
   await runAction(async () => {
-    await save()
+    // On a live page this is Update too: the homepage swap writes the live page.
+    await save(undefined, { apply: true })
     const url: string = `/api/v1/content/${id.value}/make-homepage`
     await $fetch<Record<string, unknown>>(url, { method: 'POST' })
     formSeeded = false
@@ -730,7 +817,7 @@ onUnmounted(() => {
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <UButton :to="`/admin/content?type=${activeTypeSlug}`" variant="ghost" icon="i-lucide-arrow-left" size="sm" aria-label="Back to the list" />
-        <EditorSaveStatus :saving="saving" :error="saveError" :last-saved="lastSaved" :dirty="dirty" :is-new="isNew" />
+        <EditorSaveStatus :saving="saving" :error="saveError" :last-saved="lastSaved" :dirty="dirty" :is-new="isNew" :not-live="Boolean(workingCopy)" />
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <!-- Editor mode switcher -->
@@ -886,9 +973,12 @@ onUnmounted(() => {
           :time-zone="siteTimeZone"
           :readonly="!canEdit"
           :saved-status="isNew ? undefined : (savedStatus ?? undefined)"
+          :working-copy="workingCopy"
+          :discarding="isActionRunning('discard')"
           @update:model-value="v => { form.status = v.status; form.scheduledAt = v.scheduledAt; form.publishedAt = v.publishedAt; form.authorId = v.authorId }"
           @save="save()"
           @publish="publish()"
+          @discard="discardWorkingCopy()"
         />
 
         <!-- This item's other language versions -->
@@ -1098,13 +1188,13 @@ onUnmounted(() => {
       class="sticky -bottom-4 md:-bottom-6 z-20 -mx-4 -mb-4 md:-mx-6 md:-mb-6 flex items-center justify-between gap-3 px-4 py-2 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800"
       data-testid="editor-save-bar"
     >
-      <EditorSaveStatus class="min-w-0 truncate" :saving="saving" :error="saveError" :last-saved="lastSaved" :dirty="dirty" :is-new="isNew" />
+      <EditorSaveStatus class="min-w-0 truncate" :saving="saving" :error="saveError" :last-saved="lastSaved" :dirty="dirty" :is-new="isNew" :not-live="Boolean(workingCopy)" />
       <div class="flex shrink-0 gap-2">
         <UButton variant="outline" size="sm" :loading="saving" @click="save()">
           {{ form.status === 'draft' ? 'Save draft' : 'Save' }}
         </UButton>
         <UButton v-if="siteRole.can('editor')" size="sm" :loading="saving" @click="publish()">
-          {{ form.status === 'scheduled' ? 'Schedule' : 'Publish' }}
+          {{ form.status === 'scheduled' ? 'Schedule' : (isLive && form.status === 'published' ? 'Update' : 'Publish') }}
         </UButton>
       </div>
     </div>

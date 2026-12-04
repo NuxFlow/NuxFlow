@@ -16,11 +16,15 @@ const props = defineProps<{
   readonly?: boolean
   /** The status as stored; unset for a new item. A different choice waits for Save/Publish. */
   savedStatus?: string
+  /** A live page's changes that aren't on the site yet (content-drafts.ts); null when none. */
+  workingCopy?: { updatedAt: string; authorName: string | null } | null
+  discarding?: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: PublishModel]
   save: []
   publish: []
+  discard: []
 }>()
 
 // Publishing, scheduling and archiving are for editors and admins. An author writes drafts
@@ -50,6 +54,14 @@ const authorOptions = computed(() => (props.authors ?? []).map(a => ({ label: a.
 const showsScheduledDate = computed(() => ['draft', 'review', 'scheduled'].includes(props.modelValue.status))
 // Publish date is shown on published/archived items, or whenever already set (for backdating).
 const showsPublishDate = computed(() => props.modelValue.status === 'published' || props.modelValue.status === 'archived' || Boolean(props.modelValue.publishedAt))
+
+// A live page that stays live: saves go to a working copy and Update puts them on the site.
+const editingLive = computed(() => props.savedStatus === 'published' && props.modelValue.status === 'published')
+const workingCopySavedAt = computed(() => {
+  if (!props.workingCopy) return ''
+  const when = formatLocalDateTime(props.workingCopy.updatedAt)
+  return props.workingCopy.authorName ? `${when} by ${props.workingCopy.authorName}` : when
+})
 
 function submitForReview() {
   emit('update:modelValue', { ...props.modelValue, status: 'review' })
@@ -111,17 +123,37 @@ function submitForReview() {
         />
       </UFormField>
 
+      <div v-if="editingLive && !readonly" class="rounded-md bg-gray-50 dark:bg-gray-800/60 px-3 py-2 text-xs text-gray-600 dark:text-gray-300" data-testid="live-page-note">
+        <template v-if="workingCopy">
+          <p class="font-medium text-amber-700 dark:text-amber-400">Changes not live yet</p>
+          <p class="mt-0.5">Saved {{ workingCopySavedAt }}. Visitors see the page as it was until you press Update.</p>
+        </template>
+        <p v-else>This page is live. Your changes are saved as you go, but visitors only see them when you press Update.</p>
+      </div>
+
       <div v-if="!readonly" class="flex gap-2">
         <UButton variant="outline" class="flex-1" :loading="saving" @click="$emit('save')">
           {{ modelValue.status === 'draft' ? 'Save draft' : 'Save' }}
         </UButton>
-        <UButton v-if="canPublish" class="flex-1" :loading="saving" @click="$emit('publish')">
-          {{ modelValue.status === 'scheduled' ? 'Schedule' : 'Publish' }}
+        <UButton v-if="canPublish" class="flex-1" :loading="saving" data-testid="publish-button" @click="$emit('publish')">
+          {{ modelValue.status === 'scheduled' ? 'Schedule' : (editingLive ? 'Update' : 'Publish') }}
         </UButton>
         <UButton v-else-if="modelValue.status !== 'review'" class="flex-1" :loading="saving" @click="submitForReview">
           Submit for review
         </UButton>
       </div>
+      <UButton
+        v-if="editingLive && workingCopy && !readonly"
+        variant="ghost"
+        color="error"
+        size="sm"
+        icon="i-lucide-undo-2"
+        :loading="discarding"
+        data-testid="discard-changes"
+        @click="$emit('discard')"
+      >
+        Discard changes
+      </UButton>
       <p v-if="!canPublish && modelValue.status === 'review'" class="text-xs text-gray-500">Waiting for an editor to review and publish it.</p>
     </div>
   </UCard>

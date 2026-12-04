@@ -9,6 +9,8 @@ defineProps<{
   dirty?: boolean
   /** The item has never been saved (a new page or post). */
   isNew?: boolean
+  /** A live page has saved changes that aren't on the site until Update. */
+  notLive?: boolean
 }>()
 </script>
 
@@ -18,6 +20,7 @@ defineProps<{
     <span v-else-if="error" class="text-red-500">{{ error }}</span>
     <span v-else-if="isNew" class="text-gray-400">Not saved yet</span>
     <span v-else-if="dirty" class="text-amber-600 dark:text-amber-400">Unsaved changes</span>
+    <span v-else-if="notLive" class="text-amber-600 dark:text-amber-400" data-testid="changes-not-live">Changes not live yet</span>
     <span v-else-if="lastSaved">Saved {{ lastSaved.toLocaleTimeString() }}</span>
     <span v-else>All changes saved</span>
   </span>
