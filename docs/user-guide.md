@@ -117,12 +117,14 @@ Click a block to edit it. To add one, use **Add block** in the editor's toolbar 
 ### Workflow States & Revision History
 Content follows a simple workflow:
 1.  **Draft**: Not on the public site. Everyone on the site's team can open it in the admin; only its author and editors can change it.
-2.  **Pending Review**: (Optional) Ready for an Admin to approve.
+2.  **Pending Review**: (Optional) Ready for an editor or admin to check and publish.
 3.  **Scheduled**: Will go live automatically at a future date.
 4.  **Published**: Live on your website.
 5.  **Archived**: Hidden from the site but preserved in the database.
 
-**Previewing a draft.** Until it's published, **Preview** opens the saved version in a new tab, and **Preview link** copies a link you can send to someone without an account. A draft has one link: pressing Preview or Preview link again keeps the same one and gives it another 48 hours, so a link you've already sent keeps working. It stops working once the page is published, or when you change its password or who can see it.
+**Changing a page that's already live.** Your edits on a published page don't appear on the site until you press **Update**. They're still saved as you go, every 10 seconds, so nothing is lost if you close the tab: the page shows **Changes not live yet**, and when you come back the editor opens with your changes (and who saved them last, and when). **Update** puts all of them on the site at once. **Discard changes** throws them away and goes back to what's live. If someone else changed the live page while you were working, Update asks before replacing their version with yours. Restoring an old version from **Revisions** works the same way: it goes into your changes, so you can check it before pressing Update.
+
+**Previewing.** **Preview** opens the saved version in a new tab: for a draft, the page as it will be once published; for a live page with changes waiting, the page as it will be after Update (visitors still see the live page). **Preview link** copies a link you can send to someone without an account. A page has one link: pressing Preview or Preview link again keeps the same one and gives it another 48 hours, so a link you've already sent keeps working. A draft's link stops working once the draft is published, and any link stops when you change the page's password or who can see it.
 
 In the editor sidebar you can also change an item's **Author** and **Publish date**, save named **Revision milestones**, compare revisions with a side-by-side **Diff preview**, and restore any earlier snapshot. From **Admin → Content**, use **Export** to download content as Markdown or JSON, or apply **Bulk tag** actions to selected items.
 
