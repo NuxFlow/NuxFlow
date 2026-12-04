@@ -24,7 +24,11 @@ import {
   TextAlign,
 } from '~/utils/tiptap-extensions'
 
-const props = defineProps<{ modelValue: unknown }>()
+const props = defineProps<{
+  modelValue: unknown
+  /** The person can't change this item: the text is shown, not editable, and there's no toolbar. */
+  readonly?: boolean
+}>()
 const emit = defineEmits<{ 'update:modelValue': [value: unknown] }>()
 
 const CODE_LANGUAGES = [
@@ -136,6 +140,7 @@ const editor = useEditor({
     }),
   ],
   content: (props.modelValue as object) ?? { type: 'doc', content: [{ type: 'paragraph' }] },
+  editable: !props.readonly,
   editorProps: {
     attributes: { class: 'nux-editor-prose' },
     handlePaste(view, event) {
@@ -176,6 +181,7 @@ const editor = useEditor({
   // `onSelectionUpdate` later, well after both consts in this module have been assigned
   // (see the comment above `aiBar`'s declaration).
   onSelectionUpdate({ editor: e }) {
+    if (props.readonly) return
     aiBar.handleSelectionUpdate(e)
   },
 })
@@ -197,6 +203,11 @@ watch(() => props.modelValue, (val) => {
     editor.value.commands.setContent(val as object, { emitUpdate: false })
     editorText.value = editor.value.getText()
   }
+})
+
+// Whether the person may edit is known only once the item has loaded, after the editor exists.
+watch(() => props.readonly, (ro) => {
+  editor.value?.setEditable(!ro, false)
 })
 
 onBeforeUnmount(() => {
@@ -408,7 +419,7 @@ const { tools } = useTipTapToolbar(editor, {
   <div class="flex flex-col min-h-[400px]">
     <!-- Toolbar -->
     <div
-      v-if="editor"
+      v-if="editor && !readonly"
       class="flex flex-wrap items-center gap-0.5 px-3 py-2 border-b border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-900/50"
     >
       <template v-for="group in tools" :key="group.group">
@@ -462,7 +473,7 @@ const { tools } = useTipTapToolbar(editor, {
 
     <!-- Selected image properties bar -->
     <div
-      v-if="isImageActive"
+      v-if="isImageActive && !readonly"
       class="border-b border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-900/40 px-4 py-2.5 flex flex-wrap items-center gap-2"
       aria-label="Image properties"
     >
@@ -669,7 +680,7 @@ const { tools } = useTipTapToolbar(editor, {
     />
 
     <!-- Editable area -->
-    <div class="flex-1 px-5 py-4 cursor-text" @click="editor?.commands.focus()">
+    <div class="flex-1 px-5 py-4" :class="{ 'cursor-text': !readonly }" @click="!readonly && editor?.commands.focus()">
       <EditorContent :editor="editor" class="h-full" />
     </div>
 
