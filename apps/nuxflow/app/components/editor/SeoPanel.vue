@@ -215,7 +215,7 @@ const readabilityColor = computed(() => {
         </UButton>
       </div>
     </template>
-    <fieldset :disabled="isLocked" class="space-y-4">
+    <fieldset :disabled="isLocked" class="m-0 min-w-0 border-0 p-0 space-y-4">
 
       <!-- Google snippet preview -->
       <div class="rounded-lg border border-gray-200 dark:border-gray-700 p-3 bg-white dark:bg-gray-950 space-y-0.5">
