@@ -50,6 +50,8 @@ export interface ChecklistItem {
   fixLabel?: string
   /** Anchor in docs/installation.md with step-by-step instructions. */
   docsAnchor?: string
+  /** Outside sites the step happens on (opened in a new tab). */
+  links?: { label: string; url: string }[]
 }
 
 /** Everything but `disabled` is left out on the public demo, which shows no card. */

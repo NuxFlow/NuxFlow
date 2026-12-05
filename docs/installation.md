@@ -778,7 +778,7 @@ Only applies once you host a second site. Set `NUXT_PUBLIC_ACCOUNTS_URL` so pass
   - In **Admin → SEO → Global defaults**, add a default description and a default share image. **AI suggest** can write the description for you.
   - In **Admin → SEO → AI & crawlers**, choose how AI assistants may use your content. The recommended choice lets them cite you but not train on you.
   - In the Cloudflare dashboard, check that **AI Crawl Control → Block AI bots** and **Managed robots.txt** don't contradict that choice. Those settings apply before NuxFlow sees the request.
-  - Add your site to [Google Search Console](https://search.google.com/search-console) and [Bing Webmaster Tools](https://www.bing.com/webmasters). Paste their verification codes into **Admin → SEO → Social & verification**, then submit `sitemap.xml` in both.
+  - Add your site to [Google Search Console](https://search.google.com/search-console) and [Bing Webmaster Tools](https://www.bing.com/webmasters). Paste their verification codes into **Admin → SEO → Social & verification**, then submit `sitemap.xml` in both. The dashboard's setup checklist shows your exact sitemap address, with links to both. Bing can import your site straight from Google Search Console.
 - **Check:** **Admin → SEO → Audit** shows no red items in the site-level list at the top.
 
 ### Strongly recommended

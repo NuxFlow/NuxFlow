@@ -125,6 +125,19 @@ async function update(body: { skip?: string; unskip?: string; hidden?: boolean }
                       {{ item.fixLabel ?? 'Fix this' }}
                     </UButton>
                     <UButton
+                      v-for="link in item.links ?? []"
+                      :key="link.url"
+                      :to="link.url"
+                      target="_blank"
+                      external
+                      size="xs"
+                      variant="outline"
+                      color="neutral"
+                      trailing-icon="i-lucide-external-link"
+                    >
+                      {{ link.label }}
+                    </UButton>
+                    <UButton
                       v-if="item.docsAnchor"
                       :to="`${DOCS_URL}#${item.docsAnchor}`"
                       target="_blank"

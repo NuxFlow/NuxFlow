@@ -36,7 +36,7 @@ export interface ChecklistInputs {
   lastEmail: { status: 'sent' | 'failed'; error: string | null; createdAt: string } | null
   siteDomain: string
   authSecret: string
-  seo: Pick<SeoSettings, 'noindex' | 'description' | 'ogImage' | 'indexnowEnabled' | 'verification'>
+  seo: Pick<SeoSettings, 'noindex' | 'description' | 'ogImage' | 'indexnowEnabled' | 'verification' | 'canonicalUrl'>
   aiAvailable: boolean
   aiProvider: string
   turnstileSiteKey: string
@@ -169,9 +169,7 @@ export function buildSetupChecklist(i: ChecklistInputs): ChecklistItem[] {
     items.push({
       id: 'seo', tier: 'essential', status: 'done',
       title: 'Search & sharing basics set',
-      detail: i.seo.verification.google || i.seo.verification.bing
-        ? 'Default description and share image are set, and search engine verification is configured.'
-        : 'Default description and share image are set. Next: add your site to Google Search Console and Bing Webmaster Tools (Admin → SEO → Social & verification).',
+      detail: 'Default description and share image are set.',
     })
   }
 
@@ -240,6 +238,30 @@ export function buildSetupChecklist(i: ChecklistInputs): ChecklistItem[] {
         detail: 'Tell Bing and other search engines about new and changed pages within minutes instead of days. No account needed.',
         fixUrl: '/admin/seo?tab=indexing', fixLabel: 'Indexing settings',
       })
+
+  // Search Console / Bing Webmaster Tools (SEO audit C1, first step). NuxFlow can't see
+  // whether a sitemap was submitted, so saved verification codes for both count as done;
+  // someone who verified another way (a DNS record) skips it. Only once the site is on its
+  // real domain and visible to search engines — a preview address isn't worth submitting.
+  const realDomain = domain && !LOCAL_DOMAIN.test(domain) && !domain.endsWith('.workers.dev')
+  if (realDomain && !i.seo.noindex) {
+    const base = (i.seo.canonicalUrl && URL.canParse(i.seo.canonicalUrl) ? i.seo.canonicalUrl : `https://${domain}`).replace(/\/+$/, '')
+    const sitemap = `${base}/sitemap.xml`
+    const google = Boolean(i.seo.verification.google)
+    const bing = Boolean(i.seo.verification.bing)
+    items.push(google && bing
+      ? { id: 'search-consoles', tier: 'recommended', status: 'done', title: 'Google and Bing verified', detail: `If you haven't yet, submit ${sitemap} in Google Search Console and Bing Webmaster Tools.` }
+      : {
+          id: 'search-consoles', tier: 'recommended', status: 'todo',
+          title: 'Submit your sitemap to Google and Bing',
+          detail: `Search engines find new pages sooner, and tell you about problems, once they know your site. Add ${new URL(base).host} to ${[!google && 'Google Search Console', !bing && 'Bing Webmaster Tools'].filter(Boolean).join(' and ')}, paste the verification code into SEO → Social & verification, then submit this sitemap: ${sitemap}. Bing can import a site straight from Google Search Console. If you verify another way (for example with a DNS record), select Skip once it's done.`,
+          fixUrl: '/admin/seo?tab=social', fixLabel: 'Verification codes',
+          links: [
+            ...(google ? [] : [{ label: 'Google Search Console', url: 'https://search.google.com/search-console' }]),
+            ...(bing ? [] : [{ label: 'Bing Webmaster Tools', url: 'https://www.bing.com/webmasters' }]),
+          ],
+        })
+  }
 
   // Visitor analytics are set up once for the whole install, by the operator — so, like
   // the rate-limit rule below, only suggested on the primary site.

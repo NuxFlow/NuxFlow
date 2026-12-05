@@ -8,7 +8,7 @@ const healthy: ChecklistInputs = {
   lastEmail: { status: 'sent', error: null, createdAt: '2026-09-27 10:00:00' },
   siteDomain: 'example.com',
   authSecret: 'k3J9x2Qm8vT1pL6wZr4nY7cB0dF5hG2s',
-  seo: { noindex: false, description: 'A site', ogImage: '/og.png', indexnowEnabled: true, verification: { google: 'g', bing: '', yandex: '', pinterest: '' } },
+  seo: { noindex: false, description: 'A site', ogImage: '/og.png', indexnowEnabled: true, verification: { google: 'g', bing: 'b', yandex: '', pinterest: '' }, canonicalUrl: '' },
   aiAvailable: true,
   aiProvider: 'workers-ai',
   turnstileSiteKey: '0x4AAA',
@@ -115,5 +115,36 @@ describe('buildSetupChecklist', () => {
     expect(status(buildSetupChecklist({ ...healthy, isPrimarySite: true, analytics: { recording: true, readable: false } }), 'analytics').detail)
       .toContain('being recorded')
     expect(status(buildSetupChecklist({ ...healthy, isPrimarySite: true }), 'analytics').status).toBe('done')
+  })
+
+  describe('search consoles (sitemap submission)', () => {
+    const noCodes = { ...healthy.seo, verification: { google: '', bing: '', yandex: '', pinterest: '' } }
+
+    it('is done once both verification codes are saved', () => {
+      expect(status(buildSetupChecklist(healthy), 'search-consoles').status).toBe('done')
+    })
+
+    it('gives the exact sitemap address and links to the tools still missing', () => {
+      const item = status(buildSetupChecklist({ ...healthy, seo: { ...noCodes, verification: { ...noCodes.verification, google: 'g' } } }), 'search-consoles')
+      expect(item.status).toBe('todo')
+      expect(item.tier).toBe('recommended')
+      expect(item.detail).toContain('https://example.com/sitemap.xml')
+      expect(item.detail).toContain('Bing Webmaster Tools')
+      expect(item.detail).not.toContain('Google Search Console,')
+      expect(item.links?.map(l => l.url)).toEqual(['https://www.bing.com/webmasters'])
+      expect(item.fixUrl).toBe('/admin/seo?tab=social')
+    })
+
+    it('uses the canonical address when one is set', () => {
+      const item = status(buildSetupChecklist({ ...healthy, seo: { ...noCodes, canonicalUrl: 'https://www.example.com/' } }), 'search-consoles')
+      expect(item.detail).toContain('https://www.example.com/sitemap.xml')
+      expect(item.links).toHaveLength(2)
+    })
+
+    it('is left out on a preview address or while the site is hidden from search engines', () => {
+      expect(buildSetupChecklist({ ...healthy, siteDomain: 'my-site.acct.workers.dev', seo: noCodes }).some(i => i.id === 'search-consoles')).toBe(false)
+      expect(buildSetupChecklist({ ...healthy, siteDomain: 'localhost:8787', seo: noCodes }).some(i => i.id === 'search-consoles')).toBe(false)
+      expect(buildSetupChecklist({ ...healthy, seo: { ...noCodes, noindex: true } }).some(i => i.id === 'search-consoles')).toBe(false)
+    })
   })
 })
