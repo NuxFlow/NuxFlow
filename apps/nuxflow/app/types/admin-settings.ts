@@ -24,6 +24,7 @@ export interface AppearanceState {
   showSearch: boolean
   showStickyHeader: boolean
   showReadingTime: boolean
+  showUpdatedDate: boolean
   showToc: boolean
   showListen: boolean
   showShareButtons: boolean

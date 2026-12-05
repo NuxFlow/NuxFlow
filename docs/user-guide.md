@@ -812,7 +812,7 @@ On your site, an episode's page has a **Play episode** button. It plays in a bar
 
 ### Reading time and table of contents
 
-Blog posts show how long they take to read ("5 min read") next to the date, worked out at 230 words a minute. Any post or page with three or more section headings (Heading 2 or Heading 3) gets an **On this page** list at the top that jumps to each section, and every heading has its own link (for example `/my-post#costs`) you can share. Turn either off at **Admin → Settings → Appearance → Posts and pages**.
+Blog posts show how long they take to read ("5 min read") next to the date, worked out at 230 words a minute, and "Updated" with the date of the last change when a post was edited a day or more after it was published. Any post or page with three or more section headings (Heading 2 or Heading 3) gets an **On this page** list at the top that jumps to each section, and every heading has its own link (for example `/my-post#costs`) you can share. Turn any of these off at **Admin → Settings → Appearance → Posts and pages**.
 
 ---
 

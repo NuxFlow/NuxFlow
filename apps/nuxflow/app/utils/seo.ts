@@ -34,6 +34,17 @@ export function toIsoDate(value: string | null | undefined): string | undefined 
   return Number.isNaN(d.getTime()) ? undefined : d.toISOString()
 }
 
+/**
+ * Whether a post's "Updated" date is worth showing: at least a day after it was published.
+ * Same-day fixes (and the publish itself, which writes updated_at) don't count.
+ */
+export function shownUpdatedDate(publishedAt: string | null | undefined, updatedAt: string | null | undefined): string | undefined {
+  const published = toIsoDate(publishedAt)
+  const updated = toIsoDate(updatedAt)
+  if (!published || !updated) return undefined
+  return Date.parse(updated) - Date.parse(published) >= 24 * 60 * 60 * 1000 ? updated : undefined
+}
+
 /** Makes a site-relative URL absolute against `origin`; absolute and data: URLs pass through (data: → undefined). */
 export function absolutize(url: string | null | undefined, origin: string): string | undefined {
   if (!url || url.startsWith('data:')) return undefined

@@ -88,6 +88,7 @@ const appearance = reactive<AppearanceState>({
   showSearch: true,
   showStickyHeader: true,
   showReadingTime: true,
+  showUpdatedDate: true,
   showToc: true,
   showListen: true,
   showShareButtons: true,
@@ -224,6 +225,7 @@ watch(data, (d) => {
   appearance.showSearch = (s['frontend.show_search'] as boolean | undefined) !== false
   appearance.showStickyHeader = (s['frontend.show_sticky_header'] as boolean | undefined) !== false
   appearance.showReadingTime = (s['frontend.show_reading_time'] as boolean | undefined) !== false
+  appearance.showUpdatedDate = (s['frontend.show_updated_date'] as boolean | undefined) !== false
   appearance.showToc = (s['frontend.show_toc'] as boolean | undefined) !== false
   appearance.showListen = (s['frontend.show_listen'] as boolean | undefined) !== false
   appearance.showShareButtons = (s['frontend.show_share_buttons'] as boolean | undefined) !== false
@@ -303,6 +305,7 @@ function buildSaveBody() {
     'frontend.show_search': appearance.showSearch,
     'frontend.show_sticky_header': appearance.showStickyHeader,
     'frontend.show_reading_time': appearance.showReadingTime,
+    'frontend.show_updated_date': appearance.showUpdatedDate,
     'frontend.show_toc': appearance.showToc,
     'frontend.show_listen': appearance.showListen,
     'frontend.show_share_buttons': appearance.showShareButtons,
