@@ -138,7 +138,7 @@ describe('POST /api/v1/users — inviting an address that already has an account
 
     const activated = await activatePendingInvitations(db, id)
 
-    expect(activated).toEqual([SITE])
+    expect(activated.accepted.map(a => a.siteId)).toEqual([SITE])
     const role = await db.query.userSiteRoles.findFirst({ where: and(eq(userSiteRoles.userId, id), eq(userSiteRoles.siteId, SITE)) })
     expect(role?.role).toBe('admin')
     expect(await db.query.siteInvitations.findMany({ where: eq(siteInvitations.userId, id) })).toHaveLength(0)
@@ -150,7 +150,7 @@ describe('POST /api/v1/users — inviting an address that already has an account
     await invite('too-late@invite.test')
     await db.update(siteInvitations).set({ expiresAt: '2000-01-01T00:00:00.000Z' }).where(eq(siteInvitations.userId, id))
 
-    expect(await activatePendingInvitations(db, id)).toEqual([])
+    expect((await activatePendingInvitations(db, id)).accepted).toEqual([])
     expect(await db.query.userSiteRoles.findFirst({ where: and(eq(userSiteRoles.userId, id), eq(userSiteRoles.siteId, SITE)) })).toBeUndefined()
   })
 

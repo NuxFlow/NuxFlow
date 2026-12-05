@@ -6,6 +6,8 @@ import { and, eq, inArray, sql } from 'drizzle-orm'
 import { requireRole, getUserSiteRole, assertNotSelfTarget, assertTargetNotSuperAdmin } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { clearCachedRole } from '../../../utils/role-cache'
+import { clearPendingInvitation } from '../../../utils/invitations'
+import { lastAdminGuard } from '../../../utils/site-admins'
 
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'admin')
@@ -44,9 +46,12 @@ export default defineEventHandler(async (event) => {
     if ((row?.n ?? 0) <= 1) conflict('This site must keep at least one admin')
   }
 
-  const roleDelete = db
+  // Guarded in the write too, so two admins removing each other at once can't both succeed.
+  const [removed] = await db
     .delete(userSiteRoles)
-    .where(and(eq(userSiteRoles.userId, targetId), eq(userSiteRoles.siteId, siteId)))
+    .where(and(eq(userSiteRoles.userId, targetId), eq(userSiteRoles.siteId, siteId), existing.role === 'admin' ? lastAdminGuard(siteId) : undefined))
+    .returning({ id: userSiteRoles.id })
+  if (!removed) conflict('This site must keep at least one admin')
 
   const auditInsert = buildAuditLogInsert(event, userId, {
     action: 'delete',
@@ -59,7 +64,7 @@ export default defineEventHandler(async (event) => {
   const keysDelete = db
     .delete(apiKeys)
     .where(and(eq(apiKeys.userId, targetId), eq(apiKeys.siteId, siteId)))
-  await batchWithAudit(db, [roleDelete, keysDelete], auditInsert)
+  await batchWithAudit(db, [keysDelete, clearPendingInvitation(db, targetId, siteId)], auditInsert)
   clearCachedRole(targetId, siteId)
 
   return noContent(event)

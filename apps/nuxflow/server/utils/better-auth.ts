@@ -15,7 +15,8 @@ import { currentAuthEvent } from './auth-request-context'
 import { alertOnAccountLinked, alertOnNewSignIn, alertForAuthPath } from './security-alerts'
 import { waitUntil } from './cf-env'
 import { getAccountsOrigin } from './accounts-origin'
-import { activatePendingInvitations } from './invitations'
+import { activatePendingInvitations, acceptInvitationsAtSignIn } from './invitations'
+import { announceInvitationResults } from './invitation-events'
 import { clearCachedRole } from './role-cache'
 import { getPrimarySite, eventForSite } from './site-info'
 import { getSignInCaptcha, SIGN_IN_CAPTCHA_ENDPOINTS } from './sign-in-captcha'
@@ -300,8 +301,9 @@ async function buildBetterAuthInstance(event: H3Event) {
         // Completing the emailed link proves mailbox ownership and replaces the password,
         // so any pending invitations (site_invitations — held for an account nobody had
         // proven they own) become real roles now.
-        const activated = await activatePendingInvitations(db, user.id)
-        for (const siteId of activated) clearCachedRole(user.id, siteId)
+        const result = await activatePendingInvitations(db, user.id)
+        if (requestEvent) announceInvitationResults(requestEvent, user.id, result)
+        else for (const a of result.accepted) clearCachedRole(user.id, a.siteId)
         if (user.emailVerified) return
         await db.delete(schema.passkeys).where(eq(schema.passkeys.userId, user.id))
         await db.delete(schema.twoFactors).where(eq(schema.twoFactors.userId, user.id))
@@ -388,6 +390,17 @@ async function buildBetterAuthInstance(event: H3Event) {
           },
           after: async (session) => {
             const requestEvent = currentAuthEvent()
+            // Signing in with a verified address accepts any invitation waiting for this
+            // account (the same rule a pool applies at sign-in). Awaited, not in the
+            // background: the person goes straight on to the site the invitation is for.
+            try {
+              const result = await acceptInvitationsAtSignIn(db, session.userId)
+              if (requestEvent) announceInvitationResults(requestEvent, session.userId, result)
+              else for (const a of result.accepted) clearCachedRole(session.userId, a.siteId)
+            }
+            catch (err) {
+              console.error('[auth] Accepting invitations at sign-in failed:', err)
+            }
             if (!requestEvent) return
             waitUntil(requestEvent, alertOnNewSignIn(requestEvent, session)
               .catch(err => console.error('[auth] New sign-in alert failed:', err)))

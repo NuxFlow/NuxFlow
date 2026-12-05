@@ -8,6 +8,7 @@ import { POOL_PROTOCOL } from './pool-admin'
 import { clearCachedRole } from './role-cache'
 import { randomToken } from '../../shared/lib/base64'
 import { activatePendingInvitations } from './invitations'
+import { announceInvitationResults } from './invitation-events'
 import type { PoolSignInGrant, PoolSignInUser, SessionStatus } from './pool-sign-in'
 import type { AccountProvisioningStatus } from './user-provisioning'
 import type { EmailDeliveryOutcome } from './email'
@@ -84,7 +85,7 @@ export async function signInThroughControlPlane(event: H3Event, input: { code: s
   // a real role once the control plane says the address is verified — on the control
   // plane that happens as the password reset completes; here, at the next sign-in.
   if (grant.user.emailVerified) {
-    for (const siteId of await activatePendingInvitations(db, grant.user.id, grant.user.credentialUpdatedAt)) clearCachedRole(grant.user.id, siteId)
+    announceInvitationResults(event, grant.user.id, await activatePendingInvitations(db, grant.user.id, grant.user.credentialUpdatedAt ?? null))
   }
   remember(grant.parentSessionId, true)
   return { userId: grant.user.id, parentSessionId: grant.parentSessionId, impersonatedBy: grant.impersonatedBy ?? null }
