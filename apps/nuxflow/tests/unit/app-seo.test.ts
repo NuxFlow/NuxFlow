@@ -327,6 +327,15 @@ describe('buildSeoAudit', () => {
     expect(res.site.find(c => c.id === 'link_checks')).toBeUndefined()
   })
 
+  it('warns while the site is still on a workers.dev address, unless a real canonical is set', () => {
+    const domainCheck = (domain: string, settings: Record<string, unknown> = {}) =>
+      buildSeoAudit([], parseSeoSettings(settings), { truncated: false, siteDomain: domain }).site.find(c => c.id === 'domain')
+    expect(domainCheck('nuxflow.acct.workers.dev')).toMatchObject({ severity: 'warning', message: expect.stringContaining('nuxflow.acct.workers.dev') })
+    expect(domainCheck('example.com')).toBeUndefined()
+    expect(domainCheck('nuxflow.acct.workers.dev', { 'seo.canonical_url': 'https://example.com' })).toBeUndefined()
+    expect(domainCheck('nuxflow.acct.workers.dev', { 'seo.canonical_url': 'https://other.acct.workers.dev' })).toBeDefined()
+  })
+
   it('sends the browser only what the Audit tab shows, not the page text it checked', () => {
     const res = buildSeoAudit([
       { ...base, description: null, bodyText: 'word '.repeat(5000), internalLinks: ['/x'], imageUrls: ['/i.png'], wordCount: 5000 },
