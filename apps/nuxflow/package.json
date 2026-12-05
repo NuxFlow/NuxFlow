@@ -78,6 +78,6 @@
     "typescript": "^5.9.3",
     "vitest": "^5.1.2",
     "vue-tsc": "^3.3.13",
-    "wrangler": "^4.168.0"
+    "wrangler": "^4.170.0"
   }
 }
