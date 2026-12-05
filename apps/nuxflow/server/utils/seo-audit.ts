@@ -413,7 +413,7 @@ export function buildSeoAudit(
     if (desc && (descCounts.get(desc.toLowerCase()) ?? 0) > 1) issues.push({ code: 'duplicate_description', severity: 'warning', message: 'Another indexed page has the same description' })
     if (i.ogImage?.startsWith('data:')) {
       issues.push({ code: 'inline_image', severity: 'warning', message: 'Featured image is stored inside the database — social networks can\'t fetch it. Move media to real storage (Settings → Media).' })
-    } else if (!i.ogImage && !seo.ogImage) {
+    } else if (!i.ogImage && !seo.ogImage && !(seo.autoShareImages && i.path !== '/')) {
       issues.push({ code: 'missing_image', severity: 'warning', message: 'No featured/share image, and no site default' })
     }
     if (i.canonicalUrl) issues.push({ code: 'external_canonical', severity: 'info', message: `Canonical points to ${i.canonicalUrl}` })

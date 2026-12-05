@@ -100,6 +100,8 @@ export interface PublicPage {
   socialTitle?: string | null
   socialDescription?: string | null
   socialImage?: string | null
+  /** /_nuxflow/og/… — a picture of the title, for pages with no image of their own. */
+  autoShareImage?: string | null
   /** Optional schema.org @type override (e.g. Article, NewsArticle, AboutPage, HowTo). */
   schemaType?: string | null
   content: unknown

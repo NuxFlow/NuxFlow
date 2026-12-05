@@ -68,6 +68,8 @@ export default defineNuxtConfig({
     entry: resolve(_dirname, 'server/cloudflare-entry.ts'),
     experimental: {
       tasks: true,
+      // WebAssembly imported as `?module` (automatic share images: satori + resvg).
+      wasm: true,
     },
     // Passkeys (@better-auth/passkey → @simplewebauthn → @peculiar/x509) use tsyringe,
     // which needs the Reflect.metadata polyfill loaded before any of that code runs. It has

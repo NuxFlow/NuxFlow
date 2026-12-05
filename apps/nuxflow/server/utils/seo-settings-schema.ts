@@ -38,6 +38,7 @@ export const SEO_SETTING_SCHEMAS: Record<string, z.ZodType> = {
   'seo.description': z.string().trim().max(500),
   'seo.canonical_url': z.union([z.literal(''), httpUrl]).transform(v => normalizeBaseUrl(v)),
   'seo.og_image': z.union([z.literal(''), httpUrl, z.string().trim().startsWith('/').max(2048)]),
+  'seo.auto_share_images': z.boolean(),
   'seo.robots': z.enum(['index', 'noindex']),
   'seo.ai_crawlers': z.enum(['allow', 'block-training', 'disallow']),
   'seo.robots_custom': robotsRules,

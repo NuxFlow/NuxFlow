@@ -96,6 +96,10 @@ const canonicalWarning = computed(() => {
         >
       </UFormField>
 
+      <UFormField label="Automatic share images" hint="A page with no featured or share image of its own gets a picture of its title, in your site's colour and heading font. The homepage and archive pages keep the default share image above.">
+        <USwitch v-model="form.autoShareImages" label="Make a share image from the page title" />
+      </UFormField>
+
       <UFormField label="Search engine indexing">
         <USelect
           v-model="form.robots"

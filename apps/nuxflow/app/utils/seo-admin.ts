@@ -6,6 +6,7 @@ export interface SeoSettingsForm {
   description: string
   canonicalUrl: string
   ogImage: string
+  autoShareImages: boolean
   robots: 'index' | 'noindex'
   aiCrawlers: 'allow' | 'block-training' | 'disallow'
   robotsCustom: string
@@ -57,7 +58,7 @@ function asList(v: unknown): string[] {
 
 export function emptySeoForm(): SeoSettingsForm {
   return {
-    title: '', description: '', canonicalUrl: '', ogImage: '', robots: 'index', aiCrawlers: 'allow', robotsCustom: '',
+    title: '', description: '', canonicalUrl: '', ogImage: '', autoShareImages: true, robots: 'index', aiCrawlers: 'allow', robotsCustom: '',
     twitterHandle: '', socialProfiles: '', verifyGoogle: '', verifyBing: '', verifyYandex: '', verifyPinterest: '',
     noindexTaxonomies: false, thinTermMinItems: 0, noindexContentTypes: [], llmsEnabled: true, llmsIntro: '', markdownEnabled: true,
     indexnowEnabled: false, indexnowKey: '', redirectToPrimary: false, feedLimit: 20, feedSummariesOnly: false,
@@ -74,6 +75,7 @@ export function seoFormFromSettings(s: Record<string, unknown>): SeoSettingsForm
     description: asString(s['seo.description']),
     canonicalUrl: asString(s['seo.canonical_url']),
     ogImage: asString(s['seo.og_image']),
+    autoShareImages: asBool(s['seo.auto_share_images'], true),
     robots: s['seo.robots'] === 'noindex' ? 'noindex' : 'index',
     aiCrawlers: ai === 'disallow' || ai === 'block-training' ? ai : 'allow',
     robotsCustom: asString(s['seo.robots_custom']),
@@ -104,6 +106,7 @@ export function seoFormToSettings(f: SeoSettingsForm): Record<string, unknown> {
     'seo.description': f.description.trim(),
     'seo.canonical_url': f.canonicalUrl.trim(),
     'seo.og_image': f.ogImage.trim(),
+    'seo.auto_share_images': f.autoShareImages,
     'seo.robots': f.robots,
     'seo.ai_crawlers': f.aiCrawlers,
     'seo.robots_custom': f.robotsCustom,
