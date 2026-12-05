@@ -10,6 +10,8 @@ useHead({ title: 'Shop' })
 const { data, error, refresh } = useFetch<ShopStatus>('/api/v1/shop', { server: false })
 const { run, isRunning } = useAdminAction()
 const access = useAdminAccessState()
+// The Merchant Center feed lives on this site's own address.
+const feedUrl = `${useRequestURL().origin}/products.xml`
 
 const form = reactive({
   currency: 'GBP',
@@ -189,6 +191,9 @@ async function saveSettings() {
           title="Payments aren't set up yet"
           description="Add your Stripe secret key and webhook secret in Settings → Payments before anyone can buy."
         />
+        <p v-if="data.settings.enabled" class="mt-4 text-sm text-gray-500 dark:text-gray-400" data-testid="shop-feed-url">
+          Google Shopping: add <code class="text-xs">{{ feedUrl }}</code> in Google Merchant Center as a scheduled fetch to list your products for free. Posted goods only; downloads aren't allowed there.
+        </p>
       </UCard>
 
       <UCard>
