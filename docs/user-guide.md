@@ -653,6 +653,7 @@ If you only ever signed in with Google or GitHub, **Set a password** (under Conn
 - An invitation shows as **Invited** until it's accepted, for up to 14 days; the emailed link works for the same time. **Resend invite** sends a fresh link and restarts the 14 days. The person can also turn it down with the **decline** link in the email. Either way, whoever sent it gets a notification (Account → Notifications → Invitations).
 - If your hosting plan is full when someone accepts, they don't get in yet: admins are told, and the invitation still works once there's room.
 - **Remove** takes someone's role away on this site (their account stays, for any other site they use). A site always keeps at least one admin.
+- **Leaving a site yourself**: open **My account** on the site and choose **Leave this site**. Your account stays, and anything you wrote stays on the site. If you're its only admin, you first pick someone on the team (who has accepted their invitation) to become admin. Members paying for a membership cancel it first, so billing stops. Admins get a notification when someone on the team leaves (Account → Notifications → People leaving).
 - **Super admin** (the platform operator) can grant or revoke super admin from this page, for someone already on the team who has accepted their invitation.
 
 ### My account

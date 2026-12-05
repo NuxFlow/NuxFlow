@@ -54,6 +54,7 @@ export const NOTIFICATION_TYPES: Record<string, NotificationTypeDef> = {
   'security.api_key_created': { label: 'API key created', description: 'A new API key was created for your account.', email: true, push: true, mandatoryEmail: true },
   'security.role_changed': { label: 'Role changed', description: 'Your role on this site changed.', email: true, push: true, mandatoryEmail: true },
   'team.invitation': { label: 'Invitations', description: 'Someone accepted or turned down an invitation to join this site.', email: true, push: false, minRole: 'admin' },
+  'team.left': { label: 'People leaving', description: 'Someone on the team removed themselves from this site.', email: true, push: false, minRole: 'admin' },
   'members.joined': { label: 'New members', description: 'Someone registered or joined the site as a member.', email: false, push: false, minRole: 'admin' },
   'gallery.picks': { label: 'Client picks', description: 'A client sent their favourite photos from a gallery.', email: true, push: true, minRole: 'editor' },
   'appointment.booked': { label: 'Appointments', description: 'Someone booked or cancelled an appointment.', email: true, push: true, minRole: 'editor' },

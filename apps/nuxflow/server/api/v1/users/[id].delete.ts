@@ -4,26 +4,40 @@ import { requireSiteId } from '../../../utils/site-context'
 import { useDb } from '../../../utils/db'
 import { apiKeys, userSiteRoles, siteInvitations } from '@nuxflow/db/schema'
 import { and, eq, inArray, sql } from 'drizzle-orm'
-import { requireRole, getUserSiteRole, assertNotSelfTarget, assertTargetNotSuperAdmin } from '../../../utils/permissions'
+import { requireRole, requireSiteUser, getUserSiteRole, assertNotSelfTarget, assertTargetNotSuperAdmin } from '../../../utils/permissions'
 import { buildAuditLogInsert, batchWithAudit } from '../../../utils/audit'
 import { clearCachedRole } from '../../../utils/role-cache'
 import { clearPendingInvitation } from '../../../utils/invitations'
 import { lastAdminGuard } from '../../../utils/site-admins'
+import { leaveSite } from '../../../utils/leave-site'
 
-const querySchema = z.object({ invitation: z.enum(['1']).optional() })
+const querySchema = z.object({
+  invitation: z.enum(['1']).optional(),
+  leave: z.enum(['1']).optional(),
+  handOverTo: z.string().min(1).max(64).optional(),
+})
 
 export default defineEventHandler(async (event) => {
-  const { userId } = await requireRole(event, 'admin')
   const siteId = requireSiteId(event)
   const targetId = getRouterParam(event, 'id')!
+  const query = await parseQuery(event, querySchema)
 
+  // ?leave=1 on your own id: leave the site yourself (any role, members included), handing
+  // it over first when you're its last admin (leave-site.ts).
+  if (query.leave) {
+    const { userId: me } = await requireSiteUser(event)
+    if (targetId !== me) forbidden('You can only leave a site yourself')
+    return await leaveSite(event, siteId, me, { handOverTo: query.handOverTo })
+  }
+
+  const { userId } = await requireRole(event, 'admin')
   assertNotSelfTarget(targetId, userId, 'You cannot remove yourself')
 
   const db = useDb(event)
 
   // ?invitation=1 withdraws only a pending invitation and leaves any role they already
   // have — a member invited to the team stays a member.
-  const { invitation: onlyInvitation } = await parseQuery(event, querySchema)
+  const onlyInvitation = query.invitation
   const existing = onlyInvitation ? undefined : await getUserSiteRole(db, targetId, siteId)
 
   if (!existing) {
