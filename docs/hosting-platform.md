@@ -79,7 +79,7 @@ Each plan's **Own domains** limit controls how many custom domains a site may co
 
 ## Hosting plans
 
-**Super Admin → Plans** is where you define what each plan includes. A site with no assigned plan is on the built-in **Unlimited** plan (except for platform-paid AI — see [AI on a hosting platform](#ai-on-a-hosting-platform)). Changes take effect within 60 seconds across all Worker isolates.
+**Super Admin → Plans** is where you define what each plan includes. A site with no assigned plan is on the built-in **Unlimited** plan (except for platform-paid AI — see [AI on a hosting platform](#ai-on-a-hosting-platform) — and video in your Cloudflare Stream account: a site with no plan can't upload there, and any videos it already has there are paused). Changes take effect within 60 seconds across all Worker isolates.
 
 ### 1. Included CMS modules
 

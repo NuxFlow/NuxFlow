@@ -190,6 +190,20 @@ function decodeMetadata(header: string): Record<string, string> {
 }
 
 describe('hosted customers and the platform Stream account', () => {
+  it('a site with no plan can\'t upload into the platform account (not unlimited)', async () => {
+    const site = await getCurrentTestDb().query.sites.findFirst({ where: eq(sites.id, TENANT) })
+    expect(site?.hostingPlanId ?? null).toBeNull()
+    expect(await (configuredHandler as Handler)(ev({ session: user(authorId) }))).toMatchObject({
+      configured: false,
+      account: 'platform',
+      minutesLeft: 0,
+      message: expect.stringContaining('no hosting plan'),
+    })
+    await expect((tokenHandler as Handler)(ev({ session: user(authorId), body: { title: 'a.mp4', size: 1000 } })))
+      .rejects.toMatchObject({ statusCode: 403, data: { code: 'plan_limit', limit: 'video', max: 0 } })
+    expect(calls).toHaveLength(0)
+  })
+
   it('a plan without video minutes can\'t upload, and says why', async () => {
     await usePlan(0)
     expect(await (configuredHandler as Handler)(ev({ session: user(authorId) }))).toMatchObject({ configured: false, account: 'platform' })
@@ -488,6 +502,26 @@ describe('the plan\'s video minutes watched a month', () => {
     expect((await row(PUBLIC_VID))?.watchPaused).toBe(false)
     // The private video stays private.
     expect(await row(PRIVATE_VID)).toMatchObject({ watchPaused: false, isPrivate: true })
+  })
+
+  it('a site with no plan has its platform videos paused, not streamed without limit', async () => {
+    const NO_PLAN_SITE = 'site-video-platform-noplan'
+    const NO_PLAN_VID = UID(70)
+    const db = getCurrentTestDb()
+    // E.g. its plan was deleted, which leaves the site with none.
+    await seedSite(db, { id: NO_PLAN_SITE, domain: 'noplan.video.test' })
+    const noPlanAdmin = await seedUser(db, { email: 'admin@video-noplan.test' })
+    await seedRole(db, noPlanAdmin, NO_PLAN_SITE, 'admin')
+    await seedVideoAsset(db, NO_PLAN_SITE, { cloudflareStreamId: NO_PLAN_VID, streamAccount: 'platform' })
+    streamVideos.set(NO_PLAN_VID, { state: 'ready' })
+
+    calls.length = 0
+    await run()
+    expect((await db.query.videoAssets.findFirst({ where: eq(videoAssets.cloudflareStreamId, NO_PLAN_VID) }))?.watchPaused).toBe(true)
+    expect(calls.some(c => c.method === 'POST' && c.url.endsWith(`/stream/${NO_PLAN_VID}`) && (c.body as { requireSignedURLs?: boolean }).requireSignedURLs === true)).toBe(true)
+    const [notice] = await db.select().from(notifications)
+      .where(and(eq(notifications.siteId, NO_PLAN_SITE), eq(notifications.type, 'system.plan_limit')))
+    expect(notice?.body).toContain('no hosting plan')
   })
 
   it('without the analytics token nothing is counted, and says so', async () => {

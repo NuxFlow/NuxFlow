@@ -6,7 +6,7 @@ import { hostingPlans, siteUsageDaily, sites, videoAssets } from '@nuxflow/db/sc
 import type { Db } from './db'
 import { isHostingPlatform } from './hosting-platform'
 import { getPlatformSetting } from './control-plane'
-import { planLimitMessage, planMax, type HostingPlan } from './hosting-plans'
+import { NO_PLAN_VIDEO_MESSAGE, planLimitMessage, planMax, type HostingPlan } from './hosting-plans'
 import { writeUsageSnapshot, type UsageCount } from './usage'
 import { noticePlanLimitOnce } from './plan-limit-notice'
 import { setStreamVideoPrivate, type StreamAccount } from './stream'
@@ -168,7 +168,10 @@ export async function syncVideoWatchUsage(db: Db, eventFor: (siteId: string, hos
     if (!hosts.has(siteId)) continue
     result.sites++
     const planId = planIdBySite.get(siteId)
-    const max = planId ? planMax(planById.get(planId) ?? null, 'video_watch') : null
+    const plan = planId ? planById.get(planId) : undefined
+    // No plan (never given one, or its plan was deleted) = no watching on the operator's
+    // bill, not unlimited — the same rule as uploads (checkPlatformVideoLimit).
+    const max = plan ? planMax(plan, 'video_watch') : 0
     const used = usedBySite.get(siteId) ?? 0
     const over = max !== null && used >= max
     const toChange = videos.filter(v => v.watchPaused !== over)
@@ -193,7 +196,8 @@ export async function syncVideoWatchUsage(db: Db, eventFor: (siteId: string, hos
     // Pages are cached with each video's playability (markPrivateVideos).
     await bumpCacheVersion(event, siteId).catch(() => {})
     if (over) {
-      await noticePlanLimitOnce(event, siteId, 'video_watch', 'Videos paused for the rest of the month', planLimitMessage('video_watch', max ?? 0))
+      if (plan) await noticePlanLimitOnce(event, siteId, 'video_watch', 'Videos paused for the rest of the month', planLimitMessage('video_watch', max ?? 0))
+      else await noticePlanLimitOnce(event, siteId, 'video_watch', 'Uploaded videos paused', NO_PLAN_VIDEO_MESSAGE)
     }
   }
   return result

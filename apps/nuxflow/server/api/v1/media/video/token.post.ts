@@ -4,7 +4,7 @@ import { parseBody } from '../../../../utils/validate'
 import { z } from 'zod'
 import { requireSiteId } from '../../../../utils/site-context'
 import { useDb } from '../../../../utils/db'
-import { checkPlanLimit, planLimitMessage } from '../../../../utils/hosting-plans'
+import { checkPlatformVideoLimit, NO_PLAN_VIDEO_MESSAGE, planLimitMessage } from '../../../../utils/hosting-plans'
 import { forbidden } from '../../../../utils/response'
 import { createStreamUpload, MAX_UPLOAD_DURATION_SECONDS, streamNotConfigured, uploadStreamAccount } from '../../../../utils/stream'
 import { videoAssets } from '@nuxflow/db/schema'
@@ -36,9 +36,11 @@ export default defineEventHandler(async (event) => {
   // the plan's video minutes. Stream itself stops an upload longer than what's left.
   let maxDurationSeconds = MAX_UPLOAD_DURATION_SECONDS
   if (account.kind === 'platform') {
-    const check = await checkPlanLimit(useDb(event), siteId, 'video', 1)
+    // A site with no plan gets no platform video at all (checkPlatformVideoLimit).
+    const check = await checkPlatformVideoLimit(useDb(event), siteId, 'video', 1)
     if (!check.allowed) {
-      throw forbidden(planLimitMessage('video', check.max ?? 0), { code: 'plan_limit', limit: 'video', used: check.used, max: check.max })
+      const message = check.noPlan ? NO_PLAN_VIDEO_MESSAGE : planLimitMessage('video', check.max ?? 0)
+      throw forbidden(message, { code: 'plan_limit', limit: 'video', used: check.used, max: check.max })
     }
     if (check.max !== null) maxDurationSeconds = Math.min(maxDurationSeconds, (check.max - check.used) * 60)
   }
