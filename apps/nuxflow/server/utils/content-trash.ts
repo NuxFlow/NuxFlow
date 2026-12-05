@@ -9,6 +9,7 @@
  * than TRASH_DAYS is deleted for good by the nightly prune.
  */
 import type { H3Event } from 'h3'
+import { z } from 'zod'
 import { and, eq, isNotNull, lt, sql } from 'drizzle-orm'
 import { contentDrafts, contentItems, productVariants } from '@nuxflow/db/schema'
 import type { Db } from './db'
@@ -26,6 +27,9 @@ import { queueContentHook } from './plugin-hooks'
 import { hasPaidUpcomingBookings } from './event-rsvp'
 import { freeArchiveSlug } from './backup-restore/shared'
 import { conflict } from './response'
+import { saveRedirects } from './redirects'
+import { publicPathForItem } from './seo'
+import { getSiteInfo } from './site-info'
 
 import { TRASH_DAYS } from '../../shared/lib/content-trash'
 
@@ -66,12 +70,60 @@ async function withTranslations(db: Db, siteId: string, item: ContentRow, trashe
   return [item, ...translations.filter(t => (t.status === 'trashed') === trashed)]
 }
 
+/**
+ * What a live page's address does once it's in the Trash (SEO audit C2): a 301 to another
+ * page, 410 Gone, or nothing (404, the default). Only for items that were published.
+ */
+export type TrashAddressRule = { to: string; statusCode: 301 } | { statusCode: 410 }
+
+/** Where a trashed page's address may be sent: a site path or an http(s) URL. */
+export const trashRedirectTarget = z.string().trim().min(1).max(2048)
+  .refine(v => (v.startsWith('/') && !v.startsWith('//') && !v.startsWith('/\\')) || /^https?:\/\/[^/]/i.test(v), 'Enter a page address starting with / or an http(s) URL')
+
+/**
+ * The public addresses of these items. A translation's is built from its original's slug:
+ * `knownSlugs` (id → slug) for originals being moved with it, else the stored one.
+ */
+async function publicPathsOf(
+  event: H3Event,
+  db: Db,
+  siteId: string,
+  items: { slug: string; locale: string | null; sourceItemId: string | null }[],
+  knownSlugs: Map<string, string>,
+): Promise<string[]> {
+  const defaultLocale = (await getSiteInfo(event, siteId))?.locale || 'en'
+  const out: string[] = []
+  for (const i of items) {
+    let sourceSlug: string | null = null
+    if (i.sourceItemId) {
+      sourceSlug = knownSlugs.get(i.sourceItemId) ?? (await getContentItem(db, siteId, i.sourceItemId, { slug: true }))?.slug ?? null
+      if (!sourceSlug) continue
+    }
+    out.push(publicPathForItem({ slug: i.slug, locale: i.locale, sourceSlug }, defaultLocale))
+  }
+  return out
+}
+
 /** Moves an item (and an original's translations) to the Trash. */
-export async function moveToTrash(event: H3Event, db: Db, siteId: string, id: string, actorUserId: string | null): Promise<{ ids: string[] }> {
+export async function moveToTrash(
+  event: H3Event,
+  db: Db,
+  siteId: string,
+  id: string,
+  actorUserId: string | null,
+  opts: { addressRule?: TrashAddressRule } = {},
+): Promise<{ ids: string[]; redirected: string[] }> {
   const item = await getContentItemOrThrow(db, siteId, id, 'Not found') as ContentRow
-  if (item.status === 'trashed') return { ids: [] }
+  if (item.status === 'trashed') return { ids: [], redirected: [] }
   await assertRemovable(event, db, siteId, item, 'move it to the Trash')
   const items = await withTranslations(db, siteId, item, false)
+  // The addresses that were live, for the redirect or Gone rule the editor chose.
+  const live = items.filter(i => i.status === 'published')
+  let redirected: string[] = []
+  if (opts.addressRule && live.length) {
+    redirected = (await publicPathsOf(event, db, siteId, live, new Map([[item.id, item.slug]])))
+      .filter(p => p !== '/' && !(opts.addressRule!.statusCode === 301 && p === opts.addressRule!.to))
+  }
   const now = new Date().toISOString()
   const writes = items.flatMap(i => [
     db.update(contentItems).set({
@@ -91,12 +143,19 @@ export async function moveToTrash(event: H3Event, db: Db, siteId: string, id: st
     resource: 'content_item',
     resourceId: id,
     before: { title: item.title, slug: item.slug, status: item.status, translations: items.length - 1 },
+    ...(redirected.length ? { after: { addressRule: opts.addressRule, paths: redirected } } : {}),
   }))
+  if (redirected.length) {
+    const rule = opts.addressRule!
+    await saveRedirects(db, siteId, redirected.map(from => rule.statusCode === 410
+      ? { from, to: '', statusCode: 410 as const }
+      : { from, to: rule.to, statusCode: 301 as const }), { overwrite: true })
+  }
   for (const before of items) {
     const after = await getContentItem(db, siteId, before.id) as ContentRow | undefined
     await afterContentWrite(event, db, siteId, before, after ?? null, { actorUserId })
   }
-  return { ids: items.map(i => i.id) }
+  return { ids: items.map(i => i.id), redirected }
 }
 
 /**
@@ -124,6 +183,10 @@ export async function restoreFromTrash(event: H3Event, db: Db, siteId: string, i
     version: sql`${contentItems.version} + 1`,
     updatedAt: sql`(datetime('now'))`,
   }).where(scopedById(contentItems.id, i.id, contentItems.siteId, siteId)))
+  // A redirect or Gone rule on a restored address would hide the page once it's published
+  // again (rules are checked before pages): the page is back, so its addresses are its own.
+  const restoredPaths = await publicPathsOf(event, db, siteId, items.map(i => ({ ...i, slug: slugs.get(i.id)! })), slugs)
+  await saveRedirects(db, siteId, [], { overwrite: true, removeFrom: restoredPaths.filter(p => p !== '/') })
   await batchWithAudit(db, writes, buildAuditLogInsert(event, actorUserId, {
     action: 'restore_from_trash',
     resource: 'content_item',
