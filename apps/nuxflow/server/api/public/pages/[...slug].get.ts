@@ -9,6 +9,7 @@ import { findPreviewItem } from '../../../utils/preview'
 import { getContentDraft, itemWithDraft } from '../../../utils/content-drafts'
 import { findPublishedPage, parseLocalePath } from '../../../utils/public-page'
 import { effectiveItemRobots, getSeoSettings, publicPathForItem, robotsSaysNoindex } from '../../../utils/seo'
+import { shareImagePath } from '../../../../shared/lib/share-image'
 import { getPublicItemTerms, termArchivePath } from '../../../utils/taxonomy'
 import { checkContentAccess } from '../../../utils/content-access'
 import { requireSiteId } from '../../../utils/site-context'
@@ -413,6 +414,9 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     ogImageWidth: ogImageRow?.width ?? null,
     ogImageHeight: ogImageRow?.height ?? null,
     ogImagePosition: featuredImagePosition(ogImageMeta),
+    // A picture of the title (SEO audit C3) for a page with no image of its own; the page
+    // shares it unless it has a share image. Never the homepage, which keeps the site's default.
+    autoShareImage: !ogImage && seo.autoShareImages && page.slug !== 'home' ? shareImagePath(page.id, page.title) : null,
     canonicalUrl: page.canonicalUrl,
     metaRobots: page.metaRobots,
     // Effective robots directive: the item's own override, else the site's per-content-

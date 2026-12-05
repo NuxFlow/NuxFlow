@@ -109,6 +109,8 @@ export interface SeoSettings {
   /** Normalized (no trailing slash), or '' when unset/invalid. */
   canonicalUrl: string
   ogImage: string
+  /** Pages with no image of their own share a picture of their title (shared/lib/share-image.ts). */
+  autoShareImages: boolean
   noindex: boolean
   aiCrawlers: AiCrawlerMode
   robotsCustom: string
@@ -173,6 +175,7 @@ export function parseSeoSettings(kv: Record<string, unknown>): SeoSettings {
     description: str(kv['seo.description']),
     canonicalUrl: normalizeBaseUrl(kv['seo.canonical_url']),
     ogImage: str(kv['seo.og_image']),
+    autoShareImages: bool(kv['seo.auto_share_images'], true),
     noindex: str(kv['seo.robots']) === 'noindex',
     aiCrawlers: ai === 'disallow' || ai === 'block-training' ? ai : 'allow',
     robotsCustom: typeof kv['seo.robots_custom'] === 'string' ? (kv['seo.robots_custom'] as string).trim() : '',

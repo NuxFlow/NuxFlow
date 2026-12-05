@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SHARE_IMAGE_HEIGHT, SHARE_IMAGE_WIDTH } from '#shared/lib/share-image'
 import { localizeSeoDefaults, localizeSiteName, localizeTaxonomyName, localizeTermName } from '#shared/lib/site-translations'
 import type { PublicSite } from '#shared/lib/public-site-types'
 import type { TierSummary } from '#shared/lib/membership-types'
@@ -138,12 +139,14 @@ const pageUrl = computed(() => {
 // Social scrapers and search engines need an absolute image URL; media served through
 // the Worker (/_nuxflow/media/...) is stored site-relative, so resolve it against this
 // request's own origin. Already-absolute URLs pass through unchanged. Falls back to the
-// site's default share image (Admin → SEO).
+// page's automatic title picture, then the site's default share image (Admin → SEO).
 const requestOrigin = useRequestURL().origin
 const socialTitle = computed(() => page.value?.socialTitle || pageTitle.value)
 const socialDesc = computed(() => page.value?.socialDescription || pageDesc.value)
-const shareImage = computed(() => absolutize(page.value?.socialImage || page.value?.ogImage, requestOrigin) || siteSeo.value?.ogImage || undefined)
+const shareImage = computed(() => absolutize(page.value?.socialImage || page.value?.ogImage || page.value?.autoShareImage, requestOrigin) || siteSeo.value?.ogImage || undefined)
 const shareImageIsFeatured = computed(() => Boolean(page.value?.ogImage) && !page.value?.socialImage)
+// The automatic picture's size is known, so say it (social networks lay the card out sooner).
+const shareImageIsAuto = computed(() => !page.value?.socialImage && !page.value?.ogImage && Boolean(page.value?.autoShareImage))
 const isArticle = computed(() => page.value?.type?.slug === 'post')
 
 useSeoMeta({
@@ -155,9 +158,9 @@ useSeoMeta({
   ogImage: shareImage,
   // Alt text and size only describe the featured image — not a separate social image or the
   // site default, whose details aren't known here.
-  ogImageAlt: computed(() => (shareImageIsFeatured.value ? page.value?.ogImageAlt || undefined : undefined)),
-  ogImageWidth: computed(() => (shareImageIsFeatured.value ? page.value?.ogImageWidth || undefined : undefined)),
-  ogImageHeight: computed(() => (shareImageIsFeatured.value ? page.value?.ogImageHeight || undefined : undefined)),
+  ogImageAlt: computed(() => (shareImageIsFeatured.value ? page.value?.ogImageAlt || undefined : shareImageIsAuto.value ? page.value?.title : undefined)),
+  ogImageWidth: computed(() => (shareImageIsFeatured.value ? page.value?.ogImageWidth || undefined : shareImageIsAuto.value ? SHARE_IMAGE_WIDTH : undefined)),
+  ogImageHeight: computed(() => (shareImageIsFeatured.value ? page.value?.ogImageHeight || undefined : shareImageIsAuto.value ? SHARE_IMAGE_HEIGHT : undefined)),
   ogType: computed(() => (isArticle.value ? 'article' : 'website')),
   ogUrl: pageUrl,
   ogSiteName: siteName,
