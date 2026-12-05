@@ -65,7 +65,7 @@ const key = (kind: string, id: string) => `${kind}:${id}`
 async function desiredSources(db: Db, siteId: string, settings: ChatbotSettings): Promise<Source[]> {
   const seo = await getSeoSettings(db, siteId)
   const [{ entries }, knowledge] = await Promise.all([
-    getIndexableEntries(db, siteId, seo, MAX_SOURCES),
+    getIndexableEntries(db, siteId, seo, MAX_SOURCES, { includeCanonicalElsewhere: true }),
     db.select({ id: chatKnowledge.id, title: chatKnowledge.title, updatedAt: chatKnowledge.updatedAt })
       .from(chatKnowledge)
       .where(and(eq(chatKnowledge.siteId, siteId), eq(chatKnowledge.enabled, true))),

@@ -1,7 +1,7 @@
 import { contentItems, contentTypes, rateLimits, sites } from '@nuxflow/db/schema'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { Db } from './db'
-import { getSeoSettings, isItemIndexable, publicPathForItem, siteBaseUrl } from './seo'
+import { getSeoSettings, isItemIndexable, isSelfCanonical, publicPathForItem, siteBaseUrl } from './seo'
 import { bufferToHex } from './buffer'
 
 /**
@@ -95,11 +95,12 @@ export async function submitToIndexNow(db: Db, siteId: string, paths: string[], 
   return { submitted: urls, status }
 }
 
-interface ItemRef { slug: string; locale?: string | null; sourceItemId?: string | null; typeId?: string | null; metaRobots?: string | null }
+interface ItemRef { slug: string; locale?: string | null; sourceItemId?: string | null; typeId?: string | null; metaRobots?: string | null; canonicalUrl?: string | null }
 
 /**
  * Public paths for a set of content items (translations resolve to /{locale}/{source
- * slug}, the homepage to /), skipping any the site wouldn't index anyway.
+ * slug}, the homepage to /), skipping any the site wouldn't index anyway or whose canonical
+ * URL names another address.
  */
 export async function indexablePathsForItems(db: Db, siteId: string, items: ItemRef[]): Promise<string[]> {
   if (items.length === 0) return []
@@ -109,7 +110,7 @@ export async function indexablePathsForItems(db: Db, siteId: string, items: Item
   // Chunked: D1 caps a statement at 100 bound parameters.
   const chunks = (ids: string[]) => Array.from({ length: Math.ceil(ids.length / 90) }, (_, i) => ids.slice(i * 90, i * 90 + 90))
   const [site, sources, types] = await Promise.all([
-    db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { locale: true } }),
+    db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { locale: true, domain: true } }),
     Promise.all(chunks(sourceIds).map(ids => db.query.contentItems.findMany({ where: and(eq(contentItems.siteId, siteId), inArray(contentItems.id, ids)), columns: { id: true, slug: true } }))).then(r => r.flat()),
     Promise.all(chunks(typeIds).map(ids => db.query.contentTypes.findMany({ where: and(eq(contentTypes.siteId, siteId), inArray(contentTypes.id, ids)), columns: { id: true, slug: true } }))).then(r => r.flat()),
   ])
@@ -117,7 +118,10 @@ export async function indexablePathsForItems(db: Db, siteId: string, items: Item
   const typeSlug = new Map(types.map(t => [t.id, t.slug]))
   const defaultLocale = site?.locale || 'en'
 
+  const base = siteBaseUrl(seo, site?.domain)
   return items
     .filter(i => isItemIndexable({ metaRobots: i.metaRobots, typeSlug: i.typeId ? typeSlug.get(i.typeId) : null }, seo))
-    .map(i => publicPathForItem({ slug: i.slug, locale: i.locale, sourceSlug: i.sourceItemId ? sourceSlug.get(i.sourceItemId) : null }, defaultLocale))
+    .map(i => ({ i, path: publicPathForItem({ slug: i.slug, locale: i.locale, sourceSlug: i.sourceItemId ? sourceSlug.get(i.sourceItemId) : null }, defaultLocale) }))
+    .filter(({ i, path }) => isSelfCanonical(i.canonicalUrl, path, base))
+    .map(({ path }) => path)
 }

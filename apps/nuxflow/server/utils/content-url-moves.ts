@@ -11,7 +11,7 @@ import { waitUntil } from './cf-env'
 // the MCP tools so both leave the same 301s and tell search engines the same things.
 
 interface UrlItem { slug: string; locale: string | null; sourceItemId: string | null }
-interface WrittenItem extends UrlItem { id: string; status: string; visibility: string; typeId: string; metaRobots?: string | null }
+interface WrittenItem extends UrlItem { id: string; status: string; visibility: string; typeId: string; metaRobots?: string | null; canonicalUrl?: string | null }
 
 export interface ContentUrlMoves {
   oldPath: string

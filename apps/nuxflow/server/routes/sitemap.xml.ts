@@ -2,8 +2,9 @@ import { defineEventHandler, setHeader } from 'h3'
 import { useRuntimeConfig } from 'nitropack/runtime'
 import type { H3Event } from 'h3'
 import { useReplicaDb } from '../utils/db'
-import { sites } from '@nuxflow/db/schema'
-import { eq } from 'drizzle-orm'
+import { contentItems, sites } from '@nuxflow/db/schema'
+import { and, eq, isNull } from 'drizzle-orm'
+import type { Db } from '../utils/db'
 import { withEdgeCache } from '../utils/edge-cache'
 import { escXml } from '../utils/xml'
 import { absoluteUrl } from '../utils/media-url'
@@ -75,7 +76,11 @@ async function buildSitemap(event: H3Event) {
 
   const home = entries.find(e => e.path === '/')
   const posts = entries.filter(e => e.typeSlug === 'post')
-  addUrl('/', home?.updatedAt, home ? alternatesFor(home.id, home.sourceItemId) : '')
+  // Left out only when a homepage item exists but isn't indexable (noindexed, or
+  // canonicalised away) — listing it made Search Console report "Submitted URL marked
+  // noindex". With no homepage item at all, / still serves the site's front page.
+  if (home) addUrl('/', home.updatedAt, alternatesFor(home.id, home.sourceItemId))
+  else if (!await hasPublishedHomepage(db, siteId)) addUrl('/', null)
   if (posts.length > 0) addUrl('/blog', posts.reduce((max, p) => (p.updatedAt > max ? p.updatedAt : max), posts[0]!.updatedAt))
 
   for (const e of entries) {
@@ -92,4 +97,12 @@ async function buildSitemap(event: H3Event) {
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
 ${urls.join('\n')}
 </urlset>`
+}
+
+async function hasPublishedHomepage(db: Db, siteId: string): Promise<boolean> {
+  const row = await db.query.contentItems.findFirst({
+    where: and(eq(contentItems.siteId, siteId), eq(contentItems.slug, 'home'), eq(contentItems.status, 'published'), isNull(contentItems.sourceItemId)),
+    columns: { id: true },
+  })
+  return Boolean(row)
 }

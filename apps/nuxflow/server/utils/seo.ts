@@ -298,6 +298,30 @@ export function effectiveItemRobots(
 // ── URLs and dates ───────────────────────────────────────────────────────────
 
 /**
+ * Whether an item's canonical URL override (if any) still names the item itself. An item
+ * canonicalised to another address must not be submitted anywhere (sitemaps, llms.txt,
+ * IndexNow) — search engines report those as "not selected as canonical". With no known
+ * base URL only the path is compared.
+ */
+export function isSelfCanonical(canonicalUrl: string | null | undefined, path: string, base: string): boolean {
+  if (!canonicalUrl) return true
+  let target: URL
+  try {
+    target = new URL(canonicalUrl)
+  } catch {
+    return true // unusable override — the page falls back to its own address
+  }
+  const trim = (p: string) => p.replace(/\/+$/, '') || '/'
+  if (trim(target.pathname) !== trim(path) || target.search) return false
+  if (!base) return true
+  try {
+    return target.host.toLowerCase() === new URL(base).host.toLowerCase()
+  } catch {
+    return true
+  }
+}
+
+/**
  * The public path an item is served at. The homepage item (slug `home`) lives at `/`;
  * a translation lives at `/{locale}/{source slug}` (see api/public/pages/[...slug].get.ts's
  * locale-prefix resolution), not at its own stored slug (`about-es`), which also resolves
