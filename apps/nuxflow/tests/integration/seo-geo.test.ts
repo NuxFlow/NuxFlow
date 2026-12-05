@@ -45,6 +45,7 @@ const { default: crawlersHandler } = await import('../../server/api/v1/seo/crawl
 const { clearSeoSettingsCache } = await import('../../server/utils/seo')
 const { clearRedirectCache } = await import('../../server/utils/redirect-cache')
 const { submitToIndexNow } = await import('../../server/utils/indexnow')
+const { notifyIndexNow } = await import('../../server/utils/content-url-moves')
 const { resetCrawlerHitBuffer } = await import('../../server/utils/crawler-tracking')
 
 type Handler = (e: H3Event) => Promise<unknown>
@@ -156,6 +157,7 @@ describe('robots.txt', () => {
     expect(txt).toContain('Content-Signal: search=yes, ai-input=yes, ai-train=yes')
     expect(txt).toContain('Disallow: /admin/')
     expect(txt).toContain('Disallow: /search$')
+    expect(txt).toContain('Disallow: /search?')
     expect(txt).toContain('Sitemap: https://geo.localhost/sitemap.xml')
     expect(txt).toContain('Sitemap: https://geo.localhost/sitemap-images.xml')
   })
@@ -268,6 +270,22 @@ describe('/indexnow-key.txt', () => {
     await setSeo(SITE, 'seo.indexnow_enabled', true)
     await setSeo(SITE, 'seo.indexnow_key', 'abcdef0123456789')
     expect(await (indexnowKeyHandler as Handler)(ev())).toBe('abcdef0123456789')
+    await clearSeo(SITE, 'seo.indexnow_enabled')
+    await clearSeo(SITE, 'seo.indexnow_key')
+  })
+
+  it('pings a live page that has just been hidden from search engines, so it gets dropped', async () => {
+    await setSeo(SITE, 'seo.indexnow_enabled', true)
+    await setSeo(SITE, 'seo.indexnow_key', 'feedface12345678')
+    const fetchSpy = vi.fn().mockResolvedValue(new Response(null, { status: 202 }))
+    vi.stubGlobal('fetch', fetchSpy)
+
+    const live = { id: 'x', slug: 'going-quiet', locale: null, sourceItemId: null, status: 'published', visibility: 'public', typeId: pageType, metaRobots: null }
+    notifyIndexNow(ev(), getCurrentTestDb(), SITE, live, { ...live, metaRobots: 'noindex,follow' })
+    await waitFor(async () => (fetchSpy.mock.calls.length ? true : undefined))
+    const body = JSON.parse((fetchSpy.mock.calls[0]![1] as RequestInit).body as string) as { urlList: string[] }
+    expect(body.urlList).toEqual(['https://geo.localhost/going-quiet'])
+
     await clearSeo(SITE, 'seo.indexnow_enabled')
     await clearSeo(SITE, 'seo.indexnow_key')
   })

@@ -74,10 +74,19 @@ export function notifyIndexNow(
   if (!wasLive && !isLive) return
   waitUntil(event, (async () => {
     const paths: string[] = []
-    if (after && isLive && after.visibility === 'public') {
-      paths.push(...await indexablePathsForItems(db, siteId, [after]))
-    }
+    const afterPaths = after && isLive && after.visibility === 'public'
+      ? await indexablePathsForItems(db, siteId, [after])
+      : []
+    if (after && isLive && after.visibility === 'public') paths.push(...afterPaths)
     else if (after && urls.newPath) paths.push(urls.newPath)
+    // A live page that just left the index (noindexed, canonicalised to another address)
+    // while staying published: ping its address too, so engines recrawl it and drop it
+    // rather than keeping the old copy until their next visit.
+    if (wasLive && before?.visibility === 'public' && isLive && after?.visibility === 'public') {
+      for (const p of await indexablePathsForItems(db, siteId, [before])) {
+        if (!afterPaths.includes(p)) paths.push(p)
+      }
+    }
     if (wasLive) {
       if (!after && urls.oldPath) paths.push(urls.oldPath)
       paths.push(...(urls.moves ?? []).map(m => m.from))

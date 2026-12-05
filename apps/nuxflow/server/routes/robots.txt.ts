@@ -42,6 +42,9 @@ async function buildRobotsTxt(event: H3Event, siteId: string): Promise<string> {
     'Allow: /',
     'Disallow: /api/',
     ...NOINDEX_PATHS.flatMap(p => [`Disallow: ${p}$`, `Disallow: ${p}/`]),
+    // Internal search results (/search?q=…): never meant to be crawled, and a common target
+    // for spam links. /search itself stays fetchable so its noindex header is seen.
+    'Disallow: /search?',
     'Disallow: /*?__theme_id=',
   ]
 

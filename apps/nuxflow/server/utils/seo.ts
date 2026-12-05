@@ -259,7 +259,8 @@ export function blockedCrawlerTokens(mode: AiCrawlerMode): string[] {
 /**
  * Paths that are never meant to be in a search index — account/auth screens, the admin,
  * setup, and internal search results (Google's guidance is to keep those out). Sent a
- * `X-Robots-Tag: noindex` header by 05.seo-headers.ts and disallowed in robots.txt.
+ * `X-Robots-Tag: noindex` header by 05.seo-headers.ts and disallowed in robots.txt
+ * (`/search?` too, so result pages for any query are never crawled).
  */
 export const NOINDEX_PATHS = ['/admin', '/login', '/register', '/forgot-password', '/reset-password', '/account', '/setup', '/search', '/mailing-list', '/rsvp', '/booking'] as const
 
