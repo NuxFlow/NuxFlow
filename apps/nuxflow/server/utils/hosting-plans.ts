@@ -218,6 +218,20 @@ export async function checkPlanLimit(db: Db, siteId: string, key: PlanLimitKey, 
   return { key, allowed: used + amount <= max, used, max }
 }
 
+/**
+ * Video kept in the operator's Stream account (`stream_account = 'platform'`) is paid for by
+ * the operator, so a customer site with **no plan** gets none — not the built-in unlimited
+ * plan — the same rule as platform-paid AI (`checkAiAllowance()`'s `no_plan`). Otherwise a
+ * site made by hand in Super Admin without a plan, or one whose plan was deleted, could
+ * upload and stream into the operator's bill without limit. With a plan, `checkPlanLimit()`.
+ */
+export async function checkPlatformVideoLimit(db: Db, siteId: string, key: 'video' | 'video_watch', amount = 1): Promise<PlanCheck & { noPlan: boolean }> {
+  if (!(await getSitePlan(db, siteId))) return { key, allowed: false, used: 0, max: 0, noPlan: true }
+  return { ...(await checkPlanLimit(db, siteId, key, amount)), noPlan: false }
+}
+
+export const NO_PLAN_VIDEO_MESSAGE = "Uploaded video isn't included with this site, because it has no hosting plan. YouTube and Vimeo links still work in the Video block, or add your own Cloudflare Stream account in Settings → Media."
+
 export function planLimitMessage(key: PlanLimitKey, max: number): string {
   switch (key) {
     case 'storage': return `Your plan's storage is full (${formatPlanBytes(max)}). Delete some media, or ask about a bigger plan.`
