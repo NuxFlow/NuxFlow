@@ -1,8 +1,9 @@
-import { toWebRequest, defineEventHandler, getRequestHeaders, getRequestURL } from 'h3'
+import { toWebRequest, defineEventHandler, getRequestHeaders, getRequestURL, sendRedirect } from 'h3'
 import { rateLimit } from '../utils/rate-limit'
 import { authRequestContext } from '../utils/auth-request-context'
 import { AUTH_PATH_ALERTS, alertForAuthPath } from '../utils/security-alerts'
 import { waitUntil } from '../utils/cf-env'
+import { readVerifyTokenClaims, verifyEmailDecision, verifySignInUrl } from '../utils/verify-email-gate'
 
 // Rate limits for the specific auth sub-paths that are meaningful brute-force /
 // abuse targets. Deliberately narrow — session checks (get-session) and OAuth
@@ -68,6 +69,27 @@ export default defineEventHandler(async (event) => {
   }
 
   const auth = await getOrCreateBetterAuth(event)
+
+  // A "confirm your email" link only works for someone signed in as the account it belongs
+  // to — otherwise anyone who opened one would confirm (and be signed in to) an account
+  // somebody else registered with their address. See verify-email-gate.ts.
+  if (pathname === '/api/auth/verify-email') {
+    const url = getRequestURL(event)
+    const claims = readVerifyTokenClaims(url.searchParams.get('token') ?? '')
+    let session: { id: string; email: string } | null = null
+    if (claims) {
+      const headers = new Headers()
+      for (const [name, value] of Object.entries(getRequestHeaders(event))) {
+        if (value !== undefined) headers.set(name, value)
+      }
+      const current = await auth.api.getSession({ headers }).catch(() => null)
+      session = current ? { id: current.user.id, email: current.user.email } : null
+    }
+    const decision = verifyEmailDecision(claims, session)
+    if (decision !== 'allow') {
+      return sendRedirect(event, verifySignInUrl(url.pathname + url.search, decision, url.searchParams.get('callbackURL') ?? undefined), 302)
+    }
+  }
 
   // Security-alert paths: capture who is acting *before* the handler runs —
   // change-password with revokeOtherSessions replaces the very session the request

@@ -10,11 +10,16 @@ vi.mock('../../server/utils/rate-limit', () => ({
 // The middleware hands everything it doesn't reject to Better Auth; a stub handler is
 // enough to observe that hand-off without building a real auth instance.
 const authHandlerMock = vi.fn().mockResolvedValue('handled-by-better-auth')
-;(globalThis as Record<string, unknown>).getOrCreateBetterAuth = async () => ({ handler: authHandlerMock })
+;(globalThis as Record<string, unknown>).getOrCreateBetterAuth = async () => ({ handler: authHandlerMock, api: { getSession: async () => currentSession } })
+let currentSession: { user: { id: string; email: string } } | null = null
 
 vi.mock('h3', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
-  return { ...actual, toWebRequest: () => new Request('http://localhost/') }
+  return {
+    ...actual,
+    toWebRequest: () => new Request('http://localhost/'),
+    sendRedirect: (_e: unknown, location: string, code: number) => ({ redirect: location, code }),
+  }
 })
 
 const { default: middleware } = await import('../../server/middleware/04.auth-override')
@@ -31,6 +36,7 @@ function mkEvent(rawPath: string, method = 'POST') {
 beforeEach(() => {
   rateLimitMock.mockClear()
   authHandlerMock.mockClear()
+  currentSession = null
 })
 
 describe('04.auth-override middleware', () => {
@@ -76,5 +82,54 @@ describe('04.auth-override middleware', () => {
   it('ignores non-auth paths', async () => {
     await expect((middleware as Handler)(mkEvent('/api/v1/content', 'GET'))).resolves.toBeUndefined()
     expect(authHandlerMock).not.toHaveBeenCalled()
+  })
+})
+
+// A token shaped like Better Auth's (header.claims.signature); the signature is Better Auth's
+// to check, so the middleware only reads the claims.
+function verifyLink(claims: Record<string, unknown>) {
+  const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
+  const token = `${b64({ alg: 'HS256' })}.${b64(claims)}.sig`
+  return `/api/auth/verify-email?${new URLSearchParams({ token, callbackURL: '/login?verified=1&site=site-1' })}`
+}
+
+describe('confirm-your-email links', () => {
+  it("sends someone who isn't signed in to sign in first, coming back to the link", async () => {
+    const link = verifyLink({ email: 'victim@example.com' })
+    const res = await (middleware as Handler)(mkEvent(link, 'GET')) as { redirect: string, code: number }
+    expect(authHandlerMock).not.toHaveBeenCalled()
+    const to = new URL(res.redirect, 'http://x')
+    expect(to.pathname).toBe('/login')
+    expect(to.searchParams.get('next')).toBe(link)
+    expect(to.searchParams.get('redirect')).toBe(link)
+    expect(to.searchParams.get('confirmEmail')).toBe('1')
+    expect(to.searchParams.get('site')).toBe('site-1')
+  })
+
+  it('refuses it to a different account than the one it was sent about', async () => {
+    currentSession = { user: { id: 'u-other', email: 'someone@example.com' } }
+    const res = await (middleware as Handler)(mkEvent(verifyLink({ email: 'victim@example.com' }), 'GET')) as { redirect: string }
+    expect(new URL(res.redirect, 'http://x').searchParams.get('confirmEmail')).toBe('other')
+    expect(authHandlerMock).not.toHaveBeenCalled()
+  })
+
+  it("lets the account's own signed-in owner confirm it", async () => {
+    currentSession = { user: { id: 'u-1', email: 'Owner@Example.com' } }
+    await expect((middleware as Handler)(mkEvent(verifyLink({ email: 'owner@example.com' }), 'GET'))).resolves.toBe('handled-by-better-auth')
+  })
+
+  it('checks an email-change link against the account it belongs to, not the address', async () => {
+    currentSession = { user: { id: 'attacker', email: 'attacker@example.com' } }
+    const link = verifyLink({ email: 'attacker@example.com', updateTo: 'victim@example.com', userId: 'attacker', requestType: 'change-email-verification' })
+    // The victim opening it isn't signed in as that account...
+    currentSession = null
+    expect(await (middleware as Handler)(mkEvent(link, 'GET'))).toMatchObject({ redirect: expect.stringContaining('/login?') })
+    // ...the account's owner is.
+    currentSession = { user: { id: 'attacker', email: 'attacker@example.com' } }
+    await expect((middleware as Handler)(mkEvent(link, 'GET'))).resolves.toBe('handled-by-better-auth')
+  })
+
+  it('leaves an unreadable token for Better Auth to refuse', async () => {
+    await expect((middleware as Handler)(mkEvent('/api/auth/verify-email?token=junk', 'GET'))).resolves.toBe('handled-by-better-auth')
   })
 })

@@ -74,6 +74,28 @@ test.describe('Login flow', () => {
   })
 })
 
+// A "confirm your email" link only works signed in as the account it's for
+// (server/utils/verify-email-gate.ts). The token here is unsigned, so once signed in
+// Better Auth itself refuses it — which shows the link was carried through sign-in.
+function confirmLink(email: string) {
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url')
+  const token = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ email })}.not-signed`
+  return `/api/auth/verify-email?${new URLSearchParams({ token, callbackURL: '/account' })}`
+}
+
+test.describe('Confirm-email links', () => {
+  test('ask a signed-out visitor to sign in, then carry on to the link', async ({ page }) => {
+    await page.goto(confirmLink(ADMIN_EMAIL.toLowerCase()))
+    await page.waitForURL(/\/login\?/)
+    await expect(page.getByText('Sign in to confirm your email address')).toBeVisible()
+
+    await page.fill('input[type="email"]', ADMIN_EMAIL)
+    await page.fill('input[type="password"]', ADMIN_PASSWORD)
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await page.waitForURL(/\/account\?error=INVALID_TOKEN/, { timeout: 20_000 })
+  })
+})
+
 test.describe('Forgot-password page', () => {
   test('renders the forgot-password form', async ({ page }) => {
     await page.goto('/forgot-password')
