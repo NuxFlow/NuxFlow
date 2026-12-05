@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   blockedCrawlerTokens, clampToWords, contentSignal, detectCrawler, effectiveItemRobots, isItemIndexable,
-  isNoindexPath, normalizeBaseUrl, parseSeoSettings, publicPathForItem, siteBaseUrl, toIsoDateTime,
+  isNoindexPath, isSelfCanonical, normalizeBaseUrl, parseSeoSettings, publicPathForItem, siteBaseUrl, toIsoDateTime,
 } from '../../server/utils/seo'
 
 describe('detectCrawler', () => {
@@ -183,5 +183,23 @@ describe('clampToWords', () => {
 
   it('hard-cuts a single overlong word', () => {
     expect(clampToWords('a'.repeat(80), 60)).toHaveLength(60)
+  })
+})
+
+describe('isSelfCanonical', () => {
+  const base = 'https://example.com'
+  it('treats no override, or an override naming the page itself, as self', () => {
+    expect(isSelfCanonical(null, '/about', base)).toBe(true)
+    expect(isSelfCanonical('https://example.com/about', '/about', base)).toBe(true)
+    expect(isSelfCanonical('https://EXAMPLE.com/about/', '/about', base)).toBe(true)
+    expect(isSelfCanonical('https://example.com/', '/', base)).toBe(true)
+  })
+  it('spots an override naming another page, query or host', () => {
+    expect(isSelfCanonical('https://example.com/other', '/about', base)).toBe(false)
+    expect(isSelfCanonical('https://example.com/about?x=1', '/about', base)).toBe(false)
+    expect(isSelfCanonical('https://medium.com/about', '/about', base)).toBe(false)
+  })
+  it('compares only the path when the base is unknown', () => {
+    expect(isSelfCanonical('https://anything.test/about', '/about', '')).toBe(true)
   })
 })

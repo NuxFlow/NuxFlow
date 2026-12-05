@@ -11,7 +11,7 @@ import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole, seedContentType, seedContentItem, seedSetting } from '../helpers/seed'
-import { contentTaxonomyTerms, crawlerHits, redirects, siteSettings, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
+import { contentItems, contentTaxonomyTerms, crawlerHits, redirects, siteSettings, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -211,6 +211,32 @@ describe('sitemap.xml', () => {
     expect(xml).toContain('<xhtml:link rel="alternate" hreflang="es" href="https://geo.localhost/es/about"/>')
     expect(xml).toContain('<xhtml:link rel="alternate" hreflang="en" href="https://geo.localhost/about"/>')
     expect(xml).toContain('<xhtml:link rel="alternate" hreflang="x-default" href="https://geo.localhost/about"/>')
+  })
+
+  it('leaves out pages whose canonical URL names another address (also from llms.txt)', async () => {
+    const db = getCurrentTestDb()
+    await seedContentItem(db, SITE, pageType, { slug: 'syndicated', title: 'Syndicated copy', canonicalUrl: 'https://elsewhere.example/original' })
+    await seedContentItem(db, SITE, pageType, { slug: 'dupe', title: 'Duplicate', canonicalUrl: 'https://geo.localhost/about' })
+    await seedContentItem(db, SITE, pageType, { slug: 'self', title: 'Self canonical', canonicalUrl: 'https://geo.localhost/self/' })
+    const xml = await (sitemapHandler as Handler)(ev()) as string
+    expect(xml).not.toContain('/syndicated')
+    expect(xml).not.toContain('/dupe')
+    expect(xml).toContain('<loc>https://geo.localhost/self</loc>')
+    const txt = await (llmsHandler as Handler)(ev()) as string
+    expect(txt).not.toContain('Syndicated copy')
+    expect(txt).toContain('Self canonical')
+    await db.delete(contentItems).where(and(eq(contentItems.siteId, SITE), eq(contentItems.slug, 'syndicated')))
+    await db.delete(contentItems).where(and(eq(contentItems.siteId, SITE), eq(contentItems.slug, 'dupe')))
+    await db.delete(contentItems).where(and(eq(contentItems.siteId, SITE), eq(contentItems.slug, 'self')))
+  })
+
+  it('leaves out the homepage when it is noindexed', async () => {
+    const db = getCurrentTestDb()
+    await db.update(contentItems).set({ metaRobots: 'noindex,follow' }).where(and(eq(contentItems.siteId, SITE), eq(contentItems.slug, 'home')))
+    const xml = await (sitemapHandler as Handler)(ev()) as string
+    expect(xml).not.toContain('<loc>https://geo.localhost/</loc>')
+    expect(xml).toContain('<loc>https://geo.localhost/about</loc>')
+    await db.update(contentItems).set({ metaRobots: null }).where(and(eq(contentItems.siteId, SITE), eq(contentItems.slug, 'home')))
   })
 
   it('only lists taxonomy archives that have published content, unless archives are hidden', async () => {

@@ -88,7 +88,7 @@ export default defineEventHandler(async (event) => {
 
   waitUntil(event, (async () => {
     const paths = item.visibility === 'public'
-      ? await indexablePathsForItems(db, siteId, [{ slug: 'home', locale: item.locale, sourceItemId: null, typeId: item.typeId, metaRobots: item.metaRobots }])
+      ? await indexablePathsForItems(db, siteId, [{ slug: 'home', locale: item.locale, sourceItemId: null, typeId: item.typeId, metaRobots: item.metaRobots, canonicalUrl: item.canonicalUrl }])
       : []
     if (item.status === 'published') paths.push(`/${item.slug}`)
     await submitToIndexNow(db, siteId, paths)

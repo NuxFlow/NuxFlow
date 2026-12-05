@@ -1,7 +1,7 @@
 import { contentItems, contentTaxonomyTerms, contentTypes, sites, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
 import { and, desc, eq, inArray, sql } from 'drizzle-orm'
 import type { Db } from './db'
-import { isItemIndexable, publicPathForItem, type SeoSettings } from './seo'
+import { isItemIndexable, isSelfCanonical, publicPathForItem, siteBaseUrl, type SeoSettings } from './seo'
 
 /**
  * The published, public, indexable content items of a site with their public URL paths —
@@ -9,6 +9,10 @@ import { isItemIndexable, publicPathForItem, type SeoSettings } from './seo'
  * page can never be in one and wrongly missing from (or wrongly present in) another.
  * Excludes items marked noindex (per item, or by their content type's default) — listing
  * them made Search Console report "Submitted URL marked noindex".
+ *
+ * Also excludes items whose canonical URL override names another address — listing them
+ * made Search Console report "Submitted URL not selected as canonical" (the chatbot index
+ * keeps them with `includeCanonicalElsewhere`, since their text is still the site's).
  *
  * Never selects `content` (a full document per row) — see imagesForEntries() for the one
  * caller that needs it, which reads it in small pages.
@@ -29,13 +33,19 @@ export interface IndexableEntry {
   typeName: string | null
 }
 
-export async function getIndexableEntries(db: Db, siteId: string, seo: SeoSettings, limit: number): Promise<{ entries: IndexableEntry[]; defaultLocale: string; truncated: boolean }> {
+export async function getIndexableEntries(
+  db: Db,
+  siteId: string,
+  seo: SeoSettings,
+  limit: number,
+  opts: { includeCanonicalElsewhere?: boolean } = {},
+): Promise<{ entries: IndexableEntry[]; defaultLocale: string; truncated: boolean }> {
   const [site, rows, types] = await Promise.all([
-    db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { locale: true } }),
+    db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { locale: true, domain: true } }),
     db.query.contentItems.findMany({
       where: and(eq(contentItems.siteId, siteId), eq(contentItems.status, 'published'), eq(contentItems.visibility, 'public')),
       columns: {
-        id: true, title: true, slug: true, locale: true, sourceItemId: true, typeId: true, metaRobots: true,
+        id: true, title: true, slug: true, locale: true, sourceItemId: true, typeId: true, metaRobots: true, canonicalUrl: true,
         updatedAt: true, publishedAt: true, ogImage: true, seoDescription: true, excerpt: true,
       },
       orderBy: [desc(contentItems.publishedAt)],
@@ -47,18 +57,21 @@ export async function getIndexableEntries(db: Db, siteId: string, seo: SeoSettin
   const typeById = new Map(types.map(t => [t.id, t]))
   const slugById = new Map(rows.map(r => [r.id, r.slug]))
 
+  const base = siteBaseUrl(seo, site?.domain)
   const entries = rows
     .map((r) => {
       const type = r.typeId ? typeById.get(r.typeId) : undefined
-      return { r, typeSlug: type?.slug ?? null, typeName: type?.name ?? null }
+      // A translation whose original isn't public stays reachable at its own slug.
+      const path = publicPathForItem({ slug: r.slug, locale: r.locale, sourceSlug: r.sourceItemId ? slugById.get(r.sourceItemId) ?? null : null }, defaultLocale)
+      return { r, path, typeSlug: type?.slug ?? null, typeName: type?.name ?? null }
     })
     .filter(({ r, typeSlug }) => isItemIndexable({ metaRobots: r.metaRobots, typeSlug }, seo))
-    .map(({ r, typeSlug, typeName }) => ({
+    .filter(({ r, path }) => opts.includeCanonicalElsewhere || isSelfCanonical(r.canonicalUrl, path, base))
+    .map(({ r, path, typeSlug, typeName }) => ({
       id: r.id,
       title: r.title,
       slug: r.slug,
-      // A translation whose original isn't public stays reachable at its own slug.
-      path: publicPathForItem({ slug: r.slug, locale: r.locale, sourceSlug: r.sourceItemId ? slugById.get(r.sourceItemId) ?? null : null }, defaultLocale),
+      path,
       locale: r.locale || defaultLocale,
       sourceItemId: r.sourceItemId && slugById.has(r.sourceItemId) ? r.sourceItemId : null,
       updatedAt: r.updatedAt,
