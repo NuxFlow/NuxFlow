@@ -285,6 +285,36 @@ describe('02.multi-site middleware', () => {
       await getCurrentTestDb().update(sites).set({ domain: 'site-a.localhost' }).where(eq(sites.id, SITE_A))
     })
 
+    // An admin signed in on the preview address or the www twin used to move the stored
+    // domain there — after which every visit to the real domain got X-Robots-Tag: noindex
+    // (05.seo-headers.ts) and canonicals/sitemaps pointed at the preview address.
+    it.each([
+      ['a *.workers.dev preview address', 'nuxflow.acct.workers.dev', 'site-a.localhost'],
+      ['the www. twin of the stored domain', 'www.site-a.localhost', 'site-a.localhost'],
+      ['the bare twin of a www. domain', 'site-a.localhost', 'www.site-a.localhost'],
+    ])('does NOT move the site domain to %s, even for a signed-in admin', async (_label, host, stored) => {
+      await getCurrentTestDb().update(sites).set({ domain: stored }).where(eq(sites.id, SITE_A))
+      const event = mkSiteEvent({ host, path: '/admin/settings' }) as unknown as { context: Record<string, unknown> }
+      event.context._session = { user: { id: adminUserId } }
+      await (multiSiteMiddleware as MiddlewareFn)(event as unknown as H3Event)
+      expect(event.context.siteId).toBe(SITE_A)
+
+      const row = await getCurrentTestDb().query.sites.findFirst({ where: eq(sites.id, SITE_A) })
+      expect(row?.domain).toBe(stored)
+      await getCurrentTestDb().update(sites).set({ domain: 'site-a.localhost' }).where(eq(sites.id, SITE_A))
+    })
+
+    it('still moves a workers.dev domain to the real one (the migration self-heal is for)', async () => {
+      await getCurrentTestDb().update(sites).set({ domain: 'nuxflow.acct.workers.dev' }).where(eq(sites.id, SITE_A))
+      const event = mkSiteEvent({ host: 'real-domain.localhost', path: '/admin' }) as unknown as { context: Record<string, unknown> }
+      event.context._session = { user: { id: adminUserId } }
+      await (multiSiteMiddleware as MiddlewareFn)(event as unknown as H3Event)
+
+      const row = await getCurrentTestDb().query.sites.findFirst({ where: eq(sites.id, SITE_A) })
+      expect(row?.domain).toBe('real-domain.localhost')
+      await getCurrentTestDb().update(sites).set({ domain: 'site-a.localhost' }).where(eq(sites.id, SITE_A))
+    })
+
     it('does NOT rewrite the site domain on an unmatched host for public paths (e.g. a crawler hitting an unrelated domain)', async () => {
       const event = mkSiteEvent({ host: 'some-crawler-hit.localhost', path: '/robots.txt' })
       await (multiSiteMiddleware as MiddlewareFn)(event)
