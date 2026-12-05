@@ -359,3 +359,38 @@ describe('PATCH /api/v1/users/:id — unclaimed promotion & API key cleanup', ()
     expect(remainingKeys).toHaveLength(0)
   })
 })
+
+describe('POST /api/v1/users — several addresses at once', () => {
+  function inviteMany(emails: string[], role = 'author') {
+    return (inviteHandler as Handler)(createMockEvent({
+      siteId: SITE,
+      session: { user: { id: adminId, name: 'Admin', email: 'admin@invite.test' } },
+      body: { emails, role },
+    }) as unknown as H3Event) as Promise<{ results: { email: string; outcome: string; message?: string }[] }>
+  }
+
+  it('invites each address and reports each one, without one bad address stopping the rest', async () => {
+    const db = getCurrentTestDb()
+    const memberId = await seedUser(db, { email: 'bulk-already@invite.test' })
+    await seedRole(db, memberId, SITE, 'viewer')
+    await seedPreRegistered('bulk-claimed@invite.test', { emailVerified: true })
+
+    const { results } = await inviteMany(['bulk-new@invite.test', 'Bulk-New@invite.test', 'bulk-claimed@invite.test', 'bulk-already@invite.test', 'not-an-address'])
+
+    expect(results).toEqual([
+      expect.objectContaining({ email: 'bulk-new@invite.test', outcome: 'invited' }),
+      expect.objectContaining({ email: 'bulk-claimed@invite.test', outcome: 'added' }),
+      { email: 'bulk-already@invite.test', outcome: 'already' },
+      expect.objectContaining({ email: 'not-an-address', outcome: 'failed' }),
+    ])
+    // A new address gets a name from its local part until they set their own.
+    const created = await db.query.users.findFirst({ where: eq(users.email, 'bulk-new@invite.test') })
+    expect(created?.name).toBe('bulk-new')
+    expect((await db.query.siteInvitations.findFirst({ where: and(eq(siteInvitations.userId, created!.id), eq(siteInvitations.siteId, SITE)) }))?.role).toBe('author')
+  })
+
+  it('refuses more than 20 addresses', async () => {
+    const emails = Array.from({ length: 21 }, (_, i) => `many-${i}@invite.test`)
+    await expect(inviteMany(emails)).rejects.toMatchObject({ statusCode: 422 })
+  })
+})

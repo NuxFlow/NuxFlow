@@ -38,6 +38,16 @@ export const ROLE_LABELS: Record<Role, string> = {
   member: 'Member',
 }
 
+/** One line on what each role can do: the invite form, the role picker and the roles help. */
+export const ROLE_DESCRIPTIONS: Record<Role, string> = {
+  super_admin: 'Runs the whole platform: every site, plans and billing.',
+  admin: 'Everything on this site, including settings, payments and inviting or removing people.',
+  editor: 'All content, media, forms and bookings, and can publish.',
+  author: 'Writes their own drafts and sends them for review; an editor publishes them.',
+  viewer: 'Can look around the admin but not change anything.',
+  member: 'A visitor: members-only pages and their own account, never the admin.',
+}
+
 /** False for no role at all. Never use this alone to decide admin access — see isTeamRole(). */
 export function roleAtLeast(role: Role | null | undefined, minimum: Role): boolean {
   if (!role) return false

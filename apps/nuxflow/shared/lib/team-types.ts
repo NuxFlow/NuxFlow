@@ -45,3 +45,25 @@ export interface SiteUsersResponse {
 export type InvitationLinkResult =
   | { status: 'open'; siteName: string; role: Role }
   | { status: 'declined' | 'gone'; siteName: string }
+
+/** Most addresses one bulk invite takes. */
+export const BULK_INVITE_MAX = 20
+
+/** One address from a bulk invite (POST /api/v1/users with `emails`). */
+export interface BulkInviteResult {
+  email: string
+  /** `invited`: an invitation to accept. `added`: had an account, role given. `already`: on the site already. */
+  outcome: 'invited' | 'added' | 'already' | 'failed'
+  /** Why it failed, for `failed`. */
+  message?: string
+  emailDelivery?: EmailDeliveryOutcome
+}
+
+/**
+ * Addresses typed or pasted into the bulk invite box, lower-cased and de-duplicated. Picks
+ * out anything shaped like an address, so lines, commas and mail-client forms such as
+ * "Jane Smith <jane@example.com>" all work. The server still checks each one properly.
+ */
+export function parseEmailList(text: string): string[] {
+  return [...new Set((text.match(/[^\s<>,;"'()@]+@[^\s<>,;"'()@]+/g) ?? []).map(e => e.toLowerCase()))]
+}

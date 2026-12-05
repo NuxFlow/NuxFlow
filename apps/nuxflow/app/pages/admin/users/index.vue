@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ASSIGNABLE_ROLES, ROLES, ROLE_LABELS, roleWithArticle, type AssignableRole, type Role } from '@nuxflow/db/roles'
-import { INVITATION_TTL_DAYS, type EmailDeliveryOutcome, type SiteUser, type SiteUsersResponse } from '#shared/lib/team-types'
+import { ASSIGNABLE_ROLES, ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS, roleWithArticle, type AssignableRole, type Role } from '@nuxflow/db/roles'
+import { BULK_INVITE_MAX, INVITATION_TTL_DAYS, parseEmailList, type BulkInviteResult, type EmailDeliveryOutcome, type SiteUser, type SiteUsersResponse } from '#shared/lib/team-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Users' })
@@ -62,9 +62,27 @@ const access = await fetchAdminAccess()
 const isSuperAdmin = computed(() => access?.isSuperAdmin ?? false)
 
 const showInvite = ref(false)
-const inviteForm = reactive({ name: '', email: '', role: 'viewer' as Role })
+const inviteMode = ref<'one' | 'several'>('one')
+const inviteModeOptions = [{ label: 'One person', value: 'one' }, { label: 'Several people', value: 'several' }]
+const inviteForm = reactive({ name: '', email: '', emails: '', role: 'viewer' as Role })
+const bulkEmails = computed(() => parseEmailList(inviteForm.emails))
+const canSendInvite = computed(() => inviteMode.value === 'one'
+  ? !!inviteForm.name && !!inviteForm.email
+  : bulkEmails.value.length > 0 && bulkEmails.value.length <= BULK_INVITE_MAX)
 
-const roleOptions: { label: string; value: Role }[] = ASSIGNABLE_ROLES.map(value => ({ label: ROLE_LABELS[value], value }))
+const roleOptions: { label: string; value: Role; description: string }[] = ASSIGNABLE_ROLES.map(value => ({ label: ROLE_LABELS[value], value, description: ROLE_DESCRIPTIONS[value] }))
+// The roles help popover, most access first.
+const roleHelp = ASSIGNABLE_ROLES.map(role => ({ role, label: ROLE_LABELS[role], description: ROLE_DESCRIPTIONS[role] }))
+
+// Admin can invite and remove people (other admins included) and change every setting:
+// worth a second look before giving it out.
+function confirmAdmin(who: string) {
+  return confirm({
+    title: `Make ${who} an admin?`,
+    description: `${ROLE_DESCRIPTIONS.admin} They could also remove you. Choose Editor if they only need to manage content.`,
+    confirmLabel: 'Yes, make them an admin',
+  })
+}
 // A super admin's row shows its role read-only; it's never something to pick from the list.
 const superAdminOptions: { label: string; value: Role }[] = [{ label: ROLE_LABELS.super_admin, value: 'super_admin' }]
 
@@ -156,19 +174,65 @@ async function setSuperAdmin(userId: string, grant: boolean) {
   })
 }
 
+function resetInviteForm() {
+  Object.assign(inviteForm, { name: '', email: '', emails: '', role: 'viewer' })
+}
+
 async function invite() {
+  if (inviteMode.value === 'several') return inviteSeveral()
+  if (inviteForm.role === 'admin' && !(await confirmAdmin(inviteForm.name || inviteForm.email))) return
   const res = await run(
-    () => $fetch<{ emailDelivery?: EmailDeliveryOutcome; emailKind?: EmailKind }>('/api/v1/users', { method: 'POST', body: inviteForm }),
+    () => $fetch<{ emailDelivery?: EmailDeliveryOutcome; emailKind?: EmailKind }>('/api/v1/users', {
+      method: 'POST',
+      body: { name: inviteForm.name, email: inviteForm.email, role: inviteForm.role },
+    }),
     { errorTitle: "Couldn't invite user", key: 'invite' },
   )
   if (!res) return
   noteEmailDelivery(inviteForm.email, res.emailDelivery, res.emailKind)
   showInvite.value = false
-  Object.assign(inviteForm, { name: '', email: '', role: 'viewer' })
+  resetInviteForm()
   await refresh()
 }
 
-async function updateRole(userId: string, role: AssignableRole) {
+// The outcome of a bulk invite that needs a look: addresses that failed, were already
+// here, or whose email didn't go out. Shown under the table until closed.
+const bulkProblems = ref<string[]>([])
+
+async function inviteSeveral() {
+  const emails = bulkEmails.value
+  if (inviteForm.role === 'admin' && !(await confirmAdmin(`${emails.length} people`))) return
+  const res = await run(
+    () => $fetch<{ results: BulkInviteResult[] }>('/api/v1/users', { method: 'POST', body: { emails, role: inviteForm.role } }),
+    { errorTitle: "Couldn't send the invitations", key: 'invite' },
+  )
+  if (!res) return
+  const sent = res.results.filter(r => (r.outcome === 'invited' || r.outcome === 'added') && r.emailDelivery?.sent !== false)
+  bulkProblems.value = res.results.flatMap((r) => {
+    if (r.outcome === 'already') return [`${r.email} is already on this site.`]
+    if (r.outcome === 'failed') return [`${r.email}: ${r.message ?? 'couldn\'t be invited.'}`]
+    if (r.emailDelivery && !r.emailDelivery.sent) return [`${r.email} was ${r.outcome === 'added' ? 'added' : 'invited'}, but the email wasn't sent. ${r.emailDelivery.reason}`]
+    return []
+  })
+  if (sent.length) {
+    toast.add({
+      title: `${sent.length} ${sent.length === 1 ? 'person' : 'people'} invited`,
+      description: `Invitation links work for ${INVITATION_TTL_DAYS} days.${bulkProblems.value.length ? ' Some addresses need a look: see below the list.' : ''}`,
+      color: 'success',
+      icon: 'i-lucide-mail-check',
+    })
+  }
+  showInvite.value = false
+  resetInviteForm()
+  await refresh()
+}
+
+async function updateRole(user: SiteUser, role: AssignableRole) {
+  const userId = user.id
+  if (role === 'admin' && user.role !== 'admin' && !(await confirmAdmin(user.name))) {
+    await refresh() // puts the dropdown back
+    return
+  }
   await run(async () => {
     await $fetch<Record<string, unknown>>(`/api/v1/users/${userId}`, { method: 'PATCH', body: { role } })
     await refresh()
@@ -203,7 +267,18 @@ const columns = [
 <template>
   <AdminPage title="Users" width="wide">
     <template #actions>
-      <UButton icon="i-lucide-user-plus" @click="showInvite = true">Invite user</UButton>
+      <UPopover>
+        <UButton icon="i-lucide-circle-help" variant="ghost" color="neutral">What can each role do?</UButton>
+        <template #content>
+          <dl class="p-4 space-y-3 max-w-sm text-sm">
+            <div v-for="r in roleHelp" :key="r.role">
+              <dt class="font-medium text-gray-900 dark:text-white">{{ r.label }}</dt>
+              <dd class="text-gray-500 dark:text-gray-400">{{ r.description }}</dd>
+            </div>
+          </dl>
+        </template>
+      </UPopover>
+      <UButton icon="i-lucide-user-plus" @click="showInvite = true">Invite people</UButton>
     </template>
 
     <UCard>
@@ -239,7 +314,7 @@ const columns = [
             class="min-w-28"
             :disabled="row.original.role === 'super_admin' || row.original.id === currentUser?.id || isRunning(`role:${row.original.id}`)"
             :title="row.original.id === currentUser?.id ? 'You cannot change your own role' : undefined"
-            @update:model-value="(val) => updateRole(row.original.id, val as AssignableRole)"
+            @update:model-value="(val) => updateRole(row.original, val as AssignableRole)"
           />
         </template>
 
@@ -368,19 +443,50 @@ const columns = [
       @update:open="emailWarning = null"
     />
 
-    <UModal v-model:open="showInvite" title="Invite user">
+    <UAlert
+      v-if="bulkProblems.length"
+      icon="i-lucide-list-checks"
+      color="warning"
+      variant="soft"
+      title="Some addresses need a look"
+      close
+      @update:open="bulkProblems = []"
+    >
+      <template #description>
+        <ul class="list-disc pl-4 space-y-0.5">
+          <li v-for="p in bulkProblems" :key="p">{{ p }}</li>
+        </ul>
+      </template>
+    </UAlert>
+
+    <UModal v-model:open="showInvite" title="Invite people">
       <template #body>
         <div class="space-y-4">
-          <UFormField label="Full name" required>
-            <UInput v-model="inviteForm.name" placeholder="Jane Smith" autofocus />
+          <UTabs v-model="inviteMode" :items="inviteModeOptions" :content="false" size="sm" />
+
+          <template v-if="inviteMode === 'one'">
+            <UFormField label="Full name" required>
+              <UInput v-model="inviteForm.name" placeholder="Jane Smith" autofocus />
+            </UFormField>
+
+            <UFormField label="Email address" required>
+              <UInput v-model="inviteForm.email" type="email" placeholder="jane@example.com" />
+            </UFormField>
+          </template>
+
+          <UFormField
+            v-else
+            label="Email addresses"
+            required
+            :help="`One per line, or separated by commas. Up to ${BULK_INVITE_MAX} at a time. Until they set their own, names come from their address.`"
+            :error="bulkEmails.length > BULK_INVITE_MAX ? `That's ${bulkEmails.length} addresses: send up to ${BULK_INVITE_MAX} at a time.` : undefined"
+          >
+            <UTextarea v-model="inviteForm.emails" :rows="6" placeholder="jane@example.com&#10;sam@example.com" class="w-full" autofocus />
+            <p v-if="bulkEmails.length" class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ bulkEmails.length }} {{ bulkEmails.length === 1 ? 'address' : 'addresses' }}</p>
           </UFormField>
 
-          <UFormField label="Email address" required>
-            <UInput v-model="inviteForm.email" type="email" placeholder="jane@example.com" />
-          </UFormField>
-
-          <UFormField label="Role">
-            <USelect v-model="inviteForm.role" :items="roleOptions" />
+          <UFormField label="Role" :description="ROLE_DESCRIPTIONS[inviteForm.role]">
+            <USelect v-model="inviteForm.role" :items="roleOptions" class="w-full" />
           </UFormField>
         </div>
       </template>
@@ -390,10 +496,10 @@ const columns = [
           <UButton variant="ghost" @click="showInvite = false">Cancel</UButton>
           <UButton
             :loading="isRunning('invite')"
-            :disabled="!inviteForm.name || !inviteForm.email"
+            :disabled="!canSendInvite"
             @click="invite"
           >
-            Send invite
+            {{ inviteMode === 'several' && bulkEmails.length > 1 ? `Send ${bulkEmails.length} invitations` : 'Send invitation' }}
           </UButton>
         </div>
       </template>
