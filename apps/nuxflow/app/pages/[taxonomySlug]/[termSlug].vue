@@ -48,7 +48,13 @@ const archiveDesc = computed(() => {
     || `${n} ${n === 1 ? 'item' : 'items'} filed under ${data.value.term.name}${siteName.value ? ` on ${siteName.value}` : ''}.`
 })
 const shareImage = computed(() => absolutize(data.value?.term.ogImage, requestOrigin) || site.value?.seo?.ogImage || undefined)
-const noindex = computed(() => Boolean(site.value?.seo?.noindexTaxonomies || data.value?.taxonomy.noindex))
+const thinMin = computed(() => site.value?.seo?.thinTermMinItems ?? 0)
+const noindex = computed(() => Boolean(
+  site.value?.seo?.noindexTaxonomies
+  || data.value?.taxonomy.noindex
+  // Too few items to be worth a search result of its own (Admin → SEO → Indexing).
+  || (data.value && thinMin.value > 0 && data.value.total < thinMin.value),
+))
 const feedPath = `/feed.xml?taxonomy=${encodeURIComponent(taxonomySlug)}&term=${encodeURIComponent(termSlug)}`
 const atomFeedPath = `/atom.xml?taxonomy=${encodeURIComponent(taxonomySlug)}&term=${encodeURIComponent(termSlug)}`
 

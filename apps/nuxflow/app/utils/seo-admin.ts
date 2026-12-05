@@ -17,6 +17,7 @@ export interface SeoSettingsForm {
   verifyYandex: string
   verifyPinterest: string
   noindexTaxonomies: boolean
+  thinTermMinItems: number
   noindexContentTypes: string[]
   llmsEnabled: boolean
   llmsIntro: string
@@ -58,7 +59,7 @@ export function emptySeoForm(): SeoSettingsForm {
   return {
     title: '', description: '', canonicalUrl: '', ogImage: '', robots: 'index', aiCrawlers: 'allow', robotsCustom: '',
     twitterHandle: '', socialProfiles: '', verifyGoogle: '', verifyBing: '', verifyYandex: '', verifyPinterest: '',
-    noindexTaxonomies: false, noindexContentTypes: [], llmsEnabled: true, llmsIntro: '', markdownEnabled: true,
+    noindexTaxonomies: false, thinTermMinItems: 0, noindexContentTypes: [], llmsEnabled: true, llmsIntro: '', markdownEnabled: true,
     indexnowEnabled: false, indexnowKey: '', redirectToPrimary: false, feedLimit: 20, feedSummariesOnly: false,
   }
 }
@@ -67,6 +68,7 @@ export function emptySeoForm(): SeoSettingsForm {
 export function seoFormFromSettings(s: Record<string, unknown>): SeoSettingsForm {
   const ai = asString(s['seo.ai_crawlers'])
   const rawLimit = Number(s['seo.feed_limit'])
+  const rawThin = Number(s['seo.thin_term_min_items'])
   return {
     title: asString(s['seo.title']),
     description: asString(s['seo.description']),
@@ -82,6 +84,7 @@ export function seoFormFromSettings(s: Record<string, unknown>): SeoSettingsForm
     verifyYandex: asString(s['seo.verify_yandex']),
     verifyPinterest: asString(s['seo.verify_pinterest']),
     noindexTaxonomies: asBool(s['seo.noindex_taxonomies'], false),
+    thinTermMinItems: Number.isInteger(rawThin) && rawThin >= 0 && rawThin <= 50 ? rawThin : 0,
     noindexContentTypes: asList(s['seo.noindex_content_types']),
     llmsEnabled: asBool(s['seo.llms_enabled'], true),
     llmsIntro: asString(s['seo.llms_intro']),
@@ -111,6 +114,7 @@ export function seoFormToSettings(f: SeoSettingsForm): Record<string, unknown> {
     'seo.verify_yandex': f.verifyYandex.trim(),
     'seo.verify_pinterest': f.verifyPinterest.trim(),
     'seo.noindex_taxonomies': f.noindexTaxonomies,
+    'seo.thin_term_min_items': f.thinTermMinItems,
     'seo.noindex_content_types': f.noindexContentTypes,
     'seo.llms_enabled': f.llmsEnabled,
     'seo.llms_intro': f.llmsIntro,

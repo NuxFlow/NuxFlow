@@ -116,6 +116,8 @@ export interface SeoSettings {
   socialProfiles: string[]
   verification: { google: string; bing: string; yandex: string; pinterest: string }
   noindexTaxonomies: boolean
+  /** Category/tag archives with fewer items than this are noindexed and left out of the sitemap; 0 = off. */
+  thinTermMinItems: number
   noindexContentTypes: string[]
   llmsEnabled: boolean
   llmsIntro: string
@@ -183,6 +185,10 @@ export function parseSeoSettings(kv: Record<string, unknown>): SeoSettings {
       pinterest: str(kv['seo.verify_pinterest']),
     },
     noindexTaxonomies: bool(kv['seo.noindex_taxonomies'], false),
+    thinTermMinItems: (() => {
+      const n = Number(kv['seo.thin_term_min_items'])
+      return Number.isInteger(n) && n >= 0 && n <= 50 ? n : 0
+    })(),
     noindexContentTypes: strList(kv['seo.noindex_content_types']),
     llmsEnabled: bool(kv['seo.llms_enabled'], true),
     llmsIntro: typeof kv['seo.llms_intro'] === 'string' ? (kv['seo.llms_intro'] as string).trim() : '',

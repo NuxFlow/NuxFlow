@@ -250,7 +250,7 @@ Admins configure site-wide SEO in **Admin → SEO**. Editors can open the same p
 - **Global defaults** — the homepage title and default meta description (used by the homepage, the blog index, archives, and any page without its own description), the canonical URL prefix, a default share image picked from the media library, and a switch that hides the whole site from search engines. **AI suggest** writes a title and description from your site's published content.
 - **Social & verification** — your X (Twitter) handle (sent as `twitter:site`), links to your social profiles (published as schema.org `sameAs` so search engines and AI assistants connect them to your site), and verification codes for Google Search Console, Bing Webmaster Tools, Yandex, and Pinterest. You can paste either the code or the whole `<meta>` tag.
 - **AI & crawlers** — see below.
-- **Indexing** — hide whole content types (for example, events) or category/tag archives from search engines, add custom `robots.txt` rules, turn on IndexNow, and handle duplicate hostnames.
+- **Indexing** — hide whole content types (for example, events) or category/tag archives from search engines (all of them, or only those listing fewer than a number of posts you choose, so a tag used once doesn't become a thin page of its own), add custom `robots.txt` rules, turn on IndexNow, and handle duplicate hostnames.
 - **Redirects & 404 log** — see below.
 - **Audit** — lists every published page with missing, short, long, or duplicate titles and descriptions, focus-keyword gaps, missing share images, broken internal/menu links, and noindexed pages, plus site-level gaps. Each row links straight to the editor.
 
@@ -266,7 +266,7 @@ NuxFlow builds AI discoverability into the site itself, with no plugins or third
 - **Markdown versions of every page**: add `.md` to any page URL (`/about.md`; the homepage is `/index.md`), or request the page with `Accept: text/markdown`, to get clean Markdown. It uses about 80% fewer tokens than the HTML. Pages advertise this version with a `<link rel="alternate" type="text/markdown">` tag.
 - **Structured data (JSON-LD)**: `BlogPosting` for posts, `Event` for events (dates, location, or online link), `WebPage` for everything else, `FAQPage` whenever a page has an Accordion block, `BreadcrumbList`, and site-wide `Organization` (with your social profiles) and `WebSite` with `SearchAction`.
 - **hreflang**: translated pages link to each other in the page `<head>` and in `sitemap.xml`.
-- **`/sitemap.xml`**: every indexable page at its real URL. Translations appear at `/es/page`. Pages marked noindex are left out, and each page carries a valid `lastmod` date. Category and tag archives are listed only when they have published content.
+- **`/sitemap.xml`**: every indexable page at its real URL. Translations appear at `/es/page`. Pages marked noindex are left out, and each page carries a valid `lastmod` date. Category and tag archives are listed only when they have published content (and, with **Hide archives with only a few posts** set, at least that many items).
 - **`/sitemap-images.xml`**: each page listed with the images it actually shows: its featured image plus every image in its body. Images used only in drafts or members-only content are never listed.
 - **`/atom.xml`**: an Atom 1.0 feed alongside the RSS 2.0 feed at `/feed.xml`.
 

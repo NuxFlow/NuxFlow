@@ -1,5 +1,5 @@
 import { contentItems, contentTaxonomyTerms, contentTypes, sites, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import type { Db } from './db'
 import { isItemIndexable, isSelfCanonical, publicPathForItem, siteBaseUrl, type SeoSettings } from './seo'
 
@@ -102,8 +102,14 @@ export function alternateGroups(entries: IndexableEntry[]): Map<string, Indexabl
  * its sub-terms' content, so a parent with only indirectly-tagged items is included too.
  * Taxonomies marked noindex are left out entirely.
  */
-export async function getTaxonomyArchiveEntries(db: Db, siteId: string, limit: number): Promise<{ path: string; lastmod: string | null }[]> {
-  const [terms, direct] = await Promise.all([
+export async function getTaxonomyArchiveEntries(
+  db: Db,
+  siteId: string,
+  limit: number,
+  opts: { minItems?: number } = {},
+): Promise<{ path: string; lastmod: string | null }[]> {
+  const minItems = opts.minItems ?? 0
+  const [terms, direct, tagged] = await Promise.all([
     db.select({ id: taxonomyTerms.id, slug: taxonomyTerms.slug, parentId: taxonomyTerms.parentId, taxSlug: taxonomies.slug })
       .from(taxonomyTerms)
       .innerJoin(taxonomies, eq(taxonomies.id, taxonomyTerms.taxonomyId))
@@ -117,6 +123,19 @@ export async function getTaxonomyArchiveEntries(db: Db, siteId: string, limit: n
         eq(contentItems.visibility, 'public'),
       ))
       .groupBy(contentTaxonomyTerms.termId),
+    // For "hide thin archives": which originals each term lists, counted as the archive
+    // page counts them (published, public, not translations; sub-terms included).
+    minItems > 0
+      ? db.selectDistinct({ termId: contentTaxonomyTerms.termId, itemId: contentTaxonomyTerms.contentItemId })
+          .from(contentTaxonomyTerms)
+          .innerJoin(contentItems, eq(contentItems.id, contentTaxonomyTerms.contentItemId))
+          .where(and(
+            eq(contentItems.siteId, siteId),
+            eq(contentItems.status, 'published'),
+            eq(contentItems.visibility, 'public'),
+            isNull(contentItems.sourceItemId),
+          ))
+      : Promise.resolve([]),
   ])
 
   const byId = new Map(terms.map(t => [t.id, t]))
@@ -132,12 +151,28 @@ export async function getTaxonomyArchiveEntries(db: Db, siteId: string, limit: n
     }
   }
 
+  // Each term's items, rolled up to its ancestors; a set stops growing at minItems, which
+  // is all the check needs.
+  const itemsById = new Map<string, Set<string>>()
+  for (const row of tagged) {
+    const seen = new Set<string>()
+    let cursor: string | null | undefined = row.termId
+    while (cursor && !seen.has(cursor) && byId.has(cursor)) {
+      seen.add(cursor)
+      const set = itemsById.get(cursor) ?? new Set<string>()
+      if (set.size < minItems) set.add(row.itemId)
+      itemsById.set(cursor, set)
+      cursor = byId.get(cursor)!.parentId
+    }
+  }
+
   const out: { path: string; lastmod: string | null }[] = []
   const overview = new Map<string, string | null>()
   for (const [id, lastmod] of lastmodById) {
     const t = byId.get(id)!
-    out.push({ path: `/${t.taxSlug}/${t.slug}`, lastmod })
     overview.set(t.taxSlug, newer(overview.get(t.taxSlug), lastmod))
+    if (minItems > 0 && (itemsById.get(id)?.size ?? 0) < minItems) continue
+    out.push({ path: `/${t.taxSlug}/${t.slug}`, lastmod })
   }
   for (const [taxSlug, lastmod] of overview) out.push({ path: `/${taxSlug}`, lastmod })
   return out.slice(0, limit)

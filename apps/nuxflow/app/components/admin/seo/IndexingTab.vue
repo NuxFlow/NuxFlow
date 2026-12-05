@@ -48,6 +48,14 @@ async function submitAll() {
         label="Hide category & tag archive pages"
         description="Common for small sites, where archive pages mostly repeat post excerpts. Links on them are still followed."
       />
+      <UFormField
+        v-if="!form.noindexTaxonomies"
+        label="Hide archives with only a few posts"
+        hint="0 = off"
+        description="A tag used on one post makes a page that only repeats that post. Archives listing fewer items than this are hidden from search engines and left out of the sitemap until they grow."
+      >
+        <UInput v-model.number="form.thinTermMinItems" type="number" :min="0" :max="50" class="w-32" />
+      </UFormField>
     </div>
   </UCard>
 

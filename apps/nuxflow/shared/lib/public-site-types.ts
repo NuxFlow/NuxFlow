@@ -19,6 +19,8 @@ export interface PublicSiteSeo {
   verification: { google: string; bing: string; yandex: string; pinterest: string }
   noindex: boolean
   noindexTaxonomies: boolean
+  /** Archives listing fewer items than this are noindexed; 0 = off. */
+  thinTermMinItems: number
   markdownEnabled: boolean
 }
 
