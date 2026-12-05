@@ -8,6 +8,7 @@ import { requireRole, getUserSiteRole } from '../../../../utils/permissions'
 import { rateLimit } from '../../../../utils/rate-limit'
 import { writeAuditLog } from '../../../../utils/audit'
 import { sendSetPasswordEmail } from '../../../../utils/user-provisioning'
+import { invitationEmailDetails } from '../../../../utils/invite-email'
 import { emailLogTimestamp, lastEmailOutcome } from '../../../../utils/email'
 
 // Re-sends the set-password email an invitee gets on first invite (see
@@ -36,8 +37,10 @@ export default defineEventHandler(async (event) => {
   if (!target) throw notFound('User not found')
 
   // Same test as the "pending" flag in GET /api/v1/users: a session, or a verified email
-  // (accepting an invite verifies it — and a signed-out member has no session left).
-  if (membership) {
+  // (accepting an invite verifies it — and a signed-out member has no session left). A
+  // pending invitation can always be re-sent, even to a member being promoted who has
+  // signed in as a member before.
+  if (membership && !invitation) {
     const everSignedIn = await db.query.sessions.findFirst({ where: eq(sessions.userId, targetId), columns: { id: true } })
     if (everSignedIn || target.emailVerified) throw conflict('This user has already accepted — they can use "Forgot password" if they need to.')
   }
@@ -48,7 +51,8 @@ export default defineEventHandler(async (event) => {
   }
   const since = emailLogTimestamp()
   // In a member pool the control plane sends it and reports back (user-provisioning.ts).
-  const sentElsewhere = await sendSetPasswordEmail(event, target.email, siteId)
+  const details = invitation ? await invitationEmailDetails(event, db, { siteId, userId: targetId, inviterId: userId }) : {}
+  const sentElsewhere = await sendSetPasswordEmail(event, target.email, siteId, 'invite', details)
   const emailDelivery = sentElsewhere ?? await lastEmailOutcome(event, siteId, target.email, since)
 
   await writeAuditLog(event, userId, { action: 'resend_invite', resource: 'user', resourceId: targetId })

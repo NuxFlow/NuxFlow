@@ -9,6 +9,7 @@ import { requireSiteId } from './site-context'
 import { SELF_SERVE_ROLES } from '@nuxflow/db/roles'
 import type { EmailDeliveryOutcome } from './email'
 import { httpError } from './response'
+import { runWithInviteEmail, type InviteEmailDetails } from './invite-email'
 
 /**
  * - `new`       — no account existed; one was just created, with no password yet.
@@ -111,7 +112,9 @@ export async function findOrCreateLocalAccount(
 
 /**
  * Emails a single-use set-password link (Better Auth's password-reset token) — the one way
- * an invitee proves they control the mailbox. `siteId` is carried on the link's callback
+ * an invitee proves they control the mailbox. For an invitation (`purpose: 'invite'`) the
+ * link works for as long as the invitation does, and `invite` adds who sent it, the role,
+ * the name the inviter typed and a link to decline (invite-email.ts). `siteId` is carried on the link's callback
  * URL so the email is branded for, and the finished flow returns to, the inviting site
  * (see sendResetPassword in better-auth.ts). Never throws: a failed send is logged and the
  * admin can use "Resend invite".
@@ -119,26 +122,31 @@ export async function findOrCreateLocalAccount(
  * In a member pool the control plane sends it (it runs sign-in) and returns how the send
  * went, since it's logged there; elsewhere it returns null and callers read the email log.
  */
-export async function sendSetPasswordEmail(event: H3Event, email: string, siteId: string, purpose: 'invite' | 'reset' = 'invite'): Promise<EmailDeliveryOutcome | null> {
+export async function sendSetPasswordEmail(event: H3Event, email: string, siteId: string, purpose: 'invite' | 'reset' = 'invite', invite: InviteEmailDetails = {}): Promise<EmailDeliveryOutcome | null> {
   if (isMemberPool()) {
     try {
-      const { emailDelivery } = await callControlPlane(event, cp => cp.sendSetPasswordEmail({ protocol: POOL_PROTOCOL, poolId: getPoolId()!, siteId, email, purpose }))
+      // `invite` is new in protocol 3; an older control plane ignores it and sends its
+      // plainer, one-hour invitation instead.
+      const { emailDelivery } = await callControlPlane(event, cp => cp.sendSetPasswordEmail({ protocol: POOL_PROTOCOL, poolId: getPoolId()!, siteId, email, purpose, invite }))
       return emailDelivery
     } catch (err) {
       console.error('[user-provisioning] The control panel couldn\'t send a set-password email:', err)
       return { sent: false, reason: 'The control panel couldn\'t be reached to send it.' }
     }
   }
-  await sendLocalSetPasswordEmail(event, email, siteId, purpose)
+  await sendLocalSetPasswordEmail(event, email, siteId, purpose, invite)
   return null
 }
 
 /** sendSetPasswordEmail() through this Worker's own Better Auth — the control plane's. */
-export async function sendLocalSetPasswordEmail(event: H3Event, email: string, siteId: string, purpose: 'invite' | 'reset' = 'invite'): Promise<void> {
+export async function sendLocalSetPasswordEmail(event: H3Event, email: string, siteId: string, purpose: 'invite' | 'reset' = 'invite', invite: InviteEmailDetails = {}): Promise<void> {
   try {
     const auth = await getOrCreateBetterAuth(event)
     const params = new URLSearchParams({ site: siteId, purpose })
-    await auth.api.requestPasswordReset({ body: { email, redirectTo: `/reset-password?${params}` } })
+    const request = () => auth.api.requestPasswordReset({ body: { email, redirectTo: `/reset-password?${params}` } })
+    // An invitation's link lasts as long as the invitation, and its email says who sent it
+    // and as what (sendResetPassword in better-auth.ts reads these details).
+    await (purpose === 'invite' ? runWithInviteEmail(invite, request) : request())
   } catch (err) {
     console.error('[user-provisioning] Failed to send set-password email:', err)
   }

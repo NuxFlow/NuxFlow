@@ -133,13 +133,18 @@ describe('inviting someone to a pool\'s site', () => {
     const cp = fakeControlPlane(newcomer, 'new')
     const res = await inviteOnPool(cp, 'Newcomer@Client.test') as { id: string; emailDelivery: unknown }
 
-    expect(cp.calls.provision).toEqual([{ protocol: POOL_PROTOCOL, poolId: 'clientx', siteId: POOL_SITE, name: 'Invitee', email: 'Newcomer@Client.test' }])
-    expect(cp.calls.email).toEqual([{ protocol: POOL_PROTOCOL, poolId: 'clientx', siteId: POOL_SITE, email: 'newcomer@client.test', purpose: 'invite' }])
-    expect(res).toMatchObject({ id: newcomer.id, emailDelivery: { sent: true } })
-    // The pool's copy of the person, and their role here.
+    expect(cp.calls.provision).toEqual([{ protocol: POOL_PROTOCOL, poolId: 'clientx', siteId: POOL_SITE, name: 'Invitee', email: 'newcomer@client.test' }])
+    // The invitation's details go along, for the control plane to put in the email.
+    expect(cp.calls.email).toEqual([{
+      protocol: POOL_PROTOCOL, poolId: 'clientx', siteId: POOL_SITE, email: 'newcomer@client.test', purpose: 'invite',
+      invite: expect.objectContaining({ name: 'Invitee', role: 'editor', declineUrl: expect.stringContaining('/invitation?id=') }),
+    }])
+    expect(res).toMatchObject({ id: newcomer.id, emailDelivery: { sent: true }, pending: true })
+    // The pool's copy of the person, and their invitation here (a role once they sign in).
     const db = getCurrentTestDb()
     expect((await db.select().from(users).where(eq(users.id, newcomer.id)))[0]?.email).toBe('newcomer@client.test')
-    expect((await db.select().from(userSiteRoles).where(and(eq(userSiteRoles.userId, newcomer.id), eq(userSiteRoles.siteId, POOL_SITE))))[0]?.role).toBe('editor')
+    expect(await db.select().from(userSiteRoles).where(and(eq(userSiteRoles.userId, newcomer.id), eq(userSiteRoles.siteId, POOL_SITE)))).toEqual([])
+    expect((await db.select().from(siteInvitations).where(and(eq(siteInvitations.userId, newcomer.id), eq(siteInvitations.siteId, POOL_SITE))))[0]?.role).toBe('editor')
     // Never the pool's own (absent) Better Auth.
     expect(mockRequestPasswordReset).not.toHaveBeenCalled()
   })
@@ -181,7 +186,7 @@ describe('inviting someone to a pool\'s site', () => {
     await seedRole(db, staff, PRIMARY, 'editor')
     const cp = fakeControlPlane({ id: staff, email: 'staff@client.test' }, 'unclaimed')
     const res = await inviteOnPool(cp, 'staff@client.test') as { pending?: boolean }
-    expect(res.pending).toBeUndefined()
+    expect(res.pending).toBe(false)
     expect(mockSendEmail).toHaveBeenCalled() // "You've been added", sent by the pool itself
     expect(cp.calls.email).toEqual([])
   })

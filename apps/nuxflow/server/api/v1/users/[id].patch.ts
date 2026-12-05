@@ -13,6 +13,7 @@ import { assertWithinPlan, limitForRole } from '../../../utils/hosting-plans'
 import { isUnclaimedAccount, sendSetPasswordEmail } from '../../../utils/user-provisioning'
 import { clearPendingInvitation, pendingInvitationInsert } from '../../../utils/invitations'
 import { lastAdminGuard } from '../../../utils/site-admins'
+import { invitationEmailDetails } from '../../../utils/invite-email'
 
 const bodySchema = z.object({
   role: z.enum(ASSIGNABLE_ROLES).optional(),
@@ -80,7 +81,7 @@ export default defineEventHandler(async (event) => {
           before: { role: existing.role },
           after: { role: body.role, pending: true },
         }))
-        await sendSetPasswordEmail(event, targetUser.email.toLowerCase(), siteId)
+        await sendSetPasswordEmail(event, targetUser.email.toLowerCase(), siteId, 'invite', await invitationEmailDetails(event, db, { siteId, userId: targetId, inviterId: userId }))
         return { success: true, pendingInvitation: true }
       }
     }

@@ -1,5 +1,6 @@
 // ── Users & roles restore ─────────────────────────────────────────────────────
 import { clearPendingInvitation, pendingInvitationInsert } from '../invitations'
+import { invitationEmailDetails } from '../invite-email'
 // Matched by email (the natural key — accounts are global, not per-site; see
 // user-provisioning.ts). Restoring onto a brand-new deployment means none of the
 // original site's users exist there yet, so this provisions a fresh account (same
@@ -83,7 +84,7 @@ export async function restoreUsers(
       }
       await pendingInvitationInsert(db, { siteId, userId: targetUserId, role: backupUser.role, invitedBy: null })
       result.users.created++
-      await sendSetPasswordEmail(event, email, siteId)
+      await sendSetPasswordEmail(event, email, siteId, 'invite', await invitationEmailDetails(event, db, { siteId, userId: targetUserId, inviterId: opts.authorId ?? null }))
       continue
     }
 

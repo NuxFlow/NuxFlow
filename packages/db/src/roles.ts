@@ -53,3 +53,9 @@ export function roleAtLeast(role: Role | null | undefined, minimum: Role): boole
 export function isTeamRole(role: Role | null | undefined): boolean {
   return !!role && role !== 'member'
 }
+
+/** "an Editor", "a Viewer" — for sentences about a role. */
+export function roleWithArticle(role: Role): string {
+  const label = ROLE_LABELS[role]
+  return `${/^[AEIOU]/.test(label) ? 'an' : 'a'} ${label}`
+}

@@ -2,6 +2,9 @@
 // inviting or re-sending an invite says about the email. Import-free apart from the role list.
 import type { Role } from '@nuxflow/db/roles'
 
+/** How long an invitation (and its emailed link) stays open. */
+export const INVITATION_TTL_DAYS = 14
+
 /** Did the email go out? `reason` is shown to the admin when it didn't. */
 export type EmailDeliveryOutcome = { sent: true } | { sent: false; reason: string }
 
@@ -30,3 +33,8 @@ export interface SiteUser {
 export interface SiteUsersResponse {
   users: SiteUser[]
 }
+
+/** What the /invitation page (an invitation email's decline link) is told. */
+export type InvitationLinkResult =
+  | { status: 'open'; siteName: string; role: Role }
+  | { status: 'declined' | 'gone'; siteName: string }

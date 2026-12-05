@@ -3,11 +3,12 @@ import { ulid } from 'ulid'
 import { accounts, siteInvitations, userSiteRoles, users } from '@nuxflow/db/schema'
 import { roleAtLeast, type AssignableRole, type Role } from '@nuxflow/db/roles'
 import type { Db } from './db'
+import { INVITATION_TTL_DAYS } from '../../shared/lib/team-types'
 import { checkPlanLimit, limitForRole } from './hosting-plans'
 
 // How long a pending invitation (see site_invitations in packages/db/src/schema/users.ts)
-// waits to be accepted. The emailed link lasts as long (invite-link.ts).
-export const INVITATION_TTL_DAYS = 14
+// waits to be accepted. The emailed link lasts as long (invite-email.ts).
+export { INVITATION_TTL_DAYS }
 
 /**
  * Records a role for someone invited to a site without granting it: the role is only
