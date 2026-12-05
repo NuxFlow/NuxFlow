@@ -12,6 +12,9 @@ updates:
     #   (TypeScript 6 failed `pnpm typecheck` in Oct 2026).
     # - @types/node: must match the minimum supported Node version (engines: >=22), or
     #   code could use APIs Node 22 doesn't have. Raise together with that floor.
+    # - satori: pinned to 0.32 (server/utils/share-image-render.ts). Later versions load
+    #   HarfBuzz from bytes inlined in their code, which Workers refuse, and 0.64 no longer
+    #   exports `satori/yoga.wasm`, so the build fails (PR #479, Dec 2026).
     # One broken release we skip:
     # - vue-tsc 3.3.14: `//` in a template attribute value (any URL placeholder) produces
     #   invalid code, so typecheck fails with TS2339 "Property 'value' does not exist"
@@ -24,6 +27,8 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "vue-tsc"
         versions: ["3.3.14"]
+      - dependency-name: "satori"
+        versions: [">0.32.0"]
     groups:
       # Security-sensitive dependencies get their own ungrouped PRs so they're never
       # buried inside a big batched update and easy to review/merge on their own —
