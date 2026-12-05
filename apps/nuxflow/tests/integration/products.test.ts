@@ -213,6 +213,18 @@ describe('what visitors see', () => {
     ])
   })
 
+  it('gives search engines each variant SKU and the flat delivery rate per country', async () => {
+    const { slug } = await newProduct({ optionNames: [], images: [], variants: [variant({ sku: 'TOTE-1', priceMinor: 1200 })] })
+    const page = await (publicPage as Handler)(ev({ params: { slug } })) as { product: { variants: { sku: string | null }[]; shippingRates?: { amount: string; countries: string[] }[] } }
+    expect(page.product.variants[0]!.sku).toBe('TOTE-1')
+    expect(page.product.shippingRates).toEqual([expect.objectContaining({ countries: ['GB'] })])
+    expect(page.product.shippingRates![0]!.amount).toMatch(/^\d+\.\d{2}$/)
+    // A download isn't posted, so it has no delivery cost.
+    const download = await newProduct({ optionNames: [], images: [], variants: [variant({ kind: 'digital' })] })
+    const dl = await (publicPage as Handler)(ev({ params: { slug: download.slug } })) as { product: { shippingRates?: unknown } }
+    expect(dl.product.shippingRates).toBeUndefined()
+  })
+
   it('gives live stock without exact numbers unless few are left', async () => {
     const { id, s, m } = await publishedProduct()
     const { variants } = await (publicShop as Handler)(ev({ query: { product: id } })) as { variants: { id: string; state: string; message: string }[] }

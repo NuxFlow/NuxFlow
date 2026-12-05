@@ -127,7 +127,9 @@ export interface JsonLdPage {
     currency: string
     images?: { url: string }[]
     /** `amount` is the price as a schema.org decimal string, e.g. "12.50". */
-    variants: { id: string; label: string; priceMinor: number; amount: string; available: boolean; imageUrl?: string | null }[]
+    variants: { id: string; sku?: string | null; label: string; priceMinor: number; amount: string; available: boolean; imageUrl?: string | null }[]
+    /** Flat delivery rates by destination (absent for downloads, or rates by weight). */
+    shippingRates?: { amount: string; countries: string[] }[]
   } | null
   /** Taxonomy terms — hierarchical ones become articleSection (and breadcrumbs), flat ones keywords. */
   terms?: { isHierarchical: boolean; termName: string; path?: string }[]
@@ -168,8 +170,27 @@ function productJsonLd(page: JsonLdPage, product: NonNullable<JsonLdPage['produc
   const images = [page.image, ...(product.images ?? []).map(i => i.url)].filter(Boolean)
   const byPrice = product.variants.slice().sort((a, b) => a.priceMinor - b.priceMinor)
   const anyAvailable = product.variants.some(v => v.available)
+  // What posting costs, per destination (Google's merchant listings ask for it).
+  const shippingDetails = product.shippingRates?.length
+    ? product.shippingRates.map(r => ({
+        '@type': 'OfferShippingDetails',
+        shippingRate: { '@type': 'MonetaryAmount', value: r.amount, currency: product.currency },
+        shippingDestination: r.countries.map(c => ({ '@type': 'DefinedRegion', addressCountry: c })),
+      }))
+    : undefined
+  const offerFor = (v: (typeof product.variants)[number], name?: string): Json => ({
+    '@type': 'Offer',
+    name,
+    sku: v.sku || undefined,
+    price: v.amount,
+    priceCurrency: product.currency,
+    availability: v.available ? AVAILABILITY.yes : AVAILABILITY.no,
+    url: page.url,
+    seller,
+    shippingDetails,
+  })
   const offers: Json = product.variants.length === 1
-    ? { '@type': 'Offer', price: byPrice[0]!.amount, priceCurrency: product.currency, availability: anyAvailable ? AVAILABILITY.yes : AVAILABILITY.no, url: page.url, seller }
+    ? offerFor(byPrice[0]!)
     : {
         '@type': 'AggregateOffer',
         lowPrice: byPrice[0]!.amount,
@@ -177,6 +198,9 @@ function productJsonLd(page: JsonLdPage, product: NonNullable<JsonLdPage['produc
         priceCurrency: product.currency,
         offerCount: product.variants.length,
         availability: anyAvailable ? AVAILABILITY.yes : AVAILABILITY.no,
+        url: page.url,
+        // Each variant as its own offer, with its own stock code and availability.
+        offers: product.variants.map(v => offerFor(v, v.label || undefined)),
       }
   return {
     '@context': 'https://schema.org',
@@ -185,6 +209,7 @@ function productJsonLd(page: JsonLdPage, product: NonNullable<JsonLdPage['produc
     description: page.description || undefined,
     image: images.length ? images : undefined,
     url: page.url,
+    sku: product.variants.length === 1 ? product.variants[0]!.sku || undefined : undefined,
     brand: seller ? { '@type': 'Brand', name: seller.name } : undefined,
     offers,
   }

@@ -64,6 +64,51 @@ describe('buildPageJsonLd', () => {
     expect((crumbs!.itemListElement as { name: string }[]).map(c => c.name)).toEqual(['Acme', 'Blog', 'Hello'])
   })
 
+  it('gives a single-variant product one Offer with its SKU and delivery costs', () => {
+    const [prod] = buildPageJsonLd({
+      title: 'Mug',
+      url: 'https://acme.test/mug',
+      type: { slug: 'product', name: 'Product' },
+      product: {
+        currency: 'GBP',
+        variants: [{ id: 'v1', sku: 'MUG-1', label: '', priceMinor: 1200, amount: '12.00', available: true }],
+        shippingRates: [{ amount: '0.00', countries: ['GB'] }, { amount: '15.00', countries: ['US', 'IE'] }],
+      },
+    }, site)
+    expect(prod!['@type']).toBe('Product')
+    expect(prod!.sku).toBe('MUG-1')
+    const offer = prod!.offers as Record<string, unknown>
+    expect(offer).toMatchObject({ '@type': 'Offer', sku: 'MUG-1', price: '12.00', priceCurrency: 'GBP', url: 'https://acme.test/mug' })
+    expect(offer.shippingDetails).toEqual([
+      { '@type': 'OfferShippingDetails', shippingRate: { '@type': 'MonetaryAmount', value: '0.00', currency: 'GBP' }, shippingDestination: [{ '@type': 'DefinedRegion', addressCountry: 'GB' }] },
+      { '@type': 'OfferShippingDetails', shippingRate: { '@type': 'MonetaryAmount', value: '15.00', currency: 'GBP' }, shippingDestination: [{ '@type': 'DefinedRegion', addressCountry: 'US' }, { '@type': 'DefinedRegion', addressCountry: 'IE' }] },
+    ])
+  })
+
+  it('gives a product with variants an AggregateOffer with a url and one offer per variant', () => {
+    const [prod] = buildPageJsonLd({
+      title: 'Shirt',
+      url: 'https://acme.test/shirt',
+      type: { slug: 'product', name: 'Product' },
+      product: {
+        currency: 'GBP',
+        variants: [
+          { id: 'l', sku: 'SH-L', label: 'Large', priceMinor: 2500, amount: '25.00', available: false },
+          { id: 's', sku: null, label: 'Small', priceMinor: 2000, amount: '20.00', available: true },
+        ],
+      },
+    }, site)
+    expect(prod!.sku).toBeUndefined()
+    const agg = prod!.offers as Record<string, unknown>
+    expect(agg).toMatchObject({ '@type': 'AggregateOffer', lowPrice: '20.00', highPrice: '25.00', offerCount: 2, url: 'https://acme.test/shirt', availability: 'https://schema.org/InStock' })
+    const offers = agg.offers as Record<string, unknown>[]
+    expect(offers.map(o => [o.name, o.sku, o.availability])).toEqual([
+      ['Large', 'SH-L', 'https://schema.org/OutOfStock'],
+      ['Small', undefined, 'https://schema.org/InStock'],
+    ])
+    expect(offers[0]!.shippingDetails).toBeUndefined()
+  })
+
   it('uses WebPage for ordinary pages and omits the breadcrumb on the homepage', () => {
     const out = buildPageJsonLd({ title: 'Home', url: 'https://acme.test/', isHome: true, type: { slug: 'page', name: 'Page' } }, site)
     expect(out.map(o => o['@type'])).toEqual(['WebPage'])
