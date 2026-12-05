@@ -7,6 +7,7 @@ import { taxonomies, taxonomyTerms, contentTaxonomyTerms } from '@nuxflow/db/sch
 import { ulid } from 'ulid'
 import robotsHandler from '../../server/routes/robots.txt'
 import sitemapHandler from '../../server/routes/sitemap.xml'
+import { SITEMAP_LIMITS } from '../../server/utils/sitemap-entries'
 import feedHandler from '../../server/routes/feed.xml'
 import atomHandler from '../../server/routes/atom.xml'
 import llmsHandler from '../../server/routes/llms.txt'
@@ -216,6 +217,46 @@ describe('GET /sitemap.xml', () => {
     // Only the post with ogImage generates an image:image tag
     const imageTagCount = (result.match(/<image:image>/g) ?? []).length
     expect(imageTagCount).toBe(1)
+  })
+
+  describe('split into a sitemap index when the site is large', () => {
+    const was = SITEMAP_LIMITS.itemsPerFile
+    beforeAll(() => { SITEMAP_LIMITS.itemsPerFile = 1 })
+    afterAll(() => { SITEMAP_LIMITS.itemsPerFile = was })
+    const partEvent = (part: string) => createMockEvent({ siteId: SITE, query: { part } }) as unknown as H3Event
+
+    it('lists one part per page of originals plus the extras part', async () => {
+      const result = await (sitemapHandler as HandlerFn)(mkEvent()) as string
+      expect(result).toContain('<sitemapindex')
+      const parts = result.match(/<loc>[^<]+<\/loc>/g) ?? []
+      expect(parts.length).toBeGreaterThan(2)
+      expect(parts[0]).toBe('<loc>https://seo.localhost/sitemap.xml?part=1</loc>')
+    })
+
+    it('puts every page in exactly one part, and the blog index in the last', async () => {
+      const index = await (sitemapHandler as HandlerFn)(mkEvent()) as string
+      const count = (index.match(/<sitemap>/g) ?? []).length
+      const all: string[] = []
+      for (let i = 1; i <= count; i++) {
+        const xml = await (sitemapHandler as HandlerFn)(partEvent(String(i))) as string
+        expect(xml).toContain('<urlset')
+        all.push(...(xml.match(/<url>\s*<loc>[^<]+<\/loc>/g) ?? []).map(m => m.replace(/<url>\s*<loc>|<\/loc>/g, '')))
+        if (i === count) expect(xml).toContain('<loc>https://seo.localhost/blog</loc>')
+        else expect(xml).not.toContain('<loc>https://seo.localhost/blog</loc>')
+      }
+      expect(all).toContain('https://seo.localhost/hello-world')
+      expect(all).toContain('https://seo.localhost/no-image-post')
+      expect(all).not.toContain('https://seo.localhost/draft-post')
+      expect(new Set(all).size).toBe(all.length)
+    })
+
+    it('404s a part past the end', async () => {
+      await expect((sitemapHandler as HandlerFn)(partEvent('999'))).rejects.toMatchObject({ statusCode: 404 })
+    })
+  })
+
+  it('404s a part when the sitemap is not split', async () => {
+    await expect((sitemapHandler as HandlerFn)(createMockEvent({ siteId: SITE, query: { part: '1' } }) as unknown as H3Event)).rejects.toMatchObject({ statusCode: 404 })
   })
 })
 
