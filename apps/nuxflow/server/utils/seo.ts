@@ -57,6 +57,8 @@ export const KNOWN_CRAWLERS: readonly KnownCrawler[] = [
   // Google / Apple control tokens (robots.txt only)
   { token: 'Google-Extended', owner: 'Google', category: 'ai-training' },
   { token: 'Applebot-Extended', owner: 'Apple', category: 'ai-training' },
+  // Google's crawler for Vertex AI Agent Builder site sources (Cloudflare lists it as an AI crawler).
+  { token: 'Google-CloudVertexBot', owner: 'Google', category: 'ai-training', ua: 'google-cloudvertexbot' },
   // Meta
   { token: 'meta-externalfetcher', owner: 'Meta', category: 'ai-user', ua: 'meta-externalfetcher' },
   { token: 'meta-externalagent', owner: 'Meta', category: 'ai-training', ua: 'meta-externalagent' },

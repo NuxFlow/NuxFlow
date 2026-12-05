@@ -13,6 +13,12 @@ describe('detectCrawler', () => {
     expect(detectCrawler('Mozilla/5.0 (compatible; ClaudeBot/1.0; +claudebot@anthropic.com)')?.token).toBe('ClaudeBot')
   })
 
+  it("spots Google's Vertex AI crawler without mistaking it for Googlebot", () => {
+    const c = detectCrawler('Mozilla/5.0 (compatible; Google-CloudVertexBot; +https://cloud.google.com/vertex-ai)')
+    expect(c?.token).toBe('Google-CloudVertexBot')
+    expect(c?.category).toBe('ai-training')
+  })
+
   it('classifies classic search engines as search', () => {
     const g = detectCrawler('Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)')
     expect(g?.token).toBe('Googlebot')

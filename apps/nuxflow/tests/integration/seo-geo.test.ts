@@ -350,6 +350,17 @@ describe('public page API', () => {
     expect(new Date(res.event.upcoming![1]!.startAt).getTime() - new Date(res.event.upcoming![0]!.startAt).getTime()).toBe(7 * 86_400_000)
   })
 
+  it('leaves noindexed translations out of hreflang but keeps them in the language switcher', async () => {
+    const db = getCurrentTestDb()
+    const fr = await seedContentItem(db, SITE, pageType, { slug: 'about-fr', title: 'À propos', locale: 'fr', sourceItemId: aboutId, metaRobots: 'noindex,follow' })
+    const res = await (pageHandler as Handler)(ev({ params: { slug: 'about' } })) as {
+      alternates: { locale: string }[]; availableLocales: { locale: string }[]
+    }
+    expect(res.alternates.map(a => a.locale).sort()).toEqual(['en', 'es'])
+    expect(res.availableLocales.map(a => a.locale).sort()).toEqual(['en', 'es', 'fr'])
+    await db.delete(contentItems).where(and(eq(contentItems.siteId, SITE), eq(contentItems.id, fr)))
+  })
+
   it('returns the effective robots directive, including the content-type default', async () => {
     await setSeo(SITE, 'seo.noindex_content_types', ['event'])
     const res = await (pageHandler as Handler)(ev({ params: { slug: 'meetup' } })) as { robots: string | null; type: { slug: string }; event: { startAt: string } }

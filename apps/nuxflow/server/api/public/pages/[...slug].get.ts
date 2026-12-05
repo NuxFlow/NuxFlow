@@ -8,7 +8,7 @@ import { findRedirect } from '../../../utils/redirect-cache'
 import { findPreviewItem } from '../../../utils/preview'
 import { getContentDraft, itemWithDraft } from '../../../utils/content-drafts'
 import { findPublishedPage, parseLocalePath } from '../../../utils/public-page'
-import { effectiveItemRobots, getSeoSettings, publicPathForItem } from '../../../utils/seo'
+import { effectiveItemRobots, getSeoSettings, publicPathForItem, robotsSaysNoindex } from '../../../utils/seo'
 import { getPublicItemTerms, termArchivePath } from '../../../utils/taxonomy'
 import { checkContentAccess } from '../../../utils/content-access'
 import { requireSiteId } from '../../../utils/site-context'
@@ -179,7 +179,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
             eq(contentItems.status, 'published'),
             ...(page.visibility === 'public' ? [eq(contentItems.visibility, 'public')] : []),
           ),
-          columns: { locale: true, slug: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRsvpEnabled: true, eventRecurrence: true, eventPrice: true, eventCurrency: true, eventStatus: true, fields: true, settings: true, ogImage: true },
+          columns: { locale: true, slug: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRsvpEnabled: true, eventRecurrence: true, eventPrice: true, eventCurrency: true, eventStatus: true, fields: true, settings: true, ogImage: true, metaRobots: true, visibility: true },
         })
       : Promise.resolve(null),
     db.query.contentItems.findMany({
@@ -188,7 +188,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
         eq(contentItems.sourceItemId, sourceId),
         eq(contentItems.status, 'published'),
       ),
-      columns: { locale: true, slug: true },
+      columns: { locale: true, slug: true, metaRobots: true, visibility: true },
     }),
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { locale: true, timezone: true } }),
     getSeoSettings(db, siteId),
@@ -307,6 +307,11 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
   const sourcePage = page.sourceItemId
     ? sourcePageResolved
     : page
+  // Versions search engines may index — the only ones hreflang may name (the language
+  // switcher still offers every published version).
+  const hreflangLocales = new Set<string>()
+  const indexableVersion = (v: { metaRobots?: string | null; visibility?: string | null }) =>
+    v.visibility === 'public' && !robotsSaysNoindex(v.metaRobots)
 
   if (sourcePage) {
     availableLocales.push({
@@ -314,8 +319,10 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
       slug: sourcePage.slug,
       rawSlug: sourcePage.slug,
     })
+    if (indexableVersion(sourcePage)) hreflangLocales.add(sourcePage.locale || defaultLocale)
 
     siblings.forEach((s) => {
+      if (indexableVersion(s)) hreflangLocales.add(s.locale)
       availableLocales.push({
         locale: s.locale,
         slug: sourcePage.slug, // clean prefix routing uses parent slug
@@ -328,8 +335,9 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
   // homepage at /) and its hreflang alternates — computed here so the page, the sitemap,
   // and the Markdown alternate all agree on one URL per item.
   const path = publicPathForItem({ slug: page.slug, locale: page.locale, sourceSlug: sourcePage && sourcePage !== page ? sourcePage.slug : null }, defaultLocale)
-  const alternates = availableLocales.length > 1
-    ? availableLocales.map(l => ({
+  const hreflangVersions = availableLocales.filter(l => hreflangLocales.has(l.locale))
+  const alternates = hreflangVersions.length > 1
+    ? hreflangVersions.map(l => ({
         locale: l.locale,
         path: publicPathForItem({ slug: l.rawSlug, locale: l.locale, sourceSlug: l.rawSlug === l.slug ? null : l.slug }, defaultLocale),
       }))
