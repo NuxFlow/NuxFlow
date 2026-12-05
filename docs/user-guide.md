@@ -253,6 +253,7 @@ Admins configure site-wide SEO in **Admin → SEO**. Editors can open the same p
 - **Indexing** — hide whole content types (for example, events) or category/tag archives from search engines (all of them, or only those listing fewer than a number of posts you choose, so a tag used once doesn't become a thin page of its own), add custom `robots.txt` rules, turn on IndexNow, and handle duplicate hostnames.
 - **Redirects & 404 log** — see below.
 - **Audit** — lists every published page with missing, short, long, or duplicate titles and descriptions, focus-keyword gaps, missing share images, broken internal/menu links, and noindexed pages, plus site-level gaps. Each row links straight to the editor.
+- **Bulk edit** — every published page of a content type in one table, with its search title, description and search-engine setting (index or no index) editable in place. Find a page by title or address, change as many as you like, and press **Save changes**. A page someone else changed while you were editing is left alone and says so. Editors and admins.
 
 > Hiding the site from search engines sends a `noindex` header on every page but keeps crawling allowed. A crawler that isn't allowed to fetch a page never sees its `noindex`, so a page that is already indexed could otherwise stay in search results.
 

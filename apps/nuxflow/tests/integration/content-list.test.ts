@@ -86,6 +86,15 @@ describe('GET /api/v1/content for the team', () => {
   })
 })
 
+describe('GET /api/v1/content?seo=1 (SEO bulk edit)', () => {
+  it('adds each item search title, description and robots only when asked', async () => {
+    const plain = await list({ q: 'recipe' }) as unknown as { items: Array<Record<string, unknown>> }
+    expect(plain.items[0]).not.toHaveProperty('seoTitle')
+    const withSeo = await list({ q: 'recipe', seo: '1' }) as unknown as { items: Array<Record<string, unknown>> }
+    expect(withSeo.items[0]).toMatchObject({ seoTitle: 'Spring SEO', seoDescription: null, metaRobots: null })
+  })
+})
+
 describe('POST /api/v1/content { duplicateOf }', () => {
   it('makes a draft copy with its terms at a free address, owned by whoever copied it', async () => {
     const db = getCurrentTestDb()

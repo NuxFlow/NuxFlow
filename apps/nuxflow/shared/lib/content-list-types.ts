@@ -23,6 +23,10 @@ export interface ContentListItem {
   trashedAt: string | null
   /** The item's public address (`/`, `/about`, `/es/about`), for the team's list; absent for a delta sync. */
   path?: string
+  /** With `?seo=1` (SEO → Bulk edit): the item's own search title, description and robots. */
+  seoTitle?: string | null
+  seoDescription?: string | null
+  metaRobots?: string | null
   /** The author's name, for the team's list; absent for a delta sync. */
   authorName?: string | null
   /** Product summary for the team's Products list (min/max variant price in minor units, stock total). */
