@@ -1,4 +1,5 @@
 import { defineEventHandler, getRouterParam } from 'h3'
+import { z } from 'zod'
 import { requireSiteId } from '../../../utils/site-context'
 import { useDb } from '../../../utils/db'
 import { apiKeys, userSiteRoles, siteInvitations } from '@nuxflow/db/schema'
@@ -9,6 +10,8 @@ import { clearCachedRole } from '../../../utils/role-cache'
 import { clearPendingInvitation } from '../../../utils/invitations'
 import { lastAdminGuard } from '../../../utils/site-admins'
 
+const querySchema = z.object({ invitation: z.enum(['1']).optional() })
+
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'admin')
   const siteId = requireSiteId(event)
@@ -18,7 +21,10 @@ export default defineEventHandler(async (event) => {
 
   const db = useDb(event)
 
-  const existing = await getUserSiteRole(db, targetId, siteId)
+  // ?invitation=1 withdraws only a pending invitation and leaves any role they already
+  // have — a member invited to the team stays a member.
+  const { invitation: onlyInvitation } = await parseQuery(event, querySchema)
+  const existing = onlyInvitation ? undefined : await getUserSiteRole(db, targetId, siteId)
 
   if (!existing) {
     // Not a member yet — may still be a pending invitation (see site_invitations), which

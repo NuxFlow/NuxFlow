@@ -1,4 +1,5 @@
 import { userSiteRoles } from '@nuxflow/db/schema'
+import { touchSiteActivity } from './site-activity'
 import { and, eq } from 'drizzle-orm'
 import type { H3Event } from 'h3'
 import { useDb } from './db'
@@ -116,7 +117,11 @@ export async function requireSiteUser(event: H3Event): Promise<{ userId: string;
     setCachedRole(session.user.id, siteId, cachedRole)
   }
 
-  if (cachedRole) return { userId: session.user.id, role: cachedRole }
+  if (cachedRole) {
+    // "Last active" on Admin → Users (at most a write a day; site-activity.ts).
+    touchSiteActivity(event, session.user.id, siteId)
+    return { userId: session.user.id, role: cachedRole }
+  }
 
   // No explicit relationship to this site. A super admin still gets read-only
   // 'viewer' access here — matches requireSuperAdmin's documented cross-site model

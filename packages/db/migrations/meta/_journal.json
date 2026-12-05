@@ -162,6 +162,13 @@
       "when": 1796471676719,
       "tag": "0022_parched_alex_power",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "6",
+      "when": 1796479133724,
+      "tag": "0023_conscious_the_renegades",
+      "breakpoints": true
     }
   ]
 }

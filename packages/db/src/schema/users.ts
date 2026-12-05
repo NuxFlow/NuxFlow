@@ -104,6 +104,10 @@ export const userSiteRoles = sqliteTable('user_site_roles', {
   siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
   role: text('role', { enum: ROLES }).notNull().default('viewer'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+  // When they last used this site signed in (ISO, at most one write a day per isolate —
+  // server/utils/site-activity.ts). Admin → Users' "Last active", and how it tells an
+  // accepted member from an invitation nobody used. Per-person activity: not in backups.
+  lastSeenAt: text('last_seen_at'),
 }, (t) => [
   // Unique, not just indexed: without this, two concurrent invites for the same
   // not-yet-member (email, site) pair (a double-click, or two admins inviting

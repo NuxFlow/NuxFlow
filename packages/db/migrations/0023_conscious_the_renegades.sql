@@ -1,0 +1,1 @@
+ALTER TABLE `user_site_roles` ADD `last_seen_at` text;
