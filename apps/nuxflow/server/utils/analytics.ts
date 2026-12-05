@@ -4,6 +4,7 @@ import { getAnalyticsEngine } from './cf-env'
 import { isPageCachePath } from './page-cache'
 import { detectCrawler, isNoindexPath } from './seo'
 import { createIsolateCache } from './isolate-cache'
+import { AI_REFERRER_HOSTS, AI_UTM_SOURCES, groupAiReferrals } from '../../shared/lib/ai-referrers'
 import { ANALYTICS_RANGES, type AnalyticsFilters, type AnalyticsRange, type SiteAnalytics } from '../../shared/lib/analytics-types'
 import { parseStoredDate } from '@nuxflow/canvas/events'
 
@@ -183,6 +184,8 @@ export function analyticsSql(dataset: string, siteId: string, days: AnalyticsRan
     referrers: top('blob4', 10),
     devices: top('blob5', 3),
     browsers: top('blob6', 10, `AND blob6 != ''`),
+    // Visits from AI assistants, by referrer host or utm_source (folded per assistant in TS).
+    aiAssistants: `SELECT blob4 AS host, blob8 AS source, SUM(_sample_interval) AS views ${current} AND (blob4 IN (${AI_REFERRER_HOSTS.map(sqlString).join(', ')}) OR blob8 IN (${AI_UTM_SOURCES.map(sqlString).join(', ')})) GROUP BY host, source ORDER BY views DESC LIMIT 50`,
     campaigns: `SELECT blob8 AS source, blob9 AS medium, blob10 AS campaign, SUM(_sample_interval) AS views ${current} AND (blob8 != '' OR blob9 != '' OR blob10 != '') GROUP BY source, medium, campaign ORDER BY views DESC LIMIT 10`,
   }
 }
@@ -263,7 +266,7 @@ export async function querySiteAnalytics(
   if (cached) return cached
 
   const sql = analyticsSql(cfg.dataset, siteId, days, filters)
-  const [total, live, previous, series, pages, entryPages, countries, referrers, devices, browsers, campaigns] = await Promise.all([
+  const [total, live, previous, series, pages, entryPages, countries, referrers, devices, browsers, campaigns, aiAssistants] = await Promise.all([
     runSql(cfg, sql.total),
     runSql(cfg, sql.live),
     sql.previous ? runSql(cfg, sql.previous) : Promise.resolve(null),
@@ -275,6 +278,7 @@ export async function querySiteAnalytics(
     runSql(cfg, sql.devices),
     runSql(cfg, sql.browsers),
     runSql(cfg, sql.campaigns),
+    runSql(cfg, sql.aiAssistants),
   ])
 
   const byDay = new Map<string, number>()
@@ -300,6 +304,7 @@ export async function querySiteAnalytics(
     pages: rows(pages).map(r => ({ path: r.key, views: r.views })),
     entryPages: rows(entryPages).map(r => ({ path: r.key, views: r.views })),
     referrers: rows(referrers).map(r => ({ host: r.key, views: r.views })),
+    aiAssistants: groupAiReferrals(aiAssistants.map(r => ({ host: String(r.host ?? ''), source: String(r.source ?? ''), views: num(r.views) }))),
     countries: rows(countries).map(r => ({ code: r.key, views: r.views })),
     devices: rows(devices).map(r => ({ device: r.key, views: r.views })),
     browsers: rows(browsers).map(r => ({ browser: r.key, views: r.views })),

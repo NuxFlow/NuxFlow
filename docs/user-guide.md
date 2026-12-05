@@ -32,6 +32,7 @@ The menu on the left is grouped into **Content**, **Media**, **Audience**, **Sal
 - **Page views per day**: a bar chart grouped by day in your site's time zone. Point at a bar to see that day's number.
 - **Top pages & Entry pages**: your most-viewed pages and the landing pages where visitors start their visit.
 - **Where visitors came from & UTM campaigns**: referring domains (such as `google.com`, with **Direct, or not shared** for typed addresses and bookmarks) plus `utm_source`, `utm_medium`, and `utm_campaign` breakdowns.
+- **From AI assistants**: visits from ChatGPT, Perplexity, Claude, Gemini, Copilot and similar tools, counted by referrer or by the `utm_source` tag some of them add (ChatGPT often sends no referrer). Pair it with SEO → Crawler activity to see both sides: AI tools reading your site, and AI tools sending people to it.
 - **Countries**, **Browsers**, and **Devices** (phone, tablet or desktop).
 - **Click-to-filter & CSV export**: click any row in a breakdown table to filter the whole report by that page, referrer, campaign, country, browser, or device (active filters appear as removable chips at the top), or click **Export CSV** to download the current view.
 - **Per-page views in Content**: the content list (**Admin → Content**) and each item's editor show its 30-day view count when analytics are configured.

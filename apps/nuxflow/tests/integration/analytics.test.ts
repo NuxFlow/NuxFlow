@@ -129,7 +129,9 @@ describe('GET /api/v1/analytics', () => {
       sqlSent.push(sql)
       if (apiStatus !== 200) return new Response('{"errors":[{"message":"Authentication error"}]}', { status: apiStatus })
       const today = new Date().toISOString().slice(0, 10)
-      const data = sql.includes('AS day')
+      const data = sql.includes('blob4 AS host')
+        ? [{ host: 'chatgpt.com', source: '', views: 2 }, { host: '', source: 'chatgpt.com', views: 3 }, { host: 'perplexity.ai', source: '', views: 1 }]
+        : sql.includes('AS day')
         ? [{ day: `${today} 00:00:00`, views: '12' }]
         : sql.includes('blob2 AS key')
           ? [{ key: '/blog/hello', views: 9 }, { key: '/', views: 3 }]
@@ -176,7 +178,7 @@ describe('GET /api/v1/analytics', () => {
     const res = await (analyticsHandler as Handler)(asUser(editorId, { query: { days: '7' } })) as { report: Record<string, unknown>; readable: boolean }
 
     expect(res.readable).toBe(true)
-    expect(sqlSent).toHaveLength(11)
+    expect(sqlSent).toHaveLength(12)
     for (const sql of sqlSent) expect(sql).toContain(`index1 = '${TENANT}'`)
     expect(res.report).toMatchObject({
       days: 7,
@@ -186,6 +188,7 @@ describe('GET /api/v1/analytics', () => {
       countries: [{ code: 'GB', views: 12 }],
       referrers: [{ host: '', views: 7 }, { host: 'google.com', views: 5 }],
       devices: [{ device: 'mobile', views: 8 }, { device: 'desktop', views: 4 }],
+      aiAssistants: [{ name: 'ChatGPT', views: 5 }, { name: 'Perplexity', views: 1 }],
     })
     const series = res.report.series as { day: string; views: number }[]
     expect(series).toHaveLength(7)
