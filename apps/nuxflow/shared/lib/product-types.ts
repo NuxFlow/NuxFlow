@@ -3,6 +3,8 @@
 
 export interface PublicVariant {
   id: string
+  /** The shop's own stock code, when it has one (structured data). */
+  sku?: string | null
   options: string[]
   label: string
   priceMinor: number
@@ -26,6 +28,11 @@ export interface PublicProduct {
   variants: PublicVariant[]
   priceLabel: string
   available: boolean
+  /**
+   * What posting it costs, per destination, for structured data (shippingRatesFor() in
+   * shared/lib/shop.ts): absent for downloads only, or when no flat rate can be given.
+   */
+  shippingRates?: { amount: string; countries: string[] }[]
 }
 
 /** A variant as the product editor loads it (productForEditor() in server/utils/products.ts). */

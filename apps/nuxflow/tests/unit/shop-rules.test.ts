@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { addToBasket, basketTotals, deliveryOptionsFor, deliveryOptionsProblem, deliveryPrice, MAX_LINE_QUANTITY, optionCombinations, priceLabel, productProblem, sameOptions, stockMessage, stockState, variantLabel } from '../../shared/lib/shop'
+import { addToBasket, basketTotals, deliveryOptionsFor, deliveryOptionsProblem, deliveryPrice, MAX_LINE_QUANTITY, shippingRatesFor, optionCombinations, priceLabel, productProblem, sameOptions, stockMessage, stockState, variantLabel } from '../../shared/lib/shop'
 
 const v = (options: string[], over: Partial<{ sku: string | null; priceMinor: number; compareAtMinor: number | null }> = {}) => ({ options, sku: null, priceMinor: 1000, compareAtMinor: null, ...over })
 
@@ -89,6 +89,26 @@ describe('the basket', () => {
     expect(deliveryOptionsProblem({ ...shop, shippingCountries: ['GB', 'US', 'IE', 'FR'] })).toMatch(/No delivery option covers FR/)
     expect(deliveryOptionsProblem({ ...shop, shippingCountries: ['GB'] })).toMatch(/isn't one of the countries you post to/)
     expect(deliveryOptionsProblem({ shippingCountries: ['GB'], deliveryOptions: [shop.deliveryOptions[0]!, shop.deliveryOptions[0]!] })).toMatch(/same id/)
+  })
+
+  it('works out the cheapest flat delivery rate per country for structured data', () => {
+    const shop = {
+      shippingCountries: ['GB', 'US', 'IE', 'FR'],
+      deliveryOptions: [
+        { id: 'uk', label: 'Standard', countries: ['GB'], rateMinor: 395, perKgMinor: 0, freeOverMinor: 2000 },
+        { id: 'express', label: 'Express', countries: ['GB'], rateMinor: 995, perKgMinor: 0, freeOverMinor: null },
+        { id: 'world', label: 'International', countries: ['US', 'IE'], rateMinor: 1500, perKgMinor: 0, freeOverMinor: null },
+        { id: 'heavy', label: 'By weight', countries: ['FR'], rateMinor: 500, perKgMinor: 200, freeOverMinor: null },
+      ],
+    }
+    // Under the free threshold: the cheapest flat GB option; FR (by weight only) is left out.
+    expect(shippingRatesFor(shop, 1000)).toEqual([
+      { rateMinor: 395, countries: ['GB'] },
+      { rateMinor: 1500, countries: ['US', 'IE'] },
+    ])
+    // The lowest price already reaches the free threshold.
+    expect(shippingRatesFor(shop, 2000)[0]).toEqual({ rateMinor: 0, countries: ['GB'] })
+    expect(shippingRatesFor({ shippingCountries: [], deliveryOptions: shop.deliveryOptions }, 1000)).toEqual([])
   })
 
   it('merges the same variant into one line, within the most allowed', () => {

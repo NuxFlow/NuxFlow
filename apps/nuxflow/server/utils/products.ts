@@ -5,7 +5,7 @@ import { and, asc, desc, eq, inArray, isNull, notInArray, sql } from 'drizzle-or
 import type { BatchItem } from 'drizzle-orm/batch'
 import { z } from 'zod'
 import { contentItems, contentTaxonomyTerms, contentTypes, products, productVariants, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
-import { MAX_OPTION_VALUES, MAX_OPTIONS, MAX_VARIANTS, priceLabel, productProblem, sellableVariants, stockMessage, stockState, variantLabel, type StockState } from '../../shared/lib/shop'
+import { MAX_OPTION_VALUES, MAX_OPTIONS, MAX_VARIANTS, priceLabel, productProblem, sellableVariants, shippingRatesFor, stockMessage, stockState, variantLabel, type ShopSettings, type StockState } from '../../shared/lib/shop'
 import { currencyDecimals, formatMoney, fromMinorUnits } from '../../shared/lib/money'
 import type { Db } from './db'
 import { assertWithinPlan } from './hosting-plans'
@@ -202,10 +202,16 @@ function isAvailable(v: Pick<VariantRow, 'kind' | 'stock'>): boolean {
   return v.kind === 'digital' || stockState(v.stock) !== 'out'
 }
 
-export function toPublicProduct(itemId: string, loaded: { product: ProductRow | null; variants: VariantRow[] }, shop: { currency: string; pricesIncludeTax: boolean }, locale?: string): PublicProduct | null {
+export function toPublicProduct(
+  itemId: string,
+  loaded: { product: ProductRow | null; variants: VariantRow[] },
+  shop: { currency: string; pricesIncludeTax: boolean } & Partial<Pick<ShopSettings, 'shippingCountries' | 'deliveryOptions'>>,
+  locale?: string,
+): PublicProduct | null {
   if (!loaded.product) return null
   const variants = sellableVariants(loaded.variants).map(v => ({
     id: v.id,
+    sku: v.sku || null,
     options: v.options,
     label: variantLabel(v.options),
     priceMinor: v.priceMinor,
@@ -226,7 +232,21 @@ export function toPublicProduct(itemId: string, loaded: { product: ProductRow | 
     variants,
     priceLabel: priceLabel(loaded.variants, shop.currency, locale),
     available: variants.some(v => v.available),
+    ...publicShippingRates(variants, shop),
   }
+}
+
+function publicShippingRates(
+  variants: { priceMinor: number; kind: 'physical' | 'digital' }[],
+  shop: { currency: string } & Partial<Pick<ShopSettings, 'shippingCountries' | 'deliveryOptions'>>,
+): Pick<PublicProduct, 'shippingRates'> {
+  const posted = variants.filter(v => v.kind === 'physical')
+  if (!posted.length || !shop.shippingCountries?.length || !shop.deliveryOptions) return {}
+  const lowest = Math.min(...posted.map(v => v.priceMinor))
+  const rates = shippingRatesFor({ shippingCountries: shop.shippingCountries, deliveryOptions: shop.deliveryOptions }, lowest)
+  if (!rates.length) return {}
+  const decimals = currencyDecimals(shop.currency)
+  return { shippingRates: rates.map(r => ({ amount: fromMinorUnits(r.rateMinor, shop.currency).toFixed(decimals), countries: r.countries })) }
 }
 
 /** Live stock for a product page (which is cached whole), without saying how many are left unless few are. */

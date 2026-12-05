@@ -174,6 +174,29 @@ export function deliveryPrice(option: Pick<DeliveryOption, 'rateMinor' | 'perKgM
   return option.rateMinor + option.perKgMinor * Math.ceil(Math.max(0, weightGrams) / 1000)
 }
 
+/**
+ * The cheapest flat delivery rate to each posted-to country, grouped by price, for a
+ * product's structured data (Google's merchant listings). An option charged by weight is
+ * left out (the rate depends on the basket), and one free over a threshold the product's
+ * lowest price already reaches counts as free. Countries with no flat option are left out.
+ */
+export function shippingRatesFor(
+  shop: Pick<ShopSettings, 'shippingCountries' | 'deliveryOptions'>,
+  lowestPriceMinor: number,
+): { rateMinor: number; countries: string[] }[] {
+  const byRate = new Map<number, string[]>()
+  for (const country of shop.shippingCountries) {
+    let best: number | null = null
+    for (const o of deliveryOptionsFor(shop, country)) {
+      if (o.perKgMinor > 0) continue
+      const rate = o.freeOverMinor !== null && lowestPriceMinor >= o.freeOverMinor ? 0 : o.rateMinor
+      if (best === null || rate < best) best = rate
+    }
+    if (best !== null) byRate.set(best, [...(byRate.get(best) ?? []), country])
+  }
+  return [...byRate].map(([rateMinor, countries]) => ({ rateMinor, countries })).sort((a, b) => a.rateMinor - b.rateMinor)
+}
+
 /** The options offered to a country the shop posts to (none for anywhere else). */
 export function deliveryOptionsFor(shop: Pick<ShopSettings, 'shippingCountries' | 'deliveryOptions'>, country: string): DeliveryOption[] {
   if (!shop.shippingCountries.includes(country)) return []
