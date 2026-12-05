@@ -1,5 +1,5 @@
 import { contentItems, contentTaxonomyTerms, contentTypes, sites, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, notInArray, or, sql, type SQL } from 'drizzle-orm'
 import type { Db } from './db'
 import { isItemIndexable, isSelfCanonical, publicPathForItem, siteBaseUrl, type SeoSettings } from './seo'
 
@@ -33,17 +33,52 @@ export interface IndexableEntry {
   typeName: string | null
 }
 
+/**
+ * How sitemap.xml splits a large site (SEO audit C11): files of this many original items
+ * (each with its translations, so hreflang groups never straddle two files). Tests lower it.
+ */
+export const SITEMAP_LIMITS = { itemsPerFile: 10_000 }
+
+/** Which slice of a site getIndexableEntries() reads, for one file of a split sitemap. */
+export type SitemapScope =
+  /** Originals in id order (offset/limit), with their translations. */
+  | { kind: 'page'; offset: number; limit: number }
+  /** Translations whose original isn't published and public (listed at their own slug). */
+  | { kind: 'orphans' }
+
+const livePublic = (siteId: string) => and(eq(contentItems.siteId, siteId), eq(contentItems.status, 'published'), eq(contentItems.visibility, 'public'))
+
+/** Published, public originals (not translations): what a split sitemap pages through. */
+export async function countSitemapOriginals(db: Db, siteId: string): Promise<number> {
+  const [row] = await db.select({ n: count() }).from(contentItems).where(and(livePublic(siteId), isNull(contentItems.sourceItemId)))
+  return row?.n ?? 0
+}
+
+function scopeCondition(db: Db, siteId: string, scope: SitemapScope | undefined): SQL | undefined {
+  if (!scope) return undefined
+  if (scope.kind === 'orphans') {
+    const originals = db.select({ id: contentItems.id }).from(contentItems).where(livePublic(siteId))
+    return and(isNotNull(contentItems.sourceItemId), notInArray(contentItems.sourceItemId, originals))
+  }
+  const page = db.select({ id: contentItems.id }).from(contentItems)
+    .where(and(livePublic(siteId), isNull(contentItems.sourceItemId)))
+    .orderBy(asc(contentItems.id))
+    .limit(scope.limit)
+    .offset(scope.offset)
+  return or(inArray(contentItems.id, page), inArray(contentItems.sourceItemId, page))
+}
+
 export async function getIndexableEntries(
   db: Db,
   siteId: string,
   seo: SeoSettings,
   limit: number,
-  opts: { includeCanonicalElsewhere?: boolean } = {},
+  opts: { includeCanonicalElsewhere?: boolean; scope?: SitemapScope } = {},
 ): Promise<{ entries: IndexableEntry[]; defaultLocale: string; truncated: boolean }> {
   const [site, rows, types] = await Promise.all([
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { locale: true, domain: true } }),
     db.query.contentItems.findMany({
-      where: and(eq(contentItems.siteId, siteId), eq(contentItems.status, 'published'), eq(contentItems.visibility, 'public')),
+      where: and(livePublic(siteId), scopeCondition(db, siteId, opts.scope)),
       columns: {
         id: true, title: true, slug: true, locale: true, sourceItemId: true, typeId: true, metaRobots: true, canonicalUrl: true,
         updatedAt: true, publishedAt: true, ogImage: true, seoDescription: true, excerpt: true,
