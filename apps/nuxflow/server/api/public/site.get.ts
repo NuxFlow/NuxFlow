@@ -28,7 +28,7 @@ import { parseSiteTranslations, SITE_TRANSLATIONS_KEY } from '../../../shared/li
 const FRONTEND_KEYS = [
   'site.tagline', 'blog.title', 'blog.posts_per_page', 'site.date_format', 'site.week_starts_on',
   'frontend.show_header', 'frontend.show_color_toggle', 'theme.dark_mode', 'frontend.show_search',
-  'frontend.show_sticky_header', 'frontend.show_reading_time', 'frontend.show_toc',
+  'frontend.show_sticky_header', 'frontend.show_reading_time', 'frontend.show_updated_date', 'frontend.show_toc',
   'frontend.show_listen', 'frontend.show_share_buttons', 'frontend.logo_size',
   'auth.allow_public_registration', 'appearance.favicon_url', 'appearance.logo_url',
   'appearance.logo_dark_url', 'appearance.logo_alt', 'appearance.footer_text',
@@ -97,6 +97,7 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
     // Settings → Podcast: the layout links its feed for podcast apps and browsers.
     podcast: (() => { const p = parsePodcastSettings(kvMap[PODCAST_SETTING_KEY]); return p.enabled ? { title: p.title, feedUrl: '/podcast.xml', contentType: p.contentType } : null })(),
     showReadingTime: (kvMap['frontend.show_reading_time'] as boolean | undefined) !== false,
+    showUpdatedDate: (kvMap['frontend.show_updated_date'] as boolean | undefined) !== false,
     showToc: (kvMap['frontend.show_toc'] as boolean | undefined) !== false,
     showListen: (kvMap['frontend.show_listen'] as boolean | undefined) !== false && getWorkersAiBinding(event) !== null,
     showShareButtons: (kvMap['frontend.show_share_buttons'] as boolean | undefined) !== false,

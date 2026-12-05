@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { absolutize, buildPageJsonLd, extractFaqItems, localePath, ogLocale, robotsWithImagePreview, toIsoDate } from '../../app/utils/seo'
+import { absolutize, buildPageJsonLd, extractFaqItems, localePath, ogLocale, robotsWithImagePreview, shownUpdatedDate, toIsoDate } from '../../app/utils/seo'
 import { seoFormFromSettings, seoFormToSettings } from '../../app/utils/seo-admin'
 import { buildSeoAudit, type AuditItemInput } from '../../server/utils/seo-audit'
 import { parseSeoSettings } from '../../server/utils/seo'
@@ -42,6 +42,16 @@ describe('app seo helpers', () => {
     }
     expect(extractFaqItems(content)).toEqual([{ question: 'Q1', answer: 'A1' }, { question: 'Q2', answer: 'A2' }])
     expect(extractFaqItems({ type: 'doc', content: [] })).toEqual([])
+  })
+})
+
+describe('shownUpdatedDate', () => {
+  it('shows an update only when it came a day or more after publishing', () => {
+    expect(shownUpdatedDate('2026-01-02 09:00:00', '2026-01-02 17:00:00')).toBeUndefined()
+    expect(shownUpdatedDate('2026-01-02 09:00:00', '2026-01-03 09:00:00')).toBe('2026-01-03T09:00:00Z')
+    expect(shownUpdatedDate('2026-01-02T09:00:00.000Z', '2026-03-01 10:00:00')).toBe('2026-03-01T10:00:00Z')
+    expect(shownUpdatedDate(null, '2026-03-01 10:00:00')).toBeUndefined()
+    expect(shownUpdatedDate('2026-01-02 09:00:00', null)).toBeUndefined()
   })
 })
 

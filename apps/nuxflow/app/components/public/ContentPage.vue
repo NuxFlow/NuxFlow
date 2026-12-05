@@ -282,6 +282,10 @@ onBeforeUnmount(() => {
 })
 
 const formattedDate = computed(() => formatDate(page.value?.publishedAt, '', textLang.value) || null)
+// Posts edited a day or more after publishing say so (a freshness signal for readers,
+// search engines and AI answers; dateModified is in the JSON-LD already).
+const updatedIso = computed(() => (isArticle.value && site.value?.showUpdatedDate !== false ? shownUpdatedDate(page.value?.publishedAt, page.value?.updatedAt) : undefined))
+const formattedUpdated = computed(() => (updatedIso.value ? formatDate(updatedIso.value, '', textLang.value) || null : null))
 
 // Back from a membership checkout (?subscribed=1): the payment provider's webhook may not
 // have arrived yet, so wait a little and check again rather than show the paywall at once.
@@ -383,6 +387,10 @@ onMounted(async () => {
           </template>
           <span v-if="page.author && formattedDate" class="text-gray-300 dark:text-gray-600">·</span>
           <time v-if="formattedDate" :datetime="toIsoDate(page.publishedAt)">{{ formattedDate }}</time>
+          <template v-if="formattedDate && formattedUpdated && formattedUpdated !== formattedDate">
+            <span class="text-gray-300 dark:text-gray-600">·</span>
+            <time class="nux-updated-date" :datetime="updatedIso">{{ t('updated', { date: formattedUpdated }) }}</time>
+          </template>
           <template v-if="readingMinutes">
             <span class="text-gray-300 dark:text-gray-600">·</span>
             <span class="nux-reading-time">{{ t('minRead', { n: readingMinutes }) }}</span>

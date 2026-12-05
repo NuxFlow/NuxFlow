@@ -207,6 +207,13 @@ async function removeFavicon() {
       </div>
       <div class="flex items-start justify-between gap-4">
         <div>
+          <p class="text-sm font-medium text-gray-900 dark:text-white">Show "Updated" date</p>
+          <p class="mt-0.5 text-xs text-gray-400">Adds "Updated 3 March 2026" next to the date on blog posts changed a day or more after they were published. Readers, search engines and AI answers all favour content that's clearly kept up to date.</p>
+        </div>
+        <USwitch v-model="appearance.showUpdatedDate" />
+      </div>
+      <div class="flex items-start justify-between gap-4">
+        <div>
           <p class="text-sm font-medium text-gray-900 dark:text-white">Show table of contents</p>
           <p class="mt-0.5 text-xs text-gray-400">Adds an "On this page" list of sections to posts and pages with three or more headings.</p>
         </div>

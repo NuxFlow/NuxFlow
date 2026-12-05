@@ -44,6 +44,8 @@ export interface PublicSite {
   showStickyHeader: boolean
   /** Settings → Appearance → Posts: "5 min read" on posts, "On this page" on long pages, "Listen" button, share buttons. */
   showReadingTime: boolean
+  /** "Updated <date>" on posts edited a day or more after publishing. */
+  showUpdatedDate: boolean
   showToc: boolean
   showListen: boolean
   showShareButtons: boolean
