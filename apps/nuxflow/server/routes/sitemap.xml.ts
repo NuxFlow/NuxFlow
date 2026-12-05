@@ -45,7 +45,7 @@ async function buildSitemap(event: H3Event) {
   }
   const [{ entries, truncated }, taxonomyEntries] = await Promise.all([
     getIndexableEntries(db, siteId, seo, SITEMAP_URL_CAP),
-    seo.noindexTaxonomies ? Promise.resolve([]) : getTaxonomyArchiveEntries(db, siteId, SITEMAP_URL_CAP),
+    seo.noindexTaxonomies ? Promise.resolve([]) : getTaxonomyArchiveEntries(db, siteId, SITEMAP_URL_CAP, { minItems: seo.thinTermMinItems }),
   ])
   if (truncated) {
     console.warn(`[sitemap.xml] Truncated at ${SITEMAP_URL_CAP} URLs for site ${siteId} — this site needs paginated sitemap-index support.`)

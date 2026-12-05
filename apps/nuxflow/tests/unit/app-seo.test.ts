@@ -173,6 +173,12 @@ describe('SEO admin form mapping', () => {
     expect(out['seo.llms_enabled']).toBe(false)
     // The IndexNow key is server-generated — never sent back from the form.
     expect(out).not.toHaveProperty('seo.indexnow_key')
+    expect(form.thinTermMinItems).toBe(0)
+    expect(seoFormFromSettings({ 'seo.thin_term_min_items': 3 }).thinTermMinItems).toBe(3)
+    expect(seoFormFromSettings({ 'seo.thin_term_min_items': 500 }).thinTermMinItems).toBe(0)
+    expect(seoFormToSettings({ ...form, thinTermMinItems: 2 })['seo.thin_term_min_items']).toBe(2)
+    expect(parseSeoSettings({ 'seo.thin_term_min_items': 2 }).thinTermMinItems).toBe(2)
+    expect(parseSeoSettings({}).thinTermMinItems).toBe(0)
   })
 })
 

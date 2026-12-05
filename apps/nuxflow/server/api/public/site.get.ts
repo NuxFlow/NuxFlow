@@ -153,6 +153,7 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
       verification: seo.verification,
       noindex: seo.noindex,
       noindexTaxonomies: seo.noindexTaxonomies,
+      thinTermMinItems: seo.thinTermMinItems,
       markdownEnabled: seo.markdownEnabled && seo.aiCrawlers !== 'disallow',
     },
     translations: (() => {

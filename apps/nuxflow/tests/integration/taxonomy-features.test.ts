@@ -377,6 +377,20 @@ describe('public taxonomy pages', () => {
     const after = (await getTaxonomyArchiveEntries(db, SITE, 1000)).map(e => e.path)
     expect(after.some(p => p.startsWith('/hidden-tax'))).toBe(false)
   })
+
+  it('the sitemap can leave out archives with too few items, counted as the archive counts them', async () => {
+    const db = getCurrentTestDb()
+    // Parent: Apples + Lemons (Lemons tagged twice, once each); child: Lemons only (its
+    // Spanish translation and the draft don't count).
+    const two = (await getTaxonomyArchiveEntries(db, SITE, 1000, { minItems: 2 })).map(e => e.path)
+    expect(two).toContain(`/${taxSlug}/${parentSlug}`)
+    expect(two).not.toContain(`/${taxSlug}/${childSlug}`)
+    expect(two).toContain(`/${taxSlug}`)
+    const three = (await getTaxonomyArchiveEntries(db, SITE, 1000, { minItems: 3 })).map(e => e.path)
+    expect(three.filter(p => p.startsWith(`/${taxSlug}/`))).toEqual([])
+    const off = (await getTaxonomyArchiveEntries(db, SITE, 1000, { minItems: 0 })).map(e => e.path)
+    expect(off).toContain(`/${taxSlug}/${childSlug}`)
+  })
 })
 
 // ── MCP ───────────────────────────────────────────────────────────────────────

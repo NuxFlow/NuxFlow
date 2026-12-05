@@ -48,6 +48,8 @@ export const SEO_SETTING_SCHEMAS: Record<string, z.ZodType> = {
   'seo.verify_yandex': verificationCode,
   'seo.verify_pinterest': verificationCode,
   'seo.noindex_taxonomies': z.boolean(),
+  // Hide category/tag archives listing fewer than this many items (0 = off).
+  'seo.thin_term_min_items': z.coerce.number().int().min(0).max(50),
   'seo.noindex_content_types': z.array(z.string().trim().min(1).max(100)).max(50),
   'seo.llms_enabled': z.boolean(),
   'seo.llms_intro': z.string().max(5000),
