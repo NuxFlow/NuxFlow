@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ASSIGNABLE_ROLES, ROLE_LABELS, type AssignableRole, type Role } from '@nuxflow/db/roles'
-import type { EmailDeliveryOutcome, SiteUsersResponse } from '#shared/lib/team-types'
+import { INVITATION_TTL_DAYS, type EmailDeliveryOutcome, type SiteUsersResponse } from '#shared/lib/team-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Users' })
@@ -39,12 +39,23 @@ const roleOptions: { label: string; value: Role }[] = ASSIGNABLE_ROLES.map(value
 const superAdminOptions: { label: string; value: Role }[] = [{ label: ROLE_LABELS.super_admin, value: 'super_admin' }]
 
 // Set when an invite/resend succeeded but its email didn't go out (e.g. the sending domain
-// isn't onboarded yet) — the user is still added, so this is a warning, not an error.
-const emailWarning = ref('')
+// isn't onboarded yet) — the invitation or role is still saved, so this is a warning.
+const emailWarning = ref<{ title: string; description: string } | null>(null)
 const { run, isRunning, toast } = useAdminAction()
-function noteEmailDelivery(email: string, delivery: EmailDeliveryOutcome | undefined) {
-  emailWarning.value = delivery && !delivery.sent ? `The invitation email to ${email} wasn't sent. ${delivery.reason}` : ''
-  if (delivery?.sent) toast.add({ title: 'Invitation sent', description: `A fresh link is on its way to ${email}. It works for one hour.`, color: 'success', icon: 'i-lucide-mail-check' })
+// `invitation`: they have to accept from the emailed link. `added`: they already had an
+// account, got the role straight away and were just told.
+type EmailKind = 'invitation' | 'added'
+function noteEmailDelivery(email: string, delivery: EmailDeliveryOutcome | undefined, kind: EmailKind = 'invitation') {
+  emailWarning.value = delivery && !delivery.sent
+    ? {
+        title: kind === 'added' ? 'User added, but no email was sent' : 'Invitation saved, but no email was sent',
+        description: `The email to ${email} wasn't sent. ${delivery.reason}`,
+      }
+    : null
+  if (!delivery?.sent) return
+  toast.add(kind === 'added'
+    ? { title: 'User added', description: `${email} already had an account, so they can sign in now. We've emailed them to say so.`, color: 'success', icon: 'i-lucide-user-check' }
+    : { title: 'Invitation sent', description: `The link we sent to ${email} works for ${INVITATION_TTL_DAYS} days.`, color: 'success', icon: 'i-lucide-mail-check' })
 }
 const { confirm } = useConfirm()
 
@@ -94,11 +105,11 @@ async function setSuperAdmin(userId: string, grant: boolean) {
 
 async function invite() {
   const res = await run(
-    () => $fetch<{ emailDelivery?: EmailDeliveryOutcome }>('/api/v1/users', { method: 'POST', body: inviteForm }),
+    () => $fetch<{ emailDelivery?: EmailDeliveryOutcome; emailKind?: EmailKind }>('/api/v1/users', { method: 'POST', body: inviteForm }),
     { errorTitle: "Couldn't invite user", key: 'invite' },
   )
   if (!res) return
-  noteEmailDelivery(inviteForm.email, res.emailDelivery)
+  noteEmailDelivery(inviteForm.email, res.emailDelivery, res.emailKind)
   showInvite.value = false
   Object.assign(inviteForm, { name: '', email: '', role: 'viewer' })
   await refresh()
@@ -205,7 +216,7 @@ const columns = [
               icon="i-lucide-send"
               variant="soft"
               size="xs"
-              title="Email them a fresh invitation link (links expire after one hour)"
+              :title="`Email them a fresh invitation link (it works for ${INVITATION_TTL_DAYS} days)`"
               :loading="isRunning(`resend:${row.original.id}`)"
               @click="resendInvite(row.original.id)"
             >
@@ -264,10 +275,10 @@ const columns = [
       icon="i-lucide-mail-warning"
       color="warning"
       variant="soft"
-      title="User added, but no email was sent"
-      :description="emailWarning"
+      :title="emailWarning.title"
+      :description="emailWarning.description"
       close
-      @update:open="emailWarning = ''"
+      @update:open="emailWarning = null"
     />
 
     <UModal v-model:open="showInvite" title="Invite user">

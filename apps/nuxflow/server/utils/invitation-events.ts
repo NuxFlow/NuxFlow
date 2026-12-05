@@ -3,7 +3,7 @@ import type { H3Event } from 'h3'
 import { ulid } from 'ulid'
 import { and, eq } from 'drizzle-orm'
 import { auditLogs, userSiteRoles, users } from '@nuxflow/db/schema'
-import { ROLE_LABELS, roleAtLeast, type AssignableRole } from '@nuxflow/db/roles'
+import { roleAtLeast, roleWithArticle } from '@nuxflow/db/roles'
 import { useDb } from './db'
 import { getClientIp } from './client-ip'
 import { notifySiteRole, sendNotification } from './notify'
@@ -68,7 +68,7 @@ export function announceInvitationResults(event: H3Event, userId: string, result
         siteId: a.siteId,
         invitedBy: a.invitedBy,
         title: `${who} accepted your invitation`,
-        body: `${who} accepted the invitation and is now ${articleFor(a.role)} ${ROLE_LABELS[a.role]} on this site.`,
+        body: `${who} accepted the invitation and is now ${roleWithArticle(a.role)} on this site.`,
       })
     }
     for (const h of result.heldForPlan) {
@@ -77,14 +77,10 @@ export function announceInvitationResults(event: H3Event, userId: string, result
         minRole: 'admin',
         type: 'system.plan_limit',
         title: `${who} couldn't join: the plan is full`,
-        body: `${who} accepted an invitation to be ${articleFor(h.role)} ${ROLE_LABELS[h.role]}, but this site's hosting plan has no room for them. Free up a place or move to a bigger plan, and the invitation will work the next time they sign in.`,
+        body: `${who} accepted an invitation to be ${roleWithArticle(h.role)}, but this site's hosting plan has no room for them. Free up a place or move to a bigger plan, and the invitation will work the next time they sign in.`,
         data: { limit: h.role === 'member' ? 'members' : 'team' },
         pushUrl: '/admin/users',
       })
     }
   })().catch(err => console.error('[invitations] Announcing accepted invitations failed:', err)))
-}
-
-export function articleFor(role: AssignableRole): string {
-  return role === 'admin' || role === 'editor' || role === 'author' ? 'an' : 'a'
 }

@@ -646,10 +646,12 @@ If you only ever signed in with Google or GitHub, **Set a password** (under Conn
 
 **Users** (admins only) lists everyone with a role on the site. **Team** shows the people who work on it; **Members** shows visitors who signed up or joined a membership. Search by name or email.
 
-- **Invite user**: enter their name and email and pick a role. A new person gets an email to set their password; someone who already has an account is told they've been added.
+- **Invite user**: enter their name and email and pick a role. A new person gets an invitation email saying who invited them and as what: they accept by choosing a password. Someone who already has an account they use gets the role straight away and an email saying they've been added.
 - **Roles**, from most to least access: **Admin** (everything, including settings and people), **Editor** (all content, media, forms and bookings), **Author** (their own drafts, which an editor publishes), **Viewer** (can look around the admin but not change anything) and **Member** (a visitor: members-only pages and their own account, never the admin).
-- An invitation shows as **Invited** until it's accepted. Its link expires; **Resend invite** sends a fresh one. **Remove** takes someone's role away on this site (their account stays, for any other site they use).
-- **Super admin** (the platform operator) can grant or revoke super admin from this page.
+- An invitation shows as **Invited** until it's accepted, for up to 14 days; the emailed link works for the same time. **Resend invite** sends a fresh link and restarts the 14 days. The person can also turn it down with the **decline** link in the email. Either way, whoever sent it gets a notification (Account → Notifications → Invitations).
+- If your hosting plan is full when someone accepts, they don't get in yet: admins are told, and the invitation still works once there's room.
+- **Remove** takes someone's role away on this site (their account stays, for any other site they use). A site always keeps at least one admin.
+- **Super admin** (the platform operator) can grant or revoke super admin from this page, for someone already on the team who has accepted their invitation.
 
 ### My account
 

@@ -23,7 +23,8 @@ import type { PoolSite, PoolStatus } from '../../shared/lib/pool-types'
  * them once every pool runs the new release.
  */
 // 2: prepareSiteDeletion; deleteSite returns leftoverDomains and the site's people.
-export const POOL_PROTOCOL = 2
+// 3: sendSetPasswordEmail takes optional `invite` details (inviter, role, decline link).
+export const POOL_PROTOCOL = 3
 
 export class PoolProtocolError extends Error {}
 

@@ -17,6 +17,7 @@ import { waitUntil } from './cf-env'
 import { getAccountsOrigin } from './accounts-origin'
 import { activatePendingInvitations, acceptInvitationsAtSignIn } from './invitations'
 import { announceInvitationResults } from './invitation-events'
+import { currentInviteEmail, invitationEmailContent, lengthenInviteLink } from './invite-email'
 import { clearCachedRole } from './role-cache'
 import { getPrimarySite, eventForSite } from './site-info'
 import { getSignInCaptcha, SIGN_IN_CAPTCHA_ENDPOINTS } from './sign-in-captcha'
@@ -244,23 +245,20 @@ async function buildBetterAuthInstance(event: H3Event) {
       // never signed in, making them look active ("pending" is partly inferred from sessions).
       autoSignIn: false,
       password: nuxflowPasswordHasher,
-      sendResetPassword: async ({ user, url: resetUrl }) => {
+      sendResetPassword: async ({ user, url: resetUrl, token }) => {
         if (linkPurpose(resetUrl) === 'invite') {
           // The same single-use reset token, worded as an invitation — it's how an invitee
           // proves they own the mailbox (see sendSetPasswordEmail in user-provisioning.ts).
+          // Details are present only when this app sent the invitation (invite-email.ts);
+          // then the link lasts as long as the invitation. A visitor asking for a reset link
+          // with `purpose=invite` in it still gets the usual one-hour link.
+          const invite = currentInviteEmail()
+          if (invite && token) await lengthenInviteLink(db, token)
           const site = await resolveEmailSite(resetUrl)
-          const siteName = site?.name ?? 'the site'
           await sendAuthEmail(resetUrl, {
             name: 'sendResetPassword(invite)',
             to: user.email,
-            subject: `You've been invited to ${siteName}`,
-            template: {
-              heading: `You've been invited to ${siteName}`,
-              preheader: 'Set your password to accept. This link expires in 1 hour.',
-              paragraphs: [`Hi ${user.name},`, `You've been invited to join ${siteName}. Choose a password to accept the invitation and sign in. This link expires in 1 hour — ask whoever invited you to resend it if it runs out.`],
-              action: { label: 'Accept invitation', url: resetUrl },
-              footnote: 'If you weren\'t expecting this, you can ignore it — nothing changes unless you use the link.',
-            },
+            ...invitationEmailContent({ siteName: site?.name ?? 'the site', accountName: user.name, invite, url: resetUrl }),
           })
           return
         }

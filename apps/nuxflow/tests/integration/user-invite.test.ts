@@ -53,6 +53,7 @@ vi.mock('../../server/utils/better-auth', () => ({
 
 const { default: inviteHandler } = await import('../../server/api/v1/users/index.post')
 const { activatePendingInvitations } = await import('../../server/utils/invitations')
+const { currentInviteEmail } = await import('../../server/utils/invite-email')
 
 const SITE = 'site-invite-01'
 const OTHER_SITE = 'site-invite-02'
@@ -206,11 +207,33 @@ describe('POST /api/v1/users — inviting an address that already has an account
     expect(cred!.password).toBe('hashed:attacker-knows-this')
   })
 
-  it('creates a brand-new account and sends the set-password email when none exists', async () => {
-    await invite('brand-new@invite.test', 'editor')
-    const created = await getCurrentTestDb().query.users.findFirst({ where: eq(users.email, 'brand-new@invite.test') })
+  it('creates a brand-new account, holds the role as an invitation and sends the set-password email', async () => {
+    const res = await invite('brand-new@invite.test', 'editor') as { pending: boolean; emailKind: string }
+    const db = getCurrentTestDb()
+    const created = await db.query.users.findFirst({ where: eq(users.email, 'brand-new@invite.test') })
     expect(created).toBeTruthy()
     expect(mockRequestPasswordReset).toHaveBeenCalledWith({ body: expect.objectContaining({ email: 'brand-new@invite.test' }) })
+    // Granted when they accept, like any other invitation — so it can expire or be declined.
+    expect(await db.query.userSiteRoles.findFirst({ where: and(eq(userSiteRoles.userId, created!.id), eq(userSiteRoles.siteId, SITE)) })).toBeUndefined()
+    expect((await db.query.siteInvitations.findFirst({ where: and(eq(siteInvitations.userId, created!.id), eq(siteInvitations.siteId, SITE)) }))?.role).toBe('editor')
+    expect(res).toMatchObject({ pending: true, emailKind: 'invitation' })
+  })
+
+  it('sends the invitation with who sent it, the role, the typed name and a decline link', async () => {
+    let seen: unknown
+    mockRequestPasswordReset.mockImplementationOnce(async () => { seen = currentInviteEmail() })
+    await invite('details@invite.test', 'author')
+    expect(seen).toMatchObject({ name: 'Invitee', inviterName: 'Admin', role: 'author' })
+    expect((seen as { declineUrl: string }).declineUrl).toMatch(/\/invitation\?id=[0-9A-Z]+&token=[0-9a-f]{64}$/)
+  })
+
+  it('tells an existing account who added them and as what', async () => {
+    await seedPreRegistered('added@invite.test', { emailVerified: true })
+    const res = await invite('added@invite.test', 'editor') as { pending: boolean; emailKind: string }
+    expect(res).toMatchObject({ pending: false, emailKind: 'added' })
+    const paragraphs = (mockSendEmail.mock.calls[0]![1] as { template: { paragraphs: string[] } }).template.paragraphs
+    expect(paragraphs.join(' ')).toContain('Admin has added you to')
+    expect(paragraphs.join(' ')).toContain('as an Editor')
   })
 
   it('leaves no session behind for the new invitee, so they show as invited until they accept', async () => {

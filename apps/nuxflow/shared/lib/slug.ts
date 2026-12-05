@@ -23,7 +23,7 @@ export function slugify(input: string): string {
 const CONTENT_SLUG_RE = /^[\p{Ll}\p{Lo}\p{Lm}\p{N}]+(?:-[\p{Ll}\p{Lo}\p{Lm}\p{N}]+)*$/u
 const RESERVED_CONTENT_SLUGS = new Set([
   'admin', 'api', 'blog', 'search', 'account', 'login', 'register', 'forgot-password', 'reset-password',
-  'setup', 'authorize', '_nuxflow', 'cdn-cgi', 'index', 'checkout', 'booking', 'appointment', 'rsvp', 'mailing-list',
+  'setup', 'authorize', '_nuxflow', 'cdn-cgi', 'index', 'checkout', 'booking', 'appointment', 'rsvp', 'mailing-list', 'invitation',
 ])
 
 /** Why `slug` isn't a usable content address by its shape alone, or null. */

@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import { and, desc, eq, gt, sql } from 'drizzle-orm'
 import { accounts, passkeys, sessions, siteDirectory, sites, users } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
+import { cleanInviteEmailDetails } from './invite-email'
 import { emailLogTimestamp, lastEmailOutcome, type EmailDeliveryOutcome } from './email'
 import { findOrCreateLocalAccount, sendLocalSetPasswordEmail, type AccountProvisioningStatus } from './user-provisioning'
 import { consumeSiteAuthCode } from './site-auth'
@@ -164,12 +165,13 @@ export async function provisionAccount(event: H3Event, input: { protocol: number
  * primary site's email settings (the pool's site isn't in this database — see
  * resolveEmailSite in better-auth.ts), so that's where the outcome is logged.
  */
-export async function sendSetPasswordEmailForPool(event: H3Event, input: { protocol: number; poolId: string; siteId: string; email: string; purpose: 'invite' | 'reset' }): Promise<{ emailDelivery: EmailDeliveryOutcome }> {
+export async function sendSetPasswordEmailForPool(event: H3Event, input: { protocol: number; poolId: string; siteId: string; email: string; purpose: 'invite' | 'reset'; invite?: unknown }): Promise<{ emailDelivery: EmailDeliveryOutcome }> {
   assertCompatibleProtocol(input.protocol)
   const db = useDb(event)
   if (!(await poolServesSite(db, input.poolId, input.siteId))) throw new Error('That site isn\'t in the calling pool.')
   const since = emailLogTimestamp()
-  await sendLocalSetPasswordEmail(event, input.email, input.siteId, input.purpose === 'reset' ? 'reset' : 'invite')
+  // `invite` (protocol 3) comes from the pool: cleaned before any of it reaches an email.
+  await sendLocalSetPasswordEmail(event, input.email, input.siteId, input.purpose === 'reset' ? 'reset' : 'invite', cleanInviteEmailDetails(input.invite))
   const [primary] = await db.select({ id: sites.id }).from(sites).where(eq(sites.isPrimary, true)).limit(1)
   const emailDelivery = primary
     ? await lastEmailOutcome(event, primary.id, input.email, since)
