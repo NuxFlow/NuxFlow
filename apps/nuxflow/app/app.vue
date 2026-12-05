@@ -79,7 +79,9 @@ useSeoMeta({
   ogSiteName: computed(() => siteInfo.value?.name || undefined),
   ogImage: computed(() => (isAdminRoute.value ? undefined : seo.value?.ogImage || undefined)),
   twitterSite: computed(() => (seo.value?.twitterHandle ? `@${seo.value.twitterHandle}` : undefined)),
-  robots: computed(() => (isAdminRoute.value || seo.value?.noindex ? 'noindex,nofollow' : undefined)),
+  // Indexable pages may show their pictures large in Google Discover and image results
+  // (robotsWithImagePreview() does the same for pages that set their own robots value).
+  robots: computed(() => (isAdminRoute.value || seo.value?.noindex ? 'noindex,nofollow' : 'max-image-preview:large')),
 })
 </script>
 

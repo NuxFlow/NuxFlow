@@ -105,6 +105,9 @@ export interface PublicPage {
   ogImage?: string | null
   /** The featured image's alt text from the media library (null = none written). */
   ogImageAlt?: string | null
+  /** The featured image's pixel size from the media library (null = not a library image, or unknown). */
+  ogImageWidth?: number | null
+  ogImageHeight?: number | null
   /** CSS object-position from the featured image's focal point (featured-image.ts), null = the middle. */
   ogImagePosition?: string | null
   canonicalUrl?: string | null

@@ -358,14 +358,17 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     nextPost?.ogImage,
     ...(relatedPosts ?? []).map(p => p.ogImage),
   ])
-  const [ogImageAlt, mediaVariants] = await Promise.all([
-    ogImageMeta.alt ? Promise.resolve(ogImageMeta.alt) : ogImage
-      ? db.select({ altText: media.altText }).from(media)
+  // The library row also gives the picture's size, sent as og:image:width/height so a
+  // social network can lay out the card before fetching the image.
+  const [ogImageRow, mediaVariants] = await Promise.all([
+    ogImage
+      ? db.select({ altText: media.altText, width: media.width, height: media.height }).from(media)
           .where(and(eq(media.siteId, siteId), eq(media.url, ogImage))).limit(1)
-          .then(rows => rows[0]?.altText || null)
+          .then(rows => rows[0] ?? null)
       : Promise.resolve(null),
     collectMediaVariants(db, siteId, pageImageUrls),
   ])
+  const ogImageAlt = ogImageMeta.alt || ogImageRow?.altText || null
 
   return {
     id: page.id,
@@ -397,6 +400,8 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     // A translation without its own picture shows its original's.
     ogImage,
     ogImageAlt,
+    ogImageWidth: ogImageRow?.width ?? null,
+    ogImageHeight: ogImageRow?.height ?? null,
     ogImagePosition: featuredImagePosition(ogImageMeta),
     canonicalUrl: page.canonicalUrl,
     metaRobots: page.metaRobots,

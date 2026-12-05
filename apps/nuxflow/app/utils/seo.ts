@@ -48,6 +48,18 @@ export function localePath(locale: string, sourceSlug: string, defaultLocale: st
   return slugPath ? `/${locale}/${slugPath}` : `/${locale}`
 }
 
+/**
+ * A page's robots meta with `max-image-preview:large` added, so Google Discover and image
+ * results may show the page's pictures large (without it they get a small thumbnail).
+ * Noindexed pages are left as they are; null/empty = indexable with the default rules.
+ */
+export function robotsWithImagePreview(robots: string | null | undefined): string {
+  const r = robots?.trim()
+  if (!r) return 'max-image-preview:large'
+  if (/\bnoindex\b/i.test(r) ||/max-image-preview/i.test(r)) return r
+  return `${r}, max-image-preview:large`
+}
+
 /** BCP 47 → Open Graph locale (`en` → `en`, `zh-CN` → `zh_CN`). */
 export function ogLocale(locale: string | null | undefined): string | undefined {
   return locale ? locale.replace('-', '_') : undefined
