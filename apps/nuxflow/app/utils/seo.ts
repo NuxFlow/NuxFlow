@@ -106,9 +106,22 @@ export interface JsonLdPage {
   locale?: string
   publishedAt?: string | null
   updatedAt?: string | null
-  author?: { name: string; image: string | null } | null
+  author?: { id?: string; name: string; image: string | null; website?: string | null } | null
   type?: { slug: string; name: string } | null
-  event?: { startAt: string; endAt?: string | null; allDay?: boolean | null; location?: string | null; url?: string | null; price?: number | null; currency?: string | null; status?: 'scheduled' | 'postponed' | 'cancelled' } | null
+  event?: {
+    startAt: string
+    endAt?: string | null
+    allDay?: boolean | null
+    location?: string | null
+    url?: string | null
+    price?: number | null
+    currency?: string | null
+    status?: 'scheduled' | 'postponed' | 'cancelled'
+    /** Taking bookings (free RSVP or paid places). */
+    rsvp?: boolean
+    /** A repeating event's next dates — one Event each. */
+    upcoming?: { startAt: string; endAt?: string | null }[]
+  } | null
   /** A product's variants (the page API's `product`). */
   product?: {
     currency: string
@@ -185,8 +198,16 @@ export function buildPageJsonLd(page: JsonLdPage, site: JsonLdSite): Json[] {
   const publisher: Json | undefined = site.name
     ? { '@type': 'Organization', name: site.name, url: site.base || undefined, ...(site.logoUrl ? { logo: { '@type': 'ImageObject', url: site.logoUrl } } : {}) }
     : undefined
+  // The author's page on this site (and their own website) tell search engines and AI
+  // answers who wrote the piece, not just a name.
+  const authorWebsite = page.author?.website && /^https?:\/\//i.test(page.author.website) ? page.author.website : undefined
   const author: Json | undefined = page.author
-    ? { '@type': 'Person', name: page.author.name }
+    ? {
+        '@type': 'Person',
+        name: page.author.name,
+        url: page.author.id && site.base ? `${site.base}/author/${encodeURIComponent(page.author.id)}` : undefined,
+        sameAs: authorWebsite ? [authorWebsite] : undefined,
+      }
     : publisher
   const datePublished = toIsoDate(page.publishedAt)
   const dateModified = toIsoDate(page.updatedAt) ?? datePublished
@@ -198,15 +219,24 @@ export function buildPageJsonLd(page: JsonLdPage, site: JsonLdSite): Json[] {
   if (typeSlug === 'event' && page.event?.startAt && !overrideType) {
     const e = page.event
     const online = Boolean(e.url) && !e.location
-    out.push({
+    const free = !(e.price && e.price > 0)
+    // A paid event's price per place (in the event's currency, whole units like 12.5); a
+    // free one taking bookings is a zero-price offer, which Google's event results expect.
+    const offers: Json | undefined = !free
+      ? { '@type': 'Offer', price: e.price!.toFixed(2), priceCurrency: (e.currency || 'USD').toUpperCase(), url: page.url }
+      : e.rsvp
+        ? { '@type': 'Offer', price: '0', priceCurrency: (e.currency || 'USD').toUpperCase(), availability: 'https://schema.org/InStock', url: page.url }
+        : undefined
+    const dates = e.upcoming?.length ? e.upcoming : [{ startAt: e.startAt, endAt: e.endAt }]
+    for (const d of dates) out.push({
       '@context': 'https://schema.org',
       '@type': 'Event',
       name: page.title,
       description: page.description || undefined,
       image: page.image,
       url: page.url,
-      startDate: e.allDay ? e.startAt.slice(0, 10) : toIsoDate(e.startAt) ?? e.startAt,
-      endDate: e.endAt ? (e.allDay ? e.endAt.slice(0, 10) : toIsoDate(e.endAt) ?? e.endAt) : undefined,
+      startDate: e.allDay ? d.startAt.slice(0, 10) : toIsoDate(d.startAt) ?? d.startAt,
+      endDate: d.endAt ? (e.allDay ? d.endAt.slice(0, 10) : toIsoDate(d.endAt) ?? d.endAt) : undefined,
       eventStatus: e.status === 'cancelled' ? 'https://schema.org/EventCancelled'
         : e.status === 'postponed' ? 'https://schema.org/EventPostponed'
           : 'https://schema.org/EventScheduled',
@@ -217,10 +247,8 @@ export function buildPageJsonLd(page: JsonLdPage, site: JsonLdSite): Json[] {
         ? { '@type': 'VirtualLocation', url: e.url }
         : e.location ? { '@type': 'Place', name: e.location, address: e.location } : undefined,
       organizer: publisher,
-      // A paid event's price per place (in the event's currency, whole units like 12.5).
-      offers: e.price && e.price > 0
-        ? { '@type': 'Offer', price: e.price.toFixed(2), priceCurrency: (e.currency || 'USD').toUpperCase(), url: page.url }
-        : undefined,
+      isAccessibleForFree: free || undefined,
+      offers,
     })
   } else if (typeSlug === 'product' && page.product?.variants.length && !overrideType) {
     out.push(productJsonLd(page, page.product, publisher))

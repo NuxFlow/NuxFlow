@@ -32,6 +32,8 @@ export interface PublicEventInfo {
   icsUrl?: string | null
   /** A repeating event's rule, in words. */
   repeats?: string | null
+  /** A repeating event's next dates (the first is startAt/endAt), for Event structured data. */
+  upcoming?: { startAt: string; endAt?: string | null }[]
   price?: number | null
   currency?: string | null
   /** Postponed or cancelled are shown on the page and in Event JSON-LD. */

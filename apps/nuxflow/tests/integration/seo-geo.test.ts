@@ -336,6 +336,20 @@ describe('public page API', () => {
     expect(res).toMatchObject({ ogImageAlt: 'A harbour at dawn', ogImageWidth: 1200, ogImageHeight: 630 })
   })
 
+  it("gives a repeating event's next dates, for one Event each in structured data", async () => {
+    await seedContentItem(getCurrentTestDb(), SITE, eventType, {
+      slug: 'weekly-yoga',
+      title: 'Weekly yoga',
+      eventStartAt: '2026-01-05T09:00:00.000Z',
+      eventEndAt: '2026-01-05T10:00:00.000Z',
+      eventRecurrence: { freq: 'weekly', interval: 1 },
+    })
+    const res = await (pageHandler as Handler)(ev({ params: { slug: 'weekly-yoga' } })) as { event: { startAt: string; upcoming?: { startAt: string }[] } }
+    expect(res.event.upcoming).toHaveLength(6)
+    expect(res.event.upcoming![0]!.startAt).toBe(res.event.startAt)
+    expect(new Date(res.event.upcoming![1]!.startAt).getTime() - new Date(res.event.upcoming![0]!.startAt).getTime()).toBe(7 * 86_400_000)
+  })
+
   it('returns the effective robots directive, including the content-type default', async () => {
     await setSeo(SITE, 'seo.noindex_content_types', ['event'])
     const res = await (pageHandler as Handler)(ev({ params: { slug: 'meetup' } })) as { robots: string | null; type: { slug: string }; event: { startAt: string } }
