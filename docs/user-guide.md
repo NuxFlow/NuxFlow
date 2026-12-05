@@ -463,6 +463,8 @@ The product page shows the pictures, price, a choice for each option and whether
 
 Two blocks show products on other pages: **Products** (a grid, all products or one collection) and **Product** (one product, large, by its slug). Turn on **Show search, sorting and pages** in the Products block for a full shop page: visitors can search by name, sort by newest, price or name, and move through pages (the block's **Number of products** is then how many each page shows). A product with only one variant can go straight into the basket from the Product block.
 
+**Google Shopping:** while the shop is on, `https://your-site/products.xml` lists your posted products in Google Merchant Center's format (the address is shown on Sales → Shop). Add it in Merchant Center as a scheduled fetch and your products can appear in Google's free Shopping listings, with price, sale price, stock, pictures and delivery prices kept up to date from the shop. Downloads are left out, as Google doesn't allow most of them. Products have no barcode (GTIN) or brand field yet, so they're listed as items without one, which suits things you make yourself.
+
 ### Delivery, returns and downloads (Sales → Shop)
 - **Countries you post to:** two-letter codes such as `GB, IE, FR, US`. Leave it empty to sell downloads only. Visitors give their address on Stripe's page.
 - **Delivery options** (up to 10): each has a name, the countries it's offered in (blank means all of them), a price per order, an optional extra **per kg**, and optionally free delivery from a basket total. For example: *Royal Mail* and *Express* for `GB`, and *International* for everywhere else you post to. Every country you post to needs at least one option. Delivery is only charged when something in the basket is posted.

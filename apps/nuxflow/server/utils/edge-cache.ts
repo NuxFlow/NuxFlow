@@ -182,6 +182,7 @@ const GLOBAL_CONTENT_CACHE_PATHS = [
   '/sitemap-video.xml',
   '/feed.xml',
   '/podcast.xml',
+  '/products.xml',
   '/atom.xml',
   '/llms.txt',
   '/llms-full.txt',

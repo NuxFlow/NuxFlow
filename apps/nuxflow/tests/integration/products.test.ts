@@ -34,6 +34,7 @@ const { default: createContent } = await import('../../server/api/v1/content/ind
 const { default: patchContent } = await import('../../server/api/v1/content/[id].patch')
 const { default: getContent } = await import('../../server/api/v1/content/[id].get')
 const { default: publicShop } = await import('../../server/api/public/shop/index.get')
+const { default: productsXml } = await import('../../server/routes/products.xml')
 const { default: publicPage } = await import('../../server/api/public/pages/[...slug].get')
 const { default: me } = await import('../../server/api/v1/users/me.get')
 const { clearHostingPlanCache } = await import('../../server/utils/hosting-plans')
@@ -267,5 +268,42 @@ describe('what visitors see', () => {
     expect(page.product).toBeNull()
     expect(await db().query.products.findMany({ where: eq(products.siteId, SITE) })).not.toHaveLength(0)
     await turnOn()
+  })
+})
+
+describe('the Merchant Center feed (/products.xml)', () => {
+  const feed = (siteId = SITE) => (productsXml as Handler)(ev({ siteId })) as Promise<string>
+
+  it('lists each posted variant on sale, with price, sale price, stock and grouping', async () => {
+    const small = variant({ sku: 'FEED-S', options: ['S'], priceMinor: 1500, compareAtMinor: 2000, weightGrams: 300 })
+    const large = variant({ options: ['L'], priceMinor: 1800, stock: 0 })
+    const download = variant({ options: ['PDF'], kind: 'digital', priceMinor: 500 })
+    const hidden = variant({ options: ['XL'], isActive: false })
+    const { id, slug } = await newProduct({ optionNames: ['Size'], images: [{ url: '/_nuxflow/media/x/extra.jpg' }], variants: [small, large, download, hidden] }, { ogImage: 'https://cdn.test/main.jpg' })
+    const { slug: draftSlug } = await newProduct(undefined, { status: 'draft' })
+
+    const xml = await feed()
+    expect(xml).toContain('xmlns:g="http://base.google.com/ns/1.0"')
+    expect(xml).toContain('<g:id>FEED-S</g:id>')
+    expect(xml).toContain(`<g:id>${large.id}</g:id>`)
+    expect(xml).not.toContain(download.id)
+    expect(xml).not.toContain(hidden.id)
+    expect(xml.match(new RegExp(`<g:item_group_id>${id}</g:item_group_id>`, 'g'))).toHaveLength(2)
+    expect(xml).toContain('<g:title><![CDATA[Linen tote – S]]></g:title>')
+    expect(xml).toContain(`<g:link>https://${SITE}.localhost/${slug}</g:link>`)
+    expect(xml).toContain('<g:image_link>https://cdn.test/main.jpg</g:image_link>')
+    expect(xml).toContain(`<g:additional_image_link>https://${SITE}.localhost/_nuxflow/media/x/extra.jpg</g:additional_image_link>`)
+    expect(xml).toContain('<g:price>20.00 GBP</g:price>')
+    expect(xml).toContain('<g:sale_price>15.00 GBP</g:sale_price>')
+    expect(xml).toContain('<g:price>18.00 GBP</g:price>')
+    expect(xml).toContain('<g:availability>out_of_stock</g:availability>')
+    expect(xml).toContain('<g:shipping_weight>300 g</g:shipping_weight>')
+    expect(xml).toContain('<g:identifier_exists>no</g:identifier_exists>')
+    expect(xml).not.toContain(draftSlug)
+  })
+
+  it('is a 404 while the shop is off', async () => {
+    await seedSite(db(), { id: 'site-shop-off', domain: 'site-shop-off.localhost' })
+    await expect(feed('site-shop-off')).rejects.toMatchObject({ statusCode: 404 })
   })
 })
