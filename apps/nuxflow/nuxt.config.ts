@@ -103,6 +103,7 @@ export default defineNuxtConfig({
       '0 * * * *': ['event-bookings', 'appointment-reminders', 'reconcile-stuck-videos'],
       '15 * * * *': ['availability-sync', 'appointment-busy-sync', 'custom-domain-check'],
       '30 * * * *': ['video-usage', 'plan-usage-alerts', 'pool-directory-sync'],
+      '45 * * * *': ['outbound-link-check'],
       // Staggered nightly groups (2:00 / 3:00 / 3:30 / 4:00 UTC) so heavy tasks never share a 1,000-query or 128 MB RAM budget.
       '0 2 * * *': ['usage-snapshot'],
       '0 3 * * *': ['prune-old-data', 'demo-nightly-reset'],

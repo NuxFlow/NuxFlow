@@ -30,6 +30,7 @@ const COUNT_LABELS: Record<string, string> = {
   missing_image: 'No share image',
   inline_image: 'Inline (database) image',
   broken_internal_link: 'Broken internal link',
+  broken_outbound_link: 'Broken link to another site',
   missing_alt_text: 'Missing alt text',
   multiple_h1: 'Multiple H1s',
   missing_h1: 'Missing H1',

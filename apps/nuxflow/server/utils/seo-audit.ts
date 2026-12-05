@@ -18,6 +18,8 @@ export interface AuditItemInput {
   focusKeyword?: string | null
   /** Normalized internal `/...` paths linked from this page's body. */
   internalLinks?: string[]
+  /** Links to other websites from this page's body (normalizeExternalLink()). */
+  externalLinks?: string[]
   /** Image URLs referenced in the page's body. */
   imageUrls?: string[]
   /** Number of images in the page's body missing alt text. */
@@ -34,6 +36,7 @@ export interface AuditItemInput {
 
 export interface ContentAuditSignals {
   internalLinks: string[]
+  externalLinks: string[]
   imageUrls: string[]
   missingAltImages: number
   h1Count: number
@@ -53,6 +56,23 @@ const BUILTIN_PUBLIC_PREFIXES = [
   '/forgot-password', '/reset-password', '/appointment', '/booking', '/rsvp',
   '/mailing-list', '/feed', '/rss', '/atom', '/sitemap', '/robots', '/llms',
 ]
+
+/** An http(s) link to another website, without its #fragment, or null for anything else. */
+export function normalizeExternalLink(raw: string): string | null {
+  const trimmed = raw.trim()
+  if (!/^https?:\/\//i.test(trimmed) || trimmed.length > 2048) return null
+  try {
+    const url = new URL(trimmed)
+    if (!url.hostname.includes('.')) return null
+    url.hash = ''
+    return url.toString()
+  } catch {
+    return null
+  }
+}
+
+/** Block props (and nested item fields) holding a link, by key: url, href, link, buttonUrl… */
+const LINK_KEY_RE = /(?:url|href|link)$/i
 
 /** Normalizes a site-internal href to a lowercase pathname without query/hash/trailing slash, or null if not an internal page link. */
 export function normalizeInternalLinkPath(raw: string): string | null {
@@ -74,10 +94,15 @@ export function isBuiltinPublicPath(path: string): boolean {
 
 interface SignalAcc {
   links: Set<string>
+  external: Set<string>
   images: Set<string>
   missingAlt: number
   h1Count: number
   textChunks: string[]
+}
+
+function decodeAmp(href: string): string {
+  return href.replace(/&amp;/g, '&')
 }
 
 function stripHtmlToText(html: string): string {
@@ -94,6 +119,8 @@ function scanHtmlSignals(html: string, acc: SignalAcc): void {
     for (const m of html.matchAll(/href=["']([^"']+)["']/gi)) {
       const p = normalizeInternalLinkPath(m[1] ?? '')
       if (p) acc.links.add(p)
+      const ext = normalizeExternalLink(decodeAmp(m[1] ?? ''))
+      if (ext) acc.external.add(ext)
     }
   }
   if (/<img\b/i.test(html)) {
@@ -138,6 +165,8 @@ function collectFromTipTap(node: unknown, acc: SignalAcc): void {
       if (m?.type === 'link' && typeof m.attrs?.href === 'string') {
         const p = normalizeInternalLinkPath(m.attrs.href)
         if (p) acc.links.add(p)
+        const ext = normalizeExternalLink(m.attrs.href)
+        if (ext) acc.external.add(ext)
       }
     }
   }
@@ -200,6 +229,8 @@ function collectFromBlock(block: { type?: string; props?: Record<string, unknown
       if (v.startsWith('/')) {
         const path = normalizeInternalLinkPath(v)
         if (path) acc.links.add(path)
+      } else if (LINK_KEY_RE.test(k) && normalizeExternalLink(v)) {
+        acc.external.add(normalizeExternalLink(v)!)
       } else if (v.includes('<')) {
         scanHtmlSignals(v, acc)
       } else if (TEXT_PROP_KEYS.has(k) && v.trim()) {
@@ -244,6 +275,10 @@ function collectLinksFromNested(value: unknown, acc: SignalAcc): void {
   if (!value || typeof value !== 'object') return
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
     if (IMAGE_PROP_KEYS.has(k)) continue
+    if (typeof v === 'string' && LINK_KEY_RE.test(k)) {
+      const ext = normalizeExternalLink(v)
+      if (ext) acc.external.add(ext)
+    }
     if (typeof v === 'string' && TEXT_PROP_KEYS.has(k) && v.trim() && !v.includes('<') && !v.startsWith('/')) {
       acc.textChunks.push(v.trim())
     }
@@ -255,6 +290,7 @@ function collectLinksFromNested(value: unknown, acc: SignalAcc): void {
 export function analyzeContentForAudit(content: unknown): ContentAuditSignals {
   const acc: SignalAcc = {
     links: new Set(),
+    external: new Set(),
     images: new Set(),
     missingAlt: 0,
     h1Count: 0,
@@ -282,6 +318,7 @@ export function analyzeContentForAudit(content: unknown): ContentAuditSignals {
   const wordCount = bodyText ? bodyText.split(/\s+/).length : 0
   return {
     internalLinks: [...acc.links],
+    externalLinks: [...acc.external],
     imageUrls: [...acc.images],
     missingAltImages: acc.missingAlt,
     h1Count: acc.h1Count,
@@ -329,6 +366,8 @@ export function buildSeoAudit(
     largeImageSizes?: Map<string, number>
     /** The site's stored address (sites.domain), for the preview-address check. */
     siteDomain?: string
+    /** Outbound links' background check results (outbound-links.ts), by URL. */
+    outboundLinks?: Map<string, { broken: string | null; checked: boolean }>
   },
 ): SeoAuditResponse {
   // Duplicates only matter among pages a search engine will actually index.
@@ -388,6 +427,21 @@ export function buildSeoAudit(
           code: 'broken_internal_link',
           severity: 'warning',
           message: `Broken internal link${broken.length === 1 ? '' : 's'}: ${shown}${extra}`,
+        })
+      }
+    }
+
+    if (opts.outboundLinks && i.externalLinks?.length) {
+      const broken = i.externalLinks.flatMap((u) => {
+        const reason = opts.outboundLinks!.get(u)?.broken
+        return reason ? [`${u} (${reason})`] : []
+      })
+      if (broken.length) {
+        const extra = broken.length > 3 ? ` (+${broken.length - 3} more)` : ''
+        issues.push({
+          code: 'broken_outbound_link',
+          severity: 'warning',
+          message: `Link${broken.length === 1 ? '' : 's'} to another site not working: ${broken.slice(0, 3).join(', ')}${extra}`,
         })
       }
     }
@@ -521,6 +575,16 @@ export function buildSeoAudit(
     else {
       site.push({ id: 'menu_links', severity: 'ok', message: 'All navigation menu links point to live pages.' })
     }
+  }
+
+  if (opts.outboundLinks?.size) {
+    const waiting = [...opts.outboundLinks.values()].filter(s => !s.checked).length
+    const broken = [...opts.outboundLinks.values()].filter(s => s.broken).length
+    site.push({
+      id: 'outbound_links',
+      severity: broken ? 'warning' : 'ok',
+      message: `${opts.outboundLinks.size} link${opts.outboundLinks.size === 1 ? '' : 's'} to other websites, checked in the background about once a week${broken ? `; ${broken} not working (see the pages below)` : ''}.${waiting ? ` ${waiting} haven't been checked yet: look again in a few hours.` : ''}`,
+    })
   }
 
   if (opts.truncated) {
