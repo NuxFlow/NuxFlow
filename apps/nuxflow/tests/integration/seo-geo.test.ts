@@ -429,6 +429,21 @@ describe('Markdown alternates (06.markdown)', () => {
     expect(headers(browser).Vary).toEqual(['Accept'])
   })
 
+  it('noindexes the copy of a page whose content type is hidden by default', async () => {
+    await setSeo(SITE, 'seo.noindex_content_types', ['event'])
+    const e = ev({ path: '/meetup.md' })
+    expect(await (markdownMiddleware as Handler)(e)).toContain('# Meetup')
+    expect(headers(e)['X-Robots-Tag']).toBe('noindex')
+    await clearSeo(SITE, 'seo.noindex_content_types')
+  })
+
+  it("points its canonical Link at the page's canonical override", async () => {
+    await seedContentItem(getCurrentTestDb(), SITE, pageType, { slug: 'reposted', title: 'Reposted', canonicalUrl: 'https://elsewhere.example/original' })
+    const e = ev({ path: '/reposted.md' })
+    expect(await (markdownMiddleware as Handler)(e)).toContain('# Reposted')
+    expect(headers(e).Link).toBe('<https://elsewhere.example/original>; rel="canonical"')
+  })
+
   it('never exposes members-only content, and is off when disabled', async () => {
     const members = ev({ path: '/members.md' })
     expect(await (markdownMiddleware as Handler)(members)).toBe('Not found\n')

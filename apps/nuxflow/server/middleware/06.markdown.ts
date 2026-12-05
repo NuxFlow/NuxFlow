@@ -1,11 +1,11 @@
 import { appendResponseHeader, defineEventHandler, getHeader, getRequestURL, setHeader, setResponseStatus } from 'h3'
-import { users } from '@nuxflow/db/schema'
-import { eq } from 'drizzle-orm'
+import { contentTypes, users } from '@nuxflow/db/schema'
+import { and, eq } from 'drizzle-orm'
 import { useDb, useReplicaDb } from '../utils/db'
 import { markdownCachePath, withEdgeCacheKey } from '../utils/edge-cache'
 import { pageToMarkdown } from '../utils/markdown'
 import { findPublishedPage, itemPublicPath, parseLocalePath } from '../utils/public-page'
-import { contentSignal, getSeoSettings, isNoindexPath, robotsSaysNoindex, siteBaseUrl, toIsoDateTime } from '../utils/seo'
+import { contentSignal, effectiveItemRobots, getSeoSettings, isNoindexPath, robotsSaysNoindex, siteBaseUrl, toIsoDateTime } from '../utils/seo'
 
 // Markdown alternates of public pages, for AI agents and LLM tooling — roughly 80% fewer
 // tokens than the rendered HTML, with none of the layout chrome:
@@ -70,7 +70,7 @@ export default defineEventHandler(async (event) => {
     return 'Not found\n'
   }
 
-  const cached = await withEdgeCacheKey<{ markdown: string; htmlUrl: string; noindex: boolean } | null>(
+  const cached = await withEdgeCacheKey<{ markdown: string; htmlUrl: string; canonicalUrl: string; noindex: boolean } | null>(
     event,
     `${url.origin}${markdownCachePath(pagePath)}`,
     3600,
@@ -85,9 +85,14 @@ export default defineEventHandler(async (event) => {
       const base = siteBaseUrl(seo, site, url.origin)
       const htmlPath = await itemPublicPath(primaryDb, siteId, page)
       const htmlUrl = `${base}${htmlPath}`
-      const author = page.authorId
-        ? await primaryDb.query.users.findFirst({ where: eq(users.id, page.authorId), columns: { name: true } })
-        : null
+      const [author, type] = await Promise.all([
+        page.authorId
+          ? primaryDb.query.users.findFirst({ where: eq(users.id, page.authorId), columns: { name: true } })
+          : null,
+        page.typeId
+          ? primaryDb.query.contentTypes.findFirst({ where: and(eq(contentTypes.id, page.typeId), eq(contentTypes.siteId, siteId)), columns: { slug: true } })
+          : null,
+      ])
       const markdown = pageToMarkdown({
         title: page.seoTitle || page.title,
         url: htmlUrl,
@@ -100,7 +105,11 @@ export default defineEventHandler(async (event) => {
       return {
         markdown,
         htmlUrl,
-        noindex: seo.noindex || robotsSaysNoindex(page.metaRobots),
+        // The page's own canonical override wins, as on the HTML page.
+        canonicalUrl: page.canonicalUrl || htmlUrl,
+        // Same rule as the HTML page: the item's own robots value, else its content type's
+        // default (Admin → SEO → Indexing), else the site-wide switch.
+        noindex: robotsSaysNoindex(effectiveItemRobots({ metaRobots: page.metaRobots, typeSlug: type?.slug }, seo)),
       }
     },
   )
@@ -113,7 +122,7 @@ export default defineEventHandler(async (event) => {
   setHeader(event, 'Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400')
   setHeader(event, 'Content-Signal', contentSignal(seo))
   // The HTML page is the canonical document; this is an alternate representation.
-  setHeader(event, 'Link', `<${cached.htmlUrl}>; rel="canonical"`)
+  setHeader(event, 'Link', `<${cached.canonicalUrl ?? cached.htmlUrl}>; rel="canonical"`)
   // Same token estimate header Cloudflare's Markdown for Agents sends (≈4 chars/token).
   setHeader(event, 'X-Markdown-Tokens', String(Math.ceil(cached.markdown.length / 4)))
   if (cached.noindex) setHeader(event, 'X-Robots-Tag', 'noindex')
