@@ -352,6 +352,8 @@ const readabilityColor = computed(() => {
         </UInput>
       </UFormField>
 
+      <EditorLinkIdeas v-if="contentId && !isLocked" :content-id="contentId" :topic="local.focusKeyword" />
+
       <div v-if="bodyHtml" class="pt-2 border-t border-gray-100 dark:border-gray-800">
         <div class="flex items-center justify-between mb-2">
           <p class="text-xs font-semibold text-gray-500 uppercase tracking-wide">Readability</p>
