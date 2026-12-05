@@ -304,6 +304,18 @@ const POST_MIN_WORDS = 300
 const PAGE_MIN_WORDS = 100
 export const LARGE_IMAGE_BYTES = 1_000_000
 
+function isPreviewAddress(host: string): boolean {
+  return host.endsWith('.workers.dev') || host === 'localhost' || host.endsWith('.localhost') || /^(?:127\.|\[?::1)/.test(host)
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
 /** Pure scoring logic for GET /api/v1/seo/audit — separated so it's unit-testable. */
 export function buildSeoAudit(
   items: AuditItemInput[],
@@ -315,6 +327,8 @@ export function buildSeoAudit(
     menuLinkedPaths?: Set<string>
     /** Map of image URL -> byte size for images exceeding LARGE_IMAGE_BYTES. */
     largeImageSizes?: Map<string, number>
+    /** The site's stored address (sites.domain), for the preview-address check. */
+    siteDomain?: string
   },
 ): SeoAuditResponse {
   // Duplicates only matter among pages a search engine will actually index.
@@ -475,6 +489,12 @@ export function buildSeoAudit(
 
   const site: SiteCheck[] = []
   if (seo.noindex) site.push({ id: 'noindex', severity: 'error', message: 'The whole site is hidden from search engines (Global defaults → Search engine indexing).' })
+  // A site still on its workers.dev (or local) address is listed under that address, and
+  // moving later means every result has to move with it.
+  const domain = (opts.siteDomain ?? '').toLowerCase()
+  if (domain && isPreviewAddress(domain) && !(seo.canonicalUrl && !isPreviewAddress(hostOf(seo.canonicalUrl)))) {
+    site.push({ id: 'domain', severity: 'warning', message: `Your site's address is ${domain}, a preview address. Search engines will list your pages there. Add your own domain in Cloudflare and sign in to the admin on it, so it becomes the site's address before you're listed.` })
+  }
   site.push(seo.description
     ? { id: 'description', severity: 'ok', message: 'Default meta description is set.' }
     : { id: 'description', severity: 'warning', message: 'No default meta description — the homepage and archive pages have no description.' })

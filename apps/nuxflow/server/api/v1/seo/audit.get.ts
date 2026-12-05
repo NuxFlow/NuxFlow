@@ -130,6 +130,7 @@ export default defineEventHandler(async (event) => {
 
   return buildSeoAudit(items, seo, {
     truncated: !checkLinks,
+    siteDomain: event.context.siteDomain ?? '',
     largeImageSizes,
     ...(checkLinks ? { validPaths, brokenMenuLinks, menuLinkedPaths } : {}),
   })
