@@ -212,7 +212,7 @@ const columns = [
               Resend invite
             </UButton>
 
-            <template v-if="isSuperAdmin && row.original.id !== currentUser?.id">
+            <template v-if="isSuperAdmin && row.original.id !== currentUser?.id && !row.original.pending">
               <UButton
                 v-if="row.original.twoFactorEnabled"
                 icon="i-lucide-shield-off"

@@ -11,7 +11,8 @@ import { clearCachedRole } from '../../../utils/role-cache'
 import { alertRoleChanged } from '../../../utils/security-alerts'
 import { assertWithinPlan, limitForRole } from '../../../utils/hosting-plans'
 import { isUnclaimedAccount, sendSetPasswordEmail } from '../../../utils/user-provisioning'
-import { pendingInvitationInsert } from '../../../utils/invitations'
+import { clearPendingInvitation, pendingInvitationInsert } from '../../../utils/invitations'
+import { lastAdminGuard } from '../../../utils/site-admins'
 
 const bodySchema = z.object({
   role: z.enum(ASSIGNABLE_ROLES).optional(),
@@ -84,10 +85,15 @@ export default defineEventHandler(async (event) => {
       }
     }
 
-    const roleUpdate = db
+    // The count above gives the friendly message; this condition in the write itself stops
+    // two admins demoting each other at the same moment and leaving no admin at all.
+    const demotesAdmin = existing.role === 'admin' && body.role !== 'admin'
+    const [updated] = await db
       .update(userSiteRoles)
       .set({ role: body.role })
-      .where(and(eq(userSiteRoles.userId, targetId), eq(userSiteRoles.siteId, siteId)))
+      .where(and(eq(userSiteRoles.userId, targetId), eq(userSiteRoles.siteId, siteId), demotesAdmin ? lastAdminGuard(siteId) : undefined))
+      .returning({ id: userSiteRoles.id })
+    if (!updated) conflict('This site must keep at least one admin')
 
     const allowedScopes = new Set(allowedApiKeyScopesForRole(body.role as Role))
     const keyWrites = []
@@ -117,7 +123,8 @@ export default defineEventHandler(async (event) => {
       before: { role: existing.role },
       after: { role: body.role },
     })
-    await batchWithAudit(db, [roleUpdate, ...keyWrites], auditInsert)
+    // The admin's choice here replaces any invitation still waiting for this person.
+    await batchWithAudit(db, [clearPendingInvitation(db, targetId, siteId), ...keyWrites], auditInsert)
     clearCachedRole(targetId, siteId)
     if (existing.role !== body.role) alertRoleChanged(event, targetId, existing.role, body.role)
   }

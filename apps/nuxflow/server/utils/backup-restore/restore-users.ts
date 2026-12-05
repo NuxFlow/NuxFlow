@@ -1,5 +1,5 @@
 // ── Users & roles restore ─────────────────────────────────────────────────────
-import { pendingInvitationInsert } from '../invitations'
+import { clearPendingInvitation, pendingInvitationInsert } from '../invitations'
 // Matched by email (the natural key — accounts are global, not per-site; see
 // user-provisioning.ts). Restoring onto a brand-new deployment means none of the
 // original site's users exist there yet, so this provisions a fresh account (same
@@ -92,8 +92,11 @@ export async function restoreUsers(
       const isSelfDemotion = Boolean(opts.authorId && targetUserId === opts.authorId && existingRole.role !== backupUser.role)
       const wouldDropLastAdmin = existingRole.role === 'admin' && backupUser.role !== 'admin' && adminCount <= 1
       if (opts.conflictMode === 'overwrite' && existingRole.role !== 'super_admin' && !isSelfDemotion && !wouldDropLastAdmin) {
-        await db.update(userSiteRoles).set({ role: backupUser.role })
-          .where(and(eq(userSiteRoles.userId, targetUserId), eq(userSiteRoles.siteId, siteId)))
+        await db.batch([
+          db.update(userSiteRoles).set({ role: backupUser.role })
+            .where(and(eq(userSiteRoles.userId, targetUserId), eq(userSiteRoles.siteId, siteId))),
+          clearPendingInvitation(db, targetUserId, siteId),
+        ])
         clearCachedRole(targetUserId, siteId)
         if (existingRole.role === 'admin' && backupUser.role !== 'admin') adminCount--
         else if (existingRole.role !== 'admin' && backupUser.role === 'admin') adminCount++
@@ -103,7 +106,11 @@ export async function restoreUsers(
         result.users.skipped++
       }
     } else {
-      await db.insert(userSiteRoles).values({ id: ulid(), userId: targetUserId, siteId, role: backupUser.role })
+      await db.batch([
+        db.insert(userSiteRoles).values({ id: ulid(), userId: targetUserId, siteId, role: backupUser.role }),
+        // Accepting a leftover invitation later would otherwise overwrite this role.
+        clearPendingInvitation(db, targetUserId, siteId),
+      ])
       clearCachedRole(targetUserId, siteId)
       if (backupUser.role === 'admin') adminCount++
       result.users.created++

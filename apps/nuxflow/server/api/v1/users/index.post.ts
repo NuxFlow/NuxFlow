@@ -1,7 +1,7 @@
 import { defineEventHandler } from 'h3'
 import { requireSiteId } from '../../../utils/site-context'
 import { z } from 'zod'
-import { pendingInvitationInsert } from '../../../utils/invitations'
+import { clearPendingInvitation, pendingInvitationInsert } from '../../../utils/invitations'
 import { useDb } from '../../../utils/db'
 import { userSiteRoles } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
@@ -78,7 +78,9 @@ export default defineEventHandler(async (event) => {
     siteId,
     role: body.role,
   }).onConflictDoNothing()
-  await batchWithAudit(db, [roleInsert], auditInsert)
+  // A leftover invitation (e.g. from before they verified their address) goes: accepting
+  // it later would otherwise overwrite the role given here.
+  await batchWithAudit(db, [roleInsert, clearPendingInvitation(db, newUserId, siteId)], auditInsert)
   clearCachedRole(newUserId, siteId)
 
   // The role is granted either way; the response also says whether the email went out, so
