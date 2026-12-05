@@ -1,7 +1,7 @@
 import { afterContentWrite, type ContentRow } from './content-after-write'
 import { z } from 'zod'
 import { and, asc, eq, desc, inArray, ne, sql } from 'drizzle-orm'
-import { deleteContentPermanently, moveToTrash, TRASH_DAYS } from './content-trash'
+import { deleteContentPermanently, moveToTrash, TRASH_DAYS, trashRedirectTarget } from './content-trash'
 import { ulid } from 'ulid'
 import { checkPlanLimit, planLimitMessage } from './hosting-plans'
 import { contentItems, contentRevisions, contentTypes, taxonomies, taxonomyTerms, users } from '@nuxflow/db/schema'
@@ -142,7 +142,9 @@ const deleteTermArgsSchema = z.object({
 const deleteContentArgsSchema = z.object({
   id: z.string().min(1),
   permanent: z.boolean().optional(),
-})
+  redirectTo: trashRedirectTarget.optional(),
+  gone: z.boolean().optional(),
+}).refine(a => !(a.redirectTo && a.gone), 'Choose redirectTo or gone, not both')
 
 const searchContentArgsSchema = z.object({
   query: z.string().min(1).max(500),
@@ -335,6 +337,8 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
       properties: {
         id: { type: 'string', description: 'The unique 26-character ULID of the content item to delete' },
         permanent: { type: 'boolean', description: 'Delete for good instead of moving to the Trash (default false)' },
+        redirectTo: { type: 'string', description: 'For a published page moved to the Trash: send its address (and the addresses of its translations) to this page with a 301 — a site path like /offers or an http(s) URL. Leave out for a plain 404.' },
+        gone: { type: 'boolean', description: 'For a published page moved to the Trash: answer 410 Gone at its address, telling search engines it was removed on purpose.' },
       },
       required: ['id'],
     },
@@ -831,7 +835,7 @@ async function deleteContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (!parsed.success) {
     return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
   }
-  const { id, permanent } = parsed.data
+  const { id, permanent, redirectTo, gone } = parsed.data
 
   // Enforce editor role minimum to perform deletions
   if (!apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
@@ -854,9 +858,11 @@ async function deleteContent(args: unknown, ctx: McpToolContext): Promise<McpToo
       await deleteContentPermanently(ctx.event, ctx.db, ctx.siteId, id, ctx.apiKeyUserId)
       return textResult(`Success: Content item ${id} has been permanently deleted.`)
     }
-    const { ids } = await moveToTrash(ctx.event, ctx.db, ctx.siteId, id, ctx.apiKeyUserId)
+    const addressRule = gone ? { statusCode: 410 as const } : redirectTo ? { to: redirectTo, statusCode: 301 as const } : undefined
+    const { ids, redirected } = await moveToTrash(ctx.event, ctx.db, ctx.siteId, id, ctx.apiKeyUserId, { addressRule })
     const extra = ids.length > 1 ? ` with ${ids.length - 1} translation${ids.length === 2 ? '' : 's'}` : ''
-    return textResult(`Success: Content item ${id} moved to the Trash${extra}. It is deleted for good after ${TRASH_DAYS} days unless restored in Admin → Content → Trash.`)
+    const rule = redirected.length ? ` ${redirected.join(', ')} now ${gone ? 'answer 410 Gone' : `redirect to ${redirectTo}`}.` : ''
+    return textResult(`Success: Content item ${id} moved to the Trash${extra}.${rule} It is deleted for good after ${TRASH_DAYS} days unless restored in Admin → Content → Trash.`)
   }
   catch (err) {
     return textResult(`Error: ${(err as { message?: string }).message ?? 'Could not delete it.'}`)

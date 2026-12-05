@@ -17,8 +17,9 @@ test.afterEach(async ({ request }) => {
 
 test('deleting moves a page to the Trash, where it can be restored or deleted for good', async ({ page }) => {
   const title = `Trash me ${Date.now()}`
+  const slug = `trash-${Date.now()}`
   const res = await page.request.post('/api/v1/content', {
-    data: { title, slug: `trash-${Date.now()}`, typeSlug: 'page', status: 'published', content: { type: 'doc', content: [] } },
+    data: { title, slug, typeSlug: 'page', status: 'published', content: { type: 'doc', content: [] } },
   })
   expect(res.ok()).toBeTruthy()
   contentId = (await res.json()).id as string
@@ -26,7 +27,16 @@ test('deleting moves a page to the Trash, where it can be restored or deleted fo
 
   await gotoHydrated(page, '/admin/content?type=page')
   await page.getByRole('button', { name: `Move ${title} to the Trash` }).click()
+  // It's live, so it asks what its address should do: send it to the homepage.
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByTestId('trash-address-choice')).toBeVisible()
+  await dialog.getByLabel('Send visitors to another page').check()
+  await dialog.getByTestId('trash-redirect-input').fill('/')
+  await dialog.getByRole('button', { name: 'Move to Trash' }).click()
   await expect.poll(status, { timeout: 15_000 }).toBe('trashed')
+  const old = await page.request.get(`/${slug}`, { maxRedirects: 0 })
+  expect(old.status()).toBe(301)
+  expect(old.headers().location).toMatch(/\/$/)
   await expect(page.getByRole('button', { name: `Move ${title} to the Trash` })).toHaveCount(0)
 
   // The editor shows it's in the Trash and can't be changed.
@@ -40,6 +50,8 @@ test('deleting moves a page to the Trash, where it can be restored or deleted fo
   await expect(page.getByTestId('trash-note')).toBeVisible()
   await page.getByRole('button', { name: `Restore ${title}` }).click()
   await expect.poll(status, { timeout: 15_000 }).toBe('draft')
+  // Restoring took the redirect away again: the address is the page's own.
+  expect((await page.request.get(`/${slug}`, { maxRedirects: 0 })).status()).not.toBe(301)
 
   // Back in the Trash, then deleted for good after a confirm.
   expect((await page.request.delete(`/api/v1/content/${contentId}`)).ok()).toBeTruthy()

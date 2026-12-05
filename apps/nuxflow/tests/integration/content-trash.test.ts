@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { eq } from 'drizzle-orm'
-import { contentDrafts, contentItems } from '@nuxflow/db/schema'
+import { contentDrafts, contentItems, redirects } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole, seedContentType, seedContentItem } from '../helpers/seed'
@@ -161,6 +161,49 @@ describe('an item in the Trash', () => {
     const b = await page('trash-permanent')
     expect(await (deleteHandler as Handler)(ev(editorId, { params: { id: b }, query: { permanent: '1' } }))).toMatchObject({ deleted: true })
     expect(await row(b)).toBeUndefined()
+  })
+})
+
+describe("what a live page's address does once it's in the Trash", () => {
+  const rules = async () => (await getCurrentTestDb().query.redirects.findMany({ where: eq(redirects.siteId, SITE) }))
+    .map(r => ({ from: r.from, to: r.to, statusCode: r.statusCode }))
+  const trashWith = (id: string, query: Record<string, string>) => (deleteHandler as Handler)(ev(editorId, { params: { id }, query })) as Promise<{ redirected: string[] }>
+
+  it("sends the address and its translations' addresses to another page with a 301", async () => {
+    const id = await page('old-offer')
+    await page('old-offer-es', { locale: 'es', sourceItemId: id })
+    const res = await trashWith(id, { redirect: '/offers' })
+    expect(res.redirected.sort()).toEqual(['/es/old-offer', '/old-offer'])
+    expect(await rules()).toEqual(expect.arrayContaining([
+      { from: '/old-offer', to: '/offers', statusCode: 301 },
+      { from: '/es/old-offer', to: '/offers', statusCode: 301 },
+    ]))
+  })
+
+  it('answers 410 Gone when asked, and does nothing for a page that was never live', async () => {
+    const live = await page('gone-for-good')
+    expect((await trashWith(live, { gone: '1' })).redirected).toEqual(['/gone-for-good'])
+    expect(await rules()).toContainEqual({ from: '/gone-for-good', to: '', statusCode: 410 })
+
+    const draft = await page('never-live', { status: 'draft' })
+    expect((await trashWith(draft, { redirect: '/offers' })).redirected).toEqual([])
+    expect((await rules()).some(r => r.from === '/never-live')).toBe(false)
+  })
+
+  it('refuses a redirect that leaves the site oddly, or both choices at once', async () => {
+    const id = await page('bad-target')
+    await expect(trashWith(id, { redirect: '//evil.test/x' })).rejects.toMatchObject({ statusCode: 422 })
+    await expect(trashWith(id, { redirect: 'javascript:alert(1)' })).rejects.toMatchObject({ statusCode: 422 })
+    await expect(trashWith(id, { redirect: '/x', gone: '1' })).rejects.toMatchObject({ statusCode: 422 })
+    expect((await row(id))!.status).toBe('published')
+  })
+
+  it('takes the rule away again when the page is restored, so its address is its own', async () => {
+    const id = await page('comes-back')
+    await trashWith(id, { redirect: '/elsewhere' })
+    expect((await rules()).some(r => r.from === '/comes-back')).toBe(true)
+    await restore(id)
+    expect((await rules()).some(r => r.from === '/comes-back')).toBe(false)
   })
 })
 

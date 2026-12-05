@@ -354,10 +354,46 @@ async function duplicate(row: ContentListItem) {
   }, { key: `dup:${row.id}`, successTitle: 'Copy made — it\'s a draft', errorTitle: "Couldn't duplicate it" })
 }
 // Deleting moves an item to the Trash (content-trash.ts): nothing to type, it can be restored.
+// A live page first asks what its address should do (SEO audit C2): people and search
+// engines may have it bookmarked or linked.
+const trashTarget = ref<ContentListItem | null>(null)
+const trashChoice = ref<'404' | 'redirect' | '410'>('404')
+const trashRedirect = ref('')
+const trashChoices = [
+  { value: 'redirect', label: 'Send visitors to another page', description: 'A permanent (301) redirect. Best when something else replaces it: search engines pass its ranking on.' },
+  { value: '410', label: "Tell search engines it's gone for good", description: '410 Gone: it drops out of search results faster than a plain "not found".' },
+  { value: '404', label: 'Nothing for now', description: 'Its address shows "Page not found". You can add a redirect later under SEO → Redirects.' },
+]
+const trashRedirectProblem = computed(() => {
+  if (trashChoice.value !== 'redirect') return null
+  const v = trashRedirect.value.trim()
+  if (!v) return 'Enter the address to send visitors to.'
+  if ((v.startsWith('/') && !v.startsWith('//')) || /^https?:\/\/[^/]/i.test(v)) return null
+  return 'Start with / for a page on this site, or https:// for another site.'
+})
+
 async function moveToTrash(row: ContentListItem) {
+  if (row.status === 'published') {
+    trashTarget.value = row
+    trashChoice.value = '404'
+    trashRedirect.value = ''
+    return
+  }
+  await trashItem(row)
+}
+
+async function confirmTrash() {
+  const row = trashTarget.value
+  if (!row || trashRedirectProblem.value) return
+  const query: Record<string, string> = trashChoice.value === 'redirect' ? { redirect: trashRedirect.value.trim() } : trashChoice.value === '410' ? { gone: '1' } : {}
+  await trashItem(row, query)
+  trashTarget.value = null
+}
+
+async function trashItem(row: ContentListItem, query: Record<string, string> = {}) {
   const contentUrl: string = `/api/v1/content/${row.id}`
   await run(async () => {
-    await $fetch<Record<string, unknown>>(contentUrl, { method: 'DELETE' })
+    await $fetch<Record<string, unknown>>(contentUrl, { method: 'DELETE', query })
     await refresh()
   }, {
     key: `trash:${row.id}`,
@@ -639,6 +675,37 @@ async function deleteForGood(row: ContentListItem) {
           @click="applyBulkTags"
         >
           {{ bulkTagMode === 'add' ? 'Apply tags' : 'Remove tags' }}
+        </UButton>
+      </template>
+    </UModal>
+
+    <!-- Moving a live page to the Trash: what should its address do? -->
+    <UModal
+      :open="!!trashTarget"
+      :title="`Move “${trashTarget?.title ?? ''}” to the Trash`"
+      @update:open="v => { if (!v) trashTarget = null }"
+    >
+      <template #body>
+        <div class="space-y-4" data-testid="trash-address-choice">
+          <p class="text-sm text-gray-600 dark:text-gray-300">
+            This page is live<template v-if="trashTarget?.path"> at <code>{{ trashTarget.path }}</code></template>. People and search engines may have that address saved or linked. What should it do?
+          </p>
+          <URadioGroup v-model="trashChoice" :items="trashChoices" />
+          <UFormField v-if="trashChoice === 'redirect'" label="Send visitors to" :error="trashRedirect.trim() ? trashRedirectProblem ?? undefined : undefined">
+            <UInput v-model="trashRedirect" placeholder="/new-page" class="w-full" data-testid="trash-redirect-input" />
+          </UFormField>
+          <p class="text-xs text-gray-400">Restoring the page later removes this rule, so its address works again.</p>
+        </div>
+      </template>
+      <template #footer>
+        <UButton variant="ghost" @click="trashTarget = null">Cancel</UButton>
+        <UButton
+          color="error"
+          :loading="trashTarget ? isRunning(`trash:${trashTarget.id}`) : false"
+          :disabled="!!trashRedirectProblem"
+          @click="confirmTrash"
+        >
+          Move to Trash
         </UButton>
       </template>
     </UModal>
