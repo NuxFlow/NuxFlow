@@ -280,6 +280,7 @@ async function cancelSubscription() {
     <AccountNotifications />
     <AccountNotificationPreferences />
     <AccountPostByEmail />
+    <AccountLeaveSite />
 
     <!-- Sign-in & security: the account itself, not this site -->
     <UCard v-if="onSiteDomain">
