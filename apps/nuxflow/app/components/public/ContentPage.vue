@@ -143,15 +143,21 @@ const requestOrigin = useRequestURL().origin
 const socialTitle = computed(() => page.value?.socialTitle || pageTitle.value)
 const socialDesc = computed(() => page.value?.socialDescription || pageDesc.value)
 const shareImage = computed(() => absolutize(page.value?.socialImage || page.value?.ogImage, requestOrigin) || siteSeo.value?.ogImage || undefined)
+const shareImageIsFeatured = computed(() => Boolean(page.value?.ogImage) && !page.value?.socialImage)
 const isArticle = computed(() => page.value?.type?.slug === 'post')
 
 useSeoMeta({
   title: pageTitle,
   description: pageDesc,
-  robots: computed(() => (locked.value || gated.value ? 'noindex,nofollow' : page.value?.robots ?? undefined)),
+  robots: computed(() => (locked.value || gated.value ? 'noindex,nofollow' : robotsWithImagePreview(page.value?.robots))),
   ogTitle: socialTitle,
   ogDescription: socialDesc,
   ogImage: shareImage,
+  // Alt text and size only describe the featured image — not a separate social image or the
+  // site default, whose details aren't known here.
+  ogImageAlt: computed(() => (shareImageIsFeatured.value ? page.value?.ogImageAlt || undefined : undefined)),
+  ogImageWidth: computed(() => (shareImageIsFeatured.value ? page.value?.ogImageWidth || undefined : undefined)),
+  ogImageHeight: computed(() => (shareImageIsFeatured.value ? page.value?.ogImageHeight || undefined : undefined)),
   ogType: computed(() => (isArticle.value ? 'article' : 'website')),
   ogUrl: pageUrl,
   ogSiteName: siteName,
@@ -163,6 +169,7 @@ useSeoMeta({
   twitterTitle: socialTitle,
   twitterDescription: socialDesc,
   twitterImage: shareImage,
+  twitterImageAlt: computed(() => (shareImageIsFeatured.value ? page.value?.ogImageAlt || undefined : undefined)),
 })
 
 useHead({

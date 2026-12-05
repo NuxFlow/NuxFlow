@@ -10,7 +10,7 @@ import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest
 import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
-import { seedSite, seedUser, seedRole, seedContentType, seedContentItem, seedSetting } from '../helpers/seed'
+import { seedSite, seedUser, seedRole, seedContentType, seedContentItem, seedMedia, seedSetting } from '../helpers/seed'
 import { contentItems, contentTaxonomyTerms, crawlerHits, redirects, siteSettings, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
@@ -307,6 +307,15 @@ describe('public page API', () => {
     expect(res.title).toBe('Sobre nosotros')
     expect(res.path).toBe('/es/about')
     expect(res.alternates).toEqual(expect.arrayContaining([{ locale: 'en', path: '/about' }, { locale: 'es', path: '/es/about' }]))
+  })
+
+  it("gives the featured image's alt text and size from the media library", async () => {
+    const db = getCurrentTestDb()
+    const url = 'https://img.geo.test/hero.jpg'
+    await seedMedia(db, SITE, { url, altText: 'A harbour at dawn', width: 1200, height: 630 })
+    await seedContentItem(db, SITE, pageType, { slug: 'with-hero', title: 'With hero', ogImage: url })
+    const res = await (pageHandler as Handler)(ev({ params: { slug: 'with-hero' } })) as { ogImageAlt: string | null; ogImageWidth: number | null; ogImageHeight: number | null }
+    expect(res).toMatchObject({ ogImageAlt: 'A harbour at dawn', ogImageWidth: 1200, ogImageHeight: 630 })
   })
 
   it('returns the effective robots directive, including the content-type default', async () => {

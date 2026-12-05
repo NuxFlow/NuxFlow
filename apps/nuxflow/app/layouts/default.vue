@@ -32,8 +32,9 @@ useHead({
     // the union (GenericLink is deliberately excluded from it — see unhead's own docs on
     // `defineLink()` — so there's no permissive fallback for a widened `rel` here).
     const feedLinks = [
-      { rel: 'alternate' as const, type: 'application/rss+xml' as const, title: 'RSS Feed', href: '/feed.xml' },
-      { rel: 'alternate' as const, type: 'application/atom+xml' as const, title: 'Atom Feed', href: '/atom.xml' },
+      // Named after the site: feed readers show this title when someone subscribes.
+      { rel: 'alternate' as const, type: 'application/rss+xml' as const, title: siteName.value || 'RSS Feed', href: '/feed.xml' },
+      { rel: 'alternate' as const, type: 'application/atom+xml' as const, title: siteName.value ? `${siteName.value} (Atom)` : 'Atom Feed', href: '/atom.xml' },
       ...(site.value?.podcast ? [{ rel: 'alternate' as const, type: 'application/rss+xml' as const, title: site.value.podcast.title || 'Podcast', href: site.value.podcast.feedUrl }] : []),
       ...(site.value?.faviconUrl ? [{ rel: 'apple-touch-icon' as const, href: site.value.faviconUrl }] : []),
     ]

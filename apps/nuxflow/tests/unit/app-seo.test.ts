@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { absolutize, buildPageJsonLd, extractFaqItems, localePath, ogLocale, toIsoDate } from '../../app/utils/seo'
+import { absolutize, buildPageJsonLd, extractFaqItems, localePath, ogLocale, robotsWithImagePreview, toIsoDate } from '../../app/utils/seo'
 import { seoFormFromSettings, seoFormToSettings } from '../../app/utils/seo-admin'
 import { buildSeoAudit, type AuditItemInput } from '../../server/utils/seo-audit'
 import { parseSeoSettings } from '../../server/utils/seo'
@@ -259,5 +259,19 @@ describe('image URL extraction (image sitemap)', () => {
   it('caps the number of images returned', () => {
     const content = { images: Array.from({ length: 20 }, (_, i) => ({ url: `https://cdn.test/${i}.png` })) }
     expect(extractImageUrls(content, 5)).toHaveLength(5)
+  })
+})
+
+describe('robotsWithImagePreview', () => {
+  it('lets indexable pages show large image previews', () => {
+    expect(robotsWithImagePreview(null)).toBe('max-image-preview:large')
+    expect(robotsWithImagePreview('')).toBe('max-image-preview:large')
+    expect(robotsWithImagePreview('index,follow')).toBe('index,follow, max-image-preview:large')
+    expect(robotsWithImagePreview('index,nofollow')).toBe('index,nofollow, max-image-preview:large')
+  })
+  it('leaves noindexed pages and an explicit preview rule alone', () => {
+    expect(robotsWithImagePreview('noindex,follow')).toBe('noindex,follow')
+    expect(robotsWithImagePreview('noindex,nofollow')).toBe('noindex,nofollow')
+    expect(robotsWithImagePreview('index, max-image-preview:standard')).toBe('index, max-image-preview:standard')
   })
 })

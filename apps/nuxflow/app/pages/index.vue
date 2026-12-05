@@ -74,12 +74,15 @@ useHead({
 
 useSeoMeta({
   description: computed(() => (homepageGated.value ? undefined : homeDesc.value)),
-  robots: computed(() => (homepageGated.value ? 'noindex,nofollow' : page.value?.robots ?? undefined)),
+  robots: computed(() => (homepageGated.value ? 'noindex,nofollow' : robotsWithImagePreview(page.value?.robots))),
   ogTitle: homeTitle,
   ogDescription: homeDesc,
   ogType: 'website',
   ogUrl: homeUrl,
   ogImage: homeImage,
+  ogImageAlt: computed(() => (page.value?.ogImage ? page.value.ogImageAlt || undefined : undefined)),
+  ogImageWidth: computed(() => (page.value?.ogImage ? page.value.ogImageWidth || undefined : undefined)),
+  ogImageHeight: computed(() => (page.value?.ogImage ? page.value.ogImageHeight || undefined : undefined)),
   ogLocale: computed(() => ogLocale(page.value?.locale ?? site.value?.locale)),
   twitterCard: computed(() => (homeImage.value ? 'summary_large_image' : 'summary')),
   twitterTitle: homeTitle,
