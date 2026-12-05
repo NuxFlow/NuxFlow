@@ -7,6 +7,28 @@ import { clearSiteInfoCache } from './site-info'
 import { isMemberPool } from './control-plane'
 import { getUserSiteRole, roleAtLeast, type Role } from './permissions'
 
+/**
+ * Whether the single-site fallback may move a site's stored domain to `host`. Every SEO
+ * surface treats the stored domain as the one public address (05.seo-headers.ts noindexes
+ * every other host), so a move in the wrong direction hides the live site from search
+ * engines. Refused when the new host is:
+ * - a local or `*.workers.dev` preview address — an admin signing in there must never make
+ *   the real domain "not the primary host";
+ * - the `www.` twin of the stored domain (or the other way round) — a site reachable at
+ *   both would otherwise flip between them on every admin visit.
+ * A move away from a local/preview address, or between two different real domains (a
+ * domain migration), is still allowed.
+ */
+export function shouldSelfHealDomain(stored: string | null | undefined, host: string): boolean {
+  const next = host.toLowerCase()
+  if (!next || next === stored) return false
+  if (next === 'localhost' || next === '127.0.0.1' || next === '::1') return false
+  if (next.endsWith('.workers.dev')) return false
+  const bare = (d: string) => d.replace(/^www\./, '')
+  if (stored && bare(stored.toLowerCase()) === bare(next)) return false
+  return true
+}
+
 // getAuthSession is deliberately called as a Nitro auto-import (not an explicit import
 // from './auth') — every other call site in this codebase does the same (see
 // permissions.ts's requireAuth calling requireSession the same way), and the test harness
@@ -113,7 +135,7 @@ export async function resolveSiteForHost(event: H3Event, host: string, path: str
           // robots.txt) and every invite email then treats as trusted. A real operator
           // navigating the dashboard on the new domain while signed in is a plausible
           // deliberate migration; nothing else is.
-          if (path.startsWith('/admin') && host && host !== 'localhost' && host !== '127.0.0.1' && host !== '::1' && site.domain !== host) {
+          if (path.startsWith('/admin') && shouldSelfHealDomain(site.domain, host)) {
             // Isolated from the outer try/catch on purpose: that catch treats any
             // failure as "DB not yet migrated" and nulls out siteId for the whole
             // request. A session-check failure here (Better Auth misconfigured, no
