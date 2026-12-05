@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { aiAssistantFor, groupAiReferrals } from '../../shared/lib/ai-referrers'
 import { analyticsSql, deviceClass, isLikelyBot, normalizeViewPath, referrerHost, reportDays } from '../../server/utils/analytics'
 
 const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36'
@@ -70,11 +71,17 @@ describe('normalizeViewPath', () => {
 describe('analyticsSql', () => {
   it('scopes every query to the site\'s own page views', () => {
     const sql = analyticsSql('nuxflow_analytics', '01JABCDEF', 30)
-    for (const q of [sql.total, sql.live, sql.previous!, sql.series, sql.pages, sql.entryPages, sql.countries, sql.referrers, sql.devices, sql.browsers, sql.campaigns]) {
+    for (const q of [sql.total, sql.live, sql.previous!, sql.series, sql.pages, sql.entryPages, sql.countries, sql.referrers, sql.devices, sql.browsers, sql.campaigns, sql.aiAssistants]) {
       expect(q).toContain('FROM nuxflow_analytics WHERE index1 = \'01JABCDEF\' AND blob1 = \'view\'')
       expect(q).toContain('_sample_interval')
     }
     expect(sql.total).toContain('INTERVAL \'30\' DAY')
+  })
+
+  it('looks for AI assistants by referrer host or utm_source', () => {
+    const q = analyticsSql('ds', 'site', 30).aiAssistants
+    expect(q).toContain("blob4 IN ('chatgpt.com'")
+    expect(q).toMatch(/blob8 IN \([^)]*'chatgpt'/)
   })
 
   it('has no previous period when it would be past the 90-day retention', () => {
@@ -94,5 +101,24 @@ describe('reportDays', () => {
     expect(reportDays(7, new Date('2026-10-21T15:00:00Z'))).toEqual([
       '2026-10-15', '2026-10-16', '2026-10-17', '2026-10-18', '2026-10-19', '2026-10-20', '2026-10-21',
     ])
+  })
+})
+
+describe('AI assistant referrals', () => {
+  it('names the assistant from the referrer, or from utm_source when there is none', () => {
+    expect(aiAssistantFor('perplexity.ai', '')).toBe('Perplexity')
+    expect(aiAssistantFor('', 'chatgpt.com')).toBe('ChatGPT')
+    expect(aiAssistantFor('', 'ChatGPT')).toBe('ChatGPT')
+    expect(aiAssistantFor('google.com', 'newsletter')).toBeNull()
+  })
+
+  it('adds up each assistant visits across hosts and tags, most first', () => {
+    expect(groupAiReferrals([
+      { host: 'chatgpt.com', source: '', views: 4 },
+      { host: '', source: 'chatgpt.com', views: 10 },
+      { host: 'chat.openai.com', source: '', views: 1 },
+      { host: 'claude.ai', source: '', views: 7 },
+      { host: 'example.com', source: '', views: 99 },
+    ])).toEqual([{ name: 'ChatGPT', views: 15 }, { name: 'Claude', views: 7 }])
   })
 })

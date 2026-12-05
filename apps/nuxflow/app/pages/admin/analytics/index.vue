@@ -81,6 +81,7 @@ function exportCsv() {
     ...r.pages.map(p => ['page', p.path, '', p.views]),
     ...r.entryPages.map(p => ['entry_page', p.path, '', p.views]),
     ...r.referrers.map(ref => ['referrer', ref.host || 'Direct', '', ref.views]),
+    ...r.aiAssistants.map(a => ['ai_assistant', a.name, '', a.views]),
     ...r.countries.map(c => ['country', c.code, countryName(c.code), c.views]),
     ...r.browsers.map(b => ['browser', b.browser, '', b.views]),
     ...r.devices.map(d => ['device', d.device, '', d.views]),
@@ -158,6 +159,11 @@ const lists = computed<{ title: string; empty: string; rows: Row[] }[]>(() => {
       title: 'Where visitors came from',
       empty: 'No visits yet.',
       rows: r.referrers.map(x => ({ label: x.host || 'Direct, or not shared', views: x.views, filterKey: 'referrer', filterValue: x.host })),
+    },
+    {
+      title: 'From AI assistants',
+      empty: 'No visits from ChatGPT, Perplexity, Claude, Gemini or Copilot yet.',
+      rows: r.aiAssistants.map(a => ({ label: a.name, views: a.views })),
     },
     {
       title: 'Countries',

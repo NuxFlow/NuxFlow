@@ -79,7 +79,7 @@ All MCP requests must be authenticated.
 | `moderate_comment` | `write:content` | Approves a comment, or moves it to spam, trash or back to pending. Editor or above. |
 | `list_products` | `read:content` | Shop products with each variant's SKU, price and stock; can list only those running low. |
 | `set_stock` | `write:content` | Sets a variant's stock, or changes it by an amount (never below 0, and sales made meanwhile aren't undone). By SKU or variant id. Editor or above. |
-| `get_analytics` | `read:content` | Visitors and page views for the last 7, 30 or 90 days in the site's time zone: live 5-minute count, top pages, entry pages, referrers, UTM campaigns, countries, browsers, and devices. Editor or above. |
+| `get_analytics` | `read:content` | Visitors and page views for the last 7, 30 or 90 days in the site's time zone: live 5-minute count, top pages, entry pages, referrers, visits from AI assistants, UTM campaigns, countries, browsers, and devices. Editor or above. |
 
 Anything about people is **read-only** over MCP: refunds, cancelling bookings or appointments, and replying to messages stay in the admin, where you see exactly what the customer will get.
 

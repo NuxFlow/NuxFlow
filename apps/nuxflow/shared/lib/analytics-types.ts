@@ -32,6 +32,8 @@ export interface SiteAnalytics {
   pages: { path: string; views: number }[]
   entryPages: { path: string; views: number }[]
   referrers: { host: string; views: number }[]
+  /** Visits from AI assistants (ChatGPT, Perplexity…), by referrer or utm_source. */
+  aiAssistants: { name: string; views: number }[]
   countries: { code: string; views: number }[]
   devices: { device: string; views: number }[]
   browsers: { browser: string; views: number }[]
