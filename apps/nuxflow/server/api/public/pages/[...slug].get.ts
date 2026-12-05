@@ -341,9 +341,11 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
   const rsvpSource = sourcePageResolved ?? page
   // A series is described by its rule; the dates shown and in structured data are the next one.
   const recurrence = rsvpSource.eventRecurrence ?? null
-  const nextDate = recurrence && eventSource?.eventStartAt
-    ? upcomingOccurrences({ eventStartAt: eventSource.eventStartAt, eventEndAt: eventSource.eventEndAt, eventAllDay: eventSource.eventAllDay }, recurrence, site?.timezone || 'UTC', 1)[0]
-    : null
+  // Search engines want each date of a series as its own Event, so the next few go out too.
+  const nextDates = recurrence && eventSource?.eventStartAt
+    ? upcomingOccurrences({ eventStartAt: eventSource.eventStartAt, eventEndAt: eventSource.eventEndAt, eventAllDay: eventSource.eventAllDay }, recurrence, site?.timezone || 'UTC', 6)
+    : []
+  const nextDate = nextDates[0] ?? null
 
   // The featured image's alt text comes from the media library, read live, so describing
   // a picture in Media updates every page that uses it.
@@ -416,6 +418,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
           startAt: nextDate?.startAt ?? eventSource.eventStartAt,
           endAt: nextDate ? nextDate.endAt : eventSource.eventEndAt,
           repeats: recurrence ? describeRecurrence(recurrence, site?.locale || undefined) : null,
+          ...(nextDates.length > 1 ? { upcoming: nextDates.map(d => ({ startAt: d.startAt, endAt: d.endAt })) } : {}),
           price: (rsvpSource.eventPrice ?? 0) > 0 ? rsvpSource.eventPrice : null,
           currency: (rsvpSource.eventPrice ?? 0) > 0 ? rsvpSource.eventCurrency || 'USD' : null,
           allDay: eventSource.eventAllDay,

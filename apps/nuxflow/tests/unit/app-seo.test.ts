@@ -99,6 +99,53 @@ describe('buildPageJsonLd', () => {
     expect(paid!.offers).toEqual({ '@type': 'Offer', price: '12.50', priceCurrency: 'GBP', url: 'https://acme.test/workshop' })
   })
 
+  it('lists each upcoming date of a repeating event as its own Event', () => {
+    const events = buildPageJsonLd({
+      title: 'Yoga',
+      url: 'https://acme.test/yoga',
+      type: { slug: 'event', name: 'Event' },
+      event: {
+        startAt: '2026-12-07T09:00:00.000Z',
+        location: 'Studio',
+        upcoming: [
+          { startAt: '2026-12-07T09:00:00.000Z', endAt: '2026-12-07T10:00:00.000Z' },
+          { startAt: '2026-12-14T09:00:00.000Z', endAt: '2026-12-14T10:00:00.000Z' },
+        ],
+      },
+    }, site).filter(o => o['@type'] === 'Event')
+    expect(events.map(e => e.startDate)).toEqual(['2026-12-07T09:00:00.000Z', '2026-12-14T09:00:00.000Z'])
+    expect(events[1]!.endDate).toBe('2026-12-14T10:00:00.000Z')
+  })
+
+  it('gives a free event taking bookings a zero-price offer', () => {
+    const [free] = buildPageJsonLd({
+      title: 'Open day',
+      url: 'https://acme.test/open-day',
+      type: { slug: 'event', name: 'Event' },
+      event: { startAt: '2026-10-01T18:00:00.000Z', location: 'Hall', rsvp: true, currency: 'gbp' },
+    }, site)
+    expect(free!.isAccessibleForFree).toBe(true)
+    expect(free!.offers).toEqual({ '@type': 'Offer', price: '0', priceCurrency: 'GBP', availability: 'https://schema.org/InStock', url: 'https://acme.test/open-day' })
+  })
+
+  it("links an article's author to their page on the site and their own website", () => {
+    const [post] = buildPageJsonLd({
+      title: 'Hello',
+      url: 'https://acme.test/hello',
+      type: { slug: 'post', name: 'Post' },
+      author: { id: 'u1', name: 'Ada', image: null, website: 'https://ada.example' },
+    }, site)
+    expect(post!.author).toEqual({ '@type': 'Person', name: 'Ada', url: 'https://acme.test/author/u1', sameAs: ['https://ada.example'] })
+
+    const [unsafe] = buildPageJsonLd({
+      title: 'Hello',
+      url: 'https://acme.test/hello',
+      type: { slug: 'post', name: 'Post' },
+      author: { name: 'Bob', image: null, website: 'javascript:alert(1)' },
+    }, site)
+    expect(unsafe!.author).toEqual({ '@type': 'Person', name: 'Bob' })
+  })
+
   it('marks cancelled and postponed events in eventStatus', () => {
     const status = (s?: 'scheduled' | 'postponed' | 'cancelled') => buildPageJsonLd({
       title: 'Gig',
