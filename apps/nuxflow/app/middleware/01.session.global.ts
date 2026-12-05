@@ -38,7 +38,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // visitor there is usually on their way to a site, not to an admin on that host).
   // `/login?reauth=1` is the exception: signing in again to confirm it's you
   // (useAccounts().reauthUrl()).
-  const reauth = to.path === '/login' && to.query.reauth === '1'
+  // So is a "confirm your email" link that belongs to another account than the one signed
+  // in (server/utils/verify-email-gate.ts): they sign in as that account here.
+  const reauth = to.path === '/login' && (to.query.reauth === '1' || to.query.confirmEmail === 'other')
   if (user.value && !reauth && (to.path === '/login' || to.path === '/register') && !useAccounts().isAccountsHost) {
     return navigateTo(typeof to.query.redirect === 'string' ? safeNextPath(to.query.redirect, '/account') : '/admin')
   }

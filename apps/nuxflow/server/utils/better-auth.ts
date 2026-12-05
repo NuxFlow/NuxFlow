@@ -334,12 +334,19 @@ async function buildBetterAuthInstance(event: H3Event) {
           template: {
             heading: 'Confirm your email address',
             // Also sent when someone moves their account to this address (Account → Email address).
-            paragraphs: [`Hi ${user.name},`, 'Confirm this is your email address by using the button below. If you asked to change your account\'s email to this one, the change happens when you do.'],
+            paragraphs: [
+              `Hi ${user.name},`,
+              'Confirm this is your email address by using the button below. If you asked to change your account\'s email to this one, the change happens when you do.',
+              // The link only works for someone signed in as the account (verify-email-gate.ts).
+              "You'll be asked to sign in first if you aren't already.",
+            ],
             action: { label: 'Confirm email', url: verifyUrl },
-            footnote: 'If you did not ask for this, you can safely ignore this email.',
+            footnote: "If you didn't make an account or ask for this, ignore this email: nothing changes unless you sign in.",
           },
         })
       },
+      // Only ever reached by someone already signed in as the account (verify-email-gate.ts),
+      // so this just refreshes their session's copy of emailVerified.
       autoSignInAfterVerification: true,
     },
     // New-device sign-in alerts. Runs in the background on the live request (see

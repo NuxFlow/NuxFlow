@@ -28,8 +28,12 @@ const destination = computed(() => isAccountsHost
 const { loggedIn, user } = useUserSession()
 const reauth = computed(() => route.query.reauth === '1' && loggedIn.value)
 
+// Sent here by a "confirm your email" link (server/utils/verify-email-gate.ts): '1' = not
+// signed in, 'other' = signed in as a different account than the one the link is for.
+const confirmEmail = computed(() => route.query.confirmEmail === '1' || route.query.confirmEmail === 'other' ? route.query.confirmEmail : null)
+
 // Already signed in on the accounts origin — nothing to do here.
-if (isAccountsHost && loggedIn.value && !reauth.value) {
+if (isAccountsHost && loggedIn.value && !reauth.value && confirmEmail.value !== 'other') {
   await navigateTo(destination.value)
 }
 
@@ -225,6 +229,14 @@ async function signInSocial(provider: 'google' | 'github') {
       </div>
 
       <UAlert v-if="verified" color="success" variant="soft" description="Email verified — you can sign in now." />
+      <UAlert
+        v-if="confirmEmail"
+        color="info"
+        variant="soft"
+        icon="i-lucide-mail-check"
+        :title="confirmEmail === 'other' ? 'That link is for a different account' : 'Sign in to confirm your email address'"
+        description="Sign in with the account the email was sent about, and the address is confirmed straight away. If you never made an account with this address, you can ignore the email, or use Forgot password to make the account yours."
+      />
       <UAlert v-if="error" color="error" variant="soft" :description="error" />
 
       <NuxtTurnstile v-if="captchaSiteKey" ref="captchaWidget" v-model="captchaToken" :site-key="captchaSiteKey" />
