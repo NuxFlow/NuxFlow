@@ -323,6 +323,18 @@ describe('public page API', () => {
     clearRedirectCache(SITE)
     await expect((pageHandler as Handler)(ev({ params: { slug: 'removed' } }))).rejects.toMatchObject({ statusCode: 410 })
   })
+
+  it('answers a redirect rule with a real redirect, or as data for in-app navigation', async () => {
+    await getCurrentTestDb().insert(redirects).values({ id: ulid(), siteId: SITE, from: '/renamed', to: '/about', statusCode: 301 })
+    clearRedirectCache(SITE)
+    const plain = ev({ params: { slug: 'renamed' } })
+    await (pageHandler as Handler)(plain)
+    expect(redirectOf(plain)).toMatchObject({ url: '/about', code: 301 })
+
+    const app = ev({ params: { slug: 'renamed' }, headers: { 'x-nuxflow-redirect': 'json' } })
+    expect(await (pageHandler as Handler)(app)).toEqual({ redirect: { to: '/about', statusCode: 301 } })
+    expect(headers(app)['Cache-Control']).toBe('private, no-store')
+  })
 })
 
 describe('SEO response headers (05.seo-headers)', () => {

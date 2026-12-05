@@ -23,7 +23,7 @@ import { addVimeoGalleryThumbnails, describePageVideos, hasVideoBlocks } from '.
 import { eventIcsPath } from '../../../utils/event-feed'
 import { loadProduct, toPublicProduct } from '../../../utils/products'
 import { getShopSettingsFromDb } from '../../../utils/shop'
-import type { PublicPage } from '../../../../shared/lib/public-page-types'
+import { PAGE_REDIRECT_HEADER, type PublicPage, type PublicPageRedirect } from '../../../../shared/lib/public-page-types'
 import { resolveBooleanSetting, resolveStringSetting } from '../../../utils/settings'
 import { getCommentSettings, isCommentsAutoClosed } from '../../../utils/comment-settings'
 import { queueNotFoundHit } from '../../../utils/not-found-log'
@@ -46,6 +46,13 @@ export default defineEventHandler(async (event) => {
   const redirect = await findRedirect(db, siteId, `/${slug}`)
   if (redirect) {
     if (redirect.statusCode === 410) throw httpError({ status: 410, message: 'Gone' })
+    // In-app navigation (PublicContentPage) asks for the rule as data: a real 301 here was
+    // silently followed by the browser's fetch to the target's HTML page, so clicking a link
+    // to a renamed page rendered a broken page instead of moving to the new address.
+    if (getHeader(event, PAGE_REDIRECT_HEADER) === 'json') {
+      setHeader(event, 'Cache-Control', 'private, no-store')
+      return { redirect: { to: redirect.to, statusCode: redirect.statusCode } } satisfies PublicPageRedirect
+    }
     return sendRedirect(event, redirect.to, redirect.statusCode)
   }
 
