@@ -5,7 +5,7 @@ useHead({ title: 'SEO' })
 
 const { run, isRunning } = useAdminAction()
 
-// Editors can reach this page for Redirects and the Audit; the settings tabs write
+// Editors can reach this page for Redirects, the Audit and Bulk edit; the settings tabs write
 // through PATCH /api/v1/settings, which is admin-only, so they're hidden for editors.
 const access = await fetchAdminAccess()
 const isAdmin = computed(() => roleAtLeast(access?.role, 'admin') || Boolean(access?.isSuperAdmin))
@@ -17,6 +17,7 @@ const allTabs = [
   { key: 'indexing', label: 'Indexing', icon: 'i-lucide-radar', adminOnly: true },
   { key: 'redirects', label: 'Redirects', icon: 'i-lucide-arrow-right-left', adminOnly: false },
   { key: 'audit', label: 'Audit', icon: 'i-lucide-clipboard-check', adminOnly: false },
+  { key: 'bulk', label: 'Bulk edit', icon: 'i-lucide-table-properties', adminOnly: false },
 ] as const
 type TabKey = typeof allTabs[number]['key']
 
@@ -68,6 +69,7 @@ provide(SEO_FORM_KEY, {
       <AdminSeoIndexingTab v-else-if="active === 'indexing' && isAdmin" />
       <AdminSeoRedirectsTab v-else-if="active === 'redirects'" />
       <AdminSeoAuditTab v-else-if="active === 'audit'" />
+      <AdminSeoBulkEditTab v-else-if="active === 'bulk'" />
     </AdminSectionTabs>
   </AdminPage>
 </template>

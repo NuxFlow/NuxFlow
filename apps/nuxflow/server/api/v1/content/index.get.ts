@@ -37,6 +37,8 @@ const querySchema = z.object({
   q: z.string().trim().max(200).optional(),
   sort: z.enum(['updated', 'oldest', 'title', 'published']).optional(),
   author: z.string().max(64).optional(),
+  // SEO → Bulk edit: also send each item's search title, description and robots value.
+  seo: z.enum(['1']).optional(),
 })
 
 const SORTS = {
@@ -154,10 +156,20 @@ export default defineEventHandler(async (event) => {
         .where(and(eq(contentItems.siteId, siteId), eq(contentItems.typeId, type.id)))
         .orderBy(asc(users.name)))
     : undefined
+  const seoById = new Map<string, { seoTitle: string | null; seoDescription: string | null; metaRobots: string | null }>()
+  if (isTeam && query.seo) {
+    for (const ids of chunk(items.map(i => i.id), IN_LIST_CHUNK)) {
+      const rows = await db.select({ id: contentItems.id, seoTitle: contentItems.seoTitle, seoDescription: contentItems.seoDescription, metaRobots: contentItems.metaRobots })
+        .from(contentItems)
+        .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, ids)))
+      for (const { id, ...seo } of rows) seoById.set(id, seo)
+    }
+  }
   const withAuthors = items.map((i, n) => ({
     ...i,
     authorName: i.authorId ? (names.get(i.authorId) ?? null) : null,
     ...(isTeam ? { path: paths[n]!.path } : {}),
+    ...seoById.get(i.id),
   }))
 
   // For the team's Products list, include variant price range and stock summary at a glance.
