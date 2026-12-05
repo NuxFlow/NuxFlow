@@ -73,6 +73,19 @@ export interface PublicTerm {
   path: string
 }
 
+/**
+ * What GET /api/public/pages/:slug answers instead of a 301/302/307/308 when the request
+ * carries `x-nuxflow-redirect: json` (PublicContentPage's in-app navigation): a redirect rule
+ * on the address, for the page to follow with navigateTo(). Without the header the route
+ * answers a real HTTP redirect, as headless clients expect.
+ */
+export interface PublicPageRedirect {
+  redirect: { to: string; statusCode: number }
+}
+
+/** The request header that asks for a PublicPageRedirect instead of an HTTP redirect. */
+export const PAGE_REDIRECT_HEADER = 'x-nuxflow-redirect'
+
 export interface PublicPage {
   id: string
   title: string

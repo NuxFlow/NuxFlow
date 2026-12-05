@@ -4,7 +4,7 @@ import type { PublicSite } from '#shared/lib/public-site-types'
 import type { TierSummary } from '#shared/lib/membership-types'
 import { imageVariantsMapKey, NuxImage } from '@nuxflow/canvas'
 import type { PublicSiteInfo } from '~/utils/seo'
-import type { PublicPage, PublicTerm } from '#shared/lib/public-page-types'
+import { PAGE_REDIRECT_HEADER, type PublicPage, type PublicPageRedirect, type PublicTerm } from '#shared/lib/public-page-types'
 import type { FieldDetail } from '#shared/lib/custom-fields'
 import { postOutline, tocHeadings } from '#shared/lib/post-outline'
 // NuxFlow's own words and dates in the page's language (shared/lib/public-text.ts).
@@ -28,9 +28,31 @@ interface GateData {
   signupsPaused?: string | null
 }
 
+// A redirect rule on this address (a renamed page's old slug, an imported rule) comes back
+// as data rather than an HTTP redirect, which fetch would silently follow to the target's
+// HTML. Kept out of `page` so nothing renders a half-empty page before we move on.
+const pageRedirect = ref<PublicPageRedirect['redirect'] | null>(null)
+const routeForRedirect = useRoute()
 const { data: page, error, refresh } = await useFetch<PublicPage>(() => `/api/public/pages/${props.slugPath}`, {
-  headers: useRequestHeaders(['host', 'cookie']),
+  headers: { ...useRequestHeaders(['host', 'cookie']), [PAGE_REDIRECT_HEADER]: 'json' },
+  transform: (body: PublicPage | PublicPageRedirect) => {
+    if ('redirect' in body && body.redirect) {
+      pageRedirect.value = body.redirect
+      return null as unknown as PublicPage
+    }
+    pageRedirect.value = null
+    return body as PublicPage
+  },
 })
+
+function followPageRedirect(r: PublicPageRedirect['redirect']) {
+  // Keep the visitor's query string, as the server-side redirect middleware does.
+  const query = routeForRedirect.fullPath.split('?')[1]
+  const to = query && !r.to.includes('?') ? `${r.to}?${query}` : r.to
+  return navigateTo(to, { redirectCode: r.statusCode, replace: true, external: /^https?:\/\//i.test(to) })
+}
+if (pageRedirect.value) await followPageRedirect(pageRedirect.value)
+watch(pageRedirect, (r) => { if (r) void followPageRedirect(r) })
 
 provide(imageVariantsMapKey, computed(() => page.value?.mediaVariants ?? {}))
 
