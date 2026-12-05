@@ -46,26 +46,38 @@ export default defineEventHandler(async (event) => {
     : [new Set<string>(), new Set<string>()]
 
   type UserRow = { id: string; name: string; email: string; image: string | null; createdAt: string }
+  const now = Date.now()
+  // Someone with a role AND an invitation (a member invited to the team) is one person:
+  // the invitation rides on their row instead of listing them twice.
+  const roleUserIds = new Set(userRows.map(r => r.userId))
+  const invitationByUser = new Map(invitations.map(i => [i.userId, i]))
   return {
     users: [
       ...userRows.map((r) => {
         const { emailVerified, twoFactorEnabled, ...user } = r.user!
+        const invitation = invitationByUser.get(user.id)
         return {
           ...(user as UserRow),
           role: r.role,
           addedAt: r.createdAt,
-          pending: !everLoggedIn.has(user.id) && !emailVerified,
+          // Every new invitation is a site_invitations row now, so a role row is someone who
+          // accepted. Older rows granted straight away still count as invited until they've
+          // been seen here, signed in, or confirmed their address.
+          pending: !r.lastSeenAt && !everLoggedIn.has(user.id) && !emailVerified,
+          lastActiveAt: r.lastSeenAt ?? null,
+          ...(invitation && { invitation: { role: invitation.role, expiresAt: invitation.expiresAt, expired: new Date(invitation.expiresAt).getTime() < now } }),
           twoFactorEnabled: Boolean(twoFactorEnabled),
           hasPasskey: hasPasskeySet.has(user.id),
         }
       }),
-      ...invitations.filter(i => i.user).map(i => ({
+      ...invitations.filter(i => i.user && !roleUserIds.has(i.userId)).map(i => ({
         ...(i.user as UserRow),
         role: i.role,
         addedAt: i.createdAt,
         pending: true,
         invitationExpiresAt: i.expiresAt,
-        invitationExpired: new Date(i.expiresAt).getTime() < Date.now(),
+        invitationExpired: new Date(i.expiresAt).getTime() < now,
+        lastActiveAt: null,
         twoFactorEnabled: false,
         hasPasskey: false,
       })),

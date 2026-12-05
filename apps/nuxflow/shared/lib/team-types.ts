@@ -18,12 +18,19 @@ export interface SiteUser {
   role: Role
   /** When they joined (or were invited to) this site; `createdAt` is the global account's. */
   addedAt: string
-  /** Invited but never signed in. */
+  /** Invited and never accepted: no role on the site yet (or, for older rows, never signed in). */
   pending: boolean
   /** Set for an invitation not yet accepted. */
   invitationExpiresAt?: string
   /** The invitation's link has run out: Resend gives a fresh one. */
   invitationExpired?: boolean
+  /**
+   * Someone who already has a role here (e.g. a member) and has been invited to a higher one
+   * they haven't accepted yet. Withdrawn on its own with DELETE /api/v1/users/:id?invitation=1.
+   */
+  invitation?: { role: Role; expiresAt: string; expired: boolean }
+  /** Last time they used this site signed in; null = not since this was recorded. */
+  lastActiveAt?: string | null
   /** True when the user has TOTP two-step sign-in enabled. */
   twoFactorEnabled?: boolean
   /** True when the user has at least one passkey registered. */

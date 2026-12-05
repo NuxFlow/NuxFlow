@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ASSIGNABLE_ROLES, ROLE_LABELS, type AssignableRole, type Role } from '@nuxflow/db/roles'
-import { INVITATION_TTL_DAYS, type EmailDeliveryOutcome, type SiteUsersResponse } from '#shared/lib/team-types'
+import { ASSIGNABLE_ROLES, ROLES, ROLE_LABELS, roleWithArticle, type AssignableRole, type Role } from '@nuxflow/db/roles'
+import { INVITATION_TTL_DAYS, type EmailDeliveryOutcome, type SiteUser, type SiteUsersResponse } from '#shared/lib/team-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Users' })
@@ -11,16 +11,46 @@ const allUsers = computed(() => data.value?.users ?? [])
 // Team (people who work on the site) and members (visitors who signed up) are listed apart.
 const show = ref<'team' | 'members' | 'all'>('team')
 const search = ref('')
+const roleFilter = ref<Role | 'any'>('any')
+type StatusFilter = 'any' | 'active' | 'invited' | 'expired' | 'inactive'
+const statusFilter = ref<StatusFilter>('any')
 const counts = computed(() => ({
   team: allUsers.value.filter(u => u.role !== 'member').length,
   members: allUsers.value.filter(u => u.role === 'member').length,
 }))
+// Not seen on the site for this long counts as inactive (the "Not active lately" filter).
+const INACTIVE_DAYS = 90
+function matchesStatus(u: SiteUser, status: StatusFilter): boolean {
+  switch (status) {
+    case 'any': return true
+    case 'active': return !u.pending
+    case 'invited': return u.pending || !!u.invitation
+    case 'expired': return !!u.invitationExpired || !!u.invitation?.expired
+    case 'inactive': return !u.pending && (!u.lastActiveAt || Date.now() - new Date(u.lastActiveAt).getTime() > INACTIVE_DAYS * 86_400_000)
+  }
+}
 const users = computed(() => {
   const q = search.value.trim().toLowerCase()
   return allUsers.value
     .filter(u => show.value === 'all' || (show.value === 'members') === (u.role === 'member'))
+    .filter(u => roleFilter.value === 'any' || u.role === roleFilter.value || u.invitation?.role === roleFilter.value)
+    .filter(u => matchesStatus(u, statusFilter.value))
     .filter(u => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q))
 })
+const roleFilterOptions = computed(() => [{ label: 'Any role', value: 'any' }, ...ROLES.map(value => ({ label: ROLE_LABELS[value], value }))])
+const statusFilterOptions = [
+  { label: 'Any status', value: 'any' },
+  { label: 'Active', value: 'active' },
+  { label: 'Invited', value: 'invited' },
+  { label: 'Invitation expired', value: 'expired' },
+  { label: `Not active in ${INACTIVE_DAYS} days`, value: 'inactive' },
+]
+const filtered = computed(() => roleFilter.value !== 'any' || statusFilter.value !== 'any' || !!search.value.trim())
+function clearFilters() {
+  roleFilter.value = 'any'
+  statusFilter.value = 'any'
+  search.value = ''
+}
 const showOptions = computed(() => [
   { label: `Team (${counts.value.team})`, value: 'team' },
   { label: `Members (${counts.value.members})`, value: 'members' },
@@ -59,17 +89,40 @@ function noteEmailDelivery(email: string, delivery: EmailDeliveryOutcome | undef
 }
 const { confirm } = useConfirm()
 
-async function removeUser(userId: string) {
+async function removeUser(user: SiteUser) {
+  // Someone with no role yet is only an invitation: removing them withdraws it.
+  const onlyInvited = user.pending && !!user.invitationExpiresAt
+  const ok = await confirm(onlyInvited
+    ? {
+        title: 'Withdraw this invitation?',
+        description: `The link sent to ${user.email} will stop working.`,
+        confirmLabel: 'Withdraw',
+      }
+    : {
+        title: 'Remove this user?',
+        description: 'They will lose access to this site immediately.',
+        confirmLabel: 'Remove',
+      })
+  if (!ok) return
+  await run(async () => {
+    await $fetch<Record<string, unknown>>(`/api/v1/users/${user.id}`, { method: 'DELETE' })
+    await refresh()
+  }, { successTitle: onlyInvited ? 'Invitation withdrawn' : 'User removed', errorTitle: "Couldn't remove user", key: `remove:${user.id}` })
+}
+
+// A member invited to the team: withdraw the invitation, keep them as a member.
+async function withdrawInvitation(user: SiteUser) {
   const ok = await confirm({
-    title: 'Remove this user?',
-    description: 'They will lose access to this site immediately.',
-    confirmLabel: 'Remove',
+    title: 'Withdraw this invitation?',
+    description: `${user.name} stays ${roleWithArticle(user.role)}; the link we sent them will stop working.`,
+    confirmLabel: 'Withdraw',
   })
   if (!ok) return
   await run(async () => {
-    await $fetch<Record<string, unknown>>(`/api/v1/users/${userId}`, { method: 'DELETE' })
+    const url: string = `/api/v1/users/${user.id}?invitation=1`
+    await $fetch<Record<string, unknown>>(url, { method: 'DELETE' })
     await refresh()
-  }, { successTitle: 'User removed', errorTitle: "Couldn't remove user", key: `remove:${userId}` })
+  }, { successTitle: 'Invitation withdrawn', errorTitle: "Couldn't withdraw the invitation", key: `withdraw:${user.id}` })
 }
 
 async function resendInvite(userId: string) {
@@ -141,6 +194,7 @@ const columns = [
   { accessorKey: 'role', header: 'Role' },
   { id: 'status', header: 'Status' },
   { id: 'security', header: 'Security' },
+  { accessorKey: 'lastActiveAt', header: 'Last active' },
   { accessorKey: 'addedAt', header: 'Added' },
   { id: 'actions', header: actionsHeader },
 ]
@@ -155,9 +209,17 @@ const columns = [
     <UCard>
       <div class="flex flex-wrap items-center gap-2 pb-3">
         <UTabs v-model="show" :items="showOptions" :content="false" size="sm" />
-        <UInput v-model="search" icon="i-lucide-search" placeholder="Search by name or email" size="sm" class="w-full sm:w-64 sm:ml-auto" aria-label="Search people" />
+        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:ml-auto">
+          <USelect v-model="roleFilter" :items="roleFilterOptions" size="sm" class="min-w-32" aria-label="Filter by role" />
+          <USelect v-model="statusFilter" :items="statusFilterOptions" size="sm" class="min-w-40" aria-label="Filter by status" />
+          <UInput v-model="search" icon="i-lucide-search" placeholder="Search by name or email" size="sm" class="w-full sm:w-64" aria-label="Search people" />
+        </div>
       </div>
-      <UTable :data="users" :columns="columns">
+      <div v-if="filtered && users.length === 0" class="py-8 text-center text-sm text-gray-500 dark:text-gray-400">
+        Nobody matches these filters.
+        <UButton variant="link" size="sm" @click="clearFilters">Clear filters</UButton>
+      </div>
+      <UTable v-if="!filtered || users.length > 0" :data="users" :columns="columns">
         <template #name-cell="{ row }">
           <div class="flex items-center gap-3">
             <UAvatar :src="row.original.image || undefined" :alt="row.original.name" size="sm" />
@@ -193,7 +255,21 @@ const columns = [
                   : "Hasn't accepted yet" }}
             </span>
           </div>
-          <UBadge v-else color="success" variant="subtle" size="sm" icon="i-lucide-check" class="w-fit">Active</UBadge>
+          <div v-else class="flex flex-col gap-0.5">
+            <UBadge color="success" variant="subtle" size="sm" icon="i-lucide-check" class="w-fit">Active</UBadge>
+            <template v-if="row.original.invitation">
+              <UBadge :color="row.original.invitation.expired ? 'error' : 'warning'" variant="subtle" size="sm" icon="i-lucide-mail" class="w-fit">
+                Invited as {{ ROLE_LABELS[row.original.invitation.role] }}
+              </UBadge>
+              <span class="text-xs text-gray-400">
+                {{ row.original.invitation.expired ? 'Expired: resend it to give them a fresh link' : `Open until ${formatLocalDate(row.original.invitation.expiresAt)}` }}
+              </span>
+            </template>
+          </div>
+        </template>
+
+        <template #lastActiveAt-cell="{ row }">
+          <span class="text-sm text-gray-400">{{ row.original.pending ? '—' : row.original.lastActiveAt ? formatLocalDate(row.original.lastActiveAt) : 'Not yet recorded' }}</span>
         </template>
 
         <template #security-cell="{ row }">
@@ -212,7 +288,7 @@ const columns = [
         <template #actions-cell="{ row }">
           <div class="flex justify-end items-center gap-1">
             <UButton
-              v-if="row.original.pending"
+              v-if="row.original.pending || row.original.invitation"
               icon="i-lucide-send"
               variant="soft"
               size="xs"
@@ -257,13 +333,24 @@ const columns = [
             </template>
 
             <UButton
+              v-if="row.original.invitation"
+              icon="i-lucide-mail-x"
+              variant="ghost"
+              color="neutral"
+              size="xs"
+              :title="`Withdraw the invitation (they stay ${roleWithArticle(row.original.role)})`"
+              :loading="isRunning(`withdraw:${row.original.id}`)"
+              @click="withdrawInvitation(row.original)"
+            />
+            <UButton
               v-if="row.original.role !== 'super_admin' && row.original.id !== currentUser?.id"
               icon="i-lucide-trash-2"
               color="error"
               variant="ghost"
               size="xs"
+              :title="row.original.pending && row.original.invitationExpiresAt ? 'Withdraw invitation' : 'Remove from this site'"
               :loading="isRunning(`remove:${row.original.id}`)"
-              @click="removeUser(row.original.id)"
+              @click="removeUser(row.original)"
             />
           </div>
         </template>
