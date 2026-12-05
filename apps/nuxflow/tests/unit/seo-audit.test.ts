@@ -169,3 +169,46 @@ describe('buildSeoAudit — extended checks', () => {
     expect(report.items.find(i => i.id === 'linked')?.issues.some(x => x.code === 'oversized_image')).toBe(true)
   })
 })
+
+describe('links to other websites (SEO audit C9)', () => {
+  it('collects outbound links from TipTap, HTML and Canvas link fields, but not images or internal links', () => {
+    const tiptap = analyzeContentForAudit({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [
+        { type: 'text', text: 'see', marks: [{ type: 'link', attrs: { href: 'https://example.org/page#part' } }] },
+        { type: 'text', text: 'home', marks: [{ type: 'link', attrs: { href: '/about' } }] },
+      ] }],
+    })
+    expect(tiptap.externalLinks).toEqual(['https://example.org/page'])
+
+    const canvas = analyzeContentForAudit({
+      type: 'canvas',
+      blocks: [
+        { type: 'canvas-hero', props: { headline: 'Hi', buttonUrl: 'https://shop.example.com/', image: 'https://cdn.example.com/x.jpg' } },
+        { type: 'canvas-text', props: { html: '<p><a href="http://old.example.net/a?x=1&amp;y=2">x</a></p>' } },
+        { type: 'canvas-features', props: { items: [{ title: 'A', link: 'https://docs.example.com/a' }] } },
+        { type: 'canvas-text', props: { note: 'https://not-a-link-field.example.com' } },
+      ],
+    })
+    expect(canvas.externalLinks.sort()).toEqual(['http://old.example.net/a?x=1&y=2', 'https://docs.example.com/a', 'https://shop.example.com/'])
+  })
+
+  it('reports a page whose outbound link is broken, and sums the links in a site check', () => {
+    const states = new Map([
+      ['https://gone.example.com/', { broken: 'page not found', checked: true }],
+      ['https://fine.example.com/', { broken: null, checked: true }],
+      ['https://new.example.com/', { broken: null, checked: false }],
+    ])
+    const audit = buildSeoAudit([
+      baseItem({ externalLinks: ['https://gone.example.com/', 'https://fine.example.com/'] }),
+      baseItem({ id: 'item-2', path: '/other', title: 'Other page', seoTitle: 'Other page', description: 'Another description long enough to pass the length checks here.', externalLinks: ['https://new.example.com/'] }),
+    ], BASE_SEO, { truncated: false, outboundLinks: states })
+    const first = audit.items.find(i => i.id === 'item-1')!
+    expect(first.issues.find(x => x.code === 'broken_outbound_link')?.message).toContain('https://gone.example.com/ (page not found)')
+    expect(audit.items.find(i => i.id === 'item-2')?.issues.some(x => x.code === 'broken_outbound_link') ?? false).toBe(false)
+    const check = audit.site.find(s => s.id === 'outbound_links')!
+    expect(check.severity).toBe('warning')
+    expect(check.message).toContain('3 links')
+    expect(check.message).toContain("1 haven't been checked yet")
+  })
+})

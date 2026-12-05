@@ -15,6 +15,7 @@ import {
 } from '../../../utils/seo-audit'
 import { requireSiteId } from '../../../utils/site-context'
 import { getSiteInfo } from '../../../utils/site-info'
+import { registerOutboundLinks } from '../../../utils/outbound-links'
 
 // Newest published items checked per run — enough for any realistic editorial backlog
 // while keeping one request's D1 read bounded.
@@ -100,6 +101,7 @@ export default defineEventHandler(async (event) => {
       canonicalUrl: r.canonicalUrl,
       focusKeyword: r.focusKeyword,
       internalLinks: signals.internalLinks,
+      externalLinks: r.visibility === 'public' ? signals.externalLinks : [],
       imageUrls: signals.imageUrls,
       missingAltImages: signals.missingAltImages,
       h1Count: signals.h1Count,
@@ -128,7 +130,13 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  // Links to other websites: recorded for the hourly background check, with what it found so far.
+  const ownHosts = [event.context.siteDomain ?? '', site?.domain ?? '']
+  if (seo.canonicalUrl && URL.canParse(seo.canonicalUrl)) ownHosts.push(new URL(seo.canonicalUrl).hostname)
+  const outboundLinks = await registerOutboundLinks(db, siteId, items.flatMap(i => i.externalLinks ?? []), { complete: checkLinks, ownHosts })
+
   return buildSeoAudit(items, seo, {
+    outboundLinks,
     truncated: !checkLinks,
     siteDomain: event.context.siteDomain ?? '',
     largeImageSizes,

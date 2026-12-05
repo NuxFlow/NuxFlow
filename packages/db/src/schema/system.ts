@@ -370,6 +370,28 @@ export const crawlerHits = sqliteTable('crawler_hits', {
   index('idx_crawler_hits_day').on(t.day),
 ])
 
+// Links from published pages to other websites, and whether they still work (SEO audit
+// C9). Admin → SEO → Audit adds the links it finds (and removes ones no page has any
+// more); the hourly outbound-link-check task fetches the due ones
+// (apps/nuxflow/server/utils/outbound-links.ts). A link counts as broken after two failed
+// checks in a row, so one bad moment on the other site isn't reported. Derived data: not
+// in the per-site backup, rebuilt by the next audit.
+export const outboundLinks = sqliteTable('outbound_links', {
+  id: text('id').primaryKey(),
+  siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
+  url: text('url').notNull(),
+  // The last check's HTTP status; null when it failed before an answer (see error).
+  statusCode: integer('status_code'),
+  error: text('error'),
+  // Failed checks in a row; 0 = working (or not checked yet, see checkedAt).
+  failures: integer('failures').notNull().default(0),
+  checkedAt: text('checked_at'),
+  createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+}, (t) => [
+  uniqueIndex('idx_outbound_links_site_url').on(t.siteId, t.url),
+  index('idx_outbound_links_checked').on(t.checkedAt),
+])
+
 // Server-side proof-of-consent record — written by POST /api/public/consent, which both
 // consent UIs (apps/nuxflow/app/components/public/CookieConsent.vue and
 // packages/canvas/src/blocks/CanvasBlockGdpr.vue) call as a best-effort side effect

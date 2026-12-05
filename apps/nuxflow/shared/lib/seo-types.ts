@@ -32,7 +32,7 @@ export type AuditIssueCode =
   | 'missing_description' | 'description_too_short' | 'description_too_long' | 'no_custom_description'
   | 'title_too_long' | 'duplicate_title' | 'duplicate_description'
   | 'missing_image' | 'inline_image' | 'noindex' | 'external_canonical'
-  | 'broken_internal_link'
+  | 'broken_internal_link' | 'broken_outbound_link'
   | 'missing_alt_text' | 'missing_h1' | 'multiple_h1' | 'thin_content'
   | 'slug_issue' | 'orphan_page' | 'oversized_image' | 'focus_keyword_missing'
 
