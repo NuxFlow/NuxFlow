@@ -105,13 +105,22 @@ describe('demoNightlyReset()', () => {
     expect(role?.role).toBe('admin')
 
     const items = await db.select().from(contentItems).where(sql`site_id = ${allSites[0]!.id}`)
-    expect(items.length).toBeGreaterThanOrEqual(2) // home page + hello-world post
+    expect(items.length).toBeGreaterThanOrEqual(6) // 3 pages + 3 posts
 
     const taxRows = await db.select().from(taxonomies).where(sql`site_id = ${allSites[0]!.id}`)
     expect(taxRows.length).toBeGreaterThanOrEqual(2) // category + tag
 
     const header = await db.select().from(siteSettings).where(sql`site_id = ${allSites[0]!.id} AND key = 'frontend.show_header'`)
-    expect(header[0]?.value).toBe(false)
+    expect(header[0]?.value).toBe(true)
+
+    const seededMenus = await db.select().from(schema.menus).where(sql`site_id = ${allSites[0]!.id}`)
+    expect(seededMenus).toHaveLength(1)
+
+    const seededForms = await db.select().from(schema.forms).where(sql`site_id = ${allSites[0]!.id}`)
+    expect(seededForms).toHaveLength(1)
+
+    const seededTerms = await db.select().from(schema.taxonomyTerms)
+    expect(seededTerms.length).toBeGreaterThanOrEqual(7)
   })
 
   it('reseeding twice in a row does not leave duplicate or orphaned rows', async () => {

@@ -82,16 +82,21 @@ import {
 import { ulid } from 'ulid'
 import { eq } from 'drizzle-orm'
 import { nuxflowPasswordHasher } from '../utils/pw'
-import { getTemplateBlocks } from '../utils/setup-templates'
 import { isDemoMode } from '../utils/demo-mode'
 import { ensureMigrations } from '../utils/migrations'
 import { createSystemEvent } from '../utils/system-event'
 import { reindexContentItems } from '../utils/search'
-
-const DEMO_EMAIL = 'demo@nuxflow.dev'
-const DEMO_PASSWORD = 'demo123'
-const DEMO_NAME = 'NuxFlow Demo'
-const DEMO_DOMAIN = 'demo.nuxflow.dev'
+import {
+  DEMO_CONTACT_FORM,
+  DEMO_DOMAIN,
+  DEMO_EMAIL,
+  DEMO_MENU_ITEMS,
+  DEMO_NAME,
+  DEMO_PASSWORD,
+  DEMO_SITE_SETTINGS,
+  buildDemoPages,
+  buildDemoPosts,
+} from '../utils/demo-seed-content'
 
 
 // Every table, deepest dependents first so FK constraints are respected. Listed in full
@@ -198,11 +203,9 @@ async function seedDemo(db: Db) {
     isPrimary: true,
   })
 
-  await db.insert(siteSettings).values([
-    { id: ulid(), siteId, key: 'email.provider', value: 'console' },
-    // The public demo is shown without the built-in site header.
-    { id: ulid(), siteId, key: 'frontend.show_header', value: false },
-  ])
+  await db.insert(siteSettings).values(
+    DEMO_SITE_SETTINGS.map(s => ({ id: ulid(), siteId, key: s.key, value: s.value })),
+  )
 
   const passwordHash = await nuxflowPasswordHasher.hash(DEMO_PASSWORD)
   await db.insert(users).values({
@@ -247,89 +250,41 @@ async function seedDemo(db: Db) {
     },
   ])
 
-  // Reuse the shared 'landing' template (same hero/features/cta shape, icons, gradient,
-  // and colors that server/api/v1/setup/complete.post.ts seeds for a real site) and only
-  // override the copy that's genuinely demo-specific: the hero's pitch/CTA label, the
-  // features section's label, and the closing CTA's headline/subtext (which points
-  // visitors at the shared demo login and mentions the nightly reset).
-  type CanvasBlock = { id: string; type: string; props: Record<string, unknown> }
-  const templateBlocks = getTemplateBlocks('landing', DEMO_NAME) as CanvasBlock[]
+  const now = new Date().toISOString()
+  for (const page of buildDemoPages()) {
+    await db.insert(contentItems).values({
+      id: ulid(),
+      siteId,
+      typeId: pageTypeId,
+      authorId: userId,
+      slug: page.slug,
+      title: page.title,
+      status: 'published',
+      visibility: 'public',
+      content: page.content,
+      seoTitle: page.seoTitle,
+      seoDescription: page.seoDescription,
+      publishedAt: now,
+    })
+  }
 
-  const blocks = templateBlocks.map((block): CanvasBlock => {
-    if (block.type === 'canvas-hero') {
-      return {
-        ...block,
-        props: {
-          ...block.props,
-          subtext: 'Welcome to the NuxFlow live demo — an open-source edge CMS built on Nuxt 4 and Cloudflare Workers. Explore the admin, edit pages, and see what NuxFlow can do. Resets nightly at 3 AM UTC.',
-          ctaLabel: 'Open admin dashboard',
-        },
-      }
-    }
-    if (block.type === 'canvas-features') {
-      return {
-        ...block,
-        props: {
-          ...block.props,
-          sectionLabel: 'Why Choose NuxFlow',
-        },
-      }
-    }
-    if (block.type === 'canvas-cta') {
-      return {
-        ...block,
-        props: {
-          ...block.props,
-          headline: 'Ready to explore?',
-          subtext: `Log in to the admin dashboard with  ${DEMO_EMAIL}  /  ${DEMO_PASSWORD}  and start building. Every change you make is real — and resets nightly.`,
-        },
-      }
-    }
-    return block
-  })
-
-  await db.insert(contentItems).values({
-    id: ulid(),
-    siteId,
-    typeId: pageTypeId,
-    authorId: userId,
-    slug: 'home',
-    title: DEMO_NAME,
-    status: 'published',
-    visibility: 'public',
-    content: { type: 'canvas', blocks },
-    seoTitle: 'NuxFlow Demo — Edge-native CMS on Nuxt 4 + Cloudflare',
-    seoDescription: 'Live demo of NuxFlow, the open-source visual CMS built on Nuxt 4 and Cloudflare Workers. Resets nightly.',
-    publishedAt: new Date().toISOString(),
-  })
-
-  await db.insert(contentItems).values({
-    id: ulid(),
-    siteId,
-    typeId: postTypeId,
-    authorId: userId,
-    slug: 'hello-world',
-    title: 'Hello World!',
-    status: 'published',
-    visibility: 'public',
-    content: {
-      type: 'doc',
-      content: [
-        {
-          type: 'paragraph',
-          content: [
-            {
-              type: 'text',
-              text: 'Welcome to the NuxFlow demo blog. This is a seeded example post. You can edit, create, or delete posts from the admin dashboard. Explore the rich text editor, manage media, and see what NuxFlow can do. This entire site resets nightly at 3 AM UTC.',
-            },
-          ],
-        },
-      ],
-    },
-    seoTitle: 'Hello World! — NuxFlow Demo',
-    seoDescription: 'An example blog post seeded in the NuxFlow live demo.',
-    publishedAt: new Date().toISOString(),
-  })
+  const seededPosts = buildDemoPosts().map(post => ({ ...post, id: ulid() }))
+  for (const post of seededPosts) {
+    await db.insert(contentItems).values({
+      id: post.id,
+      siteId,
+      typeId: postTypeId,
+      authorId: userId,
+      slug: post.slug,
+      title: post.title,
+      status: 'published',
+      visibility: 'public',
+      content: post.content,
+      seoTitle: post.seoTitle,
+      seoDescription: post.seoDescription,
+      publishedAt: now,
+    })
+  }
 
   // The insert trigger indexes only the excerpt; the demo pages are searchable by their text.
   const seeded = await db.select({ id: contentItems.id }).from(contentItems).where(eq(contentItems.siteId, siteId))
@@ -347,6 +302,60 @@ async function seedDemo(db: Db) {
     { taxonomyId: categoryTaxId, contentTypeId: postTypeId },
     { taxonomyId: tagTaxId, contentTypeId: postTypeId },
   ])
+
+  const termIdsBySlug = new Map<string, string>()
+  const demoCategories = [
+    { slug: 'guides', name: 'Guides' },
+    { slug: 'product', name: 'Product' },
+    { slug: 'architecture', name: 'Architecture' },
+  ]
+  const demoTags = [
+    { slug: 'demo', name: 'Demo' },
+    { slug: 'canvas', name: 'Canvas' },
+    { slug: 'cloudflare', name: 'Cloudflare' },
+    { slug: 'edge', name: 'Edge' },
+  ]
+  await db.insert(taxonomyTerms).values([
+    ...demoCategories.map((c, idx) => {
+      const id = ulid()
+      termIdsBySlug.set(`category:${c.slug}`, id)
+      return { id, taxonomyId: categoryTaxId, slug: c.slug, name: c.name, sortOrder: idx }
+    }),
+    ...demoTags.map((t, idx) => {
+      const id = ulid()
+      termIdsBySlug.set(`tag:${t.slug}`, id)
+      return { id, taxonomyId: tagTaxId, slug: t.slug, name: t.name, sortOrder: idx }
+    }),
+  ])
+
+  const postTermLinks: Array<{ contentItemId: string; termId: string }> = []
+  for (const post of seededPosts) {
+    const catId = termIdsBySlug.get(`category:${post.categorySlug}`)
+    if (catId) postTermLinks.push({ contentItemId: post.id, termId: catId })
+    for (const tagSlug of post.tagSlugs) {
+      const tagId = termIdsBySlug.get(`tag:${tagSlug}`)
+      if (tagId) postTermLinks.push({ contentItemId: post.id, termId: tagId })
+    }
+  }
+  if (postTermLinks.length) await db.insert(contentTaxonomyTerms).values(postTermLinks)
+
+  await db.insert(menus).values({
+    id: ulid(),
+    siteId,
+    name: 'Main menu',
+    location: 'header',
+    items: DEMO_MENU_ITEMS,
+  })
+
+  await db.insert(forms).values({
+    id: ulid(),
+    siteId,
+    name: DEMO_CONTACT_FORM.name,
+    slug: DEMO_CONTACT_FORM.slug,
+    fields: DEMO_CONTACT_FORM.fields,
+    notifications: DEMO_CONTACT_FORM.notifications,
+    status: DEMO_CONTACT_FORM.status,
+  })
 
   // `admin`, not `super_admin`: everyone shares this login, and the platform screens
   // (hosting, plans, pools, whole-database export) have no place in a public demo.
