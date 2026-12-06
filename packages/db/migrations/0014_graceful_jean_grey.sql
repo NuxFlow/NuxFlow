@@ -1,1 +1,0 @@
-ALTER TABLE `appointments` ADD `follow_up_sent_at` text;

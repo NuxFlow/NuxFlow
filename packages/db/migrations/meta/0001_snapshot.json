@@ -1,6 +1,6 @@
 {
-  "id": "749f0bb4-6838-4a59-a094-5883421dfcbc",
-  "prevId": "ddf080c4-ee16-4f10-9973-3493027e2693",
+  "id": "071f3b0e-fe83-4d4a-ab90-8169f5eef932",
+  "prevId": "5614e54f-f638-413f-a989-9f2a57108a43",
   "version": "6",
   "dialect": "sqlite",
   "tables": {
@@ -173,6 +173,21 @@
           "primaryKey": false,
           "notNull": false,
           "autoincrement": false
+        },
+        "suspended_reason": {
+          "name": "suspended_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "email_disabled": {
+          "name": "email_disabled",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
         },
         "settings": {
           "name": "settings",
@@ -753,6 +768,13 @@
           "notNull": true,
           "autoincrement": false
         },
+        "impersonated_by": {
+          "name": "impersonated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "redirect_uri": {
           "name": "redirect_uri",
           "type": "text",
@@ -976,6 +998,13 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "impersonated_by": {
+          "name": "impersonated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         },
         "expires_at": {
@@ -1213,6 +1242,13 @@
           "notNull": true,
           "autoincrement": false,
           "default": "(datetime('now'))"
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         }
       },
       "indexes": {
@@ -1327,6 +1363,28 @@
         },
         "website": {
           "name": "website",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "banned": {
+          "name": "banned",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
+        "ban_reason": {
+          "name": "ban_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "banned_at": {
+          "name": "banned_at",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -1529,6 +1587,14 @@
           "autoincrement": false,
           "default": "'draft'"
         },
+        "needs_approval": {
+          "name": "needs_approval",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": false
+        },
         "price": {
           "name": "price",
           "type": "real",
@@ -1550,6 +1616,20 @@
           "notNull": true,
           "autoincrement": false,
           "default": 0
+        },
+        "intake": {
+          "name": "intake",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "visitor_time_zone": {
+          "name": "visitor_time_zone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
         },
         "payment_status": {
           "name": "payment_status",
@@ -1602,6 +1682,34 @@
         },
         "reminder_sent_at": {
           "name": "reminder_sent_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "second_reminder_sent_at": {
+          "name": "second_reminder_sent_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "follow_up_sent_at": {
+          "name": "follow_up_sent_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "attendance": {
+          "name": "attendance",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "attendance_at": {
+          "name": "attendance_at",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -2216,6 +2324,123 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+    "content_drafts": {
+      "name": "content_drafts",
+      "columns": {
+        "item_id": {
+          "name": "item_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "site_id": {
+          "name": "site_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "author_id": {
+          "name": "author_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "data": {
+          "name": "data",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "base_version": {
+          "name": "base_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(datetime('now'))"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(datetime('now'))"
+        }
+      },
+      "indexes": {
+        "idx_content_drafts_site": {
+          "name": "idx_content_drafts_site",
+          "columns": [
+            "site_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "content_drafts_item_id_content_items_id_fk": {
+          "name": "content_drafts_item_id_content_items_id_fk",
+          "tableFrom": "content_drafts",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "tableTo": "content_items",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "content_drafts_site_id_sites_id_fk": {
+          "name": "content_drafts_site_id_sites_id_fk",
+          "tableFrom": "content_drafts",
+          "columnsFrom": [
+            "site_id"
+          ],
+          "tableTo": "sites",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "content_drafts_author_id_users_id_fk": {
+          "name": "content_drafts_author_id_users_id_fk",
+          "tableFrom": "content_drafts",
+          "columnsFrom": [
+            "author_id"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
     "content_items": {
       "name": "content_items",
       "columns": {
@@ -2321,6 +2546,48 @@
         },
         "scheduled_at": {
           "name": "scheduled_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "unpublish_at": {
+          "name": "unpublish_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "trashed_at": {
+          "name": "trashed_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "trashed_slug": {
+          "name": "trashed_slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "internal_note": {
+          "name": "internal_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "internal_note_by": {
+          "name": "internal_note_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "internal_note_at": {
+          "name": "internal_note_at",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -2435,6 +2702,34 @@
         },
         "event_rsvp_closes_at": {
           "name": "event_rsvp_closes_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "event_rsvp_close_hours": {
+          "name": "event_rsvp_close_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "event_reminder_hours": {
+          "name": "event_reminder_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "event_second_reminder_hours": {
+          "name": "event_second_reminder_hours",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "event_status": {
+          "name": "event_status",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -2618,6 +2913,14 @@
           "where": "\"content_items\".\"status\" = 'scheduled'",
           "isUnique": false
         },
+        "idx_content_items_unpublish": {
+          "name": "idx_content_items_unpublish",
+          "columns": [
+            "unpublish_at"
+          ],
+          "where": "unpublish_at is not null",
+          "isUnique": false
+        },
         "idx_content_items_event_teacher": {
           "name": "idx_content_items_event_teacher",
           "columns": [
@@ -2706,6 +3009,101 @@
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "content_presence": {
+      "name": "content_presence",
+      "columns": {
+        "item_id": {
+          "name": "item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "site_id": {
+          "name": "site_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "seen_at": {
+          "name": "seen_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "uniq_content_presence_item_user": {
+          "name": "uniq_content_presence_item_user",
+          "columns": [
+            "item_id",
+            "user_id"
+          ],
+          "isUnique": true
+        },
+        "idx_content_presence_site_seen": {
+          "name": "idx_content_presence_site_seen",
+          "columns": [
+            "site_id",
+            "seen_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "content_presence_item_id_content_items_id_fk": {
+          "name": "content_presence_item_id_content_items_id_fk",
+          "tableFrom": "content_presence",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "tableTo": "content_items",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "content_presence_site_id_sites_id_fk": {
+          "name": "content_presence_site_id_sites_id_fk",
+          "tableFrom": "content_presence",
+          "columnsFrom": [
+            "site_id"
+          ],
+          "tableTo": "sites",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        },
+        "content_presence_user_id_users_id_fk": {
+          "name": "content_presence_user_id_users_id_fk",
+          "tableFrom": "content_presence",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
         }
       },
       "compositePrimaryKeys": {},
@@ -3275,6 +3673,13 @@
           "autoincrement": false,
           "default": 0
         },
+        "intake": {
+          "name": "intake",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "attendance": {
           "name": "attendance",
           "type": "text",
@@ -3326,6 +3731,13 @@
         },
         "reminder_sent_at": {
           "name": "reminder_sent_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "second_reminder_sent_at": {
+          "name": "second_reminder_sent_at",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -4186,6 +4598,14 @@
           "notNull": false,
           "autoincrement": false
         },
+        "variant_bytes": {
+          "name": "variant_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
         "metadata": {
           "name": "metadata",
           "type": "text",
@@ -4433,6 +4853,14 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
+        },
+        "reserved_minutes": {
+          "name": "reserved_minutes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         },
         "created_at": {
           "name": "created_at",
@@ -5111,6 +5539,20 @@
           "notNull": true,
           "autoincrement": false
         },
+        "consent_id": {
+          "name": "consent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "policy_version": {
+          "name": "policy_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "user_agent": {
           "name": "user_agent",
           "type": "text",
@@ -5140,6 +5582,14 @@
           "name": "idx_consent_logs_created",
           "columns": [
             "created_at"
+          ],
+          "isUnique": false
+        },
+        "idx_consent_logs_site_consent_id": {
+          "name": "idx_consent_logs_site_consent_id",
+          "columns": [
+            "site_id",
+            "consent_id"
           ],
           "isUnique": false
         }
@@ -5812,6 +6262,104 @@
             "user_id"
           ],
           "tableTo": "users",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "cascade"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "outbound_links": {
+      "name": "outbound_links",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "site_id": {
+          "name": "site_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "url": {
+          "name": "url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status_code": {
+          "name": "status_code",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "failures": {
+          "name": "failures",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(datetime('now'))"
+        }
+      },
+      "indexes": {
+        "idx_outbound_links_site_url": {
+          "name": "idx_outbound_links_site_url",
+          "columns": [
+            "site_id",
+            "url"
+          ],
+          "isUnique": true
+        },
+        "idx_outbound_links_checked": {
+          "name": "idx_outbound_links_checked",
+          "columns": [
+            "checked_at"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "outbound_links_site_id_sites_id_fk": {
+          "name": "outbound_links_site_id_sites_id_fk",
+          "tableFrom": "outbound_links",
+          "columnsFrom": [
+            "site_id"
+          ],
+          "tableTo": "sites",
           "columnsTo": [
             "id"
           ],
@@ -8457,6 +9005,55 @@
           "notNull": false,
           "autoincrement": false
         },
+        "stripe_price_id": {
+          "name": "stripe_price_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "unit_amount_minor": {
+          "name": "unit_amount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "discount_percent": {
+          "name": "discount_percent",
+          "type": "real",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "discount_amount_minor": {
+          "name": "discount_amount_minor",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "discount_code": {
+          "name": "discount_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "discount_ends_at": {
+          "name": "discount_ends_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "current_period_end": {
           "name": "current_period_end",
           "type": "text",
@@ -8486,6 +9083,21 @@
           "notNull": true,
           "autoincrement": false,
           "default": false
+        },
+        "ended_at": {
+          "name": "ended_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "deletion_warned_stage": {
+          "name": "deletion_warned_stage",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
         },
         "created_at": {
           "name": "created_at",
@@ -8601,6 +9213,27 @@
         },
         "verification_errors": {
           "name": "verification_errors",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "verification_type": {
+          "name": "verification_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "verification_name": {
+          "name": "verification_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "verification_value": {
+          "name": "verification_value",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -9136,6 +9769,34 @@
           "notNull": false,
           "autoincrement": false
         },
+        "phone": {
+          "name": "phone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "customer_note": {
+          "name": "customer_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "discount_code": {
+          "name": "discount_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "download_consent_at": {
+          "name": "download_consent_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
         "terms_accepted_at": {
           "name": "terms_accepted_at",
           "type": "text",
@@ -9153,6 +9814,34 @@
         },
         "collect_at": {
           "name": "collect_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "delivery_method": {
+          "name": "delivery_method",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "fulfilled_at": {
+          "name": "fulfilled_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tracking_number": {
+          "name": "tracking_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "tracking_url": {
+          "name": "tracking_url",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

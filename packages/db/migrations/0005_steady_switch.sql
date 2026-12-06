@@ -1,1 +1,0 @@
-ALTER TABLE `orders` ADD `download_consent_at` text;
