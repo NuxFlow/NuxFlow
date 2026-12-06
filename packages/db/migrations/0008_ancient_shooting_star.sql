@@ -1,1 +1,0 @@
-ALTER TABLE `orders` ADD `delivery_method` text;

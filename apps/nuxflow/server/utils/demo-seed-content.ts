@@ -42,6 +42,10 @@ const DEMO_CUSTOM_HEAD_HTML = [
   '.demo-page-head{padding:4.5rem 1.5rem 3rem;background:var(--nfd-surface);border-bottom:1px solid var(--nfd-line);}',
   '.demo-page-head h1{font-size:clamp(2.25rem,5vw,3.5rem);font-weight:800;line-height:1.05;margin:0 0 1rem;max-width:20ch;}',
   '.demo-page-head p{font-size:1.0625rem;color:var(--nfd-muted);max-width:58ch;margin:0;}',
+  '.demo-notice{background:#eef2ff;border:1px solid rgba(79,70,229,.18);border-left:4px solid var(--nfd-indigo);border-radius:10px;padding:1.25rem 1.5rem;margin-bottom:2.75rem;}',
+  '.demo-notice h3{font-size:1.0625rem;font-weight:700;color:var(--nfd-ink);margin:0 0 .45rem;}',
+  '.demo-notice p{font-size:.9375rem;line-height:1.6;color:#334155;margin:0 0 .5rem;}',
+  '.demo-notice p:last-child{margin-bottom:0;}',
   '@media (max-width:820px){.demo-grid-3{grid-template-columns:1fr;}}',
   '@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;}}',
   '</style>',
@@ -173,6 +177,12 @@ export function buildDemoPages() {
             props: {
               html: `<section class="demo-section">
   <div class="demo-container">
+    <div class="demo-notice">
+      <h3>About this public demo (restricted mode)</h3>
+      <p>NuxFlow includes the full CMS, online shop, bookings, AI tools, email, dynamic plugins, and multi-site hosting platform. Nothing shown on nuxflow.dev is missing from the software.</p>
+      <p>Because every visitor shares one admin login (${DEMO_EMAIL} / ${DEMO_PASSWORD}), certain actions are switched off in this public demo to prevent abuse and protect our domain: AI generation and chatbots, outbound email and newsletters, live Stripe checkout, plugin and theme ZIP uploads, account or password changes, outgoing webhooks, full backups/restores, and Super Admin platform screens.</p>
+      <p>You can freely create and edit pages in the Canvas builder, write blog posts, manage taxonomies, test forms, customise themes, and run search. Everything resets nightly at 3 AM UTC.</p>
+    </div>
     <h2>Everything built into one edge Worker.</h2>
     <p class="demo-lead">Every feature below is live in this demo. Open the admin dashboard to create pages, customise themes, inspect form submissions, or test the block editor.</p>
     <div class="demo-grid-3">
