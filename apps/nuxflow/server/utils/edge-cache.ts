@@ -6,7 +6,7 @@ import { publicPathForItem } from './seo'
 import { useDb } from './db'
 import { getCloudflareContext, getExecutionContext } from './cf-env'
 import { isPageCachePath, pageCacheKeysForUrl } from './page-cache'
-import { bumpCacheVersion, currentCacheVersion, versionedCacheUrl } from './cache-version'
+import { bumpCacheVersion, cacheMaxAgeFor, currentCacheVersion, versionedCacheUrl } from './cache-version'
 
 // `dom` and `webworker` (both in this project's tsconfig lib list) each declare their own
 // standard CacheStorage — neither has `.default`, which is a Cloudflare-specific extension
@@ -84,7 +84,8 @@ export async function withEdgeCacheKey<T>(
 
   // The site's cache version (cache-version.ts) is part of the key, read once before
   // compute() so a result computed before an edit is never stored under the new version.
-  const cacheKey = new Request(versionedCacheUrl(cacheUrl, await currentCacheVersion(event)), { method: 'GET' })
+  const version = await currentCacheVersion(event)
+  const cacheKey = new Request(versionedCacheUrl(cacheUrl, version), { method: 'GET' })
   const cache = getEdgeCache()
 
   try {
@@ -100,7 +101,8 @@ export async function withEdgeCacheKey<T>(
     const response = new Response(JSON.stringify(data), {
       headers: {
         'Content-Type': 'application/json',
-        'Cache-Control': `public, max-age=${maxAgeSeconds}`,
+        // Briefly, just after a cache clear (cache-version.ts, CACHE_SETTLE_MS).
+        'Cache-Control': `public, max-age=${cacheMaxAgeFor(version, maxAgeSeconds)}`,
       },
     })
     const put = cache.put(cacheKey, response).catch(err => console.error('[edge-cache] write failed', err))

@@ -80,8 +80,9 @@ export async function bumpCacheVersionInKv(kv: KVNamespace | null, siteId: strin
   if (wait > 0) await sleep(wait)
 
   // A fresh random value rather than read-and-increment, so two writers racing can't both
-  // land on the same "next" number. All that matters is that it differs from the last one.
-  const value = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
+  // land on the same "next" number. It starts with the time of the clear, which
+  // cacheMaxAgeFor() reads (`<time base36>-<random>`).
+  const value = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       lastWriteAt.set(siteId, Date.now())
@@ -135,6 +136,39 @@ export function currentCacheVersion(event: H3Event): Promise<string> {
 
 export function bumpCacheVersion(event: H3Event, siteId: string): Promise<boolean> {
   return bumpCacheVersionInKv(getCfBindings(event).kv, siteId)
+}
+
+/**
+ * How long after a cache clear a freshly rendered page or JSON response may still be built
+ * from old data. A clear starts a new version at once, but what a render reads keeps old
+ * values a little longer in other isolates and locations: the active theme, appearance and
+ * settings sit in isolate caches (up to 60 s) and KV's per-location read cache (up to
+ * 60 s), and replica reads can lag. A render in that window used to be stored under the
+ * *new* version for the full hour — after installing a theme bundle, pages showed the new
+ * demo content with the old theme (or the reverse) long after the change. So for a while
+ * after a clear, entries are kept only briefly and re-rendered once the inputs agree.
+ */
+export const CACHE_SETTLE_MS = 150_000
+/** Edge lifetime of anything cached during that window. */
+export const SETTLING_MAX_AGE_SECONDS = 30
+
+/** When the raw version `value` was written (bumpCacheVersionInKv), or null for older forms. */
+export function cacheVersionTime(value: string): number | null {
+  const match = /^([0-9a-z]+)-[0-9a-z]*$/.exec(value)
+  if (!match) return null
+  const time = Number.parseInt(match[1]!, 36)
+  return Number.isFinite(time) ? time : null
+}
+
+/**
+ * The edge `max-age` for an entry stored under `scoped` (from getCacheVersion()):
+ * `maxAgeSeconds`, or SETTLING_MAX_AGE_SECONDS shortly after the cache was cleared.
+ */
+export function cacheMaxAgeFor(scoped: string, maxAgeSeconds: number, now = Date.now()): number {
+  // scopedVersion(): `<pool|cp>.<site|->.<version>[.<build>]` — none of the parts has a dot.
+  const time = cacheVersionTime(scoped.split('.')[2] ?? '')
+  if (time === null || now - time >= CACHE_SETTLE_MS) return maxAgeSeconds
+  return Math.min(maxAgeSeconds, SETTLING_MAX_AGE_SECONDS)
 }
 
 /** Query parameter carrying the cache version inside a cache key. */

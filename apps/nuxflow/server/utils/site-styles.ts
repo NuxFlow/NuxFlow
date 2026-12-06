@@ -50,7 +50,8 @@ export async function loadSiteThemeCss(event: H3Event, siteId: string, previewId
   if (!isPreview) {
     // isolate cache -> KV -> D1 (resolveActiveTheme in theme-cache.ts).
     active = await resolveActiveTheme(event, siteId, async () => {
-      const row = await useReplicaDb(event).query.themes.findFirst({
+      // The primary, not a replica: this answer is shared through KV (theme-cache.ts).
+      const row = await useDb(event).query.themes.findFirst({
         where: and(eq(themes.siteId, siteId), eq(themes.isActive, true)),
         columns: { id: true, hasCss: true, packageName: true, cssVersion: true },
       })

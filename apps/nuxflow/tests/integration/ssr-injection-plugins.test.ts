@@ -372,6 +372,45 @@ describe('theme-resolver', () => {
     await expect(renderTheme(html, { event: ev() })).resolves.toBeUndefined()
     spy.mockRestore()
   })
+
+  // Another isolate has the old active theme cached and never sees the switch's own
+  // clearActiveThemeCache(). The cache clear that follows every switch (a new cache
+  // version) must be enough: pages it renders under that version show the new theme.
+  it('drops a remembered active theme as soon as the cache version changes', async () => {
+    const db = getCurrentTestDb()
+    kv.get.mockReset()
+    kv.get.mockImplementation(async (k: string) => kvStore.get(k) ?? null)
+    const render = async () => {
+      const html = blank()
+      await renderTheme(html, { event: ev() })
+      return html.head.join('')
+    }
+    const switchTo = async (id: string) => {
+      await db.update(themes).set({ isActive: false }).where(eq(themes.siteId, SITE))
+      await db.update(themes).set({ isActive: true }).where(eq(themes.id, id))
+    }
+    // A new version in KV, seen once this isolate's short memory of the version (30 s)
+    // runs out — while its memory of the active theme (60 s) would still be good.
+    let now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const newVersion = (v: string) => {
+      kvStore.set(`cache-version:${SITE}`, v)
+      now += 31_000
+    }
+
+    expect(await render()).toContain('--x:custom')
+    await switchTo('th-active')
+    expect(await render()).toContain('--x:custom') // still remembered, as before
+
+    newVersion('mabc1234-aaaaaa')
+    expect(await render()).toBe('<style data-nuxflow-theme>:root{--a:1}</style>')
+
+    // Leave the Customizer theme active for the tests below.
+    await switchTo('th-cust')
+    newVersion('mabc1235-bbbbbb')
+    expect(await render()).toContain('--x:custom')
+    clock.mockRestore()
+  })
 })
 
 // ── The Canvas editor's frame: /_nuxflow/editor-styles ─────────────────────────
