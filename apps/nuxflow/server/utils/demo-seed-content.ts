@@ -98,10 +98,10 @@ export const DEMO_SITE_SETTINGS: Array<{ key: string; value: unknown }> = [
 ]
 
 export const DEMO_MENU_ITEMS = [
-  { label: 'Features', url: '/features', target: '_self' },
-  { label: 'Blog', url: '/blog', target: '_self' },
-  { label: 'Contact', url: '/contact', target: '_self' },
-  { label: 'Admin', url: '/admin', target: '_self' },
+  { id: 'nav-features', label: 'Features', url: '/features', type: 'url', target: '_self', children: [] },
+  { id: 'nav-blog', label: 'Blog', url: '/blog', type: 'url', target: '_self', children: [] },
+  { id: 'nav-contact', label: 'Contact', url: '/contact', type: 'url', target: '_self', children: [] },
+  { id: 'nav-admin', label: 'Admin', url: '/admin', type: 'url', target: '_self', children: [] },
 ]
 
 export const DEMO_CONTACT_FORM = {
@@ -121,28 +121,24 @@ const DEMO_FOOTER_BLOCK = {
   type: 'canvas-footer',
   props: {
     logoText: DEMO_NAME,
-    tagline: `Open-source edge CMS running on Cloudflare Workers. Resets nightly at 3 AM UTC (${DEMO_EMAIL} / ${DEMO_PASSWORD}).`,
-    copyright: '2026 NuxFlow Live Demo.',
-    bgColor: '#0b0b12',
-    textColor: '#e2e8f0',
-    linkColor: '#a5b4fc',
+    logoIcon: 'i-lucide-layers',
+    description: `Open-source edge CMS running on Cloudflare Workers. Resets nightly at 3 AM UTC (${DEMO_EMAIL} / ${DEMO_PASSWORD}).`,
     col1Title: 'Explore',
-    col1Links: [
+    col1Links: JSON.stringify([
       { label: 'Features', url: '/features' },
       { label: 'Blog', url: '/blog' },
       { label: 'Contact', url: '/contact' },
-    ],
-    col2Title: 'Admin',
-    col2Links: [
+    ]),
+    col2Title: 'Admin & Project',
+    col2Links: JSON.stringify([
       { label: 'Dashboard', url: '/admin' },
       { label: 'Pages', url: '/admin/content?type=page' },
       { label: 'Forms', url: '/admin/forms' },
-    ],
-    col3Title: 'Project',
-    col3Links: [
       { label: 'GitHub', url: 'https://github.com/NuxFlow/NuxFlow' },
-      { label: 'nuxflow.dev', url: 'https://nuxflow.dev' },
-    ],
+    ]),
+    copyrightText: '© 2026 NuxFlow Live Demo.',
+    bgColor: '#0b0b12',
+    textColor: '#94a3b8',
     padding: { top: 56, right: 24, bottom: 48, left: 24, unit: 'px' },
   },
 }
@@ -289,9 +285,13 @@ export function buildDemoPages() {
           },
           {
             id: ulid(),
-            type: 'canvas-dynamic-form',
+            type: 'dynamic-form/form',
             props: {
               formSlug: 'contact',
+              title: '',
+              description: '',
+              submitLabel: 'Send message',
+              bgColor: '#ffffff',
               padding: { top: 48, right: 24, bottom: 72, left: 24, unit: 'px' },
             },
           },

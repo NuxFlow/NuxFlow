@@ -115,6 +115,9 @@ describe('demoNightlyReset()', () => {
 
     const seededMenus = await db.select().from(schema.menus).where(sql`site_id = ${allSites[0]!.id}`)
     expect(seededMenus).toHaveLength(1)
+    const menuItems = (seededMenus[0]?.items ?? []) as Array<{ type?: string; url?: string }>
+    expect(menuItems.length).toBeGreaterThanOrEqual(4)
+    expect(menuItems.every(item => item.type === 'url' && typeof item.url === 'string' && item.url.startsWith('/'))).toBe(true)
 
     const seededForms = await db.select().from(schema.forms).where(sql`site_id = ${allSites[0]!.id}`)
     expect(seededForms).toHaveLength(1)
