@@ -29,14 +29,14 @@ const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur'])
 const seo = computed(() => siteInfo.value?.seo)
 
 useHead({
-  // "Page title | Site name" — the page's own topic first, the brand last, as search
-  // results truncate from the end. A page whose title already is the site name (or a
-  // page that opts out with `titleTemplate: null`, like the homepage) isn't doubled up.
+  // "Site name | Page title" — the site brand first, followed by the page's own title.
+  // A page whose title already is the site name (or a page that opts out with
+  // `titleTemplate: null`, like the homepage) isn't doubled up.
   titleTemplate: (title) => {
     const name = siteInfo.value?.name
     if (!title) return name ?? ''
-    if (!name || title === name || title.endsWith(` | ${name}`)) return title
-    return `${title} | ${name}`
+    if (!name || title === name || title.startsWith(`${name} | `) || title.endsWith(` | ${name}`)) return title
+    return `${name} | ${title}`
   },
   htmlAttrs: {
     lang: pageLocale,
