@@ -1,7 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
   bumpCacheVersionInKv,
+  cacheMaxAgeFor,
+  cacheVersionTime,
+  CACHE_SETTLE_MS,
   FALLBACK_CACHE_VERSION,
+  SETTLING_MAX_AGE_SECONDS,
   readCacheVersion,
   resetCacheVersionState,
   versionedCacheUrl,
@@ -84,6 +88,36 @@ describe('bumpCacheVersionInKv', () => {
 
   it('reports false without a KV binding, so callers fall back to deleting entries', async () => {
     expect(await bumpCacheVersionInKv(null, 'site-1')).toBe(false)
+  })
+})
+
+describe('cacheMaxAgeFor (the settle window after a cache clear)', () => {
+  it('starts every new version with the time it was written', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-06T10:00:00Z'))
+    const kv = fakeKv()
+    await bumpCacheVersionInKv(kv as unknown as Kv, 'site-1')
+    const value = await readCacheVersion(kv as unknown as Kv, 'site-1')
+    expect(cacheVersionTime(value)).toBe(Date.parse('2026-12-06T10:00:00Z'))
+  })
+
+  const at = Date.parse('2026-12-06T10:00:00Z')
+  const scoped = (raw: string) => `cp.SITE01.${raw}.abcd1234`
+
+  it('keeps entries only briefly just after a clear, then for the full time', () => {
+    const raw = `${at.toString(36)}-x1y2z3`
+    expect(cacheMaxAgeFor(scoped(raw), 3600, at + 1_000)).toBe(SETTLING_MAX_AGE_SECONDS)
+    expect(cacheMaxAgeFor(scoped(raw), 3600, at + CACHE_SETTLE_MS - 1)).toBe(SETTLING_MAX_AGE_SECONDS)
+    expect(cacheMaxAgeFor(scoped(raw), 3600, at + CACHE_SETTLE_MS)).toBe(3600)
+    // Never longer than the caller asked for.
+    expect(cacheMaxAgeFor(scoped(raw), 10, at)).toBe(10)
+  })
+
+  it('uses the full time for the fallback and for versions written before this format', () => {
+    expect(cacheMaxAgeFor(scoped(FALLBACK_CACHE_VERSION), 3600, at)).toBe(3600)
+    expect(cacheMaxAgeFor(scoped('mabcdefgh1234'), 3600, at)).toBe(3600)
+    expect(cacheMaxAgeFor('cp.-.0', 300, at)).toBe(300)
+    expect(cacheMaxAgeFor(`my-pool.SITE01.${at.toString(36)}-abc`, 300, at)).toBe(SETTLING_MAX_AGE_SECONDS)
   })
 })
 

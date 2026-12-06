@@ -3,6 +3,7 @@ import { defineNitroPlugin } from 'nitropack/runtime'
 import { getEdgeCache } from '../utils/edge-cache'
 import { isPageCacheEligible, PAGE_BROWSER_CACHE_CONTROL, pageCacheRequest, PAGE_CACHE_TTL_SECONDS } from '../utils/page-cache'
 import { getCloudflareContext, getExecutionContext } from '../utils/cf-env'
+import { cacheMaxAgeFor } from '../utils/cache-version'
 
 // Write side of the full-page edge cache — see server/utils/page-cache.ts for the
 // eligibility rules (shared with the read side in 07.page-cache.ts) and server/middleware/
@@ -54,7 +55,8 @@ export default defineNitroPlugin((nitro) => {
       const cacheResponse = new Response(cacheBody, {
         headers: {
           'content-type': 'text/html; charset=utf-8',
-          'cache-control': `public, max-age=${PAGE_CACHE_TTL_SECONDS}`,
+          // Briefly, just after a cache clear (cache-version.ts, CACHE_SETTLE_MS).
+          'cache-control': `public, max-age=${cacheMaxAgeFor(version, PAGE_CACHE_TTL_SECONDS)}`,
         },
       })
 
