@@ -139,7 +139,14 @@ const columns = [
 
     <!-- List -->
     <UCard>
-      <UTable :data="keys" :columns="columns">
+      <div v-if="!keys.length" class="py-8 text-center space-y-2">
+        <UIcon name="i-lucide-key" class="size-8 mx-auto text-gray-400" />
+        <p class="text-sm font-medium text-gray-900 dark:text-white">No API keys yet</p>
+        <p class="text-xs text-gray-500 max-w-md mx-auto">
+          Create a key above to connect an AI assistant via MCP, the nuxflow CLI, or your own tools.
+        </p>
+      </div>
+      <UTable v-else :data="keys" :columns="columns">
         <template #scopes-cell="{ row }">
           <div class="flex flex-wrap gap-1">
             <UBadge v-for="s in row.original.scopes" :key="s" variant="soft" size="xs">{{ s }}</UBadge>
