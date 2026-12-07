@@ -11,7 +11,8 @@ const { confirm } = useConfirm()
 
 const isModalOpen = ref(false)
 const editingId = ref<string | null>(null)
-const revealedSecret = ref<{ name: string; secret: string } | null>(null)
+const formError = ref('')
+const revealedSecret = ref<{ id: string; name: string; secret: string } | null>(null)
 const copiedSecret = ref(false)
 
 const form = reactive({
@@ -23,6 +24,7 @@ const form = reactive({
 
 function openCreate() {
   editingId.value = null
+  formError.value = ''
   form.name = ''
   form.url = ''
   form.events = ['content.published']
@@ -32,6 +34,7 @@ function openCreate() {
 
 function openEdit(w: OutgoingWebhookSummary) {
   editingId.value = w.id
+  formError.value = ''
   form.name = w.name
   form.url = w.url
   form.events = [...w.events]
@@ -49,6 +52,7 @@ function toggleEvent(key: PluginHookEvent, checked: boolean) {
 }
 
 async function saveWebhook() {
+  formError.value = ''
   const payload = {
     name: form.name.trim(),
     url: form.url.trim(),
@@ -58,18 +62,30 @@ async function saveWebhook() {
   if (editingId.value) {
     const url = `/api/v1/webhooks/${editingId.value}`
     await run(async () => {
-      await $fetch(url, { method: 'PATCH', body: payload })
-      isModalOpen.value = false
-      await refresh()
+      try {
+        await $fetch(url, { method: 'PATCH', body: payload })
+        isModalOpen.value = false
+        await refresh()
+      }
+      catch (err) {
+        formError.value = getErrorMessage(err, "Couldn't update webhook")
+        throw err
+      }
     }, { successTitle: 'Webhook updated', errorTitle: "Couldn't update webhook", key: 'save' })
   }
   else {
     await run(async () => {
-      const res = await $fetch<OutgoingWebhookCreateResponse>('/api/v1/webhooks', { method: 'POST', body: payload })
-      isModalOpen.value = false
-      revealedSecret.value = { name: res.webhook.name, secret: res.secret }
-      copiedSecret.value = false
-      await refresh()
+      try {
+        const res = await $fetch<OutgoingWebhookCreateResponse>('/api/v1/webhooks', { method: 'POST', body: payload })
+        isModalOpen.value = false
+        revealedSecret.value = { id: res.webhook.id, name: res.webhook.name, secret: res.secret }
+        copiedSecret.value = false
+        await refresh()
+      }
+      catch (err) {
+        formError.value = getErrorMessage(err, "Couldn't create webhook")
+        throw err
+      }
     }, { successTitle: 'Webhook created', errorTitle: "Couldn't create webhook", key: 'save' })
   }
 }
@@ -94,7 +110,7 @@ async function rotateSecret(w: OutgoingWebhookSummary) {
   await run(async () => {
     const res = await $fetch<{ webhook: OutgoingWebhookSummary; secret?: string }>(url, { method: 'PATCH', body: { rotateSecret: true } })
     if (res.secret) {
-      revealedSecret.value = { name: res.webhook.name, secret: res.secret }
+      revealedSecret.value = { id: res.webhook.id, name: res.webhook.name, secret: res.secret }
       copiedSecret.value = false
     }
     await refresh()
@@ -127,6 +143,7 @@ async function deleteWebhook(w: OutgoingWebhookSummary) {
   const url = `/api/v1/webhooks/${w.id}`
   await run(async () => {
     await $fetch(url, { method: 'DELETE' })
+    if (revealedSecret.value?.id === w.id) revealedSecret.value = null
     await refresh()
   }, { successTitle: 'Webhook deleted', errorTitle: "Couldn't delete webhook", key: `delete:${w.id}` })
 }
@@ -256,6 +273,13 @@ async function copySecret() {
     <UModal v-model:open="isModalOpen" :title="editingId ? 'Edit webhook' : 'New outgoing webhook'">
       <template #body>
         <div class="space-y-4">
+          <UAlert
+            v-if="formError"
+            color="error"
+            variant="soft"
+            icon="i-lucide-circle-alert"
+            :description="formError"
+          />
           <UFormField label="Name" required>
             <UInput v-model="form.name" placeholder="e.g. Zapier — New Orders" class="w-full" />
           </UFormField>
