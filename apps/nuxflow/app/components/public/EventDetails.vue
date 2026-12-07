@@ -14,15 +14,19 @@ const props = defineProps<{
   locale?: string
 }>()
 
+const mounted = ref(false)
+onMounted(() => { mounted.value = true })
+
 const when = computed(() => formatEventWhen(
   { eventStartAt: props.event.startAt, eventEndAt: props.event.endAt, eventAllDay: props.event.allDay },
   props.event.timeZone || 'UTC',
-  props.locale,
+  props.locale || 'en',
+  { showZone: mounted.value },
 ))
 // A link from a timetable can name a date of a series, which isn't in the cached page.
 const route = useRoute()
 const dateQuery = computed(() => (typeof route.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.date) ? route.query.date : ''))
-const icsLink = computed(() => (props.event.icsUrl && dateQuery.value ? `${props.event.icsUrl}?date=${dateQuery.value}` : props.event.icsUrl))
+const icsLink = computed(() => (props.event.icsUrl && mounted.value && dateQuery.value ? `${props.event.icsUrl}?date=${dateQuery.value}` : props.event.icsUrl))
 const statusLabel = computed(() => EVENT_STATUS_LABELS[props.event.status ?? 'scheduled'])
 const link = computed(() => (props.event.url && /^https?:\/\//i.test(props.event.url) ? props.event.url : null))
 </script>

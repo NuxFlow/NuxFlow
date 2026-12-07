@@ -16,6 +16,10 @@ const failed = ref('')
 const busy = ref(false)
 
 onMounted(async () => {
+  if (!id.value || !token.value) {
+    failed.value = 'This link is incomplete.'
+    return
+  }
   try {
     info.value = await $fetch<AppointmentLinkResult>('/_nuxflow/appointments', { query: { do: action.value, id: id.value, token: token.value } })
   }

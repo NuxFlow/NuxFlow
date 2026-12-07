@@ -13,6 +13,9 @@ const router = useRouter()
 const date = ref(typeof route.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.date) ? route.query.date : '')
 const search = ref('')
 
+const hydrated = ref(false)
+onMounted(() => { hydrated.value = true })
+
 const { data, pending, error, refresh } = useFetch<DayList>('/_nuxflow/bookings-today', {
   query: computed(() => (date.value ? { date: date.value } : {})),
   server: false,
@@ -96,14 +99,14 @@ function print() {
       <UButton icon="i-lucide-chevron-right" color="neutral" variant="ghost" aria-label="Next day" @click="shiftDay(1)" />
       <UInput v-model="search" icon="i-lucide-search" size="sm" placeholder="Find a name or email" class="w-56" data-testid="day-list-search" />
       <div class="ms-auto flex gap-2">
-        <UButton icon="i-lucide-refresh-cw" color="neutral" variant="outline" size="sm" :loading="pending" @click="() => refresh()">Refresh</UButton>
+        <UButton icon="i-lucide-refresh-cw" color="neutral" variant="outline" size="sm" :loading="hydrated && pending" @click="() => refresh()">Refresh</UButton>
         <UButton icon="i-lucide-printer" color="neutral" variant="outline" size="sm" @click="print">Print</UButton>
       </div>
     </div>
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load the bookings')" />
 
-    <div v-if="pending && !data" class="flex justify-center py-12">
+    <div v-if="(!hydrated || pending) && !data" class="flex justify-center py-12">
       <UIcon name="i-lucide-loader-2" class="w-6 h-6 animate-spin text-gray-400" />
     </div>
 

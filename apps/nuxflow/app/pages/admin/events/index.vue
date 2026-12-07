@@ -6,6 +6,9 @@ import type { AdminBookingsOverview } from '#shared/lib/booking-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Bookings' })
 
+const hydrated = ref(false)
+onMounted(() => { hydrated.value = true })
+
 const { data, pending, error } = useFetch<AdminBookingsOverview>('/api/v1/rsvps', { server: false })
 const events = computed(() => data.value?.events ?? [])
 
@@ -29,7 +32,7 @@ function isFull(e: AdminBookingsOverview['events'][number]): boolean {
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load bookings')" />
 
-    <div v-if="pending && !data" class="flex justify-center py-12">
+    <div v-if="(!hydrated || pending) && !data" class="flex justify-center py-12">
       <UIcon name="i-lucide-loader-2" class="w-6 h-6 animate-spin text-gray-400" />
     </div>
 
