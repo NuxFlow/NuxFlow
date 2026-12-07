@@ -41,6 +41,9 @@ const kindItems = [
   ...Object.entries(KIND_LABELS).map(([value, label]) => ({ label, value })),
 ]
 
+const hydrated = ref(false)
+onMounted(() => { hydrated.value = true })
+
 const activeView = ref<'orders' | 'customers' | 'summary'>('orders')
 const filter = ref('sales')
 const kind = ref('any')
@@ -305,7 +308,7 @@ async function confirmRefund() {
           Customers
         </button>
         <button
-          v-if="isAdmin"
+          v-if="hydrated && isAdmin"
           type="button"
           class="px-3 py-1.5 font-medium transition-colors cursor-pointer"
           :class="activeView === 'summary' ? 'bg-primary text-inverted' : 'text-muted hover:bg-elevated'"
@@ -371,7 +374,7 @@ async function confirmRefund() {
         <span v-if="customersData" class="text-xs text-gray-500">{{ customersData.total }} customer{{ customersData.total === 1 ? '' : 's' }}</span>
       </div>
       <p v-if="customersData && customersData.customers.length === 0" class="text-sm text-gray-500 dark:text-gray-400 py-8 text-center">No customers yet.</p>
-      <UTable v-else :data="customersData?.customers ?? []" :columns="customerColumns" :loading="customersStatus === 'pending'">
+      <UTable v-else :data="customersData?.customers ?? []" :columns="customerColumns" :loading="hydrated && customersStatus === 'pending'">
         <template #customer-cell="{ row }">
           <span class="block font-medium">{{ row.original.name || row.original.email }}</span>
           <span v-if="row.original.name" class="block text-xs text-gray-400">{{ row.original.email }}</span>
@@ -405,7 +408,7 @@ async function confirmRefund() {
       </div>
 
       <p v-if="data && data.orders.length === 0" class="text-sm text-gray-500 dark:text-gray-400 py-8 text-center">No orders here yet.</p>
-      <UTable v-else :data="data?.orders ?? []" :columns="columns" :loading="status === 'pending'">
+      <UTable v-else :data="data?.orders ?? []" :columns="columns" :loading="hydrated && status === 'pending'">
         <template #number-cell="{ row }">
           <UButton variant="link" class="px-0" @click="openOrder(row.original)">#{{ row.original.number }}</UButton>
         </template>

@@ -223,7 +223,7 @@ function removeImage(i: number) {
           </button>
           <div v-if="openVariant === v.id || !product.optionNames.length" class="space-y-2 px-3 pb-3" :class="{ 'pt-3': !product.optionNames.length }">
             <div class="grid grid-cols-2 gap-2">
-              <UFormField label="Price" class="text-xs">
+              <UFormField label="Price" class="text-xs" :error="v.priceMinor < 0 ? 'Price must be 0 or greater' : undefined">
                 <UInput :model-value="major(v.priceMinor) ?? 0" type="number" min="0" :step="priceStep" size="xs" @update:model-value="setPrice(v, $event)" />
               </UFormField>
               <UFormField label="Was" hint="Optional" class="text-xs">
