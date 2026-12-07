@@ -360,6 +360,7 @@ async function saveCSS() {
               color="error"
               variant="ghost"
               icon="i-lucide-trash-2"
+              :aria-label="`Delete ${theme.name}`"
               class="!text-red-500 dark:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-950/20"
               :loading="isRunning(`delete:${theme.id}`)"
               @click="deleteTheme(theme)"

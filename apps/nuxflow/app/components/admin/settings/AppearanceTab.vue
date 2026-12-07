@@ -267,6 +267,13 @@ async function removeFavicon() {
       </div>
       <div class="flex items-start justify-between gap-4">
         <div>
+          <p class="text-sm font-medium text-gray-900 dark:text-white">Always use hamburger menu</p>
+          <p class="mt-0.5 text-xs text-gray-400">Show the collapsible menu button on desktop screens too instead of inline navigation links.</p>
+        </div>
+        <USwitch v-model="appearance.alwaysHamburgerMenu" />
+      </div>
+      <div class="flex items-start justify-between gap-4">
+        <div>
           <p class="text-sm font-medium text-gray-900 dark:text-white">Logo size</p>
           <p class="mt-0.5 text-xs text-gray-400">Height of the logo image in the header. Has no effect when no logo is uploaded.</p>
         </div>

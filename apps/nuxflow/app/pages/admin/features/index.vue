@@ -14,7 +14,7 @@ import type { SiteSettingsResponse } from '#shared/lib/site-settings-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Features' })
 
-const { data, error: loadError, refresh } = await useFetch<SiteSettingsResponse>('/api/v1/settings')
+const { data, error: loadError, refresh } = await useFetch<SiteSettingsResponse>('/api/v1/settings', { server: false })
 const access = useAdminAccessState()
 const { run, isRunning } = useAdminAction()
 const saving = computed(() => isRunning('save'))

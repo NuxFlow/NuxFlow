@@ -28,7 +28,7 @@ import { parseSiteTranslations, SITE_TRANSLATIONS_KEY } from '../../../shared/li
 const FRONTEND_KEYS = [
   'site.tagline', 'blog.title', 'blog.posts_per_page', 'site.date_format', 'site.week_starts_on',
   'frontend.show_header', 'frontend.show_color_toggle', 'theme.dark_mode', 'frontend.show_search',
-  'frontend.show_sticky_header', 'frontend.show_reading_time', 'frontend.show_updated_date', 'frontend.show_toc',
+  'frontend.show_sticky_header', 'frontend.always_hamburger_menu', 'frontend.show_reading_time', 'frontend.show_updated_date', 'frontend.show_toc',
   'frontend.show_listen', 'frontend.show_share_buttons', 'frontend.logo_size',
   'auth.allow_public_registration', 'appearance.favicon_url', 'appearance.logo_url',
   'appearance.logo_dark_url', 'appearance.logo_alt', 'appearance.footer_text',
@@ -92,6 +92,7 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
     showColorToggle: (kvMap['frontend.show_color_toggle'] as boolean | undefined) !== false && parseColorMode(kvMap['theme.dark_mode']) === 'auto',
     showSearch: (kvMap['frontend.show_search'] as boolean | undefined) !== false,
     showStickyHeader: (kvMap['frontend.show_sticky_header'] as boolean | undefined) !== false,
+    alwaysHamburgerMenu: kvMap['frontend.always_hamburger_menu'] === true || kvMap['frontend.always_hamburger_menu'] === 'true',
     // Settings → Business: the Opening Hours block and the layout's LocalBusiness data.
     business: (() => { const info = parseBusinessInfo(kvMap[BUSINESS_SETTING_KEY]); return hasBusinessDetails(info) ? info : null })(),
     // Settings → Podcast: the layout links its feed for podcast apps and browsers.

@@ -21,6 +21,7 @@ const customizerThemeId = ref<string | null>(null)
 const live = ref(false)
 const activeThemeName = ref<string | null>(null)
 const device = ref<'desktop' | 'tablet' | 'mobile'>('desktop')
+const mobileTab = ref<'controls' | 'preview'>('controls')
 const { run, isRunning } = useAdminAction()
 const saving = computed(() => isRunning('save'))
 
@@ -117,9 +118,28 @@ async function save() {
         : `Your customizer changes aren't on the live site: another theme was switched on. Publishing puts them back.`"
     />
 
+    <div class="flex md:hidden border-b border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 px-3 py-1.5 gap-2 shrink-0">
+      <button
+        type="button"
+        class="flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors"
+        :class="mobileTab === 'controls' ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-xs' : 'text-gray-500 dark:text-gray-400'"
+        @click="mobileTab = 'controls'"
+      >
+        Controls
+      </button>
+      <button
+        type="button"
+        class="flex-1 py-1.5 text-xs font-medium rounded-lg transition-colors"
+        :class="mobileTab === 'preview' ? 'bg-white dark:bg-gray-800 text-gray-900 dark:text-white shadow-xs' : 'text-gray-500 dark:text-gray-400'"
+        @click="mobileTab = 'preview'"
+      >
+        Preview
+      </button>
+    </div>
+
     <div class="flex flex-1 overflow-hidden">
-      <AdminThemesCustomizerControlsPanel v-model:values="values" />
-      <AdminThemesCustomizerPreviewPanel :css="preview.css" :font-href="preview.fontHref" :color-mode="preview.colorMode" :device="device" />
+      <AdminThemesCustomizerControlsPanel v-model:values="values" :class="mobileTab === 'controls' ? 'block md:block' : 'hidden md:block'" />
+      <AdminThemesCustomizerPreviewPanel :css="preview.css" :font-href="preview.fontHref" :color-mode="preview.colorMode" :device="device" :class="mobileTab === 'preview' ? 'flex md:flex' : 'hidden md:flex'" />
     </div>
   </div>
 </template>
