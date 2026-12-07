@@ -16,6 +16,7 @@ interface PublicDynamicPlugin {
 }
 
 export default defineNuxtPlugin(async () => {
+  if (useAccounts().isAccountsHost) return
   // Perf: skip the plugin-listing fetch entirely on the common plugin-free site. app.vue
   // fetches GET /api/public/site (key: 'nuxflow-public-site') for header/footer chrome on
   // every page load regardless, and that response now carries a `hasPlugins` flag — see
