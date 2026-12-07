@@ -74,7 +74,7 @@ const BTN_INACTIVE = 'bg-gray-100 dark:bg-gray-800 text-gray-500 hover:bg-gray-2
 </script>
 
 <template>
-  <aside class="w-72 shrink-0 border-r border-gray-200 dark:border-gray-800 overflow-y-auto bg-gray-50/80 dark:bg-gray-900/50">
+  <aside class="w-full md:w-72 shrink-0 border-r border-gray-200 dark:border-gray-800 overflow-y-auto bg-gray-50/80 dark:bg-gray-900/50">
 
     <!-- Appearance (color mode) -->
     <section class="border-b border-gray-200 dark:border-gray-800 p-4 space-y-3">

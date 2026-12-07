@@ -87,6 +87,7 @@ const appearance = reactive<AppearanceState>({
   showHeader: true,
   showSearch: true,
   showStickyHeader: true,
+  alwaysHamburgerMenu: false,
   showReadingTime: true,
   showUpdatedDate: true,
   showToc: true,
@@ -224,6 +225,7 @@ watch(data, (d) => {
   appearance.showHeader = (s['frontend.show_header'] as boolean | undefined) !== false
   appearance.showSearch = (s['frontend.show_search'] as boolean | undefined) !== false
   appearance.showStickyHeader = (s['frontend.show_sticky_header'] as boolean | undefined) !== false
+  appearance.alwaysHamburgerMenu = s['frontend.always_hamburger_menu'] === true || s['frontend.always_hamburger_menu'] === 'true'
   appearance.showReadingTime = (s['frontend.show_reading_time'] as boolean | undefined) !== false
   appearance.showUpdatedDate = (s['frontend.show_updated_date'] as boolean | undefined) !== false
   appearance.showToc = (s['frontend.show_toc'] as boolean | undefined) !== false
@@ -304,6 +306,7 @@ function buildSaveBody() {
     'frontend.show_header': appearance.showHeader,
     'frontend.show_search': appearance.showSearch,
     'frontend.show_sticky_header': appearance.showStickyHeader,
+    'frontend.always_hamburger_menu': appearance.alwaysHamburgerMenu,
     'frontend.show_reading_time': appearance.showReadingTime,
     'frontend.show_updated_date': appearance.showUpdatedDate,
     'frontend.show_toc': appearance.showToc,

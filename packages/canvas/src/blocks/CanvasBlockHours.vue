@@ -65,9 +65,9 @@ const rows = computed(() => (info.value
   : []))
 const exceptions = computed(() => {
   if (!info.value || !props.showExceptions) return []
-  // Before the clock is known (SSR) list every stored exception from today's UTC date;
-  // the browser narrows it to the site's own today.
-  const today = clock.value?.date ?? new Date().toISOString().slice(0, 10)
+  // Only filter once mounted so SSR and initial client hydration never disagree across UTC midnight.
+  const today = clock.value?.date
+  if (!today) return []
   return upcomingExceptions(info.value, today).map(e => ({
     ...e,
     label: new Intl.DateTimeFormat(locale.value, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${e.date}T12:00:00Z`)),

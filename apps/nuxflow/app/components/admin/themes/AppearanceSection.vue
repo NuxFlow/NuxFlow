@@ -145,6 +145,9 @@ const swatches = [
               <button
                 v-for="swatch in swatches"
                 :key="swatch"
+                type="button"
+                :aria-label="`Select accent colour ${swatch}`"
+                :aria-pressed="appearance.primaryColor === swatch"
                 class="w-7 h-7 rounded-lg border-2 transition-transform hover:scale-110 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-primary-400"
                 :style="{ backgroundColor: swatch, borderColor: appearance.primaryColor === swatch ? 'currentColor' : 'transparent' }"
                 :class="appearance.primaryColor === swatch ? 'ring-2 ring-offset-1 ring-primary-400' : ''"

@@ -163,6 +163,7 @@ onMounted(() => { if (!data.value) refresh() })
             size="xs"
             icon="i-lucide-trash-2"
             color="error"
+            :aria-label="`Delete ${menu.name}`"
             class="shrink-0 !text-red-500 dark:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-950/20"
             @click.prevent="deleteId = menu.id"
           />

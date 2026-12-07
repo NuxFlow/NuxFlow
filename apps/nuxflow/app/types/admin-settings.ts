@@ -23,6 +23,7 @@ export interface AppearanceState {
   showHeader: boolean
   showSearch: boolean
   showStickyHeader: boolean
+  alwaysHamburgerMenu: boolean
   showReadingTime: boolean
   showUpdatedDate: boolean
   showToc: boolean

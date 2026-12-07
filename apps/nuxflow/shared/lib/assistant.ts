@@ -67,6 +67,7 @@ export const ASSISTANT_SETTINGS = {
   },
   'frontend.show_header': { label: 'Show the site header', kind: 'boolean', describe: 'Show the header with logo and menu on public pages', screen: '/admin/settings?tab=Appearance' },
   'frontend.show_sticky_header': { label: 'Keep the header at the top while scrolling', kind: 'boolean', describe: 'Header stays visible while scrolling', screen: '/admin/settings?tab=Appearance' },
+  'frontend.always_hamburger_menu': { label: 'Always use the hamburger menu', kind: 'boolean', describe: 'Use the collapsible hamburger menu button on desktop as well as mobile', screen: '/admin/settings?tab=Appearance' },
   'frontend.show_search': { label: 'Show the search button', kind: 'boolean', describe: 'A search button in the header', screen: '/admin/settings?tab=Appearance' },
   'frontend.show_reading_time': { label: 'Show reading time on posts', kind: 'boolean', describe: '"5 min read" on posts', screen: '/admin/settings?tab=Appearance' },
   'frontend.show_toc': { label: 'Show a table of contents on posts', kind: 'boolean', describe: 'Contents list on long posts', screen: '/admin/settings?tab=Appearance' },
