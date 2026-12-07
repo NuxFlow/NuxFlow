@@ -3,6 +3,8 @@ import type { SearchResponse, SemanticResponse, SemanticResult } from '#shared/l
 const { t } = usePublicText()
 const route = useRoute()
 const router = useRouter()
+const hydrated = ref(false)
+onMounted(() => { hydrated.value = true })
 
 const ALL_VALUE = '__all__'
 const query = ref(typeof route.query.q === 'string' ? route.query.q : '')
@@ -106,10 +108,10 @@ function goToPage(nextPage: number) {
           icon="i-lucide-search"
           size="lg"
           class="flex-1"
-          :loading="pending"
+          :loading="hydrated && pending"
           autofocus
         />
-        <UButton type="submit" size="lg" :loading="pending">{{ t('search') }}</UButton>
+        <UButton type="submit" size="lg" :loading="hydrated && pending">{{ t('search') }}</UButton>
       </div>
       <div v-if="(data?.types?.length ?? 0) > 1 || (data?.locales?.length ?? 0) > 1" class="flex flex-wrap gap-2">
         <USelect

@@ -1168,7 +1168,7 @@ onUnmounted(() => {
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Main editor column -->
-      <div class="lg:col-span-2 space-y-3">
+      <div class="lg:col-span-2 min-w-0 space-y-3">
         <!-- The test id is on a wrapper: extra attributes on this UInput upset hydration. -->
         <div data-testid="content-title">
           <UInput
@@ -1214,7 +1214,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Sidebar -->
-      <div class="space-y-4">
+      <div class="min-w-0 space-y-4">
         <EditorPublishControls
           :model-value="{ status: form.status, scheduledAt: form.scheduledAt, unpublishAt: form.unpublishAt, publishedAt: form.publishedAt, authorId: form.authorId }"
           :authors="item?.authors"

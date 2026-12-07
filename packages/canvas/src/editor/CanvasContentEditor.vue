@@ -394,6 +394,10 @@ async function openTemplatesModal() {
   }
 }
 
+function cloneJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
 async function saveCurrentAsPageTemplate() {
   const name = newPageTemplateName.value.trim()
   if (!name || !canvas.value.blocks.length || !canvasHost.saveTemplate) return
@@ -401,7 +405,7 @@ async function saveCurrentAsPageTemplate() {
     const saved = await canvasHost.saveTemplate({
       name,
       kind: 'page_template',
-      blocks: structuredClone(canvas.value.blocks) as unknown as Array<Record<string, unknown>>,
+      blocks: cloneJson(canvas.value.blocks) as unknown as Array<Record<string, unknown>>,
     })
     pageTemplates.value = [saved, ...pageTemplates.value]
     newPageTemplateName.value = ''
@@ -410,7 +414,7 @@ async function saveCurrentAsPageTemplate() {
 }
 
 function applyPageTemplate(tpl: CanvasTemplateRecord, mode: 'replace' | 'append') {
-  const cloned = structuredClone(tpl.blocks) as unknown as CanvasBlockData[]
+  const cloned = cloneJson(tpl.blocks) as unknown as CanvasBlockData[]
   const withFreshIds = (list: CanvasBlockData[]): CanvasBlockData[] => list.map(b => ({
     ...b,
     id: crypto.randomUUID(),
@@ -446,7 +450,7 @@ function onPickTemplate(tpl: CanvasTemplateRecord) {
     insertBlockClone(globalBlock, selectedId.value)
   } else if (tpl.blocks.length > 0) {
     for (const raw of tpl.blocks) {
-      insertBlockClone(structuredClone(raw) as unknown as CanvasBlockData, selectedId.value)
+      insertBlockClone(cloneJson(raw) as unknown as CanvasBlockData, selectedId.value)
     }
   }
   insertTarget.value = undefined
@@ -459,7 +463,7 @@ async function onSaveBlockAsTemplate(kind: 'section' | 'global', name: string) {
     const saved = await canvasHost.saveTemplate({
       name,
       kind,
-      blocks: [structuredClone(blk) as unknown as Record<string, unknown>],
+      blocks: [cloneJson(blk) as unknown as Record<string, unknown>],
     })
     if (kind === 'global') {
       // Replace the selected block on the canvas with a synced reference to the new global block.
@@ -492,7 +496,7 @@ async function onDetachGlobalBlock() {
     const replacement = found?.blocks?.[0] as unknown as CanvasBlockData | undefined
     if (!replacement) return
     const fresh = (b: CanvasBlockData): CanvasBlockData => ({
-      ...structuredClone(b),
+      ...cloneJson(b),
       id: crypto.randomUUID(),
       ...(b.children
         ? { children: Object.fromEntries(Object.entries(b.children).map(([k, v]) => [k, v.map(fresh)])) }

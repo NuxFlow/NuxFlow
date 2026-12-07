@@ -196,16 +196,28 @@ export default defineNuxtPlugin((nuxtApp) => {
     async siteStyles() {
       return call(() => $fetch<CanvasSiteStyles>('/_nuxflow/editor-styles'), "Could not load the site's theme")
     },
-    async pickerFeatures() {
-      const [site, passes] = await Promise.all([
-        publicFetch<{ shopEnabled?: boolean }>('/api/public/site').catch(() => null),
-        publicFetch<{ passes?: unknown[] }>('/api/public/class-passes').catch(() => null),
-      ])
-      return {
-        shop: site?.shopEnabled !== false,
-        classPasses: (passes?.passes?.length ?? 1) > 0,
+    pickerFeatures: (() => {
+      let cached: { shop: boolean; classPasses: boolean } | null = null
+      let inFlight: Promise<{ shop: boolean; classPasses: boolean }> | null = null
+      return async () => {
+        if (cached) return cached
+        if (!inFlight) {
+          inFlight = Promise.all([
+            publicFetch<{ shop?: unknown | null }>('/api/public/site').catch(() => null),
+            publicFetch<{ passes?: unknown[] }>('/api/public/class-passes').catch(() => null),
+          ]).then(([site, passes]) => {
+            cached = {
+              shop: site ? Boolean(site.shop) : false,
+              classPasses: (passes?.passes?.length ?? 0) > 0,
+            }
+            return cached
+          }).finally(() => {
+            inFlight = null
+          })
+        }
+        return inFlight
       }
-    },
+    })(),
     async listTemplates(kind) {
       const url: string = '/api/v1/canvas-templates'
       const data = await call(() => $fetch<{ templates?: Array<{ id: string; name: string; description?: string | null; kind: 'section' | 'global' | 'page_template'; blocks: Array<Record<string, unknown>> }> }>(url, { query: kind ? { kind } : undefined }), 'Could not load saved templates')
