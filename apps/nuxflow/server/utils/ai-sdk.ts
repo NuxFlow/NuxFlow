@@ -15,6 +15,7 @@ export type AiUnavailableReason = 'disabled' | 'demo' | 'unconfigured'
 
 export interface AiStatus {
   available: boolean
+  provider?: string
   reason?: AiUnavailableReason
 }
 
@@ -34,25 +35,25 @@ export async function getAiStatus(event: H3Event): Promise<AiStatus> {
   const provider = (await resolveStringSetting(event, 'ai.provider', 'aiProvider')) || 'workers-ai'
   switch (provider) {
     case 'workers-ai':
-      return getWorkersAiBinding(event) ? { available: true } : { available: false, reason: 'unconfigured' }
+      return getWorkersAiBinding(event) ? { available: true, provider } : { available: false, reason: 'unconfigured' }
     case 'openai':
       return (await resolveAiKey(event, 'ai.openai_api_key', 'openaiApiKey')).value
-        ? { available: true }
+        ? { available: true, provider }
         : { available: false, reason: 'unconfigured' }
     case 'anthropic':
       return (await resolveAiKey(event, 'ai.anthropic_api_key', 'anthropicApiKey')).value
-        ? { available: true }
+        ? { available: true, provider }
         : { available: false, reason: 'unconfigured' }
     case 'gemini':
       return (await resolveAiKey(event, 'ai.gemini_api_key', 'geminiApiKey')).value
-        ? { available: true }
+        ? { available: true, provider }
         : { available: false, reason: 'unconfigured' }
     case 'deepseek':
       return (await resolveAiKey(event, 'ai.deepseek_api_key', 'deepseekApiKey')).value
-        ? { available: true }
+        ? { available: true, provider }
         : { available: false, reason: 'unconfigured' }
     case 'ollama':
-      return (await isOllamaAvailable(event)) ? { available: true } : { available: false, reason: 'unconfigured' }
+      return (await isOllamaAvailable(event)) ? { available: true, provider } : { available: false, reason: 'unconfigured' }
     default:
       return { available: false, reason: 'unconfigured' }
   }

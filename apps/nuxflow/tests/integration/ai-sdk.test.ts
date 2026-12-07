@@ -415,7 +415,7 @@ describe('ai.enabled switch and custom model overrides', () => {
     const smart = await getAiSdkModel(fakeEvent(), 'smart') as unknown as { __modelId: string }
     expect(fast.__modelId).toBe('gpt-5-mini')
     expect(smart.__modelId).toBe('gpt-5')
-    expect(await getAiStatus(fakeEvent())).toEqual({ available: true })
+    expect(await getAiStatus(fakeEvent())).toEqual({ available: true, provider: 'openai' })
   })
 
   it('applies custom model overrides for anthropic and workers-ai too', async () => {

@@ -162,6 +162,15 @@ const menuUi = {
       >
         <UIcon :name="collapsed ? 'i-lucide-chevron-right' : 'i-lucide-chevron-left'" class="w-4 h-4" />
       </button>
+      <button
+        type="button"
+        class="flex md:hidden items-center justify-center w-7 h-7 rounded-lg text-muted hover:bg-elevated hover:text-highlighted transition-colors shrink-0 cursor-pointer"
+        title="Close navigation"
+        aria-label="Close navigation"
+        @click="emit('toggleCollapse')"
+      >
+        <UIcon name="i-lucide-x" class="w-4 h-4" />
+      </button>
     </div>
 
     <!-- Site Admin ↔ Server Admin workspace switcher (Super Admins only) -->

@@ -70,6 +70,28 @@ async function saveCommentSettings() {
   }), { key: 'settings', successTitle: 'Comment settings saved', errorTitle: "Couldn't save comment settings" })
 }
 
+const replyingToId = ref<string | null>(null)
+const replyBody = ref('')
+
+function openReply(id: string) {
+  replyingToId.value = replyingToId.value === id ? null : id
+  replyBody.value = ''
+}
+
+async function submitReply(id: string) {
+  const text = replyBody.value.trim()
+  if (!text) return
+  await run(async () => {
+    await $fetch<Record<string, unknown>>(`/api/v1/comments/${id}/reply`, {
+      method: 'POST',
+      body: { body: text },
+    })
+    replyingToId.value = null
+    replyBody.value = ''
+    await refresh()
+  }, { successTitle: 'Reply posted', errorTitle: "Couldn't post reply", key: `reply:${id}` })
+}
+
 async function setStatus(id: string, status: AdminComment['status']) {
   await run(async () => {
     await $fetch<Record<string, unknown>>(`/api/v1/comments/${id}`, { method: 'PATCH', body: { status } })
@@ -201,7 +223,12 @@ const statusColors: Record<string, UColor> = {
           </p>
 
           <!-- Actions -->
-          <div class="flex items-center gap-2 pt-1">
+          <div class="flex flex-wrap items-center gap-2 pt-1">
+            <template v-if="comment.status !== 'spam' && comment.status !== 'trash'">
+              <UButton size="xs" color="primary" variant="soft" icon="i-lucide-reply" :disabled="anyBusy && !isRunning(`reply:${comment.id}`)" @click="openReply(comment.id)">
+                Reply
+              </UButton>
+            </template>
             <template v-if="comment.status !== 'approved'">
               <UButton size="xs" color="success" variant="soft" icon="i-lucide-check" :loading="isRunning(comment.id)" :disabled="anyBusy && !isRunning(comment.id)" @click="setStatus(comment.id, 'approved')">
                 Approve
@@ -225,6 +252,33 @@ const statusColors: Record<string, UColor> = {
             <UButton size="xs" color="error" variant="ghost" icon="i-lucide-x" :loading="isRunning(comment.id)" :disabled="anyBusy && !isRunning(comment.id)" @click="deleteComment(comment.id)">
               Delete
             </UButton>
+          </div>
+
+          <!-- Inline reply form -->
+          <div v-if="replyingToId === comment.id" class="pt-2 border-t border-default space-y-2">
+            <UTextarea
+              v-model="replyBody"
+              placeholder="Write a reply…"
+              :rows="3"
+              autoresize
+              class="w-full"
+              :disabled="isRunning(`reply:${comment.id}`)"
+            />
+            <div class="flex items-center gap-2">
+              <UButton
+                size="xs"
+                color="primary"
+                icon="i-lucide-send"
+                :loading="isRunning(`reply:${comment.id}`)"
+                :disabled="!replyBody.trim()"
+                @click="submitReply(comment.id)"
+              >
+                Send reply
+              </UButton>
+              <UButton size="xs" variant="ghost" color="neutral" :disabled="isRunning(`reply:${comment.id}`)" @click="replyingToId = null">
+                Cancel
+              </UButton>
+            </div>
           </div>
         </div>
       </UCard>

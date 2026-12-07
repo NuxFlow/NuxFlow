@@ -432,7 +432,7 @@ const bodyHtml = computed(() => editorMode.value === 'tiptap' ? renderTipTap(for
 // Plain text for AI term suggestions — the excerpt, else the prose body with tags stripped.
 const bodyText = computed(() => form.excerpt || (bodyHtml.value ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim())
 
-useHead({ title: computed(() => form.title || (isNew.value ? 'New page' : 'Edit page')) })
+useHead({ title: computed(() => form.title || `${isNew.value ? 'New' : 'Edit'} ${typeSingular.value.toLowerCase()}`) })
 
 // Auto-generate slug from title on new items
 function slugFromTitle(title: string): string {

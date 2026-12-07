@@ -30,6 +30,22 @@ const { data: homepageData } = await useFetch<{
 
 const homepage = computed(() => homepageData.value?.homepage ?? null)
 
+const { data: recentData } = useFetch<{
+  items: Array<{ id: string; title: string; status: string; updatedAt: string; path?: string | null }>
+}>('/api/v1/content', {
+  query: { limit: 5, sort: 'updated' },
+  server: false,
+  lazy: true,
+})
+const recentItems = computed(() => recentData.value?.items ?? [])
+const statusBadgeColor: Record<string, 'success' | 'neutral' | 'warning' | 'info'> = {
+  published: 'success',
+  draft: 'neutral',
+  review: 'warning',
+  scheduled: 'info',
+  archived: 'neutral',
+}
+
 
 // Each card and quick action only for roles that can open what it links to.
 const { can } = useSiteRole()
@@ -134,6 +150,31 @@ const statCards = computed(() => [
             Edit homepage
           </UButton>
         </div>
+      </div>
+    </div>
+
+    <!-- Recent content -->
+    <div v-if="recentItems.length">
+      <div class="flex items-center justify-between mb-2.5">
+        <h2 class="text-xs font-semibold text-muted uppercase tracking-wider">Recent content</h2>
+        <NuxtLink to="/admin/content" class="text-xs text-primary hover:underline">View all</NuxtLink>
+      </div>
+      <div class="bg-default border border-default rounded-xl divide-y divide-default">
+        <NuxtLink
+          v-for="item in recentItems"
+          :key="item.id"
+          :to="`/admin/content/${item.id}`"
+          class="flex items-center justify-between gap-3 px-4 py-3 hover:bg-elevated/40 transition-colors"
+        >
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-highlighted truncate">{{ item.title || 'Untitled' }}</p>
+            <p v-if="item.path" class="text-xs text-muted truncate">{{ item.path }}</p>
+          </div>
+          <div class="flex items-center gap-2.5 shrink-0">
+            <UBadge :color="statusBadgeColor[item.status] ?? 'neutral'" variant="subtle" size="xs" class="capitalize">{{ item.status }}</UBadge>
+            <span class="text-xs text-muted hidden sm:inline">{{ formatLocalDate(item.updatedAt) }}</span>
+          </div>
+        </NuxtLink>
       </div>
     </div>
 

@@ -17,8 +17,8 @@ export interface AdminAccess {
   orders?: boolean
   /** The public demo deployment — some features are switched off. */
   demo?: boolean
-  /** Whether AI features are enabled and configured for this site. */
-  ai?: { available: boolean; reason?: 'disabled' | 'demo' | 'unconfigured' }
+  /** Whether AI features are enabled and have a configured provider on this site. */
+  ai?: { available: boolean; provider?: string; reason?: 'disabled' | 'demo' | 'unconfigured' }
   /** Optional admin feature modules toggled on/off (plan ∩ Admin → Features). */
   features?: SiteFeatures
   /** Optional admin feature modules allowed by the site's hosting plan (`null` = all). */
@@ -63,11 +63,22 @@ export async function fetchAdminAccess(): Promise<AdminAccess | null> {
   return nuxtApp._adminAccessPromise
 }
 
+const AI_PROVIDER_LABELS: Record<string, string> = {
+  'workers-ai': 'Workers AI',
+  'openai': 'OpenAI',
+  'anthropic': 'Anthropic',
+  'gemini': 'Google Gemini',
+  'deepseek': 'DeepSeek',
+  'ollama': 'Ollama',
+}
+
 /** Reactive AI availability for the admin editor, derived from cached AdminAccess. */
 export function useAiStatus() {
   const state = useAdminAccessState()
   if (state.value === undefined && import.meta.client) void fetchAdminAccess()
   const available = computed(() => state.value?.ai?.available ?? true)
+  const provider = computed(() => state.value?.ai?.provider ?? null)
+  const providerLabel = computed(() => (provider.value ? (AI_PROVIDER_LABELS[provider.value] ?? provider.value) : null))
   const reason = computed(() => state.value?.ai?.reason ?? null)
   const message = computed(() => {
     if (reason.value === 'disabled') return 'AI is turned off for this site. An admin can re-enable it in Settings → AI.'
@@ -75,5 +86,5 @@ export function useAiStatus() {
     if (reason.value === 'unconfigured') return 'No AI provider is configured. Add an API key in Settings → AI.'
     return ''
   })
-  return { available, reason, message }
+  return { available, provider, providerLabel, reason, message }
 }
