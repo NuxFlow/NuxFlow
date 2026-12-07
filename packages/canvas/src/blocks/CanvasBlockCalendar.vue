@@ -173,7 +173,7 @@ watch(timeZone, useSiteWeek)
 watch(() => props.weekStartsOn, () => { weekStart.value = weekContaining(weekStart.value) })
 
 function when(event: CanvasEventItem) {
-  return formatEventWhen(event, timeZone.value, locale.value)
+  return formatEventWhen(event, timeZone.value, locale.value, { showZone: mounted.value })
 }
 
 function dayOf(event: CanvasEventItem) {
@@ -190,8 +190,12 @@ function getEventMonth(event: CanvasEventItem) {
 
 // webcal:// opens the visitor's calendar app and offers to subscribe. Built in the browser:
 // the server render has no window (the events themselves are server-rendered now).
+const mounted = ref(false)
 const pageHost = ref('')
-onMounted(() => { pageHost.value = window.location.host })
+onMounted(() => {
+  mounted.value = true
+  pageHost.value = window.location.host
+})
 const subscribeUrl = computed(() => (pageHost.value && feedUrl.value && props.showSubscribe ? `webcal://${pageHost.value}${feedUrl.value}` : null))
 
 // ── Calendar Month View State & Logic ──────────────────────────────────────────

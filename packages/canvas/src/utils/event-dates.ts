@@ -158,7 +158,13 @@ export function eventHasStarted(event: EventTimes, timeZone: string, now: Date =
 }
 
 /** When an event happens, in words, in the site's time zone. Empty for a bad date. */
-export function formatEventWhen(event: EventTimes, timeZone: string, locale?: string): string {
+export function formatEventWhen(
+  event: EventTimes,
+  timeZone: string,
+  locale?: string,
+  opts?: { showZone?: boolean },
+): string {
+  const showZone = opts?.showZone ?? true
   const dayFormat: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }
   const formatDay = (day: string) => new Date(`${day}T00:00:00.000Z`).toLocaleDateString(locale, dayFormat)
   const range = eventDayRange(event, timeZone)
@@ -175,7 +181,7 @@ export function formatEventWhen(event: EventTimes, timeZone: string, locale?: st
     hour: '2-digit',
     minute: '2-digit',
     timeZone: zone,
-    ...(withZone ? { timeZoneName: 'short' as const } : {}),
+    ...(withZone && showZone ? { timeZoneName: 'short' as const } : {}),
   })
   if (!end) return `${formatDay(range.first)}, ${time(start, true)}`
   if (range.first === range.last) return `${formatDay(range.first)}, ${time(start, false)} – ${time(end, true)}`

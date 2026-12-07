@@ -121,6 +121,15 @@ describe('formatEventWhen', () => {
     expect(text).not.toMatch(/\d{2}:\d{2}/)
   })
 
+  it('omits the timezone abbreviation when showZone is false (SSR hydration safety)', () => {
+    const text = formatEventWhen({ eventStartAt: '2027-07-15T17:00:00.000Z', eventEndAt: '2027-07-15T19:00:00.000Z' }, LONDON, 'en-GB', { showZone: false })
+    expect(text).toContain('15 Jul 2027')
+    expect(text).toContain('18:00')
+    expect(text).toContain('20:00')
+    expect(text).not.toContain('BST')
+    expect(text).not.toContain('GMT')
+  })
+
   it('is empty for a date it cannot read', () => {
     expect(formatEventWhen({ eventStartAt: 'garbage' }, LONDON)).toBe('')
   })

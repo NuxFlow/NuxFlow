@@ -15,7 +15,8 @@ import { SEARCH_ROW_COLUMNS, writeSearchRows } from './search'
  * is a single cached KV read once finished. Bump BACKFILL_VERSION to run it again.
  */
 
-const BACKFILL_VERSION = 1
+// v2: re-indexes Canvas JSON-encoded props cleanly after collectCanvasValue() fix.
+const BACKFILL_VERSION = 2
 const STATE_KEY = `search-index:keyword-body:v${BACKFILL_VERSION}`
 /** Items per run (one SELECT, one DELETE, a few INSERTs). */
 const BATCH_SIZE = IN_LIST_CHUNK
