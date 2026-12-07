@@ -31,6 +31,7 @@ vi.mock('../../server/utils/moderation', () => ({
 
 const { default: listHandler } = await import('../../server/api/v1/comments/index.get')
 const { default: patchHandler } = await import('../../server/api/v1/comments/[id].patch')
+const { default: replyHandler } = await import('../../server/api/v1/comments/[id]/reply.post')
 const { default: deleteHandler } = await import('../../server/api/v1/comments/[id].delete')
 const { default: publicListHandler } = await import('../../server/api/v1/content/[id]/comments.get')
 const { default: postHandler } = await import('../../server/api/v1/content/[id]/comments.post')
@@ -139,6 +140,44 @@ describe('PATCH /api/v1/comments/:id', () => {
     const id = await seedComment({ id: ulid(), siteId: OTHER_SITE })
     await expect(
       (patchHandler as Handler)(editorEvent({ params: { id }, body: { status: 'spam' } })),
+    ).rejects.toMatchObject({ statusCode: 404 })
+  })
+})
+
+describe('POST /api/v1/comments/:id/reply', () => {
+  it('creates an approved reply, approves a pending parent, and writes an audit log', async () => {
+    const parentId = await seedComment({ status: 'pending', body: 'Question?' })
+    const result = await (replyHandler as Handler)(
+      editorEvent({ params: { id: parentId }, body: { body: 'Here is the answer!' } }),
+    ) as { id: string; parentId: string; itemId: string; status: string }
+
+    expect(result.parentId).toBe(parentId)
+    expect(result.itemId).toBe(itemId)
+    expect(result.status).toBe('approved')
+
+    const db = getCurrentTestDb()
+    const replyRow = await db.query.comments.findFirst({ where: eq(comments.id, result.id) })
+    const parentRow = await db.query.comments.findFirst({ where: eq(comments.id, parentId) })
+    expect(replyRow?.body).toBe('Here is the answer!')
+    expect(replyRow?.status).toBe('approved')
+    expect(replyRow?.parentId).toBe(parentId)
+    expect(parentRow?.status).toBe('approved')
+
+    const log = await db.query.auditLogs.findFirst({
+      where: and(eq(auditLogs.resource, 'comment'), eq(auditLogs.resourceId, result.id)),
+    })
+    expect(log?.action).toBe('create')
+  })
+
+  it('rejects empty reply body with 422 and scopes by site', async () => {
+    const parentId = await seedComment({ status: 'approved' })
+    await expect(
+      (replyHandler as Handler)(editorEvent({ params: { id: parentId }, body: { body: '   ' } })),
+    ).rejects.toMatchObject({ statusCode: 422 })
+
+    const otherId = await seedComment({ id: ulid(), siteId: OTHER_SITE })
+    await expect(
+      (replyHandler as Handler)(editorEvent({ params: { id: otherId }, body: { body: 'Cross-site' } })),
     ).rejects.toMatchObject({ statusCode: 404 })
   })
 })

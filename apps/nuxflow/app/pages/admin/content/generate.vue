@@ -10,6 +10,7 @@ const MAX_PROMPT = 2000
 
 const { run, isRunning, toast } = useAdminAction()
 const { confirm } = useConfirm()
+const aiStatus = useAiStatus()
 
 const prompt = ref('')
 const genType = ref<'page' | 'site'>('site')
@@ -280,11 +281,39 @@ const statusLabel: Record<GenerationJob['status'], string> = {
     width="default"
   >
     <template #title>
-      <h1 class="text-xl font-semibold tracking-tight text-highlighted flex items-center gap-2">
-        <UIcon name="i-lucide-sparkles" class="text-primary" />
-        Generate with AI
-      </h1>
+      <div class="flex flex-wrap items-center gap-2.5">
+        <h1 class="text-xl font-semibold tracking-tight text-highlighted flex items-center gap-2">
+          <UIcon name="i-lucide-sparkles" class="text-primary" />
+          Generate with AI
+        </h1>
+        <UBadge
+          v-if="aiStatus.available.value"
+          color="success"
+          variant="subtle"
+          size="xs"
+          icon="i-lucide-check-circle"
+        >
+          {{ aiStatus.providerLabel.value ? `${aiStatus.providerLabel.value} ready` : 'AI ready' }}
+        </UBadge>
+        <UBadge
+          v-else
+          color="warning"
+          variant="subtle"
+          size="xs"
+          icon="i-lucide-alert-circle"
+        >
+          AI unavailable
+        </UBadge>
+      </div>
     </template>
+
+    <UAlert
+      v-if="!aiStatus.available.value && aiStatus.message.value"
+      color="warning"
+      variant="soft"
+      icon="i-lucide-alert-triangle"
+      :description="aiStatus.message.value"
+    />
 
     <UCard>
       <div class="space-y-4">
@@ -320,7 +349,7 @@ const statusLabel: Record<GenerationJob['status'], string> = {
       </div>
 
       <template #footer>
-        <UButton v-if="!job" :loading="starting" icon="i-lucide-sparkles" @click="generate">
+        <UButton v-if="!job" :loading="starting" :disabled="!aiStatus.available.value" icon="i-lucide-sparkles" @click="generate">
           Generate
         </UButton>
         <UButton v-else variant="outline" icon="i-lucide-rotate-ccw" @click="startOver">

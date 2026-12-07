@@ -146,7 +146,7 @@ function listQuery(n: number): Record<string, string> {
   return q
 }
 
-const { data: items, refresh: refreshFirstPage } = await useFetch<ContentListResponse>(
+const { data: items, refresh: refreshFirstPage, status: listStatus } = await useFetch<ContentListResponse>(
   () => '/api/v1/content',
   {
     query: computed(() => listQuery(1)),
@@ -357,6 +357,7 @@ async function duplicate(row: ContentListItem) {
 // A live page first asks what its address should do (SEO audit C2): people and search
 // engines may have it bookmarked or linked.
 const trashTarget = ref<ContentListItem | null>(null)
+const trashModalOpen = ref(false)
 const trashChoice = ref<'404' | 'redirect' | '410'>('404')
 const trashRedirect = ref('')
 const trashChoices = [
@@ -377,6 +378,7 @@ async function moveToTrash(row: ContentListItem) {
     trashTarget.value = row
     trashChoice.value = '404'
     trashRedirect.value = ''
+    trashModalOpen.value = true
     return
   }
   await trashItem(row)
@@ -387,7 +389,7 @@ async function confirmTrash() {
   if (!row || trashRedirectProblem.value) return
   const query: Record<string, string> = trashChoice.value === 'redirect' ? { redirect: trashRedirect.value.trim() } : trashChoice.value === '410' ? { gone: '1' } : {}
   await trashItem(row, query)
-  trashTarget.value = null
+  trashModalOpen.value = false
 }
 
 async function trashItem(row: ContentListItem, query: Record<string, string> = {}) {
@@ -504,6 +506,18 @@ async function deleteForGood(row: ContentListItem) {
     <UCard>
       <p v-if="!accumulated.length && inTrash" class="text-sm text-gray-500 text-center py-8">The Trash is empty.</p>
       <p v-else-if="!accumulated.length && filtered" class="text-sm text-gray-500 text-center py-8">Nothing matches. <button type="button" class="text-primary-500 hover:underline" @click="clearFilters">Clear the search</button></p>
+      <div v-else-if="!accumulated.length && listStatus !== 'pending'" class="text-center py-10 space-y-3">
+        <UIcon name="i-lucide-file-text" class="w-10 h-10 mx-auto text-gray-400 opacity-50" />
+        <p class="text-sm text-gray-500">No {{ typeTitle.toLowerCase() }} yet.</p>
+        <UButton
+          v-if="typeSlug === 'product' ? siteRole.can('editor') : siteRole.can('author')"
+          :to="`/admin/content/new?type=${typeSlug}`"
+          size="sm"
+          icon="i-lucide-plus"
+        >
+          New {{ typeSingular }}
+        </UButton>
+      </div>
       <UTable v-else :data="accumulated" :columns="columns">
         <template #select-header>
           <UCheckbox :model-value="allSelected" aria-label="Select all" @update:model-value="(v: boolean | 'indeterminate') => toggleAll(v === true)" />
@@ -681,9 +695,8 @@ async function deleteForGood(row: ContentListItem) {
 
     <!-- Moving a live page to the Trash: what should its address do? -->
     <UModal
-      :open="!!trashTarget"
+      v-model:open="trashModalOpen"
       :title="`Move “${trashTarget?.title ?? ''}” to the Trash`"
-      @update:open="v => { if (!v) trashTarget = null }"
     >
       <template #body>
         <div class="space-y-4" data-testid="trash-address-choice">
@@ -698,7 +711,7 @@ async function deleteForGood(row: ContentListItem) {
         </div>
       </template>
       <template #footer>
-        <UButton variant="ghost" @click="trashTarget = null">Cancel</UButton>
+        <UButton variant="ghost" @click="trashModalOpen = false">Cancel</UButton>
         <UButton
           color="error"
           :loading="trashTarget ? isRunning(`trash:${trashTarget.id}`) : false"
