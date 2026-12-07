@@ -14,7 +14,10 @@ function toggle(val: string, current: string[]) {
   <UFormField :label="field.label" :required="field.required" :hint="field.helpText">
     <div class="space-y-2">
       <label v-for="opt in field.options ?? []" :key="opt.value" class="flex items-center gap-2 cursor-pointer">
-        <UCheckbox :checked="(modelValue ?? []).includes(opt.value)" @update:checked="toggle(opt.value, modelValue ?? [])" />
+        <UCheckbox
+          :model-value="(modelValue ?? []).includes(opt.value)"
+          @update:model-value="toggle(opt.value, modelValue ?? [])"
+        />
         <span class="text-sm">{{ opt.label }}</span>
       </label>
     </div>

@@ -107,7 +107,11 @@ watch(name, (v) => {
 function addField(type: FormFieldType) {
   const label = fieldTypes.find(f => f.type === type)?.label ?? type
   const field: AdminFormField = { id: `field_${Date.now()}`, type, label, name: type + '_' + fields.value.length, required: false }
-  if (OPTION_TYPES.includes(type)) field.options = []
+  if (OPTION_TYPES.includes(type)) {
+    field.options = type === 'checkbox'
+      ? [{ label: 'Yes', value: 'yes' }]
+      : [{ label: 'Option 1', value: 'option_1' }, { label: 'Option 2', value: 'option_2' }]
+  }
   fields.value.push(field)
   selectedField.value = field
 }
@@ -152,7 +156,8 @@ function removeField(id: string) {
 
 function addOption(field: AdminFormField) {
   if (!field.options) field.options = []
-  field.options.push({ label: '', value: '' })
+  const n = field.options.length + 1
+  field.options.push({ label: `Option ${n}`, value: `option_${n}` })
 }
 
 function removeOption(field: AdminFormField, index: number) {
