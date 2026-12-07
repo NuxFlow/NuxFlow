@@ -39,6 +39,18 @@ function isUrlOrToken(s: string): boolean {
 
 function collectCanvasValue(value: unknown, out: string[]): void {
   if (typeof value === 'string') {
+    const trimmed = value.trim()
+    if ((trimmed.startsWith('[') && trimmed.endsWith(']')) || (trimmed.startsWith('{') && trimmed.endsWith('}'))) {
+      try {
+        const parsed: unknown = JSON.parse(trimmed)
+        if (parsed && typeof parsed === 'object') {
+          collectCanvasValue(parsed, out)
+          return
+        }
+      } catch {
+        // Not valid JSON — fall through to plain text/HTML extraction
+      }
+    }
     const plain = stripHtmlTags(value).replace(/\s+/g, ' ').trim()
     if (!isUrlOrToken(plain)) out.push(plain)
     return

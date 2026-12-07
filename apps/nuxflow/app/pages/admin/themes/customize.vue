@@ -27,18 +27,20 @@ const saving = computed(() => isRunning('save'))
 
 // ── Load saved customizer state ───────────────────────────────────────────────
 
-const { data: customizerData, error: loadError } = await useFetch<CustomizerState>('/api/v1/themes/customizer')
+const { data: customizerData, error: loadError } = useFetch<CustomizerState>('/api/v1/themes/customizer', { server: false })
 
-// useFetch is awaited at top-level so data is guaranteed available here.
-// We deliberately do NOT use watchEffect — Nuxt background re-validation would
-// fire it again after the user has started editing, wiping their unsaved changes.
-if (customizerData.value) {
-  Object.assign(values, customizerData.value.values)
-  savedValues.value = { ...customizerData.value.values }
-  customizerThemeId.value = customizerData.value.customizerThemeId
-  live.value = customizerData.value.live
-  activeThemeName.value = customizerData.value.activeThemeName
-}
+// Fetch client-side only (SSR lacks auth cookies on Cloudflare Workers, causing hydration mismatch).
+// Use a one-shot watch so Nuxt background re-validation never wipes unsaved edits.
+let initialized = false
+watch(customizerData, (d) => {
+  if (!d || initialized) return
+  initialized = true
+  Object.assign(values, d.values)
+  savedValues.value = { ...d.values }
+  customizerThemeId.value = d.customizerThemeId
+  live.value = d.live
+  activeThemeName.value = d.activeThemeName
+}, { immediate: true })
 
 // ── Live preview ──────────────────────────────────────────────────────────────
 // The same two functions the server uses when publishing (shared/lib/theme-customizer.ts):
