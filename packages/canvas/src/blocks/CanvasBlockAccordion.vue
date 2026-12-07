@@ -63,6 +63,7 @@ const containerStyle = computed(() => {
         >
           <button
             type="button"
+            :aria-expanded="activeIndex === index"
             class="w-full flex items-center justify-between p-5 text-left font-semibold text-gray-900 dark:text-white hover:bg-gray-50/50 dark:hover:bg-gray-800/30 transition-colors"
             @click="toggle(index)"
           >
