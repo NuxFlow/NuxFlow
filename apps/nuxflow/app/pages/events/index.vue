@@ -15,7 +15,11 @@ const { data, error } = await useFetch<CanvasEventList>('/api/public/events', {
   headers: useRequestHeaders(['host']),
 })
 
+const mounted = ref(false)
+onMounted(() => { mounted.value = true })
+
 const { data: site } = await usePublicSite()
+const locale = computed(() => site.value?.locale || 'en')
 const canonicalBase = computed(() => site.value?.canonicalBase ?? '')
 const siteName = computed(() => site.value?.name ?? '')
 const timeZone = computed(() => data.value?.timeZone || site.value?.timezone || 'UTC')
@@ -79,11 +83,11 @@ function getEventDay(event: CanvasEventItem) {
 }
 
 function getEventMonth(event: CanvasEventItem) {
-  return new Date(`${dayOf(event)}T00:00:00.000Z`).toLocaleDateString(undefined, { month: 'short', timeZone: 'UTC' })
+  return new Date(`${dayOf(event)}T00:00:00.000Z`).toLocaleDateString(locale.value, { month: 'short', timeZone: 'UTC' })
 }
 
 function when(event: CanvasEventItem) {
-  return formatEventWhen(event, timeZone.value)
+  return formatEventWhen(event, timeZone.value, locale.value, { showZone: mounted.value })
 }
 
 const pageHost = useRequestURL().host

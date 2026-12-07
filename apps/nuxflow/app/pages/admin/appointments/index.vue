@@ -7,6 +7,9 @@ import type { AdminAppointment, AdminAppointmentList } from '#shared/lib/booking
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useSeoMeta({ title: 'Appointments' })
 
+const hydrated = ref(false)
+onMounted(() => { hydrated.value = true })
+
 const scope = ref<'upcoming' | 'past'>('upcoming')
 const url = computed<string>(() => `/_nuxflow/appointments?team=${scope.value}`)
 const { data, error, refresh, pending } = useFetch<AdminAppointmentList>(url, { server: false })
@@ -219,7 +222,7 @@ async function erase(a: AdminAppointment) {
       </UButton>
       <UButton size="sm" :variant="scope === 'upcoming' ? 'solid' : 'outline'" @click="scope = 'upcoming'">Upcoming</UButton>
       <UButton size="sm" :variant="scope === 'past' ? 'solid' : 'outline'" @click="scope = 'past'">Past</UButton>
-      <UButton size="sm" variant="ghost" color="neutral" icon="i-lucide-refresh-cw" :loading="pending" aria-label="Refresh appointments" @click="refresh()" />
+      <UButton size="sm" variant="ghost" color="neutral" icon="i-lucide-refresh-cw" :loading="hydrated && pending" aria-label="Refresh appointments" @click="refresh()" />
     </template>
 
     <!-- Staff calendar subscribe + busy-time import -->
