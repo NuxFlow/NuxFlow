@@ -275,8 +275,8 @@ const tabs = [
               </ul>
             </div>
             <div class="flex gap-1 shrink-0">
-              <UButton size="xs" variant="ghost" icon="i-lucide-pencil" @click="openEditTier(tier)" />
-              <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" @click="deleteTier(tier)" />
+              <UButton size="xs" variant="ghost" icon="i-lucide-pencil" :aria-label="`Edit ${tier.name}`" @click="openEditTier(tier)" />
+              <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" :aria-label="`Delete ${tier.name}`" @click="deleteTier(tier)" />
             </div>
           </div>
         </UCard>
