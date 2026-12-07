@@ -30,8 +30,9 @@ function printSlip() {
 <template>
   <div class="min-h-screen bg-white text-black p-8 print:p-0">
     <div class="max-w-2xl mx-auto space-y-6">
-      <div class="flex justify-end print:hidden">
-        <UButton icon="i-lucide-printer" @click="printSlip">Print</UButton>
+      <div class="flex items-center justify-between print:hidden">
+        <UButton to="/admin/orders" variant="ghost" color="neutral" icon="i-lucide-arrow-left">Back to orders</UButton>
+        <UButton v-if="data" icon="i-lucide-printer" @click="printSlip">Print</UButton>
       </div>
       <p v-if="!id || error" class="text-sm">{{ error ? getErrorMessage(error, 'Could not load this order.') : 'No order chosen.' }}</p>
       <template v-else-if="data">
@@ -53,8 +54,9 @@ function printSlip() {
             <p v-if="data.order.collectAt">{{ formatCollectAt(data.order.collectAt) }}</p>
           </template>
           <template v-else>
-            <p class="font-semibold">Deliver to<template v-if="data.order.deliveryMethod"> · {{ data.order.deliveryMethod }}</template></p>
+            <p class="font-semibold">Deliver to<span v-if="data.order.deliveryMethod" class="font-normal text-gray-600"> ({{ data.order.deliveryMethod }})</span></p>
             <p v-for="(part, i) in address" :key="i">{{ part }}</p>
+            <p v-if="!address.length" class="text-gray-500">No delivery address provided.</p>
           </template>
         </div>
 

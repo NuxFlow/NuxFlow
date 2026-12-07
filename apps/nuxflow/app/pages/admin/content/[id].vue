@@ -701,6 +701,10 @@ async function saveNow(overrideStatus?: string, opts?: SaveOptions) {
     saveError.value = 'Enter a password for this page (under Content access) before saving.'
     return
   }
+  if (activeTypeSlug.value === 'product' && form.product?.variants.some(v => v.priceMinor < 0)) {
+    saveError.value = 'Product price must be 0 or greater.'
+    return
+  }
   const newPassword = !toWorkingCopy && form.access === 'password' && form.pagePassword ? form.pagePassword : undefined
   saving.value = true
   saveError.value = ''
