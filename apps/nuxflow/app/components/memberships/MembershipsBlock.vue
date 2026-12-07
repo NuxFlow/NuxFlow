@@ -22,7 +22,8 @@ const props = withDefaults(defineProps<{
   padding: undefined,
 })
 
-const { data } = await useFetch<{ tiers: PublicTier[], signupsDisabled: boolean, signupsDisabledMessage: string }>('/api/public/memberships', {
+const { data } = useFetch<{ tiers: PublicTier[], signupsDisabled: boolean, signupsDisabledMessage: string }>('/api/public/memberships', {
+  key: 'public-memberships',
   headers: useRequestHeaders(['host']),
 })
 

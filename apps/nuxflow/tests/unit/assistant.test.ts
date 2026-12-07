@@ -11,6 +11,7 @@ import {
   normalizeAssistantSetting,
 } from '../../shared/lib/assistant'
 import { findGuideSections, splitGuide } from '../../server/utils/assistant-guide'
+import { parseFallbackAssistantText } from '../../server/utils/assistant'
 
 describe('the settings the AI helper may suggest', () => {
   it('never includes credentials, the domain, custom code, payments or status', () => {
@@ -79,5 +80,22 @@ describe('accent colour defaults', () => {
   it('reads an unset accent as the default the site uses', () => {
     expect(effectiveAssistantValue('theme.primary_color', undefined)).toBe('#00dc82')
     expect(ASSISTANT_SETTINGS['theme.primary_color'].screen).toBe('/admin/themes')
+  })
+})
+
+describe('parseFallbackAssistantText', () => {
+  it('parses fenced JSON and defaults missing proposals to []', () => {
+    const parsed = parseFallbackAssistantText('```json\n{"reply": "You have 3 pages."}\n```')
+    expect(parsed).toEqual({ reply: 'You have 3 pages.', proposals: [] })
+  })
+
+  it('recovers plain prose responses when the model skips JSON', () => {
+    const parsed = parseFallbackAssistantText('Here are your recent pages:\n1. Home\n2. Menu')
+    expect(parsed).toEqual({ reply: 'Here are your recent pages:\n1. Home\n2. Menu', proposals: [] })
+  })
+
+  it('returns null for empty or truncated JSON', () => {
+    expect(parseFallbackAssistantText('   ')).toBeNull()
+    expect(parseFallbackAssistantText('{"reply": "cut off')).toBeNull()
   })
 })

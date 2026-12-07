@@ -18,7 +18,10 @@ const router = useRouter()
 const active = ref<TabKey>((tabs.find(t => t.key === route.query.tab)?.key ?? 'settings') as TabKey)
 watch(active, (key) => { router.replace({ query: { ...route.query, tab: key } }) })
 
-const { data: status, refresh, error } = await useFetch<ChatbotStatusResponse>('/_nuxflow/chatbot', { query: { view: 'status' } })
+const { data: status, refresh, error } = useFetch<ChatbotStatusResponse>('/_nuxflow/chatbot', {
+  query: { view: 'status' },
+  server: false,
+})
 </script>
 
 <template>

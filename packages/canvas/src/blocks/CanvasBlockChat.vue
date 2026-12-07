@@ -37,15 +37,15 @@ const containerStyle = computed(() => ({
 </script>
 
 <template>
-  <section class="canvas-chat" :style="containerStyle">
+  <section v-if="inEditor || !host.chatPanel" class="canvas-chat" :style="containerStyle">
     <div class="mx-auto max-w-2xl">
       <h2 v-if="title" class="mb-2 text-center text-3xl font-bold">{{ title }}</h2>
       <p v-if="intro" class="mb-6 text-center opacity-80 whitespace-pre-line">{{ intro }}</p>
-      <div v-if="inEditor || !host.chatPanel" class="rounded-xl border border-dashed border-current/30 p-6 text-center text-sm opacity-80">
+      <div class="rounded-xl border border-dashed border-current/30 p-6 text-center text-sm opacity-80">
         <p class="font-semibold">Website chat</p>
         <p class="mt-2">The chatbot shows here on the published page once it's switched on in Admin → Chatbot. The bubble in the corner is hidden on this page.</p>
       </div>
-      <component :is="host.chatPanel" v-else :heading="chatHeading" />
     </div>
   </section>
+  <component :is="host.chatPanel" v-else :title="title" :intro="intro" :heading="chatHeading" :container-style="containerStyle" />
 </template>
