@@ -44,9 +44,9 @@ test.describe.serial('Calendar and events', () => {
     await gotoHydrated(page, '/admin')
     await page.getByRole('link', { name: 'Events', exact: true }).click()
     await expect(page.getByRole('heading', { name: /events/i })).toBeVisible({ timeout: 15_000 })
-    await expect(page.getByRole('link', { name: 'New event' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'New event' }).first()).toBeVisible()
     await page.getByRole('link', { name: 'Posts', exact: true }).click()
-    await expect(page.getByRole('link', { name: 'New post' })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('link', { name: 'New post' }).first()).toBeVisible({ timeout: 15_000 })
   })
 
   test('adding from a day opens the editor with the date filled in', async ({ page }) => {
