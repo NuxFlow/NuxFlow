@@ -4,6 +4,7 @@ import { drizzle } from 'drizzle-orm/d1'
 import * as schema from '@nuxflow/db/schema'
 import { httpError } from './response'
 import { getCfEnv, getFallbackEnv } from './cf-env'
+import { withD1Retry } from './d1-retry'
 
 export type Db = ReturnType<typeof drizzle<typeof schema>>
 
@@ -24,7 +25,7 @@ export function useDb(event?: H3Event): Db {
   // fallback, module cache) — TS can't prove it's a real D1Database through that chain, but
   // the caller-facing guarantee (throw inside resolveD1Binding if absent) is the actual
   // safety check.
-  const db = drizzle(d1 as D1Database, { schema })
+  const db = drizzle(withD1Retry(d1 as D1Database), { schema })
   _dbCache.set(d1 as object, db)
   return db
 }
@@ -68,7 +69,7 @@ export function useReplicaDb(event?: H3Event): Db {
   if (ctx?._replicaDb) return ctx._replicaDb
   const d1 = resolveD1Binding(event)
   const session = (d1 as D1Database).withSession('first-unconstrained')
-  const db = drizzle(session as unknown as D1Database, { schema })
+  const db = drizzle(withD1Retry(session as unknown as D1Database) as unknown as D1Database, { schema })
   if (ctx) ctx._replicaDb = db
   return db
 }

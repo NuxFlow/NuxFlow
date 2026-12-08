@@ -267,7 +267,12 @@ async function applyStep(event: H3Event, db: Db, row: InstallRow, manifest: NonN
     const result = await applyStarter(event, {
       siteId: row.siteId,
       userId,
-      starter: { id: manifest.id, name: manifest.name, version: manifest.version },
+      starter: {
+        id: manifest.id,
+        name: manifest.name,
+        version: manifest.version,
+        thumbnail: summarizeCatalogEntry(manifest, manifest.catalogUrl).previewUrl,
+      },
       content: {
         content: backup.content,
         contentTypes: backup.contentTypes,
