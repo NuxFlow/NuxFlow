@@ -122,27 +122,45 @@ const transferTarget = ref<CustomerHostedSite | null>(null)
 const transferEmail = ref('')
 const transferRemoveSelf = ref(false)
 const transferring = ref(false)
+const transferError = ref('')
 
 function openTransferModal(s: CustomerHostedSite) {
   transferTarget.value = s
   transferEmail.value = ''
   transferRemoveSelf.value = false
+  transferError.value = ''
 }
 
 async function confirmTransfer() {
-  if (!transferTarget.value?.site || !transferEmail.value.trim()) return
+  const email = transferEmail.value.trim()
+  if (!transferTarget.value?.site || !email) return
+  if (!/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email)) {
+    transferError.value = 'Enter a valid email address.'
+    return
+  }
+  transferError.value = ''
   transferring.value = true
-  const res = await run(
-    () => $fetch<{ ok: boolean }>(`/api/accounts/hosting/sites/${transferTarget.value!.site!.id}/transfer`, {
-      method: 'POST',
-      body: { newOwnerEmail: transferEmail.value.trim(), removePreviousOwner: transferRemoveSelf.value },
-    }),
-    { successTitle: 'Ownership transferred', errorTitle: "Couldn't transfer ownership" },
-  )
-  transferring.value = false
-  if (res) {
-    transferTarget.value = null
-    await refresh()
+  try {
+    const res = await run(
+      async () => {
+        try {
+          return await $fetch<{ ok: boolean }>(`/api/accounts/hosting/sites/${transferTarget.value!.site!.id}/transfer`, {
+            method: 'POST',
+            body: { newOwnerEmail: email, removePreviousOwner: transferRemoveSelf.value },
+          })
+        } catch (e: unknown) {
+          transferError.value = getErrorMessage(e, "Couldn't transfer ownership")
+          throw e
+        }
+      },
+      { successTitle: 'Ownership transferred', errorTitle: "Couldn't transfer ownership" },
+    )
+    if (res) {
+      transferTarget.value = null
+      await refresh()
+    }
+  } finally {
+    transferring.value = false
   }
 }
 
@@ -150,24 +168,38 @@ async function confirmTransfer() {
 const deleteTarget = ref<CustomerHostedSite | null>(null)
 const deleteConfirmDomain = ref('')
 const deleting = ref(false)
+const deleteError = ref('')
 
 function openDeleteModal(s: CustomerHostedSite) {
   deleteTarget.value = s
   deleteConfirmDomain.value = ''
+  deleteError.value = ''
 }
 
 async function confirmDeleteSite() {
   if (!deleteTarget.value?.site) return
+  deleteError.value = ''
   deleting.value = true
   const url = `/api/accounts/hosting/sites/${deleteTarget.value.id}`
-  const ok = await run(() => $fetch<unknown>(url, {
-    method: 'DELETE',
-    body: { confirmDomain: deleteConfirmDomain.value.trim() },
-  }), { successTitle: 'Site deleted', errorTitle: "Couldn't delete site" })
-  deleting.value = false
-  if (ok !== undefined) {
-    deleteTarget.value = null
-    await refresh()
+  try {
+    const ok = await run(async () => {
+      try {
+        await $fetch<unknown>(url, {
+          method: 'DELETE',
+          query: { confirmDomain: deleteConfirmDomain.value.trim() },
+        })
+        return true
+      } catch (e: unknown) {
+        deleteError.value = getErrorMessage(e, "Couldn't delete site")
+        throw e
+      }
+    }, { successTitle: 'Site deleted', errorTitle: "Couldn't delete site" })
+    if (ok) {
+      deleteTarget.value = null
+      await refresh()
+    }
+  } finally {
+    deleting.value = false
   }
 }
 </script>
@@ -299,6 +331,7 @@ async function confirmDeleteSite() {
               <UInput v-model="transferEmail" type="email" placeholder="colleague@example.com" class="w-full" />
             </UFormField>
             <UCheckbox v-model="transferRemoveSelf" label="Remove my admin access from this site after transfer" />
+            <UAlert v-if="transferError" color="error" variant="soft" icon="i-lucide-circle-alert" :description="transferError" />
           </div>
         </template>
         <template #footer>
@@ -316,6 +349,7 @@ async function confirmDeleteSite() {
             <UFormField :label="`Type ${deleteTarget?.site?.domain} to confirm`">
               <UInput v-model="deleteConfirmDomain" :placeholder="deleteTarget?.site?.domain" class="w-full" autocomplete="off" />
             </UFormField>
+            <UAlert v-if="deleteError" color="error" variant="soft" icon="i-lucide-circle-alert" :description="deleteError" />
           </div>
         </template>
         <template #footer>
