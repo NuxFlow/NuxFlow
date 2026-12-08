@@ -8,7 +8,7 @@ import { useDb, type Db } from './db'
 import { resolveSetting } from './settings'
 import { planIncludes } from './hosting-plans'
 import { getVectorizeIndex } from './cf-env'
-import { embedText, getSearchIndexInfo } from './embeddings'
+import { embedText } from './embeddings'
 import { getBusinessInfo, hasBusinessDetails } from './business'
 import { sha256Hex } from './buffer'
 import { notifySiteRole } from './notify'
@@ -350,10 +350,4 @@ export async function recordChatLead(event: H3Event, siteId: string, conversatio
   }))
 
   return { threadId }
-}
-
-/** Whether the deployment can index anything at all (Vectorize + an embedding model). */
-export async function chatIndexAvailable(event: H3Event): Promise<boolean> {
-  if (!getVectorizeIndex(event)) return false
-  return !!(await getSearchIndexInfo(event))?.model
 }

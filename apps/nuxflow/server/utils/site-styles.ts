@@ -12,7 +12,7 @@ import { getThemeCSS } from './cf-theme-kv'
 import { resolveStringSetting } from './settings'
 import { type ActiveTheme, resolveActiveTheme } from './theme-cache'
 import { type AppearanceCache, getCachedAppearance, setCachedAppearance } from './appearance-cache'
-import { type AppearanceValues, accentReadabilityCss, appearanceCss, parseColorMode, safeCssColor, siteFontsHref } from '../../shared/lib/theme-customizer'
+import { type AppearanceValues, accentReadabilityCss, appearanceCss, parseColorMode, siteFontsHref } from '../../shared/lib/theme-customizer'
 
 // ── Theme CSS ─────────────────────────────────────────────────────────────────
 
@@ -74,11 +74,6 @@ export async function loadSiteThemeCss(event: H3Event, siteId: string, previewId
 }
 
 // ── Appearance settings ───────────────────────────────────────────────────────
-
-/** The site's accent colour when it's safe to write into CSS. */
-export function safeSiteColor(value: string): string | null {
-  return safeCssColor(value)
-}
 
 /** The appearance settings as appearanceCss() takes them. */
 export function appearanceValues(a: AppearanceCache): AppearanceValues {

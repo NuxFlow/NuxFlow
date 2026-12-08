@@ -48,10 +48,6 @@ export default createConfigForNuxt({
     ignores: [
       'apps/nuxflow/server/stubs/**',
       'apps/nuxflow/worker-configuration.d.ts',
-      // Checked-in third-party build output (Vue runtime, served to the sandboxed
-      // plugin iframe — see nuxt.config.ts serverAssets) — not our source, not meant
-      // to be linted.
-      'apps/nuxflow/server/assets/vendor/**',
       // Checked-in generated CLI/scaffolder bundles (esbuild/tsup output committed so
       // `npx create-nuxflow-app` / the published `nuxflow` bin work without a build
       // step) — generated, not authored, not meant to be linted.

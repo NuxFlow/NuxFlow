@@ -101,16 +101,6 @@ export function resetCrawlerHitBuffer(): void {
   pendingHits.reset()
 }
 
-export async function incrementCrawlerHit(db: Db, siteId: string, crawler: KnownCrawler, path: string, now = new Date(), hits = 1): Promise<void> {
-  const day = utcDay(now)
-  await db.insert(crawlerHits)
-    .values({ siteId, day, bot: crawler.token, category: crawler.category, hits, lastPath: path })
-    .onConflictDoUpdate({
-      target: [crawlerHits.siteId, crawlerHits.day, crawlerHits.bot],
-      set: { hits: sql`${crawlerHits.hits} + ${hits}`, lastPath: path, lastSeenAt: sql`(datetime('now'))` },
-    })
-}
-
 /** Per-bot totals over the last `days` days (UTC), busiest first. */
 export async function getCrawlerActivity(db: Db, siteId: string, days: number, now = new Date()): Promise<{ since: string; bots: CrawlerActivityRow[]; daily: { day: string; category: string; hits: number }[] }> {
   const since = utcDayAgo(days - 1, now)

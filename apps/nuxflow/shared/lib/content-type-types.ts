@@ -20,7 +20,6 @@ export interface ContentTypeInfo {
 
 /** The two editors: Canvas (blocks) or the writing editor. */
 export type StartEditor = 'canvas' | 'text'
-export const START_EDITORS: readonly StartEditor[] = ['canvas', 'text']
 
 /**
  * Which editor a new item of a type starts in: the type's own choice (`schema.startEditor`,
