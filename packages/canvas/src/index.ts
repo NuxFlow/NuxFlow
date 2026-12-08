@@ -59,5 +59,8 @@ export type { CanvasHost, CanvasTemplateRecord, CanvasLoadedData, CanvasLoadOpti
 // resolve through the host app's own registry instead — see components.ts's
 // own doc comment) — if a real need for one shows up, export that single
 // component explicitly rather than reinstating the full list.
-export { default as CanvasContentEditor } from './editor/CanvasContentEditor.vue'
+//
+// CanvasContentEditor is exported from the dedicated `./editor` subpath so admin-only
+// editor dependencies (vuedraggable, RichTextInput / TipTap) code-split cleanly instead
+// of being pulled into the public entry bundle via this barrel.
 export { default as NuxImage } from './blocks/NuxImage.vue'

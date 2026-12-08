@@ -65,7 +65,7 @@ cpu_ms = 300000
 # NUXT_OLLAMA_MODEL =
 
 [triggers]
-crons = ["* * * * *", "*/5 * * * *", "0 * * * *", "15 * * * *", "30 * * * *", "0 2 * * *", "0 3 * * *", "30 3 * * *", "0 4 * * *"]
+crons = ["* * * * *", "*/5 * * * *", "0 * * * *", "15 * * * *", "30 * * * *", "45 * * * *", "0 2 * * *", "0 3 * * *", "30 3 * * *", "0 4 * * *"]
 
 # Workers Logs — included at no extra cost on both Free and Paid plans (no separate
 # observability add-on required), so there's no reason to leave this off. Several
