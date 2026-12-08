@@ -1,5 +1,5 @@
 import { slugify } from './slug'
-import { escapeHtml } from './html-text'
+import { escapeHtml, stripHtmlToPlainText } from './html-text'
 
 /**
  * Pure, edge-safe parsers for importing content from Ghost (JSON), Markdown (.md with YAML
@@ -418,16 +418,12 @@ export function parseCsvImport(csvText: string): ImportedContentItem[] {
 
 // ── Medium & Substack HTML exports ───────────────────────────────────────────
 
-function stripTags(html: string): string {
-  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-}
-
 export function parseMediumOrSubstackHtml(filename: string, htmlText: string): ImportedContentItem {
   const baseName = filename.replace(/\.[^.]+$/, '').replace(/^\d{4}-\d{2}-\d{2}_/, '').replace(/^\d+\./, '')
 
   const h1Match = htmlText.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i)
   const titleTagMatch = htmlText.match(/<title[^>]*>([\s\S]*?)<\/title>/i)
-  const title = stripTags(h1Match?.[1] ?? titleTagMatch?.[1] ?? '') || baseName || '(Untitled)'
+  const title = stripHtmlToPlainText(h1Match?.[1] ?? titleTagMatch?.[1] ?? '') || baseName || '(Untitled)'
 
   // Medium puts article body in <section ... class="e-content"> or <article>; Substack uses <body>
   const eContent = htmlText.match(/<section[^>]*class="[^"]*e-content[^"]*"[^>]*>([\s\S]*?)<\/section>/i)
@@ -437,7 +433,7 @@ export function parseMediumOrSubstackHtml(filename: string, htmlText: string): I
 
   const summary = htmlText.match(/<section[^>]*class="[^"]*p-summary[^"]*"[^>]*>([\s\S]*?)<\/section>/i)
   const metaDesc = htmlText.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i)
-  const excerpt = stripTags(summary?.[1] ?? metaDesc?.[1] ?? '')
+  const excerpt = stripHtmlToPlainText(summary?.[1] ?? metaDesc?.[1] ?? '')
 
   const timeMatch = htmlText.match(/<time[^>]*datetime=["']([^"']+)["']/i)
   const publishedAt = normalizeDate(timeMatch?.[1])

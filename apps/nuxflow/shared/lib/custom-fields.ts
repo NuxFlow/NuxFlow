@@ -1,5 +1,6 @@
 import { sanitizeRichText } from '@nuxflow/canvas/sanitize'
 import { EMAIL_RE } from './email'
+import { stripHtmlToPlainText } from './html-text'
 
 // Custom fields on content types (Admin → Content types): the definitions, kept in
 // `content_types.schema.fields`, and each item's values, kept in `content_items.fields`.
@@ -129,10 +130,6 @@ export function sanitizeCustomRichText(html: string): string {
   return sanitizeRichText(html).trim()
 }
 
-function stripHtmlTags(html: string): string {
-  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-}
-
 function parseSubFields(raw: unknown): CustomFieldSubFieldDef[] {
   if (!Array.isArray(raw)) return []
   const seen = new Set<string>()
@@ -246,7 +243,7 @@ export function normalizeFieldValues(defs: CustomFieldDef[], input: unknown, opt
         if (typeof v !== 'string') throw new Error(`"${def.label}" should be rich text.`)
         if (v.length > MAX_RICHTEXT) throw new Error(`"${def.label}" is too long.`)
         const cleaned = sanitizeCustomRichText(v)
-        if (stripHtmlTags(cleaned)) out[def.key] = cleaned
+        if (stripHtmlToPlainText(cleaned)) out[def.key] = cleaned
         else if (def.required && opts.requireAll) throw new Error(`Fill in "${def.label}".`)
         break
       }
@@ -370,7 +367,7 @@ export function formatFieldValue(def: CustomFieldDef, value: CustomFieldValue | 
         return String(value)
       }
     case 'richtext':
-      return stripHtmlTags(String(value))
+      return stripHtmlToPlainText(String(value))
     case 'relation': {
       const rel = value as CustomFieldRelation
       return rel?.title || rel?.path || ''

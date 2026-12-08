@@ -1,6 +1,7 @@
 import { contentItems, contentTypes } from '@nuxflow/db/schema'
 import { and, eq, ne, sql } from 'drizzle-orm'
 import type { Db } from './db'
+import { slugify } from '../../shared/lib/slug'
 
 export async function getContentItem(db: Db, siteId: string, id: string, columns?: Record<string, boolean>) {
   return db.query.contentItems.findFirst({
@@ -54,7 +55,7 @@ export function deriveVisibilityFromSettings(settings: Record<string, unknown> |
  * For background work that can't answer a 409 — AI site generation, email-to-draft.
  */
 export async function uniqueContentSlug(db: Db, siteId: string, baseSlug: string): Promise<string> {
-  const base = (baseSlug || 'page').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'page'
+  const base = slugify(baseSlug || 'page') || 'page'
   let slug = base
   let suffix = 1
   for (;;) {

@@ -2,6 +2,7 @@
 // Editable site plan for the Generate with AI page — the editor reviews (and can rename,
 // reword, remove, or add) the AI's proposed pages before any page is generated. The
 // edited list is what POST .../approve receives.
+import { slugify } from '#shared/lib/slug'
 import type { GenerationPlanDraft } from '#shared/lib/ai-generation-types'
 
 const pages = defineModel<GenerationPlanDraft[]>({ required: true })
@@ -27,7 +28,7 @@ function move(index: number, delta: -1 | 1) {
 }
 
 function slugFromTitle(title: string): string {
-  return title.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return slugify(title)
 }
 </script>
 

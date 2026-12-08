@@ -4,6 +4,7 @@ import type { Db } from './db'
 import { createIsolateCache } from './isolate-cache'
 import { IN_LIST_CHUNK } from './db-helpers'
 import { chunk } from '../../shared/lib/array'
+import { publicPathForItem, toIsoDateTime } from '../../shared/lib/seo-utils'
 import type { CrawlerCategory } from '../../shared/lib/seo-types'
 
 /**
@@ -333,21 +334,7 @@ export function isSelfCanonical(canonicalUrl: string | null | undefined, path: s
   }
 }
 
-/**
- * The public path an item is served at. The homepage item (slug `home`) lives at `/`;
- * a translation lives at `/{locale}/{source slug}` (see api/public/pages/[...slug].get.ts's
- * locale-prefix resolution), not at its own stored slug (`about-es`), which also resolves
- * but is only an internal identifier.
- */
-export function publicPathForItem(
-  item: { slug: string; locale?: string | null; sourceSlug?: string | null },
-  defaultLocale: string,
-): string {
-  if (item.sourceSlug && item.locale && item.locale !== defaultLocale) {
-    return item.sourceSlug === 'home' ? `/${item.locale}` : `/${item.locale}/${item.sourceSlug}`
-  }
-  return item.slug === 'home' ? '/' : `/${item.slug}`
-}
+export { publicPathForItem, toIsoDateTime }
 
 /**
  * Adds each row's public `path` (via publicPathForItem), looking up the site's default
@@ -372,21 +359,6 @@ export async function withPublicPaths<T extends { slug: string, locale: string |
     ...rest,
     path: publicPathForItem({ slug: rest.slug, locale: rest.locale, sourceSlug: sourceItemId ? sourceSlug.get(sourceItemId) ?? null : null }, site?.locale || 'en'),
   }))
-}
-
-const SQLITE_DATETIME = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/
-
-/**
- * Converts a stored timestamp to ISO 8601. Rows written with SQLite's `datetime('now')`
- * are `YYYY-MM-DD HH:MM:SS` in UTC — not a valid W3C datetime for a sitemap `<lastmod>`
- * or schema.org `dateModified`.
- */
-export function toIsoDateTime(value: string | null | undefined): string | undefined {
-  if (!value) return undefined
-  const m = SQLITE_DATETIME.exec(value)
-  if (m) return `${m[1]}T${m[2]}Z`
-  const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? undefined : d.toISOString()
 }
 
 /** Trims to `max` characters at a word boundary, without a dangling separator. */

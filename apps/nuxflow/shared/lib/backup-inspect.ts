@@ -1,11 +1,9 @@
+import { isPlainObject } from './object'
+
 export interface BackupSummary {
   presentSections: string[]
   counts: string[]
   userCount: number
-}
-
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
 function plural(n: number, singular: string, pluralForm = `${singular}s`): string {

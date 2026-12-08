@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { stripHtmlToPlainText } from '#shared/lib/html-text'
 import type { ReadabilityResult } from '#shared/lib/editor-types'
 const props = defineProps<{
   modelValue: {
@@ -132,7 +133,7 @@ const keywordInSlug = computed(() =>
 )
 const keywordInBody = computed(() => {
   if (!keywordLower.value || !props.bodyHtml) return null
-  const plain = props.bodyHtml.replace(/<[^>]+>/g, ' ').toLowerCase()
+  const plain = stripHtmlToPlainText(props.bodyHtml).toLowerCase()
   return plain.includes(keywordLower.value)
 })
 

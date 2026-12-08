@@ -5,6 +5,7 @@ import { parseEpisode, type EpisodeType } from '#shared/lib/podcast'
 import type { CustomFieldValues } from '#shared/lib/custom-fields'
 import { eventDay, floatingDate, todayIn, utcToZoned, zonedToUtc, type EventRecurrence } from '@nuxflow/canvas/events'
 import { renderTipTap } from '#shared/lib/render-tiptap'
+import { stripHtmlToPlainText } from '#shared/lib/html-text'
 import { contentSlugShapeProblem, normalizeContentSlug, slugify } from '#shared/lib/slug'
 import { backupDiffers, clearEditorBackup, editorBackupKey, readEditorBackup, writeEditorBackup, type EditorBackup } from '~/utils/editor-backup'
 import { TRASH_DAYS } from '#shared/lib/content-trash'
@@ -430,7 +431,7 @@ if (isNew.value && import.meta.client) {
 // SeoPanel hides the readability card entirely (see its `v-if="bodyHtml"`).
 const bodyHtml = computed(() => editorMode.value === 'tiptap' ? renderTipTap(form.content) : undefined)
 // Plain text for AI term suggestions — the excerpt, else the prose body with tags stripped.
-const bodyText = computed(() => form.excerpt || (bodyHtml.value ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim())
+const bodyText = computed(() => form.excerpt || stripHtmlToPlainText(bodyHtml.value ?? ''))
 
 useHead({ title: computed(() => form.title || `${isNew.value ? 'New' : 'Edit'} ${typeSingular.value.toLowerCase()}`) })
 

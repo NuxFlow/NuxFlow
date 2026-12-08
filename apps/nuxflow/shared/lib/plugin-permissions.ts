@@ -1,3 +1,5 @@
+import { isPlainObject } from './object'
+
 // What a dynamic plugin may ask to do, shared by the server (install-time validation and
 // runtime enforcement) and the admin UI (the approval screen). A plugin still runs in its
 // own sandbox with no database, no bindings and no network of its own — each permission
@@ -150,10 +152,6 @@ export interface PluginCapabilities {
 }
 
 const SETTING_KEY = /^[a-z][a-z0-9_]{0,63}$/
-
-function isPlainObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v)
-}
 
 function parseSettingField(raw: unknown, index: number): PluginSettingField {
   const where = `settings[${index}]`

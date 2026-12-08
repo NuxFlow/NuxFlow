@@ -6,6 +6,7 @@ import { and, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm'
 import { aiGenerationJobs, contentItems, type AiGenerationPlanPage } from '@nuxflow/db/schema'
 import type { Db } from './db'
 import type { GenerationJob, GenerationJobItem } from '../../shared/lib/ai-generation-types'
+import { slugify } from '../../shared/lib/slug'
 import { requireAiSdkModel, callAiOrThrow, aiErrorMessage } from './ai-sdk'
 import { assertWithinPlan } from './hosting-plans'
 import { generateCanvasPage, loadGenerationContext, type GenerationContext } from './canvas-generation'
@@ -304,7 +305,7 @@ export async function reservePlanSlugs(db: Db, siteId: string, plan: AiGeneratio
 export function dedupePlanSlugs(pages: Array<{ title: string; slug: string; description: string }>): AiGenerationPlanPage[] {
   const seen = new Set<string>()
   return pages.map((p) => {
-    const base = (p.slug || p.title).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'page'
+    const base = slugify(p.slug || p.title) || 'page'
     let slug = base
     for (let n = 2; seen.has(slug); n++) slug = `${base}-${n}`
     seen.add(slug)

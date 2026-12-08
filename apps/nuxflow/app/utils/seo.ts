@@ -1,4 +1,5 @@
 import { extractMenus } from '@nuxflow/canvas/menu'
+import { localePath, toIsoDateTime as toIsoDate } from '#shared/lib/seo-utils'
 import type { PageVideo } from '#shared/lib/public-page-types'
 import type { PublicSite, PublicSiteSeo } from '#shared/lib/public-site-types'
 /**
@@ -23,16 +24,7 @@ export type HeadLink =
   | { rel: 'canonical'; href: string }
   | { rel: 'alternate'; href: string; hreflang?: string; type?: string }
 
-const SQLITE_DATETIME = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/
-
-/** Stored timestamps (SQLite `YYYY-MM-DD HH:MM:SS`, UTC, or ISO) → ISO 8601. */
-export function toIsoDate(value: string | null | undefined): string | undefined {
-  if (!value) return undefined
-  const m = SQLITE_DATETIME.exec(value)
-  if (m) return `${m[1]}T${m[2]}Z`
-  const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? undefined : d.toISOString()
-}
+export { toIsoDate, localePath }
 
 /**
  * Whether a post's "Updated" date is worth showing: at least a day after it was published.
@@ -50,13 +42,6 @@ export function absolutize(url: string | null | undefined, origin: string): stri
   if (!url || url.startsWith('data:')) return undefined
   if (url.startsWith('/') && !url.startsWith('//')) return `${origin.replace(/\/+$/, '')}${url}`
   return url
-}
-
-/** The public URL path for a locale variant (the site default locale has no prefix). */
-export function localePath(locale: string, sourceSlug: string, defaultLocale: string): string {
-  const slugPath = sourceSlug === 'home' ? '' : sourceSlug
-  if (locale === defaultLocale) return `/${slugPath}`
-  return slugPath ? `/${locale}/${slugPath}` : `/${locale}`
 }
 
 /**
