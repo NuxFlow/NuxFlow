@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { fetchAdminAccess } from '~/composables/useAdminAccess'
-
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Access Denied' })
 
@@ -9,10 +7,10 @@ useHead({ title: 'Access Denied' })
 // account that belongs to *other* sites), /admin itself is off limits — linking to it
 // bounced straight back here, so the button looked dead. Offer the site's public pages and
 // the account's own list of sites instead.
-const noSiteRole = ref(false)
-onMounted(async () => {
-  const access = await fetchAdminAccess()
-  noSiteRole.value = !access?.role && !access?.isSuperAdmin
+const adminAccess = useAdminAccessState()
+const noSiteRole = computed(() => {
+  const access = adminAccess.value
+  return access !== undefined && !access?.role && !access?.isSuperAdmin
 })
 const { central, accountsLink } = useAccounts()
 </script>

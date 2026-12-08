@@ -18,7 +18,10 @@ import { fetchAdminAccess } from '~/composables/useAdminAccess'
 // check to get out of sync in the first place.
 export default defineNuxtRouteMiddleware(async (to) => {
   if (!to.path.startsWith('/admin')) return
-  if (to.path === '/admin/forbidden') return
+  if (to.path === '/admin/forbidden') {
+    await fetchAdminAccess()
+    return
+  }
 
   const access = await fetchAdminAccess()
   if (!access) return // no session — app/middleware/auth.ts (page-level) handles the /login redirect

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject } from 'vue'
+import { computed, inject, onMounted, ref } from 'vue'
 import type { SpacingValue } from '../types'
 import { spacingToCss } from '../utils/spacing'
 import { useCanvasHost } from '../host'
@@ -28,6 +28,10 @@ const props = withDefaults(defineProps<{
 
 const host = useCanvasHost()
 const inEditor = inject(canvasApiKey, null) !== null
+const mounted = ref(false)
+onMounted(() => {
+  mounted.value = true
+})
 
 const containerStyle = computed(() => ({
   backgroundColor: props.bgColor || undefined,
@@ -48,6 +52,6 @@ const containerStyle = computed(() => ({
     </div>
   </section>
   <div v-else class="canvas-chat-host">
-    <component :is="host.chatPanel" :title="title" :intro="intro" :heading="chatHeading" :container-style="containerStyle" />
+    <component :is="host.chatPanel" v-if="mounted" :title="title" :intro="intro" :heading="chatHeading" :container-style="containerStyle" />
   </div>
 </template>
