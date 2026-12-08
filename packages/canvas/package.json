@@ -17,7 +17,8 @@
     "./sanitize": "./src/utils/sanitize-html.ts",
     "./tree": "./src/tree.ts",
     "./types": "./src/types.ts",
-    "./ai": "./src/ai/index.ts"
+    "./ai": "./src/ai/index.ts",
+    "./editor": "./src/editor/CanvasContentEditor.vue"
   },
   "scripts": {
     "typecheck": "vue-tsc --noEmit",

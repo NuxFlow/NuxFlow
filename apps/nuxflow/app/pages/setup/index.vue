@@ -25,7 +25,7 @@ const { data: status } = await useFetch<{
   requiresToken?: boolean
   site: { name: string; domain: string; locale: string; timezone: string } | null
   mediaStorage?: 'r2' | 'none'
-}>('/api/v1/setup/status')
+}>('/api/v1/setup/status', { key: '/api/v1/setup/status' })
 if (status.value?.site) {
   form.site.name = status.value.site.name || ''
   form.site.locale = status.value.site.locale || 'en'

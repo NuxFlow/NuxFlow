@@ -12,6 +12,6 @@ export default defineNuxtPlugin((nuxtApp) => {
   // is fetched only when an admin opens a Canvas page, not shipped to every visitor.
   nuxtApp.vueApp.component(
     'CanvasContentEditor',
-    defineAsyncComponent(() => import('@nuxflow/canvas').then(m => m.CanvasContentEditor)),
+    defineAsyncComponent(() => import('@nuxflow/canvas/editor').then(m => m.default)),
   )
 })
