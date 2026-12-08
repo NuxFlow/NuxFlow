@@ -1,4 +1,4 @@
-import { defineEventHandler, getRequestURL, sendRedirect, setHeader } from 'h3'
+import { defineEventHandler, getRequestURL, getRouterParam, sendRedirect, setHeader } from 'h3'
 import { z } from 'zod'
 import { getCloudflareContext, waitUntil } from '../../../utils/cf-env'
 import { currentCacheVersion, versionedCacheUrl } from '../../../utils/cache-version'
@@ -23,7 +23,6 @@ const IMMUTABLE = 'public, max-age=31536000, immutable'
 
 export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
-  // getRouterParam is the auto-import (not h3's), so the route runs under the test helpers.
   const itemId = FILE_RE.exec(getRouterParam(event, 'file') ?? '')?.[1]
   if (!itemId) throw notFound()
   const { v } = parseQuery(event, querySchema)

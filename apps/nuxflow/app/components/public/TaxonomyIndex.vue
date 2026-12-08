@@ -20,7 +20,8 @@ const { data, error } = await useFetch<TaxonomyOverview>(
 )
 
 if (error.value) {
-  throw createError({ statusCode: error.value.statusCode ?? 500, message: error.value.statusCode === 404 ? 'Page not found' : 'Something went wrong' })
+  const status = getErrorStatus(error.value)
+  throw createError({ statusCode: status ?? 500, message: status === 404 ? 'Page not found' : 'Something went wrong' })
 }
 
 const menuLocaleQuery = useMenuLocaleQuery()

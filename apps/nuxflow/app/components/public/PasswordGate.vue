@@ -23,7 +23,7 @@ async function submit() {
     emit('unlocked')
   }
   catch (e: unknown) {
-    const status = (e as { statusCode?: number })?.statusCode
+    const status = getErrorStatus(e)
     errorMessage.value = status === 429
       ? 'Too many attempts. Please wait a minute and try again.'
       : getErrorMessage(e, 'Something went wrong. Please try again.')

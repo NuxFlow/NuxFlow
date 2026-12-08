@@ -63,7 +63,7 @@ provide(imageVariantsMapKey, computed(() => page.value?.mediaVariants ?? {}))
 const uncountedPath = useUncountedViewPath()
 const currentRoute = useRoute()
 watchEffect(() => {
-  const status = error.value?.statusCode
+  const status = getErrorStatus(error.value)
   if (status && status !== 401 && status !== 402) uncountedPath.value = currentRoute.path
 })
 
@@ -79,12 +79,12 @@ function gateBody(): Record<string, unknown> | null {
 }
 // Membership gate (402): the paywall with the site's plans.
 const gated = computed<GateData | null>(() => {
-  const d = error.value?.statusCode === 402 ? gateBody() : null
+  const d = getErrorStatus(error.value) === 402 ? gateBody() : null
   return d?.gated ? d as unknown as GateData : null
 })
 // Password-protected page (401 + passwordRequired): the password form.
 const locked = computed<{ title: string } | null>(() => {
-  const d = error.value?.statusCode === 401 ? gateBody() : null
+  const d = getErrorStatus(error.value) === 401 ? gateBody() : null
   return d?.passwordRequired ? { title: typeof d.title === 'string' ? d.title : '' } : null
 })
 
@@ -97,15 +97,13 @@ async function onUnlocked() {
 // propagation never kicks in — without this, a missing/gated page would otherwise
 // silently ship as a 200, which search engines then index as a real, live page.
 if (import.meta.server) {
-  const requestEvent = useRequestEvent()
-  if (requestEvent) {
-    if (gated.value) {
-      setResponseStatus(requestEvent, 402)
-    } else if (locked.value) {
-      setResponseStatus(requestEvent, 401)
-    } else if (error.value && error.value.statusCode !== 402) {
-      setResponseStatus(requestEvent, error.value.statusCode ?? 500)
-    }
+  const errStatus = getErrorStatus(error.value)
+  if (gated.value) {
+    setSsrResponseStatus(402)
+  } else if (locked.value) {
+    setSsrResponseStatus(401)
+  } else if (error.value && errStatus !== 402) {
+    setSsrResponseStatus(errStatus ?? 500)
   }
 }
 
@@ -559,11 +557,11 @@ onMounted(async () => {
       </div>
     </template>
 
-    <div v-else-if="error && error.statusCode !== 402" class="min-h-[60vh] flex items-center justify-center">
+    <div v-else-if="error && getErrorStatus(error) !== 402" class="min-h-[60vh] flex items-center justify-center">
       <div class="text-center">
-        <p class="text-6xl font-bold text-gray-200 dark:text-gray-800">{{ error.statusCode }}</p>
+        <p class="text-6xl font-bold text-gray-200 dark:text-gray-800">{{ getErrorStatus(error) }}</p>
         <p class="mt-2 text-gray-500">
-          {{ error.statusCode === 404 ? t('pageNotFound') : error.statusCode === 410 ? t('pageRemoved') : t('somethingWrong') }}
+          {{ getErrorStatus(error) === 404 ? t('pageNotFound') : getErrorStatus(error) === 410 ? t('pageRemoved') : t('somethingWrong') }}
         </p>
         <UButton to="/" variant="link" class="mt-4">{{ t('goHome') }}</UButton>
       </div>

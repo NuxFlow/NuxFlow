@@ -2,7 +2,7 @@
 const error = useError()
 const router = useRouter()
 
-const code = computed(() => error.value?.statusCode ?? 500)
+const code = computed(() => getErrorStatus(error.value) ?? 500)
 
 const title = computed(() => {
   switch (code.value) {

@@ -32,8 +32,7 @@ const { data, error } = await useFetch<AuthorArchiveResponse>(() => `/api/public
 })
 
 if (import.meta.server && error.value) {
-  const requestEvent = useRequestEvent()
-  if (requestEvent) setResponseStatus(requestEvent, error.value.statusCode ?? 404)
+  setSsrResponseStatus(getErrorStatus(error.value) ?? 404)
 }
 
 const canonicalBase = computed(() => site.value?.canonicalBase ?? '')

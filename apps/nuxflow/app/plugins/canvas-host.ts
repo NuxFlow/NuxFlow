@@ -68,7 +68,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       }
       catch (e: unknown) {
         // 404: the site's shop is off, which is nothing to sell rather than a failure.
-        if ((e as { statusCode?: number } | null)?.statusCode === 404) return []
+        if (getErrorStatus(e) === 404) return []
         throw new Error(getErrorMessage(e, 'Could not load products'), { cause: e })
       }
     },
@@ -78,7 +78,7 @@ export default defineNuxtPlugin((nuxtApp) => {
         return { products: data.products ?? [], total: data.total ?? 0 }
       }
       catch (e: unknown) {
-        if ((e as { statusCode?: number } | null)?.statusCode === 404) return { products: [], total: 0 }
+        if (getErrorStatus(e) === 404) return { products: [], total: 0 }
         throw new Error(getErrorMessage(e, 'Could not load products'), { cause: e })
       }
     },
