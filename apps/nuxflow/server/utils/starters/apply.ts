@@ -33,7 +33,7 @@ export const STARTER_THEME_PREFIX = '@starter/'
 export interface ApplyStarterInput {
   siteId: string
   userId: string | null
-  starter: { id: string; name: string; version: string }
+  starter: { id: string; name: string; version: string; thumbnail?: string | null }
   content: StarterContent
   css: string | null
   /**
@@ -201,14 +201,30 @@ async function applyStarterTheme(event: H3Event, db: Db, siteId: string, starter
   if (css) {
     const existing = await db.query.themes.findFirst({
       where: and(eq(themes.siteId, siteId), eq(themes.packageName, packageName)),
-      columns: { id: true },
+      columns: { id: true, settings: true },
     })
     const themeId = existing?.id ?? ulid()
+    const nextSettings = starter.thumbnail
+      ? { ...(existing?.settings ?? {}), thumbnail: starter.thumbnail }
+      : existing?.settings
     if (existing) {
-      await db.update(themes).set({ name: starter.name, version: starter.version, hasCss: true })
-        .where(and(eq(themes.id, themeId), eq(themes.siteId, siteId)))
+      await db.update(themes).set({
+        name: starter.name,
+        version: starter.version,
+        hasCss: true,
+        ...(nextSettings !== undefined ? { settings: nextSettings } : {}),
+      }).where(and(eq(themes.id, themeId), eq(themes.siteId, siteId)))
     } else {
-      await db.insert(themes).values({ id: themeId, siteId, packageName, name: starter.name, version: starter.version, isActive: false, hasCss: true })
+      await db.insert(themes).values({
+        id: themeId,
+        siteId,
+        packageName,
+        name: starter.name,
+        version: starter.version,
+        isActive: false,
+        hasCss: true,
+        ...(nextSettings !== undefined ? { settings: nextSettings } : {}),
+      })
     }
     await putThemeCSS(event, siteId, themeId, css)
     await db.batch([

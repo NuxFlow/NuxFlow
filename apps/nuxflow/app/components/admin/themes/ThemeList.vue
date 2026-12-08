@@ -211,13 +211,25 @@ async function saveCSS() {
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       <!-- Built-in default — always shown, no DB row needed -->
       <UCard>
-        <div class="aspect-video rounded-lg overflow-hidden mb-3 bg-gradient-to-br from-emerald-400 via-teal-300 to-cyan-400 flex items-center justify-center relative">
-          <div class="absolute inset-0 bg-black/10" />
-          <div class="relative text-center">
-            <div class="w-8 h-8 rounded-xl bg-white/20 backdrop-blur flex items-center justify-center mx-auto mb-1.5">
-              <UIcon name="i-lucide-layers" class="w-4 h-4 text-white" />
+        <div class="aspect-video rounded-lg overflow-hidden mb-3 bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-100 dark:from-emerald-950/60 dark:via-teal-950/50 dark:to-cyan-950/60 border border-emerald-200/70 dark:border-emerald-800/50 p-2.5 flex flex-col justify-between relative">
+          <!-- Miniature site wireframe preview -->
+          <div class="flex items-center justify-between px-1.5 py-1 rounded bg-white/80 dark:bg-gray-900/70 backdrop-blur-sm">
+            <span class="w-8 h-1.5 rounded-full bg-emerald-600/80 dark:bg-emerald-400/80" />
+            <div class="flex items-center gap-1">
+              <span class="w-4 h-1 rounded-full bg-gray-400/50" />
+              <span class="w-4 h-1 rounded-full bg-gray-400/50" />
+              <span class="w-4 h-1 rounded-full bg-gray-400/50" />
             </div>
-            <span class="text-white font-bold text-sm drop-shadow">NuxFlow Default</span>
+          </div>
+          <div class="my-auto py-1 text-center space-y-1.5">
+            <span class="block w-24 h-2 rounded-full bg-gray-800/80 dark:bg-white/85 mx-auto" />
+            <span class="block w-16 h-1.5 rounded-full bg-gray-500/45 dark:bg-gray-300/40 mx-auto" />
+            <span class="inline-block w-10 h-2.5 rounded-full bg-emerald-600 dark:bg-emerald-400" />
+          </div>
+          <div class="grid grid-cols-3 gap-1.5">
+            <div class="h-5 rounded bg-white/80 dark:bg-gray-900/70 border border-white/60 dark:border-gray-800" />
+            <div class="h-5 rounded bg-white/80 dark:bg-gray-900/70 border border-white/60 dark:border-gray-800" />
+            <div class="h-5 rounded bg-white/80 dark:bg-gray-900/70 border border-white/60 dark:border-gray-800" />
           </div>
         </div>
         <div class="flex items-center justify-between">
@@ -259,11 +271,29 @@ async function saveCSS() {
             :alt="`${theme.name} preview`"
             class="w-full h-full object-cover"
           >
-          <UIcon
+          <div
             v-else
-            :name="theme.hasCss ? 'i-lucide-paintbrush' : 'i-lucide-layout-template'"
-            class="w-8 h-8 opacity-30"
-          />
+            class="w-full h-full p-2.5 flex flex-col justify-between"
+            aria-hidden="true"
+          >
+            <div class="flex items-center justify-between px-1.5 py-1 rounded bg-white/75 dark:bg-gray-900/65">
+              <span class="w-7 h-1.5 rounded-full bg-violet-500/70 dark:bg-violet-400/70" />
+              <div class="flex items-center gap-1">
+                <span class="w-3.5 h-1 rounded-full bg-gray-400/50" />
+                <span class="w-3.5 h-1 rounded-full bg-gray-400/50" />
+              </div>
+            </div>
+            <div class="my-auto py-1 text-center space-y-1.5">
+              <span class="block w-20 h-2 rounded-full bg-gray-700/70 dark:bg-white/75 mx-auto" />
+              <span class="block w-14 h-1.5 rounded-full bg-gray-500/40 dark:bg-gray-300/35 mx-auto" />
+              <span class="inline-block w-9 h-2 rounded-full bg-violet-500/80 dark:bg-violet-400/80" />
+            </div>
+            <div class="grid grid-cols-3 gap-1.5">
+              <div class="h-4 rounded bg-white/75 dark:bg-gray-900/65" />
+              <div class="h-4 rounded bg-white/75 dark:bg-gray-900/65" />
+              <div class="h-4 rounded bg-white/75 dark:bg-gray-900/65" />
+            </div>
+          </div>
           <UBadge
             color="info"
             variant="soft"
