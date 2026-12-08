@@ -92,4 +92,6 @@ export interface PublicSite {
   seo: PublicSiteSeo
   /** Per-locale translations for site name, tagline, SEO defaults, taxonomies, and terms. */
   translations?: SiteTranslations
+  /** True while the site is in maintenance mode (only signed-in team members reach the app). */
+  maintenanceMode?: boolean
 }
