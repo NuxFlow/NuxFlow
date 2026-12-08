@@ -100,6 +100,7 @@ useHead({
   <div class="mesh-bg min-h-screen flex flex-col">
     <!-- For keyboard and screen-reader users: past the header and menu, straight to the page. -->
     <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-white focus:text-gray-900 focus:shadow-lg focus:ring-2 focus:ring-primary-500">{{ skipText('skipToContent') }}</a>
+    <MaintenanceBanner v-if="site?.maintenanceMode" sticky />
     <template v-if="headerBlockId">
       <component :is="resolve(headerBlockId)" v-if="resolve(headerBlockId)" />
       <ClientOnly v-else>

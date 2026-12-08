@@ -407,7 +407,7 @@ async function save() {
   }
   await runSave(async () => {
     await $fetch<Record<string, unknown>>('/api/v1/settings', { method: 'PATCH', body })
-    await refresh()
+    await Promise.all([refresh(), refreshNuxtData('nuxflow-public-site')])
   }, { successTitle: 'Settings saved', errorTitle: "Couldn't save settings" })
 }
 </script>

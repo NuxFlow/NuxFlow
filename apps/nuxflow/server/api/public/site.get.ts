@@ -45,7 +45,7 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
   const [site, rows, activePlugin, seo, locales, taxonomyRows, plan] = await Promise.all([
     db.query.sites.findFirst({
       where: eq(sites.id, siteId),
-      columns: { name: true, domain: true, locale: true, timezone: true },
+      columns: { name: true, domain: true, locale: true, timezone: true, status: true },
     }),
     db.query.siteSettings.findMany({
       where: and(eq(siteSettings.siteId, siteId), inArray(siteSettings.key, [...FRONTEND_KEYS])),
@@ -80,8 +80,11 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
   const dateFormat: PublicSite['dateFormat'] = rawDateFormat === 'short' || rawDateFormat === 'long' || rawDateFormat === 'iso' ? rawDateFormat : 'medium'
   const weekStartsOn: 0 | 1 = kvMap['site.week_starts_on'] === 0 || kvMap['site.week_starts_on'] === '0' ? 0 : 1
 
+  const { status, ...siteInfo } = site
+
   return {
-    ...site,
+    ...siteInfo,
+    maintenanceMode: status === 'maintenance',
     tagline: (typeof kvMap['site.tagline'] === 'string' && kvMap['site.tagline'].trim()) ? kvMap['site.tagline'].trim() : null,
     blogTitle: (typeof kvMap['blog.title'] === 'string' && kvMap['blog.title'].trim()) ? kvMap['blog.title'].trim() : null,
     postsPerPage,

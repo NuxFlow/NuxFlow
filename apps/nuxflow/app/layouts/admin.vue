@@ -26,7 +26,7 @@ const adminAccess = useAdminAccessState()
 watch(() => route.path, () => { sidebarOpen.value = false })
 
 const isSuperAdminRoute = computed(() => route.path === '/admin/super' || route.path.startsWith('/admin/super/'))
-const { data: publicSite } = useNuxtData<{ name?: string }>('nuxflow-public-site')
+const { data: publicSite } = useNuxtData<{ name?: string; maintenanceMode?: boolean }>('nuxflow-public-site')
 const siteName = computed(() => publicSite.value?.name || '')
 // "Ask AI" (AdminAssistantPanel), for authors and up: each answer uses the team's AI
 // allowance, which viewers (read-only) can't otherwise spend. Off in the public demo.
@@ -106,6 +106,7 @@ async function exitImpersonation() {
           Exit impersonation
         </UButton>
       </div>
+      <MaintenanceBanner v-if="publicSite?.maintenanceMode" />
       <!-- Top header -->
       <header class="bg-default/80 backdrop-blur-md border-b border-default h-16 shrink-0 px-4 md:px-6 flex items-center justify-between gap-3 sticky top-0 z-10">
         <div class="flex items-center gap-2.5 min-w-0">
