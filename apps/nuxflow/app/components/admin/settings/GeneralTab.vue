@@ -23,6 +23,11 @@ const weekStartOptions = [
   { label: 'Monday', value: 1 },
   { label: 'Sunday', value: 0 },
 ]
+
+const maintenanceMode = computed({
+  get: () => general.value.status === 'maintenance',
+  set: (on: boolean) => { general.value.status = on ? 'maintenance' : 'active' },
+})
 </script>
 
 <template>
@@ -66,14 +71,13 @@ const weekStartOptions = [
           <UInput v-model.number="general.postsPerPage" type="number" :min="1" :max="50" class="w-32" />
         </UFormField>
       </div>
-      <UFormField label="Site mode">
-        <USelect
-          v-model="general.status"
-          :items="[{ label: 'Active', value: 'active' }, { label: 'Maintenance mode', value: 'maintenance' }]"
-          class="w-full"
-        />
-        <p class="mt-1 text-xs text-gray-400">Maintenance mode shows a holding page to visitors.</p>
-      </UFormField>
+      <div class="flex items-start justify-between gap-4 pt-2 border-t border-gray-200 dark:border-gray-800">
+        <div>
+          <p class="text-sm font-medium text-gray-900 dark:text-white">Maintenance mode</p>
+          <p class="mt-0.5 text-xs text-gray-400">Show a holding page to visitors while you work on the site. Signed-in team members still see the live site.</p>
+        </div>
+        <USwitch v-model="maintenanceMode" />
+      </div>
 
       <div class="flex items-start justify-between gap-4 pt-2">
         <div>
