@@ -25,9 +25,9 @@ const { data, error } = await useFetch<TermArchive>(`/api/public/taxonomy/${taxo
   immediate: !isLocalePath,
 })
 
-const renderAsPage = computed(() => isLocalePath || error.value?.statusCode === 404)
+const renderAsPage = computed(() => isLocalePath || getErrorStatus(error.value) === 404)
 if (error.value && !renderAsPage.value) {
-  throw createError({ statusCode: error.value.statusCode ?? 500, message: 'Something went wrong' })
+  throw createError({ statusCode: getErrorStatus(error.value) ?? 500, message: 'Something went wrong' })
 }
 
 const menuLocaleQuery = useMenuLocaleQuery()

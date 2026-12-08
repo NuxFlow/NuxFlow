@@ -9,7 +9,7 @@ const { data: page, error: pageError } = await useFetch<PublicPage>('/api/public
 // A members-only (402) or password-protected (401) homepage: the same paywall / password
 // screen as any other page, rendered by PublicContentPage. Only a missing homepage (404)
 // gets the "nothing here yet" page below.
-const homepageGated = computed(() => [401, 402].includes(pageError.value?.statusCode ?? 0))
+const homepageGated = computed(() => [401, 402].includes(getErrorStatus(pageError.value) ?? 0))
 const { data: site } = await usePublicSite()
 
 const hasCustomContent = computed(() =>
@@ -105,7 +105,7 @@ useSeoMeta({
     <div class="max-w-md text-center space-y-4">
       <h1 class="text-3xl font-bold text-gray-900 dark:text-white">{{ siteName || 'Welcome' }}</h1>
       <p class="text-gray-500 dark:text-gray-400">
-        {{ pageError && pageError.statusCode !== 404 ? "This page couldn't be loaded. Please try again in a moment." : 'Nothing has been published here yet. Check back soon.' }}
+        {{ pageError && getErrorStatus(pageError) !== 404 ? "This page couldn't be loaded. Please try again in a moment." : 'Nothing has been published here yet. Check back soon.' }}
       </p>
       <p class="text-sm">
         <NuxtLink to="/admin" class="text-gray-400 hover:text-primary-500 underline">Site owner? Sign in to add your homepage</NuxtLink>
