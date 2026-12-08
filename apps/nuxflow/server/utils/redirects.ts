@@ -7,8 +7,6 @@ import type { Db } from './db'
 import { chunk } from '../../shared/lib/array'
 import { clearRedirectCache, normalizeRedirectPath } from './redirect-cache'
 
-export const REDIRECT_STATUS_CODES = [301, 302, 307, 308, 410] as const
-
 /**
  * Validation shared by create, edit, and import. `to` may be a site path (`/new`) or an
  * absolute http(s) URL; a 410 (Gone) rule has no target.

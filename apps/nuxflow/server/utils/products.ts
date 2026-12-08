@@ -297,10 +297,6 @@ export interface ProductListQuery {
   locale: string
 }
 
-export async function listProductCards(db: Db, siteId: string, opts: ProductListQuery): Promise<ProductCard[]> {
-  return (await listProductPage(db, siteId, opts)).cards
-}
-
 /**
  * One page of the shop's published products, with how many there are in all (for paging).
  * Products with nothing on sale aren't counted or shown.
