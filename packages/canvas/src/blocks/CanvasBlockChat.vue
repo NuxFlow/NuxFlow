@@ -47,5 +47,7 @@ const containerStyle = computed(() => ({
       </div>
     </div>
   </section>
-  <component :is="host.chatPanel" v-else :title="title" :intro="intro" :heading="chatHeading" :container-style="containerStyle" />
+  <div v-else class="canvas-chat-host">
+    <component :is="host.chatPanel" :title="title" :intro="intro" :heading="chatHeading" :container-style="containerStyle" />
+  </div>
 </template>

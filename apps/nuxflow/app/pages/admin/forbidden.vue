@@ -9,8 +9,11 @@ useHead({ title: 'Access Denied' })
 // account that belongs to *other* sites), /admin itself is off limits — linking to it
 // bounced straight back here, so the button looked dead. Offer the site's public pages and
 // the account's own list of sites instead.
-const access = await fetchAdminAccess()
-const noSiteRole = !access?.role && !access?.isSuperAdmin
+const noSiteRole = ref(false)
+onMounted(async () => {
+  const access = await fetchAdminAccess()
+  noSiteRole.value = !access?.role && !access?.isSuperAdmin
+})
 const { central, accountsLink } = useAccounts()
 </script>
 
