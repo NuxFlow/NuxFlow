@@ -2,14 +2,12 @@ import { defineEventHandler, getQuery, getRouterParam } from 'h3'
 import { z } from 'zod'
 import { and, eq } from 'drizzle-orm'
 import { hostingSubscriptions } from '@nuxflow/db/schema'
-import { requireAccountSession } from '../../../../utils/auth'
 import { requireControlPlane } from '../../../../utils/control-plane'
 import { errorMessage } from '../../../../utils/errors'
 import { hostingContext } from '../../../../utils/hosting-billing'
 import { findSite } from '../../../../utils/pool-sites'
 import { deleteSiteFromControlPlane } from '../../../../utils/site-deletion-control-plane'
 import { httpError, noContent, notFound, validationError } from '../../../../utils/response'
-import { parseBody } from '../../../../utils/validate'
 
 const bodySchema = z.object({
   confirmDomain: z.string().trim().min(1),
