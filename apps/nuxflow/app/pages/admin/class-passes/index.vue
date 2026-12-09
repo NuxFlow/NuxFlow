@@ -316,7 +316,9 @@ const holdingColumns = [
           <span class="text-sm text-gray-400">{{ row.original.expiresAt ? formatLocalDate(row.original.expiresAt) : 'No limit' }}</span>
         </template>
         <template #paid-cell="{ row }">
-          <span class="text-sm">{{ row.original.stripePaymentIntentId ? formatPrice(row.original.amountPaid, row.original.currency) : 'Added by hand' }}</span>
+          <span class="text-sm">{{ row.original.stripeSessionId ? formatPrice(row.original.amountPaid, row.original.currency) : 'Added by hand' }}</span>
+          <span v-if="row.original.amountDiscount" class="block text-xs text-gray-400">{{ formatPrice(row.original.amountDiscount, row.original.currency) }} off<template v-if="row.original.discountCode"> ({{ row.original.discountCode }})</template></span>
+          <span v-if="row.original.amountTax" class="block text-xs text-gray-400">{{ formatPrice(row.original.amountTax, row.original.currency) }} tax</span>
           <span v-if="row.original.amountRefunded > 0" class="block text-xs text-gray-400">{{ formatPrice(row.original.amountRefunded, row.original.currency) }} refunded</span>
         </template>
         <template #actions-cell="{ row }">

@@ -176,6 +176,10 @@ export class StripeProvider implements PaymentProvider {
     metadata: Record<string, string>
     expiresInMinutes?: number
     allowPromotionCodes?: boolean
+    /** Stripe Tax on an inline-priced item; asks for a billing address so Stripe knows where they are. */
+    automaticTax?: boolean
+    /** With `automaticTax`: the price already includes tax (Stripe takes it out of it). */
+    pricesIncludeTax?: boolean
   }) {
     const params: Stripe.Checkout.SessionCreateParams = {
       mode: 'payment',
@@ -186,6 +190,7 @@ export class StripeProvider implements PaymentProvider {
             price_data: {
               currency: opts.item.currency.toLowerCase(),
               unit_amount: toStripeUnitAmount(opts.item.amount, opts.item.currency),
+              ...(opts.automaticTax ? { tax_behavior: opts.pricesIncludeTax ? 'inclusive' as const : 'exclusive' as const } : {}),
               product_data: { name: opts.item.name, ...(opts.item.description ? { description: opts.item.description } : {}) },
             },
           }
@@ -199,6 +204,10 @@ export class StripeProvider implements PaymentProvider {
     if (opts.customerId) params.customer = opts.customerId
     else params.customer_email = opts.customerEmail
     if (opts.expiresInMinutes) params.expires_at = Math.floor(Date.now() / 1000) + opts.expiresInMinutes * 60
+    if (opts.automaticTax && opts.item) {
+      params.automatic_tax = { enabled: true }
+      params.billing_address_collection = 'required'
+    }
     return this.client.checkout.sessions.create(params)
   }
 

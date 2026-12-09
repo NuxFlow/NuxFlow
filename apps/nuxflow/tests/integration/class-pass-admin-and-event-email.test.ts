@@ -209,7 +209,7 @@ describe('Class pass admin — adjust holding, usage list, and CSV export', () =
   it('exports pass holders as CSV with formula neutralization', async () => {
     const csv = await (passGetHandler as Handler)(adminEvent({ query: { format: 'csv' } })) as string
     const lines = csv.split('\n')
-    expect(lines[0]).toBe('id,name,email,pass,status,creditsRemaining,creditsUsed,creditsTotal,expiresAt,amountPaid,currency,createdAt')
+    expect(lines[0]).toBe('id,name,email,pass,status,creditsRemaining,creditsUsed,creditsTotal,expiresAt,amountPaid,currency,discountCode,discount,tax,createdAt')
     expect(lines).toHaveLength(2)
     expect(csv).toContain('"\'=Alice"')
     expect(csv).toContain('"alice@example.com"')

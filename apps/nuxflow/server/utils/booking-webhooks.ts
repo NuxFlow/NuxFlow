@@ -10,7 +10,8 @@ import { recordPassPurchase, sendPassPurchasedEmail } from './class-passes'
 import { notifySiteRole } from './notify'
 import { queuePluginHook } from './plugin-hooks'
 import { applyStripeRefundToBookings, releaseExpiredCheckout, settleBookingPayment } from './event-rsvp'
-import { expireShopOrder, settleShopOrder } from './shop-checkout'
+import { expireShopOrder, promotionCodesFor, settleShopOrder } from './shop-checkout'
+import type { PaymentExtras } from '../../shared/lib/booking-types'
 import { applyRefundToAppointments, releaseAppointmentCheckout, settleAppointmentPayment } from './appointments'
 import {
   createOrder,
@@ -132,6 +133,20 @@ async function settleOrder(event: H3Event, session: StripeCheckoutSession, kind:
   })
 }
 
+/**
+ * What came off (a discount code typed on Stripe's page) and the tax Stripe Tax added or took
+ * out, in major units, for the booking or pass row. Zero is stored as null.
+ */
+async function paymentExtras(event: H3Event, session: StripeCheckoutSession, currency: string): Promise<PaymentExtras> {
+  const discountMinor = session.total_details?.amount_discount ?? 0
+  const taxMinor = session.total_details?.amount_tax ?? 0
+  return {
+    amountDiscount: discountMinor > 0 ? fromMinorUnits(discountMinor, currency) : null,
+    discountCode: discountMinor > 0 ? await promotionCodesFor(event, session.id) : null,
+    amountTax: taxMinor > 0 ? fromMinorUnits(taxMinor, currency) : null,
+  }
+}
+
 /** Handles a completed one-off checkout. False when it's a subscription's, for the route to handle. */
 export async function handleOneOffCheckoutCompleted(event: H3Event, session: StripeCheckoutSession): Promise<boolean> {
   const metadata = session.metadata ?? {}
@@ -145,8 +160,9 @@ export async function handleOneOffCheckoutCompleted(event: H3Event, session: Str
   const kind = oneOffKind(session)
   if (!kind) return false
   assertWebhookSiteMatch(event, metadata.siteId)
-  // Card only, so a completed checkout has been paid; this is a guard, not a code path.
-  if (session.payment_status !== 'paid') {
+  // Card only, so a completed checkout has been paid, or had nothing to pay (a 100%-off
+  // discount code). Anything else is a guard, not a code path.
+  if (session.payment_status !== 'paid' && session.payment_status !== 'no_payment_required') {
     console.warn(`[booking-webhook] Checkout ${session.id} completed unpaid (${session.payment_status})`)
     return true
   }
@@ -157,6 +173,7 @@ export async function handleOneOffCheckoutCompleted(event: H3Event, session: Str
   const amount = fromMinorUnits(session.amount_total ?? 0, currency)
   const paymentIntentId = intentId(session)
   const order = await settleOrder(event, session, kind)
+  const extras = (kind === 'booking' || kind === 'pass') ? await paymentExtras(event, session, currency) : undefined
   queuePluginHook(event, siteId, 'order.paid', {
     orderId: order.id,
     number: order.number,
@@ -171,7 +188,7 @@ export async function handleOneOffCheckoutCompleted(event: H3Event, session: Str
     await settleAppointmentPayment(event, { appointmentId: metadata.appointmentId, sessionId: session.id, paymentIntentId, amount, currency })
   }
   else if (kind === 'booking' && metadata.rsvpId) {
-    await settleBookingPayment(event, { rsvpId: metadata.rsvpId, sessionId: session.id, paymentIntentId, amount, currency })
+    await settleBookingPayment(event, { rsvpId: metadata.rsvpId, sessionId: session.id, paymentIntentId, amount, currency, extras })
   }
   else if (kind === 'pass' && metadata.passId && metadata.email) {
     const recorded = await recordPassPurchase(db, siteId, {
@@ -182,6 +199,7 @@ export async function handleOneOffCheckoutCompleted(event: H3Event, session: Str
       currency,
       sessionId: session.id,
       paymentIntentId,
+      extras,
     })
     if (!recorded) {
       // The pass was deleted while they were paying, so there's nothing to give them.

@@ -543,7 +543,7 @@ async function completeFreeOrder(event: H3Event, orderId: string): Promise<void>
  * Which discount code(s) the customer typed, for the order and the receipt. Best effort: the
  * amount is already recorded from the session, so a failure here only loses the name.
  */
-async function promotionCodesFor(event: H3Event, sessionId: string): Promise<string | null> {
+export async function promotionCodesFor(event: H3Event, sessionId: string): Promise<string | null> {
   try {
     const stripe = await getStripeProvider(event)
     const codes = await stripe.getCheckoutPromotionCodes(sessionId)

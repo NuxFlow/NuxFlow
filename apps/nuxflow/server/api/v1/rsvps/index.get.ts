@@ -48,8 +48,8 @@ export default defineEventHandler(async (event) => {
     setHeader(event, 'Content-Type', 'text/csv; charset=utf-8')
     setHeader(event, 'Content-Disposition', `attachment; filename="attendees-${item.slug.replace(/[^a-z0-9-]/gi, '-')}${date ? `-${date}` : ''}.csv"`)
     setHeader(event, 'Cache-Control', 'no-store')
-    const lines = rsvps.map(r => [r.name, r.email, String(r.seats), r.status, r.occurrenceDate, r.paymentMethod, r.paymentStatus, r.amountPaid == null ? null : String(r.amountPaid), r.currency, r.attendance, r.createdAt, r.confirmedAt, r.cancelledAt].map(csvCell).join(','))
-    return `name,email,places,status,date,paid_by,payment,amount,currency,attendance,asked_at,confirmed_at,cancelled_at\r\n${lines.join('\r\n')}\r\n`
+    const lines = rsvps.map(r => [r.name, r.email, String(r.seats), r.status, r.occurrenceDate, r.paymentMethod, r.paymentStatus, r.amountPaid == null ? null : String(r.amountPaid), r.currency, r.discountCode, r.amountDiscount == null ? null : String(r.amountDiscount), r.amountTax == null ? null : String(r.amountTax), r.attendance, r.createdAt, r.confirmedAt, r.cancelledAt].map(csvCell).join(','))
+    return `name,email,places,status,date,paid_by,payment,amount,currency,discount_code,discount,tax,attendance,asked_at,confirmed_at,cancelled_at\r\n${lines.join('\r\n')}\r\n`
   }
 
   // A date worked out from the rule, plus any older date the list still has bookings on.
