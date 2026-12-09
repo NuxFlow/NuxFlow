@@ -252,7 +252,9 @@ export async function createStreamUpload(
 
 interface SigningKey { id: string; key: CryptoKey }
 
-const signingKeys = new Map<string, Promise<SigningKey>>()
+// Cache the resolved SigningKey (never an in-flight Promise) so concurrent requests
+// never await a Promise created by a request that already ended.
+const signingKeys = new Map<string, SigningKey>()
 
 function signingKeyKvKey(account: StreamAccount, siteId: string): string {
   return account.kind === 'platform'
@@ -292,16 +294,14 @@ async function loadOrCreateSigningKey(event: H3Event, account: StreamAccount, si
   return { id: data.result.id, key: await importSigningKey(jwk) }
 }
 
-function getSigningKey(event: H3Event, account: StreamAccount, siteId: string): Promise<SigningKey> {
+async function getSigningKey(event: H3Event, account: StreamAccount, siteId: string): Promise<SigningKey> {
   const cacheKey = signingKeyKvKey(account, siteId)
-  let pending = signingKeys.get(cacheKey)
-  if (!pending) {
-    if (signingKeys.size >= 200) signingKeys.clear()
-    pending = loadOrCreateSigningKey(event, account, siteId)
-    signingKeys.set(cacheKey, pending)
-    pending.catch(() => signingKeys.delete(cacheKey))
-  }
-  return pending
+  const cached = signingKeys.get(cacheKey)
+  if (cached) return cached
+  const loaded = await loadOrCreateSigningKey(event, account, siteId)
+  if (signingKeys.size >= 200) signingKeys.clear()
+  signingKeys.set(cacheKey, loaded)
+  return loaded
 }
 
 /** A Stream playback token (JWT, RS256) for one video, valid for `ttlSeconds`. */

@@ -14,14 +14,12 @@ import { SHARE_IMAGE_HEIGHT, SHARE_IMAGE_WIDTH, type ShareImageNode } from '../.
  * in its code, which Workers refuse (WebAssembly must arrive as a bundled module).
  */
 
-let ready: Promise<void> | null = null
+let initialized = false
 
-function initOnce(): Promise<void> {
-  ready ??= Promise.all([initSatori(yogaWasm), initResvg(resvgWasm)]).then(() => undefined).catch((err) => {
-    ready = null
-    throw err
-  })
-  return ready
+async function initOnce(): Promise<void> {
+  if (initialized) return
+  await Promise.all([initSatori(yogaWasm), initResvg(resvgWasm)])
+  initialized = true
 }
 
 export interface ShareImageFont { name: string; data: ArrayBuffer; weight: 400 | 700 }
