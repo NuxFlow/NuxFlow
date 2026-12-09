@@ -1,4 +1,4 @@
-import { eventDay, floatingDate, occurrencesBetween, type EventRecurrence, type IcsEvent } from '@nuxflow/canvas/events'
+import { eventDay, floatingDate, occurrencesBetween, type EventDateChange, type EventRecurrence, type IcsEvent } from '@nuxflow/canvas/events'
 import { and, eq, gte, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
 import { contentItems } from '@nuxflow/db/schema'
 import { eventPlace, eventTeacherLine } from './event-resources'
@@ -66,5 +66,15 @@ export function expandSeries<T extends { id: string; eventStartAt: string | null
   if (!row.eventRecurrence || !row.eventStartAt) return []
   const times = { eventStartAt: row.eventStartAt, eventEndAt: row.eventEndAt, eventAllDay: row.eventAllDay }
   return occurrencesBetween(times, row.eventRecurrence, timeZone, from, to, max)
-    .map(o => ({ ...row, eventStartAt: o.startAt, eventEndAt: o.endAt, date: o.date }))
+    .map(o => ({ ...row, eventStartAt: o.startAt, eventEndAt: o.endAt, date: o.date, ...dateChangeFields(row, o.change) }))
+}
+
+/** A changed date's own place, teacher and room, for the fields the row has. */
+function dateChangeFields(row: object, change: EventDateChange | undefined): Record<string, string | null> {
+  if (!change) return {}
+  const out: Record<string, string | null> = {}
+  if (change.location !== undefined && 'eventLocation' in row) out.eventLocation = change.location
+  if (change.teacherId !== undefined && 'eventTeacherId' in row) out.eventTeacherId = change.teacherId
+  if (change.roomId !== undefined && 'eventRoomId' in row) out.eventRoomId = change.roomId
+  return out
 }

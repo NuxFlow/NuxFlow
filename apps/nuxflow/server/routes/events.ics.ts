@@ -69,11 +69,13 @@ async function buildEventsIcs(event: H3Event, siteId: string) {
   const origin = getRequestURL(event).origin
   const today = todayIn(timeZone)
   const pageUrl = (slug: string) => `${origin}${publicPathForItem({ slug }, site.locale || 'en')}`
-  const names = await resourceNamesFor(db, siteId, rows)
-  const entries = rows.flatMap((row) => {
-    if (!row.eventRecurrence) return [toIcsEvent(row, pageUrl(row.slug), names(row))]
+  // Each date with its own address; a changed date can have its own teacher or room.
+  const dated = rows.flatMap((row) => {
+    if (!row.eventRecurrence) return [{ row, url: pageUrl(row.slug) }]
     return expandSeries(row, timeZone, addDays(today, -30), addDays(today, SERIES_DAYS_AHEAD))
-      .map(date => toIcsEvent({ ...date, id: `${row.id}-${date.date}` }, `${pageUrl(row.slug)}?date=${date.date}`, names(row)))
+      .map(date => ({ row: { ...date, id: `${row.id}-${date.date}` }, url: `${pageUrl(row.slug)}?date=${date.date}` }))
   })
+  const names = await resourceNamesFor(db, siteId, dated.map(d => d.row))
+  const entries = dated.map(d => toIcsEvent(d.row, d.url, names(d.row)))
   return buildIcsCalendar({ ...calendar, events: entries.slice(0, FEED_LIMIT * 4) })
 }

@@ -1,10 +1,10 @@
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { contentTypes } from '@nuxflow/db/schema'
-import { eventDay, floatingDate, parseStoredDate, type EventRecurrence } from '@nuxflow/canvas/events'
+import { eventDay, floatingDate, occurrenceOn, parseStoredDate, plainRule, type EventRecurrence, type EventTimes } from '@nuxflow/canvas/events'
 import type { Db } from './db'
 import { MAX_REMINDER_HOURS, reminderTiming } from '../../shared/lib/booking-reminders'
-import { eventResourceProblem, findRoomClash } from './event-resources'
+import { eventResourceProblem, findRoomClash, roomsOf } from './event-resources'
 
 // The date rules every path that writes content goes through (REST create/update, MCP),
 // so an event can't go live with no date or end before it starts, and "scheduled" always
@@ -13,6 +13,11 @@ import { eventResourceProblem, findRoomClash } from './event-resources'
 const instant = z.string().datetime({ offset: true, message: 'Expected an ISO 8601 date and time' })
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected a date as YYYY-MM-DD')
+
+const hhmm = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Expected a time as HH:mm')
+
+/** Most dates of one series that can be changed on their own. */
+export const MAX_DATE_CHANGES = 200
 
 /** Largest number of places an event can offer. */
 export const RSVP_MAX_CAPACITY = 100_000
@@ -40,6 +45,14 @@ export const contentDateFields = {
     weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
     until: day.nullish(),
     skip: z.array(day).max(500).optional(),
+    // One date changed: times on the site's clock, a place, a teacher or a room.
+    overrides: z.record(day, z.object({
+      startTime: hhmm.optional(),
+      endTime: hhmm.optional(),
+      location: z.string().max(500).nullish(),
+      teacherId: z.string().min(1).max(40).nullish(),
+      roomId: z.string().min(1).max(40).nullish(),
+    })).refine(o => Object.keys(o).length <= MAX_DATE_CHANGES, `A series can have up to ${MAX_DATE_CHANGES} changed dates.`).optional(),
   }).nullish(),
   // Up to Stripe's own limit on a single charge, near enough.
   eventPrice: z.number().min(0).max(999_999).nullish(),
@@ -132,6 +145,10 @@ export async function checkContentDates(db: Db, siteId: string, input: ContentDa
     const first = eventDay(start, allDay, timeZone)
     if (recurrence.until && first && recurrence.until < first) return { problem: 'The last date can\'t be before the first one.' }
   }
+  if (input.eventRecurrence?.overrides) {
+    const problem = await dateChangesProblem(db, siteId, input.eventRecurrence, existing?.eventRecurrence ?? null, { eventStartAt: start ?? '', eventEndAt: end, eventAllDay: allDay }, timeZone)
+    if (problem) return { problem }
+  }
 
   if (input.eventReminderHours !== undefined || input.eventSecondReminderHours !== undefined) {
     const second = merged('eventSecondReminderHours') ?? 0
@@ -170,7 +187,7 @@ export async function checkContentDates(db: Db, siteId: string, input: ContentDa
   const roomId = merged('eventRoomId')
   const isTranslation = Boolean(context.sourceItemId ?? existing?.sourceItemId)
   const roomTouched = statusChanged || (['eventRoomId', 'eventStartAt', 'eventEndAt', 'eventAllDay', 'eventRecurrence', 'eventStatus'] as const).some(k => input[k] !== undefined)
-  if (roomId && start && roomTouched && !isTranslation && status != null && LIVE_STATUSES.has(status) && merged('eventStatus') !== 'cancelled') {
+  if (roomsOf({ eventRoomId: roomId, eventRecurrence: merged('eventRecurrence') }).length && start && roomTouched && !isTranslation && status != null && LIVE_STATUSES.has(status) && merged('eventStatus') !== 'cancelled') {
     const clash = await findRoomClash(db, siteId, {
       id: existing?.id,
       eventRoomId: roomId,
@@ -195,4 +212,28 @@ export async function checkContentDates(db: Db, siteId: string, input: ContentDa
   }
 
   return { dates }
+}
+
+/**
+ * A series' changed dates must be dates of the series, a timed series' new end must be
+ * after its start, and a teacher or room newly named must be one that can be picked.
+ */
+async function dateChangesProblem(db: Db, siteId: string, rule: EventRecurrence, before: EventRecurrence | null, times: EventTimes, timeZone: string): Promise<string | null> {
+  const plain = plainRule(rule)
+  for (const [date, change] of Object.entries(rule.overrides ?? {})) {
+    if (!times.eventStartAt || !occurrenceOn(times, plain, date, timeZone)) return `${date} isn't one of this event's dates, so it can't be changed on its own.`
+    if (times.eventAllDay && (change.startTime || change.endTime)) return 'An all-day event\'s dates have no times to change.'
+    const occurrence = occurrenceOn(times, rule, date, timeZone)
+    if (occurrence?.endAt && Date.parse(occurrence.endAt) <= Date.parse(occurrence.startAt)) return `On ${date} the class must end after it starts.`
+    const was = before?.overrides?.[date]
+    for (const kind of ['teacher', 'room'] as const) {
+      const id = kind === 'teacher' ? change.teacherId : change.roomId
+      const old = kind === 'teacher' ? was?.teacherId : was?.roomId
+      if (id && id !== old) {
+        const problem = await eventResourceProblem(db, siteId, kind, id)
+        if (problem) return problem
+      }
+    }
+  }
+  return null
 }

@@ -60,7 +60,7 @@ export interface BackupContentItem {
   eventReminderHours?: number | null
   eventSecondReminderHours?: number | null
   eventStatus?: 'scheduled' | 'postponed' | 'cancelled' | null
-  eventRecurrence?: { freq: 'daily' | 'weekly' | 'monthly'; interval: number; weekdays?: number[]; until?: string | null; skip?: string[] } | null
+  eventRecurrence?: { freq: 'daily' | 'weekly' | 'monthly'; interval: number; weekdays?: number[]; until?: string | null; skip?: string[]; overrides?: Record<string, BackupDateChange> } | null
   eventPrice?: number | null
   eventCurrency?: string | null
   eventCancelHours?: number | null
@@ -156,6 +156,17 @@ export interface BackupAvailability {
 }
 
 /** A block of classes a site sells (Admin → Class passes). Holdings — what people bought — never travel. */
+/** One changed date of a series; its teacher and room travel by name, like the series'. */
+export interface BackupDateChange {
+  startTime?: string
+  endTime?: string
+  location?: string | null
+  teacherId?: string | null
+  roomId?: string | null
+  teacherName?: string | null
+  roomName?: string | null
+}
+
 /** A teacher or room (Admin → Teachers and rooms), matched by kind + name on restore. */
 export interface BackupEventResource {
   kind: 'teacher' | 'room'
@@ -461,6 +472,13 @@ const backupContentItemSchema = z.object({
     weekdays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
     until: z.string().nullable().optional(),
     skip: z.array(z.string()).max(500).optional(),
+    overrides: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.object({
+      startTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+      endTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+      location: z.string().max(500).nullable().optional(),
+      teacherName: z.string().max(200).nullable().optional(),
+      roomName: z.string().max(200).nullable().optional(),
+    })).optional(),
   }).nullable().optional(),
   eventPrice: z.number().nullable().optional(),
   eventCurrency: z.string().nullable().optional(),

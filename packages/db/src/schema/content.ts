@@ -112,6 +112,14 @@ export const contentItems = sqliteTable('content_items', {
     weekdays?: number[]
     until?: string | null
     skip?: string[]
+    // One date changed (keyed YYYY-MM-DD): times in the site's zone, place, teacher, room.
+    overrides?: Record<string, {
+      startTime?: string
+      endTime?: string
+      location?: string | null
+      teacherId?: string | null
+      roomId?: string | null
+    }>
   }>(),
   // Paid bookings. No price, or 0, is a free RSVP. In major units, like membership tiers.
   eventPrice: real('event_price'),

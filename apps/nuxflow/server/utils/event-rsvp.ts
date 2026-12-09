@@ -147,6 +147,10 @@ export interface RsvpEvent {
   /** Names from Admin → Teachers and rooms, for emails and calendar files. */
   teacherName: string | null
   roomName: string | null
+  /** The event's own place limit, before any room's caps it. */
+  ownCapacity: number | null
+  /** Every teacher and room the event or one of its changed dates names. */
+  resourceInfo: Record<string, { name: string; capacity: number | null }>
   timeZone: string
   locale: string
 }
@@ -175,18 +179,33 @@ export async function getRsvpEvent(db: Db, siteId: string, id: string): Promise<
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { timezone: true, locale: true } }),
   ])
   if (!item) return null
-  const resources = await eventResourcesById(db, siteId, [item.eventTeacherId, item.eventRoomId])
-  const room = item.eventRoomId ? resources.get(item.eventRoomId) : undefined
-  // A room's places cap the event's, so every seat count below follows the smaller.
-  const roomCap = room?.capacity ?? null
-  const capacity = roomCap != null && (item.eventRsvpCapacity == null || roomCap < item.eventRsvpCapacity) ? roomCap : item.eventRsvpCapacity
-  return {
+  const changes = Object.values(item.eventRecurrence?.overrides ?? {})
+  const resources = await eventResourcesById(db, siteId, [item.eventTeacherId, item.eventRoomId, ...changes.flatMap(c => [c.teacherId, c.roomId])])
+  const resourceInfo = Object.fromEntries([...resources].map(([id, r]) => [id, { name: r.name, capacity: r.capacity }]))
+  return withResources({
     ...item,
-    eventRsvpCapacity: capacity,
-    teacherName: item.eventTeacherId ? resources.get(item.eventTeacherId)?.name ?? null : null,
-    roomName: room?.name ?? null,
+    ownCapacity: item.eventRsvpCapacity,
+    resourceInfo,
+    teacherName: null,
+    roomName: null,
     timeZone: site?.timezone || 'UTC',
     locale: site?.locale || 'en',
+  }, item.eventTeacherId, item.eventRoomId)
+}
+
+/** The event with this teacher and room: their names, and a room's places capping the event's. */
+function withResources<T extends RsvpEvent>(item: T, teacherId: string | null, roomId: string | null): T {
+  const room = roomId ? item.resourceInfo[roomId] : undefined
+  // A room's places cap the event's, so every seat count follows the smaller.
+  const roomCap = room?.capacity ?? null
+  const own = item.ownCapacity
+  return {
+    ...item,
+    eventTeacherId: teacherId,
+    eventRoomId: roomId,
+    eventRsvpCapacity: roomCap != null && (own == null || roomCap < own) ? roomCap : own,
+    teacherName: teacherId ? item.resourceInfo[teacherId]?.name ?? null : null,
+    roomName: room?.name ?? null,
   }
 }
 
@@ -227,7 +246,13 @@ export function slotOf(item: RsvpEvent, date: string | null | undefined): RsvpSl
   if (!date) return null
   const occurrence = occurrenceOn(eventTimes(item), item.eventRecurrence, date, item.timeZone)
   if (!occurrence) return null
-  return { ...item, occurrenceDate: date, eventStartAt: occurrence.startAt, eventEndAt: occurrence.endAt }
+  const slot: RsvpSlot = { ...item, occurrenceDate: date, eventStartAt: occurrence.startAt, eventEndAt: occurrence.endAt }
+  // One date changed on its own: its place, teacher or room (and so its places).
+  const change = occurrence.change
+  if (!change) return slot
+  if (change.location !== undefined) slot.eventLocation = change.location
+  if (change.teacherId === undefined && change.roomId === undefined) return slot
+  return withResources(slot, change.teacherId !== undefined ? change.teacherId : item.eventTeacherId, change.roomId !== undefined ? change.roomId : item.eventRoomId)
 }
 
 /** The date a booking is for. A date since taken out of the series keeps what it had. */
@@ -329,7 +354,11 @@ export async function publicRsvpState(event: H3Event, item: RsvpEvent): Promise<
   const dates = upcomingOccurrences(eventTimes(item), item.eventRecurrence, item.timeZone, BOOKABLE_DATES, now).flatMap((occurrence) => {
     const slot = slotOf(item, occurrence.date)
     if (!slot || rsvpIsClosed(slot, now)) return []
-    const when = formatEventWhen(eventTimes(slot), item.timeZone, item.locale)
+    const time = formatEventWhen(eventTimes(slot), item.timeZone, item.locale)
+    // A date held somewhere else, or with someone else, says so in the picker.
+    const moved = slot.eventLocation !== item.eventLocation || slot.eventRoomId !== item.eventRoomId
+    const differs = [moved ? eventPlace(slot.eventLocation, slot.roomName) : null, slot.eventTeacherId !== item.eventTeacherId ? eventTeacherLine(slot.teacherName) : null].filter(Boolean)
+    const when = differs.length ? `${time} · ${differs.join(' · ')}` : time
     return [{ date: occurrence.date, when, ...slotState(slot, countsFor(occurrence.date), now) }]
   })
   const bookable = dates.length > 0 && (!paid || canPayByCard || canUsePass)
@@ -1221,7 +1250,12 @@ export async function cancelEventDate(event: H3Event, series: RsvpEvent, date: s
  * After an event's dates or place change: each upcoming booking is moved to its date's new
  * time and told, or, if its date no longer exists, cancelled and given back what it paid.
  */
-export async function reconcileBookings(event: H3Event, itemId: string, opts: { timesChanged: boolean; placeChanged: boolean }): Promise<void> {
+export async function reconcileBookings(event: H3Event, itemId: string, opts: {
+  timesChanged: boolean
+  placeChanged: boolean
+  /** The series' rule before this save, when it changed: a date whose own place, teacher or room changed tells its people. */
+  previousRecurrence?: EventRecurrence | null
+}): Promise<void> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const series = await getRsvpEvent(db, siteId, itemId)
@@ -1259,19 +1293,27 @@ export async function reconcileBookings(event: H3Event, itemId: string, opts: { 
       }
       continue
     }
-    const moved = opts.timesChanged && slot.eventStartAt !== row.startsAt
+    // A rule change can move one date on its own (a changed date's new time).
+    const moved = (opts.timesChanged || opts.previousRecurrence !== undefined) && slot.eventStartAt !== row.startsAt
     if (moved) {
       // The reminder goes out again if the new time is further away.
       await db.update(eventRsvps).set({ startsAt: slot.eventStartAt, reminderSentAt: null, secondReminderSentAt: null, updatedAt: now })
         .where(and(eq(eventRsvps.id, row.id), eq(eventRsvps.siteId, siteId)))
     }
-    if ((moved || opts.placeChanged) && (row.status === 'confirmed' || row.status === 'waitlist' || row.status === 'offered')) {
+    const dateChanged = opts.previousRecurrence !== undefined && dateDetails(opts.previousRecurrence, slot.occurrenceDate) !== dateDetails(series.eventRecurrence, slot.occurrenceDate)
+    if ((moved || opts.placeChanged || dateChanged) && (row.status === 'confirmed' || row.status === 'waitlist' || row.status === 'offered')) {
       await sendRsvpEmail(event, slot, row, 'changed').catch(err => console.error('[event-rsvp] Change email failed:', err))
     }
   }
   if (failed) {
     notifyTeam(event, series, `Couldn't refund everyone: ${series.title}`, `${failed} ${failed === 1 ? 'booking' : 'bookings'} on a removed date couldn't be refunded. Open the attendee list to try again.`)
   }
+}
+
+/** What one date of a series has of its own besides its times, to tell whether it changed. */
+function dateDetails(rule: EventRecurrence | null | undefined, date: string): string {
+  const change = date ? rule?.overrides?.[date] : undefined
+  return JSON.stringify([change?.location, change?.teacherId, change?.roomId])
 }
 
 /** Whether deleting an event would lose track of what people paid for upcoming dates. */

@@ -216,6 +216,21 @@ export interface EventRecurrence {
   until?: string | null
   /** Dates taken out of the series, such as a holiday or a cancelled class. */
   skip?: string[]
+  /** One date changed (`YYYY-MM-DD` → what's different that day). A skipped date stays skipped. */
+  overrides?: Record<string, EventDateChange>
+}
+
+/**
+ * What's different about one date of a series. Times are the site's wall clock (`HH:mm`)
+ * and only apply to a timed series; anything left out is as the series has it, and a null
+ * location/teacher/room means none that day.
+ */
+export interface EventDateChange {
+  startTime?: string
+  endTime?: string
+  location?: string | null
+  teacherId?: string | null
+  roomId?: string | null
 }
 
 export interface EventOccurrence {
@@ -223,6 +238,14 @@ export interface EventOccurrence {
   date: string
   startAt: string
   endAt: string | null
+  /** Set when this date was changed on its own. */
+  change?: EventDateChange
+}
+
+/** The rule with no per-date changes, for asking "is this one of its dates?". */
+export function plainRule(rule: EventRecurrence): EventRecurrence {
+  const { overrides: _o, ...rest } = rule
+  return rest
 }
 
 /** How far ahead a list of dates looks when the rule gives nothing sooner. */
@@ -257,14 +280,27 @@ export function occurrenceOn(event: EventTimes, rule: EventRecurrence, day: stri
   const shift = daysBetween(first, day)
   if (event.eventAllDay) {
     const lastDay = eventDay(event.eventEndAt, true, timeZone)
-    return { date: day, startAt: floatingDate(day), endAt: lastDay ? floatingDate(addDays(lastDay, shift)) : null }
+    // An all-day date keeps its days; only its place, teacher or room can change.
+    const allDayChange = rule.overrides?.[day]
+    return { date: day, startAt: floatingDate(day), endAt: lastDay ? floatingDate(addDays(lastDay, shift)) : null, ...(allDayChange ? { change: allDayChange } : {}) }
   }
   const moved = (stored: string | null | undefined): string | null => {
     const local = utcToZoned(stored, timeZone)
     return local ? zonedToUtc(`${addDays(local.slice(0, 10), shift)}${local.slice(10)}`, timeZone) : null
   }
-  const startAt = moved(event.eventStartAt)
-  return startAt ? { date: day, startAt, endAt: moved(event.eventEndAt) } : null
+  let startAt = moved(event.eventStartAt)
+  let endAt = moved(event.eventEndAt)
+  if (!startAt) return null
+  const change = rule.overrides?.[day]
+  if (!change) return { date: day, startAt, endAt }
+  // A new start without a new end keeps the class as long as usual.
+  const length = endAt ? Date.parse(endAt) - Date.parse(startAt) : null
+  if (change.startTime && /^\d{2}:\d{2}$/.test(change.startTime)) {
+    startAt = zonedToUtc(`${day}T${change.startTime}`, timeZone) ?? startAt
+    if (length != null && !change.endTime) endAt = new Date(Date.parse(startAt) + length).toISOString()
+  }
+  if (change.endTime && /^\d{2}:\d{2}$/.test(change.endTime)) endAt = zonedToUtc(`${day}T${change.endTime}`, timeZone) ?? endAt
+  return { date: day, startAt, endAt, change }
 }
 
 /** The series' dates from one day to another, inclusive, soonest first. */

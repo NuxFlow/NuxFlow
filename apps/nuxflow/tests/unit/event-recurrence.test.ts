@@ -89,3 +89,35 @@ describe('describeRecurrence', () => {
     expect(describeRecurrence({ freq: 'daily', interval: 1, until: '2026-03-01' }, 'en-GB')).toBe('Every day until 1 Mar 2026')
   })
 })
+
+describe('one date of a series changed', () => {
+  // Weekly on Mondays from 6 Jan 2025, 18:00–19:00 London time (GMT in winter, BST in summer).
+  const event = { eventStartAt: '2025-01-06T18:00:00.000Z', eventEndAt: '2025-01-06T19:00:00.000Z' }
+  const zone = 'Europe/London'
+
+  it('moves that date only, keeping its length when only the start changes', () => {
+    const rule: EventRecurrence = { freq: 'weekly', interval: 1, overrides: { '2025-01-13': { startTime: '19:30' } } }
+    expect(occurrenceOn(event, rule, '2025-01-13', zone)).toMatchObject({ startAt: '2025-01-13T19:30:00.000Z', endAt: '2025-01-13T20:30:00.000Z', change: { startTime: '19:30' } })
+    expect(occurrenceOn(event, rule, '2025-01-20', zone)).toEqual({ date: '2025-01-20', startAt: '2025-01-20T18:00:00.000Z', endAt: '2025-01-20T19:00:00.000Z' })
+  })
+
+  it('takes a new end time on the site\'s clock, across a clock change', () => {
+    const rule: EventRecurrence = { freq: 'weekly', interval: 1, overrides: { '2025-06-02': { startTime: '17:00', endTime: '18:30' } } }
+    // 17:00 BST is 16:00 UTC.
+    expect(occurrenceOn(event, rule, '2025-06-02', zone)).toMatchObject({ startAt: '2025-06-02T16:00:00.000Z', endAt: '2025-06-02T17:30:00.000Z' })
+  })
+
+  it('carries a new place without touching the times, and a skipped date stays skipped', () => {
+    const rule: EventRecurrence = { freq: 'weekly', interval: 1, skip: ['2025-01-27'], overrides: { '2025-01-20': { location: 'Park' }, '2025-01-27': { startTime: '10:00' } } }
+    expect(occurrenceOn(event, rule, '2025-01-20', zone)).toMatchObject({ startAt: '2025-01-20T18:00:00.000Z', change: { location: 'Park' } })
+    expect(occurrenceOn(event, rule, '2025-01-27', zone)).toBeNull()
+    // A change on a day the rule doesn't include adds no date.
+    expect(occurrenceOn(event, { ...rule, overrides: { '2025-01-21': { startTime: '10:00' } } }, '2025-01-21', zone)).toBeNull()
+  })
+
+  it('keeps an all-day date\'s days, with its change attached', () => {
+    const allDay = { eventStartAt: '2025-01-06T00:00:00.000Z', eventAllDay: true }
+    const rule: EventRecurrence = { freq: 'weekly', interval: 1, overrides: { '2025-01-13': { startTime: '09:00', location: 'Hall B' } } }
+    expect(occurrenceOn(allDay, rule, '2025-01-13', zone)).toMatchObject({ startAt: '2025-01-13T00:00:00.000Z', change: { location: 'Hall B' } })
+  })
+})

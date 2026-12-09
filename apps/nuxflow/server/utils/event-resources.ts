@@ -1,9 +1,10 @@
 import type { H3Event } from 'h3'
-import { and, asc, count, eq, inArray, isNull, ne, or } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, isNull, like, ne, or, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { contentItems, eventResources } from '@nuxflow/db/schema'
 import { addDays, eventDayRange, formatEventWhen, occurrencesBetween, parseStoredDate, todayIn, zonedToUtc, type EventRecurrence, type EventTimes } from '@nuxflow/canvas/events'
 import type { Db } from './db'
+import { chunk } from '../../shared/lib/array'
 import { useDb } from './db'
 import { requireSiteId } from './site-context'
 import { bumpCacheVersion } from './cache-version'
@@ -164,12 +165,16 @@ interface ClashCandidate extends EventTimes {
   eventRecurrence?: EventRecurrence | null
 }
 
-/** Each time an event uses its room from `from` to `to` (site dates), as [start, end) in ms. */
-export function eventSpans(item: ClashCandidate, timeZone: string, from: string, to: string): Array<{ start: number, end: number, startAt: string, endAt: string | null }> {
+/** Each time an event uses a room from `from` to `to` (site dates), as [start, end) in ms. A changed date can name its own room. */
+export function eventSpans(item: ClashCandidate & { eventRoomId?: string | null }, timeZone: string, from: string, to: string): Array<{ start: number, end: number, startAt: string, endAt: string | null, roomId: string | null }> {
   const dates = item.eventRecurrence
-    ? occurrencesBetween(item, item.eventRecurrence, timeZone, from, to, 800).map(o => ({ eventStartAt: o.startAt, eventEndAt: o.endAt }))
-    : [{ eventStartAt: item.eventStartAt, eventEndAt: item.eventEndAt ?? null }]
-  const out: Array<{ start: number, end: number, startAt: string, endAt: string | null }> = []
+    ? occurrencesBetween(item, item.eventRecurrence, timeZone, from, to, 800).map(o => ({
+        eventStartAt: o.startAt,
+        eventEndAt: o.endAt,
+        roomId: o.change && o.change.roomId !== undefined ? o.change.roomId : item.eventRoomId ?? null,
+      }))
+    : [{ eventStartAt: item.eventStartAt, eventEndAt: item.eventEndAt ?? null, roomId: item.eventRoomId ?? null }]
+  const out: Array<{ start: number, end: number, startAt: string, endAt: string | null, roomId: string | null }> = []
   for (const d of dates) {
     let start: number | null
     let end: number | null
@@ -185,39 +190,54 @@ export function eventSpans(item: ClashCandidate, timeZone: string, from: string,
       end = parseStoredDate(d.eventEndAt)?.getTime() ?? (start == null ? null : start + 3_600_000)
     }
     if (start == null || end == null) continue
-    out.push({ start, end: Math.max(end, start + 1), startAt: d.eventStartAt, endAt: d.eventEndAt ?? null })
+    out.push({ start, end: Math.max(end, start + 1), startAt: d.eventStartAt, endAt: d.eventEndAt ?? null, roomId: d.roomId })
   }
   return out
+}
+
+/** The rooms an event uses on any date: its own, and any a changed date names. */
+export function roomsOf(item: { eventRoomId?: string | null, eventRecurrence?: EventRecurrence | null }): string[] {
+  const rooms = new Set<string>()
+  if (item.eventRoomId) rooms.add(item.eventRoomId)
+  for (const change of Object.values(item.eventRecurrence?.overrides ?? {})) if (change.roomId) rooms.add(change.roomId)
+  return [...rooms]
 }
 
 /**
  * Another live class in the same room at an overlapping time, within the next
  * ROOM_CLASH_DAYS, or null. Cancelled events, translations and drafts don't hold a room.
  */
-export async function findRoomClash(db: Db, siteId: string, item: ClashCandidate & { id?: string, eventRoomId: string }, timeZone: string, now: Date = new Date()): Promise<string | null> {
-  const others = await db.query.contentItems.findMany({
+export async function findRoomClash(db: Db, siteId: string, item: ClashCandidate & { id?: string, eventRoomId?: string | null }, timeZone: string, now: Date = new Date()): Promise<string | null> {
+  const rooms = roomsOf(item)
+  if (!rooms.length) return null
+  const from = addDays(todayIn(timeZone, now), -1)
+  const to = addDays(from, ROOM_CLASH_DAYS)
+  const nowMs = now.getTime()
+  const mine = eventSpans(item, timeZone, from, to).filter(s => s.roomId && s.end > nowMs)
+  if (!mine.length) return null
+  // Two bound values a room: a few dozen per query keeps it under D1's 100.
+  const others = (await Promise.all(chunk(rooms, 40).map(group => db.query.contentItems.findMany({
     where: and(
       eq(contentItems.siteId, siteId),
-      eq(contentItems.eventRoomId, item.eventRoomId),
+      // Its own room, or a changed date of a series naming one (ids are ULIDs, checked
+      // before this runs, so a plain text match on the stored rule can't hit anything else).
+      or(
+        inArray(contentItems.eventRoomId, group),
+        ...group.map(room => like(sql`${contentItems.eventRecurrence}`, `%"roomId":"${room}"%`)),
+      ),
       inArray(contentItems.status, ['published', 'scheduled']),
       isNull(contentItems.sourceItemId),
       or(isNull(contentItems.eventStatus), ne(contentItems.eventStatus, 'cancelled')),
       item.id ? ne(contentItems.id, item.id) : undefined,
     ),
-    columns: { id: true, title: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventRecurrence: true },
+    columns: { id: true, title: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventRecurrence: true, eventRoomId: true },
     limit: 500,
-  })
-  if (!others.length) return null
-  const from = addDays(todayIn(timeZone, now), -1)
-  const to = addDays(from, ROOM_CLASH_DAYS)
-  const nowMs = now.getTime()
-  const mine = eventSpans(item, timeZone, from, to).filter(s => s.end > nowMs)
-  if (!mine.length) return null
-  for (const other of others) {
+  })))).flat()
+  for (const other of new Map(others.map(o => [o.id, o])).values()) {
     if (!other.eventStartAt) continue
     const theirs = eventSpans({ ...other, eventStartAt: other.eventStartAt }, timeZone, from, to)
     for (const a of mine) {
-      const b = theirs.find(t => t.start < a.end && a.start < t.end)
+      const b = theirs.find(t => t.roomId === a.roomId && t.start < a.end && a.start < t.end)
       if (b) {
         const when = formatEventWhen({ eventStartAt: b.startAt, eventEndAt: b.endAt, eventAllDay: other.eventAllDay }, timeZone)
         return `The room is already booked for "${other.title}" then (${when}). Pick another room or time.`

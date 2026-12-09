@@ -824,11 +824,11 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   // Same as PATCH /api/v1/content/:id: bookings follow new dates or a new place.
   const timesChanged = dateCheck.dates.eventStartAt !== undefined || dateCheck.dates.eventEndAt !== undefined || eventAllDay !== undefined || eventRecurrence !== undefined
   const placeChanged = (eventLocation !== undefined && eventLocation !== existing.eventLocation) || (eventRoomId !== undefined && eventRoomId !== existing.eventRoomId)
-  if (eventRoomId !== undefined && eventRoomId !== existing.eventRoomId) {
+  if ((eventRoomId !== undefined && eventRoomId !== existing.eventRoomId) || eventRecurrence !== undefined) {
     waitUntil(ctx.event, promoteAllWaitlists(ctx.event, id).catch(err => console.error('[event-rsvp] Waitlist update failed:', err)))
   }
   if (timesChanged || placeChanged) {
-    waitUntil(ctx.event, reconcileBookings(ctx.event, id, { timesChanged, placeChanged })
+    waitUntil(ctx.event, reconcileBookings(ctx.event, id, { timesChanged, placeChanged, previousRecurrence: eventRecurrence !== undefined ? existing.eventRecurrence ?? null : undefined })
       .catch(err => console.error('[event-rsvp] Updating bookings failed:', err)))
   }
 

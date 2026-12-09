@@ -32,8 +32,9 @@ import { parseCapabilitiesText } from './plugin-package'
 import { withCurrentMenuSlugs } from './menus'
 import type {
   NuxFlowBackup, BackupTheme, BackupDynamicPlugin, BackupUserRole, BackupMembershipTier,
-  BackupTaxonomy, BackupTerm, BackupContentItem, BackupProduct, BackupAvailability,
+  BackupTaxonomy, BackupTerm, BackupContentItem, BackupProduct, BackupAvailability, BackupDateChange,
 } from './backup-restore/types'
+import type { EventRecurrence } from '@nuxflow/canvas/events'
 
 // A plugin's settings minus its secret fields — those are encrypted under this deployment's
 // key, so they couldn't be decrypted elsewhere anyway, and a backup is a plain file.
@@ -372,7 +373,7 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
       eventReminderHours: item.eventReminderHours,
       eventSecondReminderHours: item.eventSecondReminderHours,
       eventStatus: item.eventStatus,
-      eventRecurrence: item.eventRecurrence,
+      eventRecurrence: recurrenceForBackup(item.eventRecurrence, resourceNameById),
       eventPrice: item.eventPrice,
       eventCurrency: item.eventCurrency,
       eventCancelHours: item.eventCancelHours,
@@ -516,4 +517,18 @@ function itemLinks(
   const access = settings?.access
   if (typeof access === 'string' && access.startsWith('tier:')) out.accessTierName = tierNameById.get(access.slice(5)) ?? null
   return out
+}
+
+/** A series' rule, with each changed date's teacher and room as names (ids are new on the site it's restored to). */
+function recurrenceForBackup(rule: EventRecurrence | null, nameById: Map<string, string>): BackupContentItem['eventRecurrence'] {
+  if (!rule?.overrides) return rule
+  const overrides: Record<string, BackupDateChange> = {}
+  for (const [date, { teacherId, roomId, ...rest }] of Object.entries(rule.overrides)) {
+    overrides[date] = {
+      ...rest,
+      ...(teacherId !== undefined ? { teacherName: teacherId ? nameById.get(teacherId) ?? null : null } : {}),
+      ...(roomId !== undefined ? { roomName: roomId ? nameById.get(roomId) ?? null : null } : {}),
+    }
+  }
+  return { ...rule, overrides }
 }
