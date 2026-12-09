@@ -59,18 +59,10 @@ export async function vimeoInfo(ref: VideoRef, fetcher: typeof fetch = fetch, al
   const cached = vimeoCache.get(key)
   if (cached) return cached
   if (!allowFetch) return null
-  // The page API asks for the same video twice at once (structured data and gallery tiles).
-  const pending = vimeoLookups.get(key)
-  if (pending) return pending
-  const lookup = fetchVimeoInfo(ref, fetcher).then((info) => {
-    vimeoCache.set(key, info)
-    return info
-  }).finally(() => vimeoLookups.delete(key))
-  vimeoLookups.set(key, lookup)
-  return lookup
+  const info = await fetchVimeoInfo(ref, fetcher)
+  vimeoCache.set(key, info)
+  return info
 }
-
-const vimeoLookups = new Map<string, Promise<VimeoInfo>>()
 
 async function fetchVimeoInfo(ref: VideoRef, fetcher: typeof fetch): Promise<VimeoInfo> {
   let info: VimeoInfo = { thumbnailUrl: null, duration: null, uploadDate: null, title: null }

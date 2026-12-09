@@ -4,12 +4,14 @@ import type { H3Event } from 'h3'
 import { useDb, getD1 } from './db'
 import { errorMessage } from './errors'
 
-// Module-level flags per Worker isolate.
+// Module-level flag per Worker isolate.
 // _migrationsDone lets the common path (already migrated) skip all async overhead.
-// _migrationPromise serialises concurrent cold-start requests so only one runs D1 ops.
-// Reset both on failure so the next request retries.
+// Never store a shared Promise across requests: under Cloudflare Workers'
+// `handle_cross_request_promise_resolution` flag, awaiting a Promise created by an
+// earlier request that already ended throws "This promise was created by a request that
+// has since ended, so it can never settle" (which would poison the isolate). Concurrent
+// cold-start requests are already serialised via D1's `_nuxflow_migration_lock`.
 let _migrationsDone = false
-let _migrationPromise: Promise<void> | null = null
 
 /**
  * Brings the database up to date (once per isolate). Run first on every request by
@@ -19,15 +21,12 @@ let _migrationPromise: Promise<void> | null = null
  */
 export async function ensureMigrations(event: H3Event): Promise<void> {
   if (_migrationsDone) return
-  if (!_migrationPromise) {
-    _migrationPromise = applyMigrations(event).then(() => {
-      _migrationsDone = true
-    }).catch((err) => {
-      console.error('[nuxflow:migrate]', errorMessage(err, String(err)))
-      _migrationPromise = null
-    })
+  try {
+    await applyMigrations(event)
+    _migrationsDone = true
+  } catch (err) {
+    console.error('[nuxflow:migrate]', errorMessage(err, String(err)))
   }
-  await _migrationPromise
 }
 
 // Cloudflare can spin up multiple Worker isolates concurrently on a cold deploy, each
