@@ -9,7 +9,7 @@ export function usePublicSite(opts?: { server?: boolean }) {
   return useFetch<PublicSite>('/api/public/site', {
     key: 'nuxflow-public-site',
     headers: useRequestHeaders(['host']),
-    getCachedData: (key, nuxtApp) => nuxtApp.payload.data[key] ?? nuxtApp.static.data[key],
+    getCachedData: (key, nuxtApp, ctx) => (ctx.cause === 'refresh:manual' ? undefined : nuxtApp.payload.data[key] ?? nuxtApp.static.data[key]),
     ...opts,
   })
 }

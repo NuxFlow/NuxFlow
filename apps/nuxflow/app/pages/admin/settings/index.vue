@@ -184,6 +184,7 @@ const security = reactive<SecurityState>({
 
 // Social login is configured once, on the primary (operator's) site — see IntegrationsTab.
 const isPrimarySite = computed(() => Boolean(data.value?.site.isPrimary))
+const { data: publicSite } = useNuxtData<{ name?: string; maintenanceMode?: boolean }>('nuxflow-public-site')
 
 // ── Populate from API ─────────────────────────────────────────────────────────
 watch(data, (d) => {
@@ -407,7 +408,17 @@ async function save() {
   }
   await runSave(async () => {
     await $fetch<Record<string, unknown>>('/api/v1/settings', { method: 'PATCH', body })
-    await Promise.all([refresh(), refreshNuxtData('nuxflow-public-site')])
+    await refresh()
+    // Sync the cached public-site payload directly from the authoritative settings response
+    // rather than re-fetching /api/public/site (which has Cache-Control: public, max-age=300
+    // in the browser cache and would overwrite this back with the stale value).
+    if (publicSite.value && data.value?.site) {
+      publicSite.value = {
+        ...publicSite.value,
+        name: data.value.site.name,
+        maintenanceMode: data.value.site.status === 'maintenance',
+      }
+    }
   }, { successTitle: 'Settings saved', errorTitle: "Couldn't save settings" })
 }
 </script>
