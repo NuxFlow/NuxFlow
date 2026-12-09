@@ -95,7 +95,6 @@ export const classPasses = sqliteTable('class_passes', {
   currency: text('currency').notNull().default('USD'),
   // Days from purchase. Null: never expires.
   validDays: integer('valid_days'),
-  // Reserved for docs/roadmap.md: nothing reads or writes these two yet.
   // Only for an address that has never bought from this site.
   introOnly: integer('intro_only', { mode: 'boolean' }).notNull().default(false),
   // Taxonomy terms of the classes it can be spent on. Null: every class.
@@ -127,14 +126,14 @@ export const classPassHoldings = sqliteTable('class_pass_holdings', {
   // Null when the team added it by hand, such as a pass sold at the desk.
   stripeSessionId: text('stripe_session_id'),
   stripePaymentIntentId: text('stripe_payment_intent_id'),
-  // Reserved for docs/roadmap.md: nothing reads or writes the next six yet.
   // Copied from the pass when bought, as with its name. Null: every class.
   allowedTermIds: text('allowed_term_ids', { mode: 'json' }).$type<string[]>(),
   // amount_paid stays what the customer actually paid; these say how it was made up.
   amountDiscount: real('amount_discount'),
   discountCode: text('discount_code'),
   amountTax: real('amount_tax'),
-  // Null means Stripe, using the stripe_* columns.
+  // Not used: passes are paid through Stripe only (the stripe_* columns). Kept so a table
+  // rebuild isn't needed if another provider is ever added.
   paymentProvider: text('payment_provider'),
   providerOrderId: text('provider_order_id'),
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),

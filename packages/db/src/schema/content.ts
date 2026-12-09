@@ -128,10 +128,10 @@ export const contentItems = sqliteTable('content_items', {
   eventCancelHours: integer('event_cancel_hours'),
   // Whether a paid event can be booked with a class pass. Null counts as yes.
   eventPassesAllowed: integer('event_passes_allowed', { mode: 'boolean' }),
-  // Reserved for docs/roadmap.md: nothing reads or writes these three yet.
   // Sessions a pass pays per place. Null counts as 1.
   eventPassCredits: integer('event_pass_credits'),
-  // event_resources rows. Plain columns with no FK: this table is a cascade target (see above).
+  // event_resources rows (Admin → Teachers and rooms). Plain columns with no FK: this table is
+  // a cascade target (see above). A room's capacity caps the event's places.
   eventTeacherId: text('event_teacher_id'),
   eventRoomId: text('event_room_id'),
   // GEO/LLMO optimisation fields
@@ -340,17 +340,16 @@ export const eventRsvps = sqliteTable('event_rsvps', {
   passHoldingId: text('pass_holding_id'),
   creditsSpent: integer('credits_spent').notNull().default(0),
   intake: text('intake', { mode: 'json' }).$type<HeldIntake>(),
-  // Null: not marked. Only ever set on a confirmed booking (Admin → Today's bookings ticks
-  // 'attended'; 'no_show' is reserved). The five after these are reserved too: nothing reads
-  // or writes them yet.
+  // Null: not marked. Only ever set on a confirmed booking (the attendee list and Today's
+  // bookings).
   attendance: text('attendance', { enum: ['attended', 'no_show'] }),
   attendanceAt: text('attendance_at'),
   // amount_paid stays what the customer actually paid; these say how it was made up.
   amountDiscount: real('amount_discount'),
   discountCode: text('discount_code'),
   amountTax: real('amount_tax'),
-  // Null means Stripe, using the stripe_* columns. Another provider's single order id goes
-  // in provider_order_id.
+  // Not used: bookings are paid through Stripe only (the stripe_* columns). Kept so a
+  // table rebuild isn't needed if another provider is ever added.
   paymentProvider: text('payment_provider'),
   providerOrderId: text('provider_order_id'),
   reminderSentAt: text('reminder_sent_at'),
@@ -371,7 +370,7 @@ export const eventRsvps = sqliteTable('event_rsvps', {
   index('idx_event_rsvps_reminders').on(t.startsAt).where(sql`status = 'confirmed' and reminder_sent_at is null`),
 ])
 
-// Teachers and rooms a class can have. Reserved for docs/roadmap.md: nothing uses it yet.
+// Teachers and rooms a class can have (Admin → Teachers and rooms, server/utils/event-resources.ts).
 // Never a target of an FK, so deleting one can't touch events or bookings.
 export const eventResources = sqliteTable('event_resources', {
   id: text('id').primaryKey(),
