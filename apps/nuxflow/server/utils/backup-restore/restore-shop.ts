@@ -12,7 +12,9 @@ import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 
 /**
  * Class passes, matched by name like membership tiers (they're restored with them). What
- * people bought (`class_pass_holdings`) never travels: those are people's purchases.
+ * people bought (`class_pass_holdings`) never travels: those are people's purchases. The
+ * classes a pass is for travel as term paths; one that doesn't exist here is left off, with
+ * a warning, since a pass for "any class" would be more than was sold.
  */
 export async function restoreClassPasses(
   db: Db,
@@ -20,19 +22,28 @@ export async function restoreClassPasses(
   backup: NuxFlowBackup,
   opts: RestoreOptions,
   result: RestoreResult,
+  termIdBySlugPath: Map<string, string> = new Map(),
 ): Promise<void> {
   if (!opts.what.includes('membershipTiers') || !backup.classPasses?.length) return
   const counts = { created: 0, updated: 0, skipped: 0 }
   const existing = await db.query.classPasses.findMany({ where: eq(classPasses.siteId, siteId), columns: { id: true, name: true } })
   const byName = new Map(existing.map(p => [p.name, p.id]))
   for (const pass of backup.classPasses) {
+    const terms = pass.allowedTerms ?? []
+    const allowedTermIds = terms.map(path => termIdBySlugPath.get(path)).filter((id): id is string => Boolean(id))
+    const missing = terms.length - allowedTermIds.length
+    // Every term gone: switched off rather than sold for every class.
+    const lostAll = terms.length > 0 && allowedTermIds.length === 0
+    if (missing) addRestoreWarning(result, `Class pass "${pass.name}": ${missing} of the kinds of class it's for weren't found${lostAll ? ', so it was restored switched off' : ''}.`)
     const values = {
       description: pass.description,
       credits: pass.credits,
       price: pass.price,
       currency: pass.currency.toUpperCase(),
       validDays: pass.validDays,
-      isActive: pass.isActive,
+      isActive: pass.isActive && !lostAll,
+      introOnly: pass.introOnly ?? false,
+      allowedTermIds: allowedTermIds.length ? allowedTermIds : null,
     }
     const id = byName.get(pass.name)
     if (id) {

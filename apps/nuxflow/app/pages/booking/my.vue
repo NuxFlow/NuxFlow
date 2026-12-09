@@ -69,9 +69,10 @@ const statusLabel: Record<string, string> = { confirmed: 'Booked', waitlist: 'On
 function passDetail(pass: MyBookings['passes'][number]): string {
   if (pass.status === 'refunded') return 'Refunded'
   const left = `${pass.creditsLeft} of ${pass.creditsTotal} ${pass.creditsTotal === 1 ? 'session' : 'sessions'} left`
-  if (!pass.expiresAt) return left
+  const forWhat = pass.onlyFor.length ? `. For: ${pass.onlyFor.join(', ')}` : ''
+  if (!pass.expiresAt) return `${left}${forWhat}`
   const expired = new Date(pass.expiresAt).getTime() < Date.now()
-  return `${left}. ${expired ? 'Expired' : 'Use by'} ${formatDate(pass.expiresAt)}`
+  return `${left}. ${expired ? 'Expired' : 'Use by'} ${formatDate(pass.expiresAt)}${forWhat}`
 }
 </script>
 

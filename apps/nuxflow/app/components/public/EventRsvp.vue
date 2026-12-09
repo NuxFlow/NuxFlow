@@ -74,7 +74,7 @@ const total = computed(() => (state.value?.price ? state.value.price * seats.val
 
 const methodOptions = computed(() => [
   ...(state.value?.canPayByCard ? [{ label: `Pay by card (${formatPrice(total.value, state.value.currency ?? 'USD')})`, value: 'card' as const }] : []),
-  ...(state.value?.canUsePass ? [{ label: seats.value === 1 ? 'Use my class pass (1 session)' : `Use my class pass (${seats.value} sessions)`, value: 'pass' as const }] : []),
+  ...(state.value?.canUsePass ? [{ label: passLabel(seats.value * (state.value.passCredits ?? 1)), value: 'pass' as const }] : []),
 ])
 
 const buttonLabel = computed(() => {
@@ -149,6 +149,10 @@ async function submit() {
     loading.value = false
     resetTurnstile()
   }
+}
+
+function passLabel(sessions: number): string {
+  return sessions === 1 ? 'Use my class pass (1 session)' : `Use my class pass (${sessions} sessions)`
 }
 </script>
 

@@ -112,6 +112,10 @@ export interface CanvasClassPass {
   price: number
   currency: string
   validDays?: number | null
+  /** Only sold to someone who has never bought from the site. */
+  introOnly?: boolean
+  /** The kinds of class it can be spent on. Empty or absent: any class. */
+  onlyFor?: string[]
 }
 
 export interface CanvasEventsQuery {

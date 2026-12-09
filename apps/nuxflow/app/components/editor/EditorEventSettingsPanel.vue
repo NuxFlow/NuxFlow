@@ -19,6 +19,8 @@ const eventPrice = defineModel<number | null>('eventPrice', { required: true })
 const eventCurrency = defineModel<string>('eventCurrency', { required: true })
 const eventCancelHours = defineModel<number | null>('eventCancelHours', { required: true })
 const eventPassesAllowed = defineModel<boolean>('eventPassesAllowed', { required: true })
+// Sessions a class pass pays per place; null = 1.
+const eventPassCredits = defineModel<number | null>('eventPassCredits', { required: true })
 // Bookings close this many hours before each date; null = when it starts.
 const eventRsvpCloseHours = defineModel<number | null>('eventRsvpCloseHours', { required: true })
 // Reminder emails, hours before each date: null first = 24, 0 = none; null second = none.
@@ -164,6 +166,14 @@ const cancelHoursText = computed({
   set: (value: string | number) => {
     const n = Number(value)
     eventCancelHours.value = String(value).trim() === '' || !Number.isInteger(n) || n < 0 ? null : n
+  },
+})
+
+const passCreditsText = computed({
+  get: () => (eventPassCredits.value && eventPassCredits.value > 1 ? String(eventPassCredits.value) : ''),
+  set: (value: string | number) => {
+    const n = Number(value)
+    eventPassCredits.value = String(value).trim() === '' || !Number.isInteger(n) || n <= 1 ? null : Math.min(n, 100)
   },
 })
 
@@ -368,6 +378,15 @@ const capacityText = computed({
               <USwitch id="event-passes" v-model="eventPassesAllowed" />
               <label for="event-passes" class="text-xs text-gray-500 dark:text-gray-400 select-none cursor-pointer">Can be booked with a class pass</label>
             </div>
+            <UFormField
+              v-if="eventPassesAllowed"
+              label="Sessions per place"
+              hint="Blank: 1"
+              description="How many sessions a pass uses for one place, for a longer class or workshop. Which passes can be used depends on this event's tags (Class passes → Only for)."
+              class="text-xs"
+            >
+              <UInput v-model="passCreditsText" type="number" min="1" max="100" placeholder="1" class="w-20 text-sm" data-testid="event-pass-credits" />
+            </UFormField>
             <p class="text-xs text-gray-400">Card payments go through Stripe (Settings → Payments). Cancelling someone's place yourself always refunds them.</p>
           </template>
         </template>

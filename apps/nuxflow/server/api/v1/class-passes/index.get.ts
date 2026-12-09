@@ -10,6 +10,7 @@ import type { AdminClassPass } from '../../../../shared/lib/membership-types'
 import { csvCell } from '../../../../shared/lib/csv'
 import type { ClassPassHolding } from '../../../../shared/lib/booking-types'
 import { containsText } from '../../../utils/db-helpers'
+import { passOnlyFor, termNamesById } from '../../../utils/class-passes'
 
 const querySchema = z.object({
   // Part of a holder's name or address.
@@ -83,5 +84,7 @@ export default defineEventHandler(async (event) => {
     return [header, ...rows].join('\n')
   }
 
-  return { passes: passes satisfies AdminClassPass[], holdings: holdings satisfies ClassPassHolding[] }
+  const names = await termNamesById(db, siteId, passes.flatMap(p => p.allowedTermIds ?? []))
+  const withRules: AdminClassPass[] = passes.map(p => ({ ...p, onlyFor: passOnlyFor(p.allowedTermIds, names) }))
+  return { passes: withRules, holdings: holdings satisfies ClassPassHolding[] }
 })

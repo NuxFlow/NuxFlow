@@ -75,6 +75,8 @@ function validity(pass: CanvasClassPass): string {
           <p class="text-3xl font-extrabold text-gray-900 dark:text-white mt-2">{{ price(pass) }}</p>
           <p class="text-sm font-medium text-primary-600 dark:text-primary-400 mt-1">{{ sessions(pass) }}</p>
           <p v-if="pass.description" class="text-sm text-gray-500 dark:text-gray-400 mt-3 whitespace-pre-wrap">{{ pass.description }}</p>
+          <p v-if="pass.onlyFor?.length" class="text-sm text-gray-500 dark:text-gray-400 mt-2">For: {{ pass.onlyFor.join(', ') }}</p>
+          <p v-if="pass.introOnly" class="text-xs font-medium text-primary-600 dark:text-primary-400 mt-2">Intro offer, for first-time customers</p>
           <p class="text-xs text-gray-400 mt-3">{{ validity(pass) }}</p>
           <a
             v-if="canBuy"

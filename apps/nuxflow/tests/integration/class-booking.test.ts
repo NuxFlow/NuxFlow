@@ -8,7 +8,7 @@ import type { H3Event } from 'h3'
 import type * as SettingsModule from '../../server/utils/settings'
 import { and, eq } from 'drizzle-orm'
 import { addDays, floatingDate } from '@nuxflow/canvas/events'
-import { classPasses, classPassHoldings, contentItems, eventRsvps, subscriptions } from '@nuxflow/db/schema'
+import { classPasses, classPassHoldings, contentItems, contentTaxonomyTerms, eventRsvps, subscriptions, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedContentItem, seedContentType, seedRole, seedSetting, seedSite, seedTier, seedUser } from '../helpers/seed'
@@ -89,7 +89,8 @@ const { default: checkoutTier } = await import('../../server/api/v1/memberships/
 const { handleChargeRefunded, handleOneOffCheckoutCompleted, handleOneOffCheckoutExpired } = await import('../../server/utils/booking-webhooks')
 const { reconcileBookings, rsvpToken } = await import('../../server/utils/event-rsvp')
 const { default: rsvpIcs } = await import('../../server/routes/_nuxflow/rsvp-ics/[id]')
-const { bookingAccessToken } = await import('../../server/utils/class-passes')
+const { bookingAccessToken, passCoversClass } = await import('../../server/utils/class-passes')
+const { restoreClassPasses } = await import('../../server/utils/backup-restore/restore-shop')
 const { sweepEventBookings } = await import('../../server/scheduled/event-bookings')
 
 type Handler = (e: H3Event) => Promise<unknown>
@@ -1179,5 +1180,120 @@ describe('booking emails', () => {
     expect(sentTo(quiet)).toHaveLength(0)
     expect(lastSubject(told)).toContain("You're going")
     expect(calendarLink(told)).not.toBeNull()
+  })
+})
+
+describe('pass rules: sessions per place, some classes only, intro offers', () => {
+  const TAX = 'tax-class-type'
+  beforeAll(async () => {
+    await db().insert(taxonomies).values({ id: TAX, siteId: SITE, slug: 'class-type', name: 'Class type', isHierarchical: true })
+    await db().insert(taxonomyTerms).values([
+      { id: 'term-yoga', taxonomyId: TAX, slug: 'yoga', name: 'Yoga' },
+      { id: 'term-hot', taxonomyId: TAX, slug: 'hot-yoga', name: 'Hot yoga', parentId: 'term-yoga' },
+      { id: 'term-pilates', taxonomyId: TAX, slug: 'pilates', name: 'Pilates' },
+    ])
+  })
+  const tag = (itemId: string, termId: string) => db().insert(contentTaxonomyTerms).values({ contentItemId: itemId, termId })
+
+  it('charges the class\'s sessions per place, and gives them all back on a timely cancel', async () => {
+    const id = await seedClass({ eventPassCredits: 3 })
+    const state = await (rsvpGet as Handler)(ev({ params: { id } })) as { passCredits: number | null; canUsePass: boolean }
+    expect(state).toMatchObject({ canUsePass: true, passCredits: 3 })
+
+    const a = email('workshop')
+    const holdingId = await seedHolding(a, 10)
+    await book(id, { email: a, method: 'pass', seats: 2 })
+    expect(JSON.stringify(sentTo(a).at(-1))).toContain('6 sessions')
+    expect(await confirm(await row(id, a))).toMatchObject({ status: 'confirmed' })
+    expect((await holding(holdingId))?.creditsUsed).toBe(6)
+    expect(await row(id, a)).toMatchObject({ creditsSpent: 6 })
+
+    await cancel(await row(id, a))
+    expect((await holding(holdingId))?.creditsUsed).toBe(0)
+  })
+
+  it('refuses a booking the pass hasn\'t enough sessions for at that rate', async () => {
+    const id = await seedClass({ eventPassCredits: 3 })
+    const a = email('short')
+    const holdingId = await seedHolding(a, 5)
+    await book(id, { email: a, method: 'pass', seats: 2 })
+    expect(await confirm(await row(id, a))).toMatchObject({ status: 'no_pass' })
+    expect((await holding(holdingId))?.creditsUsed).toBe(0)
+  })
+
+  it('only spends a pass on the kinds of class it is for, sub-tags included', async () => {
+    const hot = await seedClass()
+    await tag(hot, 'term-hot')
+    const pilates = await seedClass()
+    await tag(pilates, 'term-pilates')
+    const untagged = await seedClass()
+
+    for (const [itemId, expected] of [[hot, 'confirmed'], [pilates, 'no_pass'], [untagged, 'no_pass']] as const) {
+      const a = email('yogi')
+      const holdingId = await seedHolding(a, 5, { allowedTermIds: ['term-yoga'] })
+      await book(itemId, { email: a, method: 'pass' })
+      expect(await confirm(await row(itemId, a))).toMatchObject({ status: expected })
+      expect((await holding(holdingId))?.creditsUsed).toBe(expected === 'confirmed' ? 1 : 0)
+    }
+  })
+
+  it('matches a pass to a class by its terms or their parents', () => {
+    expect(passCoversClass(null, [])).toBe(true)
+    expect(passCoversClass([], ['x'])).toBe(true)
+    expect(passCoversClass(['term-yoga'], ['term-hot', 'term-yoga'])).toBe(true)
+    expect(passCoversClass(['term-yoga'], ['term-pilates'])).toBe(false)
+    expect(passCoversClass(['term-yoga'], [])).toBe(false)
+  })
+
+  it('saves the rules on a pass, copies the classes onto what is bought, and checks the terms', async () => {
+    const created = await (passAdminPost as Handler)(ev({ userId: adminId, body: { action: 'create', name: 'Yoga 5', credits: 5, price: 40, currency: 'gbp', allowedTermIds: ['term-yoga'], introOnly: true } })) as { id: string }
+    expect(await db().query.classPasses.findFirst({ where: eq(classPasses.id, created.id) })).toMatchObject({ allowedTermIds: ['term-yoga'], introOnly: true })
+
+    const listed = await (passesGet as Handler)(ev()) as { passes: Array<{ id: string; onlyFor: string[]; introOnly: boolean }> }
+    expect(listed.passes.find(p => p.id === created.id)).toMatchObject({ onlyFor: ['Yoga'], introOnly: true })
+
+    const a = email('granted')
+    await (passAdminPost as Handler)(ev({ userId: adminId, body: { action: 'grant', passId: created.id, name: 'G', email: a } }))
+    expect(await db().query.classPassHoldings.findFirst({ where: eq(classPassHoldings.email, a) })).toMatchObject({ allowedTermIds: ['term-yoga'] })
+
+    await (passAdminPatch as Handler)(ev({ userId: adminId, params: { id: created.id }, body: { action: 'update', allowedTermIds: [] } }))
+    expect(await db().query.classPasses.findFirst({ where: eq(classPasses.id, created.id) })).toMatchObject({ allowedTermIds: null })
+
+    await expect((passAdminPost as Handler)(ev({ userId: adminId, body: { action: 'create', name: 'Bad', credits: 1, price: 5, currency: 'GBP', allowedTermIds: ['not-a-term'] } })))
+      .rejects.toMatchObject({ statusCode: 422 })
+    await db().update(classPasses).set({ isActive: false }).where(eq(classPasses.id, created.id))
+  })
+
+  it('sells an intro offer only to an address that has never bought anything', async () => {
+    const introId = 'pass-intro'
+    await db().insert(classPasses).values({ id: introId, siteId: SITE, name: 'Intro week', credits: 3, price: 15, currency: 'GBP', introOnly: true })
+    const fresh = email('new')
+    const { url } = await (passBuy as Handler)(ev({ body: { passId: introId, name: 'N', email: fresh } })) as { url: string }
+    expect(url).toContain('checkout.stripe.test')
+
+    const regular = email('regular')
+    await seedHolding(regular, 5)
+    await expect((passBuy as Handler)(ev({ body: { passId: introId, name: 'R', email: regular } }))).rejects.toMatchObject({ statusCode: 409, data: { code: 'intro_only' } })
+
+    const booker = email('booker')
+    await bookAndPay(await seedClass(), booker)
+    await expect((passBuy as Handler)(ev({ body: { passId: introId, name: 'B', email: booker } }))).rejects.toMatchObject({ statusCode: 409 })
+    await db().update(classPasses).set({ isActive: false }).where(eq(classPasses.id, introId))
+  })
+
+  it('restores a pass\'s classes by term path, and switches it off when none exist', async () => {
+    const result: Record<string, unknown> = {}
+    const passes = [
+      { name: 'Restored yoga', description: null, credits: 5, price: 40, currency: 'GBP', validDays: null, isActive: true, introOnly: true, allowedTerms: ['class-type/yoga'] },
+      { name: 'Restored lost', description: null, credits: 5, price: 40, currency: 'GBP', validDays: null, isActive: true, allowedTerms: ['class-type/gone'] },
+    ]
+    await restoreClassPasses(db(), SITE, { classPasses: passes } as never, { what: ['membershipTiers'], conflictMode: 'skip' } as never, result as never, new Map([['class-type/yoga', 'term-yoga']]))
+    expect(await db().query.classPasses.findFirst({ where: and(eq(classPasses.siteId, SITE), eq(classPasses.name, 'Restored yoga')) }))
+      .toMatchObject({ allowedTermIds: ['term-yoga'], introOnly: true, isActive: true })
+    expect(await db().query.classPasses.findFirst({ where: and(eq(classPasses.siteId, SITE), eq(classPasses.name, 'Restored lost')) }))
+      .toMatchObject({ allowedTermIds: null, isActive: false })
+    expect(result.warnings).toHaveLength(1)
+    await db().update(classPasses).set({ isActive: false }).where(eq(classPasses.siteId, SITE))
+    await db().update(classPasses).set({ isActive: true }).where(eq(classPasses.id, passId))
   })
 })
