@@ -1,5 +1,6 @@
 import { defineEventHandler } from 'h3'
 import { COOKIE_BANNER_KEY, parseCookieBannerSettings } from '../../../../shared/lib/cookie-banner'
+import { BOOKING_CHECKOUT_KEY, parseBookingCheckout } from '../../../../shared/lib/booking-checkout'
 import { PRIVACY_SETTINGS_KEY, parsePrivacySettings } from '../../../../shared/lib/privacy-settings'
 import { z } from 'zod'
 import { useDb } from '../../../utils/db'
@@ -163,7 +164,7 @@ export default defineEventHandler(async (event) => {
     // passes through unchanged.
     const normalized = normalizeSeoSettings(Object.entries(body.settings))
       // Settings → Business is checked here too (it has no route of its own).
-      .map(([k, v]): [string, unknown] => (k === BUSINESS_SETTING_KEY ? [k, normalizeBusinessSetting(v)] : k === PODCAST_SETTING_KEY ? [k, normalizePodcastSetting(v)] : k === APPOINTMENT_SETTINGS_KEY ? [k, normalizeAppointmentSetting(v)] : k === CHATBOT_SETTING_KEY ? [k, normalizeChatbotSetting(v)] : k === COOKIE_BANNER_KEY ? [k, parseCookieBannerSettings(v)] : k === PRIVACY_SETTINGS_KEY ? [k, parsePrivacySettings(v)] : [k, v]))
+      .map(([k, v]): [string, unknown] => (k === BUSINESS_SETTING_KEY ? [k, normalizeBusinessSetting(v)] : k === PODCAST_SETTING_KEY ? [k, normalizePodcastSetting(v)] : k === APPOINTMENT_SETTINGS_KEY ? [k, normalizeAppointmentSetting(v)] : k === CHATBOT_SETTING_KEY ? [k, normalizeChatbotSetting(v)] : k === COOKIE_BANNER_KEY ? [k, parseCookieBannerSettings(v)] : k === BOOKING_CHECKOUT_KEY ? [k, parseBookingCheckout(v)] : k === PRIVACY_SETTINGS_KEY ? [k, parsePrivacySettings(v)] : [k, v]))
     // Email sending: a typo here only shows up later, when every email fails.
     for (let i = 0; i < normalized.length; i++) {
       const [k, v] = normalized[i]!

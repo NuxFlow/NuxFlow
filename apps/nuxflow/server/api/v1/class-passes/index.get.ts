@@ -64,7 +64,7 @@ export default defineEventHandler(async (event) => {
       resource: 'class_pass_holding',
       after: { format: 'csv', count: holdings.length, search: search ?? null },
     })
-    const header = 'id,name,email,pass,status,creditsRemaining,creditsUsed,creditsTotal,expiresAt,amountPaid,currency,createdAt'
+    const header = 'id,name,email,pass,status,creditsRemaining,creditsUsed,creditsTotal,expiresAt,amountPaid,currency,discountCode,discount,tax,createdAt'
     const rows = holdings.map(h => [
       h.id,
       h.name,
@@ -77,6 +77,9 @@ export default defineEventHandler(async (event) => {
       h.expiresAt,
       h.amountPaid,
       h.currency,
+      h.discountCode,
+      h.amountDiscount,
+      h.amountTax,
       h.createdAt,
     ].map(csvCell).join(','))
     setHeader(event, 'Content-Type', 'text/csv; charset=utf-8')

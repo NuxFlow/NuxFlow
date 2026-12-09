@@ -8,7 +8,7 @@ import type { H3Event } from 'h3'
 import type * as SettingsModule from '../../server/utils/settings'
 import { and, eq } from 'drizzle-orm'
 import { addDays, floatingDate } from '@nuxflow/canvas/events'
-import { classPasses, classPassHoldings, contentItems, contentTaxonomyTerms, eventRsvps, subscriptions, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
+import { classPasses, classPassHoldings, contentItems, contentTaxonomyTerms, eventRsvps, siteSettings, subscriptions, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedContentItem, seedContentType, seedRole, seedSetting, seedSite, seedTier, seedUser } from '../helpers/seed'
@@ -36,6 +36,7 @@ const { mockSend, stripe, mockHook } = vi.hoisted(() => ({
   mockHook: vi.fn(),
   stripe: {
     createPaymentCheckout: vi.fn(),
+    getCheckoutPromotionCodes: vi.fn(),
     getCheckoutSession: vi.fn(),
     expireCheckoutSession: vi.fn(),
     refundPayment: vi.fn(),
@@ -1295,5 +1296,78 @@ describe('pass rules: sessions per place, some classes only, intro offers', () =
     expect(result.warnings).toHaveLength(1)
     await db().update(classPasses).set({ isActive: false }).where(eq(classPasses.siteId, SITE))
     await db().update(classPasses).set({ isActive: true }).where(eq(classPasses.id, passId))
+  })
+})
+
+describe('discount codes and tax on bookings and passes', () => {
+  async function setCheckout(value: Record<string, unknown> | null) {
+    await db().delete(siteSettings).where(and(eq(siteSettings.siteId, SITE), eq(siteSettings.key, 'bookings.checkout')))
+    if (value) await seedSetting(db(), SITE, 'bookings.checkout', value)
+    const { clearSettingsCache } = await import('../../server/utils/settings')
+    clearSettingsCache()
+  }
+  afterAll(() => setCheckout(null))
+
+  it('leaves codes and tax off until the setting turns them on', async () => {
+    await setCheckout(null)
+    const item = { id: await seedClass() }
+    await book(item.id, { email: email('plain') })
+    const args = stripe.createPaymentCheckout.mock.calls[0]![0]
+    expect(args).toMatchObject({ allowPromotionCodes: false, automaticTax: false })
+  })
+
+  it('passes the setting to the class and pass checkouts', async () => {
+    await setCheckout({ discountCodes: true, stripeTax: true, pricesIncludeTax: false })
+    const item = { id: await seedClass() }
+    await book(item.id, { email: email('taxed') })
+    await (passBuy as Handler)(ev({ body: { passId, name: 'B', email: email('taxedpass') } }))
+    for (const call of stripe.createPaymentCheckout.mock.calls) {
+      expect(call[0]).toMatchObject({ allowPromotionCodes: true, automaticTax: true, pricesIncludeTax: false })
+    }
+    expect(stripe.createPaymentCheckout).toHaveBeenCalledTimes(2)
+  })
+
+  it('records the code, the discount and the tax on the booking', async () => {
+    await setCheckout({ discountCodes: true, stripeTax: true, pricesIncludeTax: true })
+    stripe.getCheckoutPromotionCodes.mockResolvedValue(['SPRING'])
+    const item = { id: await seedClass() }
+    const a = email('coded')
+    await book(item.id, { email: a })
+    const held = await row(item.id, a)
+    await settle(held, { amount_total: 900, total_details: { amount_discount: 300, amount_tax: 150 } })
+    expect(await row(item.id, a)).toMatchObject({ status: 'confirmed', paymentStatus: 'paid', amountPaid: 9, amountDiscount: 3, discountCode: 'SPRING', amountTax: 1.5 })
+  })
+
+  it('books the place when a 100% code leaves nothing to pay, and has nothing to refund later', async () => {
+    stripe.getCheckoutPromotionCodes.mockResolvedValue(['FREE'])
+    const item = { id: await seedClass() }
+    const a = email('free-code')
+    await book(item.id, { email: a })
+    const held = await row(item.id, a)
+    await settle(held, { payment_status: 'no_payment_required', payment_intent: null, amount_total: 0, total_details: { amount_discount: 1200, amount_tax: 0 } })
+    const booked = await row(item.id, a)
+    expect(booked).toMatchObject({ status: 'confirmed', paymentStatus: 'paid', amountPaid: 0, amountDiscount: 12, discountCode: 'FREE', amountTax: null, stripePaymentIntentId: null })
+    await cancel(booked)
+    expect(stripe.refundPayment).not.toHaveBeenCalled()
+    expect((await row(item.id, a)).status).toBe('cancelled')
+  })
+
+  it('gives the pass for a 100% code and records it on the holding', async () => {
+    stripe.getCheckoutPromotionCodes.mockResolvedValue(['WELCOME'])
+    const a = email('free-pass')
+    await (passBuy as Handler)(ev({ body: { passId, name: 'B', email: a } }))
+    const { metadata } = stripe.createPaymentCheckout.mock.calls[0]![0]
+    await handleOneOffCheckoutCompleted(ev(), { id: `cs_free_${++seq}`, mode: 'payment', payment_status: 'no_payment_required', payment_intent: null, amount_total: 0, currency: 'gbp', total_details: { amount_discount: 5000 }, metadata })
+    const [h] = await db().query.classPassHoldings.findMany({ where: eq(classPassHoldings.email, a) })
+    expect(h).toMatchObject({ status: 'active', creditsTotal: 5, amountPaid: 0, amountDiscount: 50, discountCode: 'WELCOME', stripePaymentIntentId: null })
+  })
+
+  it('still ignores a checkout that completed unpaid', async () => {
+    const item = { id: await seedClass() }
+    const a = email('unpaid')
+    await book(item.id, { email: a })
+    const held = await row(item.id, a)
+    await settle(held, { payment_status: 'unpaid' })
+    expect((await row(item.id, a)).status).toBe('held')
   })
 })

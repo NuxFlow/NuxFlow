@@ -14,6 +14,8 @@ import { requireSiteId } from './site-context'
 import { sendTemplatedEmail } from './email-template'
 import { getContentTermIds, getTermIdsWithAncestors } from './taxonomy'
 import { IN_LIST_CHUNK } from './db-helpers'
+import { bookingCheckoutOptions } from './booking-checkout'
+import type { PaymentExtras } from '../../shared/lib/booking-types'
 
 /**
  * Class passes: a block of sessions bought in one go. A holding belongs to an email address
@@ -192,7 +194,9 @@ export async function createPassCheckout(event: H3Event, pass: ClassPassRow, buy
       currency: pass.currency,
       lines: [{ kind: 'pass' as const, refId: pass.id, name: pass.name, description, quantity: 1, unitMinor: toMinorUnits(pass.price, pass.currency) }],
     }
+    const checkoutOptions = await bookingCheckoutOptions(event)
     const session = await withPendingOrder(event, order, ({ id: orderId }) => stripe.createPaymentCheckout({
+      ...checkoutOptions,
       customerEmail: email,
       item: {
         name: pass.name,
@@ -232,6 +236,7 @@ export async function recordPassPurchase(db: Db, siteId: string, input: {
   currency: string
   sessionId: string
   paymentIntentId: string | null
+  extras?: PaymentExtras
 }): Promise<{ holding: HoldingRow; created: boolean } | null> {
   const pass = await db.query.classPasses.findFirst({ where: and(eq(classPasses.id, input.passId), eq(classPasses.siteId, siteId)) })
   // Bought, then deleted before the webhook arrived. They've paid, so the caller refunds it.
@@ -250,6 +255,9 @@ export async function recordPassPurchase(db: Db, siteId: string, input: {
     currency: input.currency,
     stripeSessionId: input.sessionId,
     stripePaymentIntentId: input.paymentIntentId,
+    amountDiscount: input.extras?.amountDiscount ?? null,
+    discountCode: input.extras?.discountCode ?? null,
+    amountTax: input.extras?.amountTax ?? null,
   }).onConflictDoNothing().returning()
   if (row) return { holding: row, created: true }
   const existing = await db.query.classPassHoldings.findFirst({

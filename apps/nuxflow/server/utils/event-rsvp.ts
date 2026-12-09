@@ -22,8 +22,9 @@ import { bookingAccessLink, bookingOrigin, bookingPaymentsReady, classPassTermId
 import { refundPayment, withPendingOrder } from './orders'
 import { listAppointmentsFor } from './appointments'
 import { customerOrderList } from './shop-checkout'
+import { bookingCheckoutOptions } from './booking-checkout'
 import { toMinorUnits } from '../../shared/lib/money'
-import type { BookingMethod, CancelTerms, MyBookings, RsvpAnswer, RsvpLinkDetails, RsvpLinkResult, RsvpPublicState, RsvpState } from '../../shared/lib/booking-types'
+import type { BookingMethod, CancelTerms, PaymentExtras, MyBookings, RsvpAnswer, RsvpLinkDetails, RsvpLinkResult, RsvpPublicState, RsvpState } from '../../shared/lib/booking-types'
 
 export type { BookingMethod, CancelTerms, RsvpAnswer, RsvpLinkResult, RsvpState }
 
@@ -676,7 +677,9 @@ async function openCheckout(event: H3Event, slot: RsvpSlot, row: Pick<RsvpRow, '
     currency,
     lines: [{ kind: 'booking' as const, refId: slot.id, recordId: row.id, name: slot.title, description: when, quantity: row.seats, unitMinor: toMinorUnits(slot.eventPrice ?? 0, currency) }],
   }
+  const checkoutOptions = await bookingCheckoutOptions(event)
   const session = await withPendingOrder(event, order, ({ id: orderId }) => stripe.createPaymentCheckout({
+    ...checkoutOptions,
     customerEmail: row.email,
     item: {
       name: slot.title,
@@ -1268,7 +1271,7 @@ export async function hasPaidUpcomingBookings(db: Db, siteId: string, itemId: st
 // ── After Stripe ────────────────────────────────────────────────────────────
 
 /** The payment for a held booking arrived. Safe to run twice for the same payment. */
-export async function settleBookingPayment(event: H3Event, payment: { rsvpId: string; sessionId: string; paymentIntentId: string | null; amount: number; currency: string }): Promise<void> {
+export async function settleBookingPayment(event: H3Event, payment: { rsvpId: string; sessionId: string; paymentIntentId: string | null; amount: number; currency: string; extras?: PaymentExtras }): Promise<void> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const now = new Date().toISOString()
@@ -1279,6 +1282,9 @@ export async function settleBookingPayment(event: H3Event, payment: { rsvpId: st
     amountPaid: payment.amount,
     currency: payment.currency.toUpperCase(),
     stripePaymentIntentId: payment.paymentIntentId,
+    amountDiscount: payment.extras?.amountDiscount ?? null,
+    discountCode: payment.extras?.discountCode ?? null,
+    amountTax: payment.extras?.amountTax ?? null,
     holdExpiresAt: null,
     updatedAt: now,
   } as const

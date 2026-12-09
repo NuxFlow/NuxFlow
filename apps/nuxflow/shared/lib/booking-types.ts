@@ -187,6 +187,13 @@ export interface MyBookings {
 // ── Staff lists ─────────────────────────────────────────────────────────────
 
 /** Whether someone came to what they booked. Null: not marked. */
+/** A card payment's discount (code typed on Stripe's page) and tax, major units; null when none. */
+export interface PaymentExtras {
+  amountDiscount: number | null
+  discountCode: string | null
+  amountTax: number | null
+}
+
 export type Attendance = 'attended' | 'no_show' | null
 
 /** One booking on Admin → an event → Attendees (GET /api/v1/rsvps). */
@@ -206,6 +213,10 @@ export interface AdminRsvp {
   creditsSpent: number
   /** Marked by the team on the attendee list or Today's bookings. */
   attendance: Attendance
+  /** What a Stripe discount code took off, and the code; tax Stripe Tax worked out. */
+  amountDiscount: number | null
+  discountCode: string | null
+  amountTax: number | null
   createdAt: string
 }
 
@@ -290,9 +301,13 @@ export interface ClassPassHolding {
   amountPaid: number
   amountRefunded: number
   currency: string
+  stripeSessionId: string | null
   stripePaymentIntentId: string | null
   /** Term ids it can be spent on, copied from the pass. Null: any class. */
   allowedTermIds: string[] | null
+  amountDiscount: number | null
+  discountCode: string | null
+  amountTax: number | null
   createdAt: string
 }
 

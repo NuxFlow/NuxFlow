@@ -74,6 +74,14 @@ function paymentLabel(row: AdminRsvp): string {
   return row.amountPaid != null ? formatPrice(row.amountPaid, row.currency ?? 'USD') : 'Paid'
 }
 
+/** A Stripe discount code and Stripe Tax, under the amount. */
+function paymentNote(row: { amountDiscount: number | null, discountCode: string | null, amountTax: number | null, currency: string | null }): string {
+  const parts: string[] = []
+  if (row.amountDiscount) parts.push(`${formatPrice(row.amountDiscount, row.currency ?? 'USD')} off${row.discountCode ? ` (${row.discountCode})` : ''}`)
+  if (row.amountTax) parts.push(`${formatPrice(row.amountTax, row.currency ?? 'USD')} tax`)
+  return parts.join(' · ')
+}
+
 const columns = [
   { accessorKey: 'name', header: 'Name' },
   { accessorKey: 'email', header: 'Email' },
@@ -288,6 +296,7 @@ async function cancelDate() {
         </template>
         <template #payment-cell="{ row }">
           <span class="text-sm">{{ paymentLabel(row.original) }}</span>
+          <span v-if="row.original.paymentStatus && paymentNote(row.original)" class="block text-xs text-gray-400">{{ paymentNote(row.original) }}</span>
         </template>
         <template #attendance-cell="{ row }">
           <UBadge v-if="row.original.attendance === 'attended'" color="success" variant="subtle" size="xs">Came</UBadge>

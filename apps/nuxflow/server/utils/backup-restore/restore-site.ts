@@ -1,5 +1,6 @@
 // ── Site metadata + settings restore ──────────────────────────────────────────
 import { COOKIE_BANNER_KEY, parseCookieBannerSettings } from '../../../shared/lib/cookie-banner'
+import { BOOKING_CHECKOUT_KEY, parseBookingCheckout } from '../../../shared/lib/booking-checkout'
 import type { H3Event } from 'h3'
 import { and, eq } from 'drizzle-orm'
 import { sites, siteSettings } from '@nuxflow/db/schema'
@@ -30,6 +31,7 @@ const JSON_SETTING_CHECKS: Record<string, { label: string; normalize: (v: unknow
   [APPOINTMENT_SETTINGS_KEY]: { label: 'Appointments', normalize: normalizeAppointmentSetting },
   [SHOP_CONFIG_KEY]: { label: 'Shop', normalize: parseShopConfig },
   [COOKIE_BANNER_KEY]: { label: 'Cookie banner', normalize: parseCookieBannerSettings },
+  [BOOKING_CHECKOUT_KEY]: { label: 'Booking checkout', normalize: parseBookingCheckout },
 }
 
 // Mirrors what buildBackup() exports (name/locale/timezone — see the `site` field on
