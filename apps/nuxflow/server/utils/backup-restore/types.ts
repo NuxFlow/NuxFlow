@@ -65,6 +65,7 @@ export interface BackupContentItem {
   eventCurrency?: string | null
   eventCancelHours?: number | null
   eventPassesAllowed?: boolean | null
+  eventPassCredits?: number | null
   /** Values of the type's custom fields. Absent in older backups. */
   fields?: Record<string, string | number | boolean | string[] | { id: string; title: string; path: string } | Array<Record<string, string | number>>> | null
   /**
@@ -160,6 +161,10 @@ export interface BackupClassPass {
   currency: string
   validDays: number | null
   isActive: boolean
+  /** Optional: absent in older backups. */
+  introOnly?: boolean
+  /** `taxonomy/term` paths the pass is for; empty or absent: any class. */
+  allowedTerms?: string[]
 }
 
 /** A chatbot knowledge entry (Admin → Chatbot → Knowledge). Conversations never travel. */
@@ -445,6 +450,7 @@ const backupContentItemSchema = z.object({
   eventCurrency: z.string().nullable().optional(),
   eventCancelHours: z.number().int().nullable().optional(),
   eventPassesAllowed: z.boolean().nullable().optional(),
+  eventPassCredits: z.number().int().min(1).max(100).nullable().optional(),
   fields: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])).nullable().optional(),
   intakeFormSlug: z.string().max(200).nullable().optional(),
   accessTierName: z.string().max(200).nullable().optional(),
@@ -516,6 +522,8 @@ const backupClassPassSchema = z.object({
   currency: z.string().regex(/^[a-z]{3}$/i),
   validDays: z.number().int().min(1).max(3650).nullable(),
   isActive: z.boolean(),
+  introOnly: z.boolean().optional(),
+  allowedTerms: z.array(z.string().max(400)).max(50).optional(),
 })
 
 const backupChatKnowledgeSchema = z.object({

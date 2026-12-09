@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3'
 import { and, asc, desc, eq, gt, gte, inArray, lt, ne, notInArray, or, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { classPasses, classPassHoldings, contentItems, contentTypes, eventRsvps, sites } from '@nuxflow/db/schema'
+import { classPassHoldings, contentItems, contentTypes, eventRsvps, sites } from '@nuxflow/db/schema'
 import type { HeldIntake } from '@nuxflow/db/schema'
 import { releaseHeldIntake } from './booking-intake'
 import type { ReminderKind } from './booking-reminder-sql'
@@ -18,7 +18,7 @@ import { requireSiteId } from './site-context'
 import { waitUntil } from './cf-env'
 import { signLink, verifyLink } from './signed-links'
 import { getStripeProvider, resolveStripeProvider } from './payments/resolve'
-import { bookingAccessLink, bookingOrigin, bookingPaymentsReady, creditsLeft, holdingStillUsable, returnCredits, spendCredits } from './class-passes'
+import { bookingAccessLink, bookingOrigin, bookingPaymentsReady, classPassTermIds, creditsLeft, holdingStillUsable, passCreditsPerPlace, passOnlyFor, passOnSaleFor, returnCredits, spendCredits, termNamesById } from './class-passes'
 import { refundPayment, withPendingOrder } from './orders'
 import { listAppointmentsFor } from './appointments'
 import { customerOrderList } from './shop-checkout'
@@ -115,6 +115,7 @@ const EVENT_COLUMNS = {
   eventCurrency: true,
   eventCancelHours: true,
   eventPassesAllowed: true,
+  eventPassCredits: true,
 } as const
 
 export interface RsvpEvent {
@@ -133,6 +134,8 @@ export interface RsvpEvent {
   eventCurrency: string | null
   eventCancelHours: number | null
   eventPassesAllowed: boolean | null
+  /** Sessions a class pass pays per place. Null counts as 1. */
+  eventPassCredits: number | null
   eventRsvpCloseHours: number | null
   eventStatus: 'scheduled' | 'postponed' | 'cancelled' | null
   timeZone: string
@@ -280,9 +283,10 @@ export async function publicRsvpState(event: H3Event, item: RsvpEvent): Promise<
   }
 
   const canPayByCard = paid && await bookingPaymentsReady(event)
-  // Spending credits needs an emailed link, and there's no point offering it with nothing on sale.
+  // Spending credits needs an emailed link, and there's no point offering it with no pass
+  // on sale that this class can be booked with.
   const canUsePass = paid && item.eventPassesAllowed !== false && await canSendRsvpEmail(event)
-    && Boolean(await db.query.classPasses.findFirst({ where: eq(classPasses.siteId, siteId), columns: { id: true } }))
+    && await passOnSaleFor(db, siteId, await classPassTermIds(db, siteId, item.id))
 
   const base = {
     enabled: Boolean(item.eventRsvpEnabled),
@@ -290,6 +294,7 @@ export async function publicRsvpState(event: H3Event, item: RsvpEvent): Promise<
     currency: paid ? item.eventCurrency || 'USD' : null,
     canPayByCard,
     canUsePass,
+    passCredits: canUsePass ? passCreditsPerPlace(item) : null,
     cancelHours: item.eventCancelHours,
   }
 
@@ -439,6 +444,10 @@ type RsvpEmail = 'confirm' | 'confirm_pass' | 'confirmed' | 'paid' | 'waitlist' 
 /** `pass_unusable`: the sessions went back on a pass that has expired or been refunded. */
 type RefundNote = 'card' | 'pass' | 'pass_unusable' | null
 
+function sessionsText(n: number): string {
+  return n === 1 ? '1 session' : `${n} sessions`
+}
+
 function cancelPolicy(item: RsvpSlot): string {
   if (!isPaidEvent(item) || !item.eventCancelHours) return ''
   const hours = item.eventCancelHours
@@ -512,7 +521,7 @@ async function sendRsvpEmail(event: H3Event, item: RsvpSlot, row: Pick<RsvpRow, 
     confirm_pass: {
       subject: `Use your pass: ${item.title}`,
       heading: 'Use your class pass?',
-      body: `Someone (hopefully you) asked to book ${places} at ${item.title} using a class pass on this address. This will use ${row.seats === 1 ? '1 session' : `${row.seats} sessions`} from your pass.`,
+      body: `Someone (hopefully you) asked to book ${places} at ${item.title} using a class pass on this address. This will use ${sessionsText(row.seats * passCreditsPerPlace(item))} from your pass.`,
       action: { label: 'Yes, use my pass', url: await rsvpLink(event, 'confirm', siteId, row.id) },
       footnote: 'If you didn\'t ask for this, ignore this email and no sessions will be used.',
     },
@@ -865,15 +874,16 @@ export async function confirmRsvp(event: H3Event, id: string, token: string): Pr
   const db = useDb(event)
 
   if (row.paymentMethod === 'pass') {
-    const holdingId = await spendCredits(db, siteId, row.email, row.seats, item.eventStartAt)
+    const credits = row.seats * passCreditsPerPlace(item)
+    const holdingId = await spendCredits(db, siteId, row.email, credits, item.eventStartAt, await classPassTermIds(db, siteId, item.id))
     if (!holdingId) return linkResult(item, 'no_pass')
     const status = await placeRsvp(db, siteId, item, id, 'confirmed')
     if (status !== 'confirmed') {
-      await returnCredits(db, siteId, holdingId, row.seats)
+      await returnCredits(db, siteId, holdingId, credits)
       if (!status) return linkResult(item, row.status)
     }
     else {
-      await markPaidByPass(db, siteId, id, holdingId, row.seats, new Date().toISOString())
+      await markPaidByPass(db, siteId, id, holdingId, credits, new Date().toISOString())
     }
     await sendRsvpEmail(event, item, row, status === 'confirmed' ? 'paid' : 'waitlist').catch((err) => {
       console.error('[event-rsvp] Confirmed email failed:', err)
@@ -964,17 +974,18 @@ export async function payForOffer(event: H3Event, id: string, token: string, met
 
   if (method === 'pass') {
     if (item.eventPassesAllowed === false) validationError('This event can\'t be booked with a class pass.')
-    const holdingId = await spendCredits(db, siteId, row.email, row.seats, item.eventStartAt)
+    const credits = row.seats * passCreditsPerPlace(item)
+    const holdingId = await spendCredits(db, siteId, row.email, credits, item.eventStartAt, await classPassTermIds(db, siteId, item.id))
     if (!holdingId) return linkResult(item, 'no_pass')
     const [claimed] = await db.update(eventRsvps)
       .set({ status: 'confirmed', confirmedAt: row.confirmedAt ?? nowIso, updatedAt: nowIso })
       .where(and(eq(eventRsvps.id, id), eq(eventRsvps.siteId, siteId), inArray(eventRsvps.status, ['offered', 'held'])))
       .returning({ id: eventRsvps.id })
     if (!claimed) {
-      await returnCredits(db, siteId, holdingId, row.seats)
+      await returnCredits(db, siteId, holdingId, credits)
       return linkResult(item, 'closed')
     }
-    await markPaidByPass(db, siteId, id, holdingId, row.seats, nowIso)
+    await markPaidByPass(db, siteId, id, holdingId, credits, nowIso)
     await sendRsvpEmail(event, item, row, 'paid').catch(err => console.error('[event-rsvp] Confirmed email failed:', err))
     notifyTeam(event, item, `New booking: ${item.title}`, `${row.name} (${row.seats}) used a class pass.`)
     announceBooking(event, item, row, 'booking.created')
@@ -1409,6 +1420,7 @@ export async function listBookingsFor(event: H3Event, email: string): Promise<My
     customerOrderList(event, address),
   ])
 
+  const termNames = await termNamesById(db, siteId, holdings.flatMap(h => h.allowedTermIds ?? []))
   const seriesById = new Map<string, RsvpEvent | null>()
   const bookings = []
   for (const row of rows) {
@@ -1438,6 +1450,7 @@ export async function listBookingsFor(event: H3Event, email: string): Promise<My
       creditsTotal: h.creditsTotal,
       expiresAt: h.expiresAt,
       status: h.status,
+      onlyFor: passOnlyFor(h.allowedTermIds, termNames),
     })),
   }
 }

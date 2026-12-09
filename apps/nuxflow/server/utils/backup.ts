@@ -87,7 +87,7 @@ export async function applyBackup(
   await restoreMailboxes(db, siteId, backup, opts, result)
   await restoreMembershipTiers(db, siteId, backup, opts, result)
   await restoreRedirects(db, siteId, backup, opts, result)
-  await restoreClassPasses(db, siteId, backup, opts, result)
+  await restoreClassPasses(db, siteId, backup, opts, result, termIdBySlugPath)
   await restoreChatKnowledge(db, siteId, backup, opts, result)
   // Last: products, calendars and the links to forms and tiers need those restored first.
   await restoreShopSwitch(event, db, siteId, backup, opts, result)

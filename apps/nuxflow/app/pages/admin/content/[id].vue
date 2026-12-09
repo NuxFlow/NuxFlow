@@ -49,7 +49,7 @@ const { data: item, error: loadError, refresh } = await useAsyncData(
     eventUrl?: string | null; eventAllDay?: boolean | null
     eventRsvpEnabled?: boolean | null; eventRsvpCapacity?: number | null; eventRsvpClosesAt?: string | null
     eventRecurrence?: EventRecurrence | null; eventPrice?: number | null; eventCurrency?: string | null
-    eventCancelHours?: number | null; eventPassesAllowed?: boolean | null
+    eventCancelHours?: number | null; eventPassesAllowed?: boolean | null; eventPassCredits?: number | null
     eventRsvpCloseHours?: number | null; eventReminderHours?: number | null; eventSecondReminderHours?: number | null; eventStatus?: 'scheduled' | 'postponed' | 'cancelled' | null
     fields?: CustomFieldValues | null
     canEdit?: boolean
@@ -139,6 +139,7 @@ const form = reactive({
   eventCurrency: 'GBP',
   eventCancelHours: null as number | null,
   eventPassesAllowed: true,
+  eventPassCredits: null as number | null,
   eventRsvpCloseHours: null as number | null,
   eventReminderHours: null as number | null,
   eventSecondReminderHours: null as number | null,
@@ -337,6 +338,7 @@ watch(item, (loaded) => {
   form.eventCurrency = val.eventCurrency ?? 'GBP'
   form.eventCancelHours = val.eventCancelHours ?? null
   form.eventPassesAllowed = val.eventPassesAllowed ?? true
+  form.eventPassCredits = val.eventPassCredits ?? null
   form.eventRsvpCloseHours = val.eventRsvpCloseHours ?? null
   form.eventReminderHours = val.eventReminderHours ?? null
   form.eventSecondReminderHours = val.eventSecondReminderHours ?? null
@@ -759,6 +761,7 @@ async function saveNow(overrideStatus?: string, opts?: SaveOptions) {
       eventCancelHours: form.eventCancelHours,
       // Unset means yes, so a post saved for the first time since this existed isn't a change.
       eventPassesAllowed: form.eventPassesAllowed ? null : false,
+      eventPassCredits: form.eventPassCredits,
       eventRsvpCloseHours: form.eventRsvpCloseHours || null,
       // 0 means "no reminder", so not `||`.
       eventReminderHours: form.eventReminderHours ?? null,
@@ -1363,6 +1366,7 @@ onUnmounted(() => {
           v-model:event-currency="form.eventCurrency"
           v-model:event-cancel-hours="form.eventCancelHours"
           v-model:event-passes-allowed="form.eventPassesAllowed"
+          v-model:event-pass-credits="form.eventPassCredits"
           v-model:event-rsvp-close-hours="form.eventRsvpCloseHours"
           v-model:event-reminder-hours="form.eventReminderHours"
           v-model:event-second-reminder-hours="form.eventSecondReminderHours"

@@ -1,8 +1,8 @@
 import { getRequestURL } from 'h3'
 import type { H3Event } from 'h3'
-import { and, asc, eq, gte, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { classPasses, classPassHoldings } from '@nuxflow/db/schema'
+import { classPasses, classPassHoldings, eventRsvps, orders, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
 import { resolveStringSetting } from './settings'
 import { resolveStripeProvider } from './payments/resolve'
@@ -12,6 +12,8 @@ import { normalizeEmail } from './mailing-list'
 import { signLink, verifyLink } from './signed-links'
 import { requireSiteId } from './site-context'
 import { sendTemplatedEmail } from './email-template'
+import { getContentTermIds, getTermIdsWithAncestors } from './taxonomy'
+import { IN_LIST_CHUNK } from './db-helpers'
 
 /**
  * Class passes: a block of sessions bought in one go. A holding belongs to an email address
@@ -42,6 +44,68 @@ export function bookingOrigin(event: H3Event): string {
   return event.context.publicOrigin ?? getRequestURL(event).origin
 }
 
+// ── Which classes a pass is for ─────────────────────────────────────────────
+
+/** Sessions one place on a class costs: `event_pass_credits`, or 1. */
+export function passCreditsPerPlace(item: { eventPassCredits?: number | null }): number {
+  return Math.max(1, item.eventPassCredits ?? 1)
+}
+
+/**
+ * Whether a pass (or a holding, which copies the pass's terms) can be spent on a class with
+ * these terms. No terms on the pass: any class. `classTermIds` must include the class's
+ * terms' ancestors (classPassTermIds()), so a pass for a parent covers its sub-terms.
+ */
+export function passCoversClass(allowedTermIds: string[] | null | undefined, classTermIds: readonly string[]): boolean {
+  if (!allowedTermIds?.length) return true
+  return allowedTermIds.some(id => classTermIds.includes(id))
+}
+
+/** A class's terms with their ancestors, for passCoversClass(). */
+export async function classPassTermIds(db: Db, siteId: string, itemId: string): Promise<string[]> {
+  return getTermIdsWithAncestors(db, siteId, await getContentTermIds(db, itemId))
+}
+
+/** Term names by id (this site's only), for saying what a pass is for. */
+export async function termNamesById(db: Db, siteId: string, ids: readonly string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids)].slice(0, IN_LIST_CHUNK)
+  if (unique.length === 0) return new Map()
+  const rows = await db.select({ id: taxonomyTerms.id, name: taxonomyTerms.name })
+    .from(taxonomyTerms)
+    .innerJoin(taxonomies, eq(taxonomies.id, taxonomyTerms.taxonomyId))
+    .where(and(inArray(taxonomyTerms.id, unique), eq(taxonomies.siteId, siteId)))
+  return new Map(rows.map(r => [r.id, r.name]))
+}
+
+/** What a pass is for, in words: its terms' names. Empty: any class. */
+export function passOnlyFor(allowedTermIds: string[] | null | undefined, names: Map<string, string>): string[] {
+  return (allowedTermIds ?? []).map(id => names.get(id)).filter((n): n is string => Boolean(n))
+}
+
+/** Whether any pass on sale could be used for this class. */
+export async function passOnSaleFor(db: Db, siteId: string, classTermIds: readonly string[]): Promise<boolean> {
+  const passes = await db.query.classPasses.findMany({
+    where: and(eq(classPasses.siteId, siteId), eq(classPasses.isActive, true)),
+    columns: { allowedTermIds: true },
+    limit: 200,
+  })
+  return passes.some(p => passCoversClass(p.allowedTermIds, classTermIds))
+}
+
+/**
+ * Whether an address has bought anything from this site: a pass (even one given at the
+ * desk), a paid order, or a booking paid for in any way. Intro offers are for everyone else.
+ */
+export async function hasBoughtBefore(db: Db, siteId: string, email: string): Promise<boolean> {
+  const address = normalizeEmail(email)
+  const [holding, order, booking] = await Promise.all([
+    db.query.classPassHoldings.findFirst({ where: and(eq(classPassHoldings.siteId, siteId), eq(classPassHoldings.email, address)), columns: { id: true } }),
+    db.query.orders.findFirst({ where: and(eq(orders.siteId, siteId), eq(orders.email, address), inArray(orders.status, ['paid', 'partially_refunded', 'refunded'])), columns: { id: true } }),
+    db.query.eventRsvps.findFirst({ where: and(eq(eventRsvps.siteId, siteId), eq(eventRsvps.email, address), isNotNull(eventRsvps.paymentStatus)), columns: { id: true } }),
+  ])
+  return Boolean(holding || order || booking)
+}
+
 // ── Credits ─────────────────────────────────────────────────────────────────
 
 export function creditsLeft(holding: Pick<HoldingRow, 'creditsTotal' | 'creditsUsed'>): number {
@@ -50,11 +114,12 @@ export function creditsLeft(holding: Pick<HoldingRow, 'creditsTotal' | 'creditsU
 
 /**
  * Takes credits from one of an address's passes, the one expiring soonest first. A pass has
- * to still be valid when the class happens, not just today. All from one pass: splitting a
- * booking across two would make giving them back a lot harder for little gain. Null when no
- * pass has enough. The update's own condition stops two bookings spending the same credit.
+ * to still be valid when the class happens, not just today, and be for this kind of class
+ * (`classTermIds`, see passCoversClass()). All from one pass: splitting a booking across two
+ * would make giving them back a lot harder for little gain. Null when no pass has enough.
+ * The update's own condition stops two bookings spending the same credit.
  */
-export async function spendCredits(db: Db, siteId: string, email: string, credits: number, startsAt: string | null): Promise<string | null> {
+export async function spendCredits(db: Db, siteId: string, email: string, credits: number, startsAt: string | null, classTermIds: readonly string[]): Promise<string | null> {
   const address = normalizeEmail(email)
   const valid = startsAt
     ? or(isNull(classPassHoldings.expiresAt), gte(classPassHoldings.expiresAt, startsAt))
@@ -66,7 +131,7 @@ export async function spendCredits(db: Db, siteId: string, email: string, credit
     limit: 50,
   })
   for (const holding of holdings) {
-    if (creditsLeft(holding) < credits) continue
+    if (creditsLeft(holding) < credits || !passCoversClass(holding.allowedTermIds, classTermIds)) continue
     const [taken] = await db.update(classPassHoldings)
       .set({ creditsUsed: sql`${classPassHoldings.creditsUsed} + ${credits}`, updatedAt: new Date().toISOString() })
       .where(and(
@@ -115,6 +180,9 @@ export async function createPassCheckout(event: H3Event, pass: ClassPassRow, buy
   if (!stripe || !(await bookingPaymentsReady(event))) httpError({ status: 503, message: 'Online payments aren\'t available right now.' })
   const origin = bookingOrigin(event)
   const email = normalizeEmail(buyer.email)
+  if (pass.introOnly && await hasBoughtBefore(useDb(event), siteId, email)) {
+    httpError({ status: 409, message: 'This offer is for first-time customers only.', data: { code: 'intro_only' } })
+  }
   let url: string | null
   try {
     const description = `${pass.credits} ${pass.credits === 1 ? 'session' : 'sessions'}`
@@ -177,6 +245,7 @@ export async function recordPassPurchase(db: Db, siteId: string, input: {
     name: input.name,
     creditsTotal: pass.credits,
     expiresAt: expiryFrom(pass.validDays),
+    allowedTermIds: pass.allowedTermIds?.length ? pass.allowedTermIds : null,
     amountPaid: input.amountPaid,
     currency: input.currency,
     stripeSessionId: input.sessionId,
@@ -200,6 +269,7 @@ export async function grantPass(db: Db, siteId: string, pass: ClassPassRow, buye
     name: buyer.name,
     creditsTotal: pass.credits,
     expiresAt: expiryFrom(pass.validDays),
+    allowedTermIds: pass.allowedTermIds?.length ? pass.allowedTermIds : null,
     amountPaid: 0,
     currency: pass.currency,
   }).returning()

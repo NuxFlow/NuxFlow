@@ -17,7 +17,7 @@ const { run, isRunning } = useAdminAction()
 
 const passOpen = ref(false)
 const editingId = ref<string | null>(null)
-const emptyPass = () => ({ name: '', description: '', credits: 10, price: 50, currency: 'GBP', validDays: null as number | null })
+const emptyPass = () => ({ name: '', description: '', credits: 10, price: 50, currency: 'GBP', validDays: null as number | null, introOnly: false, allowedTermIds: [] as string[] })
 const passForm = reactive(emptyPass())
 
 function newPass() {
@@ -35,6 +35,8 @@ function editPass(pass: AdminClassPass) {
     price: pass.price,
     currency: pass.currency,
     validDays: pass.validDays,
+    introOnly: pass.introOnly,
+    allowedTermIds: [...(pass.allowedTermIds ?? [])],
   })
   passOpen.value = true
 }
@@ -47,6 +49,8 @@ async function savePass() {
     price: Number(passForm.price),
     currency: passForm.currency,
     validDays: passForm.validDays ? Number(passForm.validDays) : null,
+    introOnly: passForm.introOnly,
+    allowedTermIds: passForm.allowedTermIds.length ? passForm.allowedTermIds : null,
   }
   await run(async () => {
     if (editingId.value) {
@@ -279,6 +283,8 @@ const holdingColumns = [
         <p class="text-sm text-gray-500 dark:text-gray-400">
           {{ pass.credits === 1 ? '1 session' : `${pass.credits} sessions` }}, {{ pass.validDays ? `valid ${pass.validDays} days` : 'never expires' }}
         </p>
+        <p v-if="pass.onlyFor.length" class="text-sm text-gray-500 dark:text-gray-400">Only for: {{ pass.onlyFor.join(', ') }}</p>
+        <UBadge v-if="pass.introOnly" color="primary" variant="soft" size="xs" class="mt-1">Intro offer: first-time customers only</UBadge>
         <div class="flex flex-wrap gap-2 mt-3">
           <UButton size="xs" variant="outline" color="neutral" @click="editPass(pass)">Edit</UButton>
           <UButton size="xs" variant="outline" color="neutral" :loading="isRunning(`pass:${pass.id}`)" @click="setActive(pass, !pass.isActive)">{{ pass.isActive ? 'Take off sale' : 'Put on sale' }}</UButton>
@@ -334,6 +340,19 @@ const holdingColumns = [
             <UFormField label="Currency" required><UInput v-model="passForm.currency" maxlength="3" required class="w-full uppercase" /></UFormField>
           </div>
           <UFormField label="Valid for (days)" hint="Blank: never expires"><UInput v-model.number="passForm.validDays" type="number" min="1" max="3650" class="w-32" /></UFormField>
+          <UFormField
+            label="Only for classes tagged"
+            hint="Blank: any class"
+            description="A tag covers its sub-tags too. Changing this doesn't change passes already bought."
+          >
+            <AdminEventsEventTermSelect v-model="passForm.allowedTermIds" />
+          </UFormField>
+          <UCheckbox
+            v-model="passForm.introOnly"
+            label="Intro offer"
+            description="Only sold to an email address that has never bought anything from this site. You can still add it for anyone by hand."
+            data-testid="pass-intro-only"
+          />
         </form>
       </template>
       <template #footer>

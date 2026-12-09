@@ -73,11 +73,17 @@ export interface PublicClassPass {
   currency: string
   /** Days from purchase; null = never expires. */
   validDays: number | null
+  /** Only sold to an address that has never bought anything from the site. */
+  introOnly: boolean
+  /** The kinds of class it can be spent on (term names). Empty: any class. */
+  onlyFor: string[]
 }
 
 /** A class pass as Admin → Class passes edits it (GET /api/v1/class-passes). */
 export interface AdminClassPass extends PublicClassPass {
   isActive: boolean
+  /** Term ids it can be spent on. Null: any class. */
+  allowedTermIds: string[] | null
 }
 
 /** A visitor's own membership on a site's /account page (GET /api/v1/account/subscription). */

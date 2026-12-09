@@ -172,6 +172,7 @@ export default defineEventHandler(async (event) => {
     eventReminderHours: body.eventReminderHours ?? null,
     eventSecondReminderHours: body.eventSecondReminderHours ?? null,
     eventPassesAllowed: body.eventPassesAllowed ?? null,
+    eventPassCredits: body.eventPassCredits ?? null,
   })
 
   const auditInsert = buildAuditLogInsert(event, userId, { action: auditAction('create', aiAssist), resource: 'content_item', resourceId: id, ...(aiAssist ? { after: aiAuditDetails(aiAssist) } : {}) })

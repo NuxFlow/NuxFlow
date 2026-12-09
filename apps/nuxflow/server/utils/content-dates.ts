@@ -45,6 +45,8 @@ export const contentDateFields = {
   eventCurrency: z.string().regex(/^[a-z]{3}$/i, 'Use a three-letter currency code, such as GBP').transform(c => c.toUpperCase()).nullish(),
   eventCancelHours: z.number().int().min(0).max(8760).nullish(),
   eventPassesAllowed: z.boolean().nullish(),
+  // Sessions a class pass pays per place (a longer workshop, say). Null: 1.
+  eventPassCredits: z.number().int().min(1).max(100).nullish(),
   // Reminder emails: hours before each date (null first = 24, 0 = none; null second = none).
   eventReminderHours: z.number().int().min(0).max(MAX_REMINDER_HOURS).nullish(),
   eventSecondReminderHours: z.number().int().min(0).max(MAX_REMINDER_HOURS).nullish(),

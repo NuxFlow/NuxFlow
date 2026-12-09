@@ -237,6 +237,34 @@ export async function getTermRefsWithAncestors(db: Db, siteId: string, termIds: 
   return [...refs.values()]
 }
 
+/**
+ * The given terms' ids plus every ancestor's, on this site. A class pass for "Yoga" covers a
+ * class tagged "Yoga › Hot yoga", so a class's terms are widened this way before matching.
+ */
+export async function getTermIdsWithAncestors(db: Db, siteId: string, termIds: string[]): Promise<string[]> {
+  if (termIds.length === 0) return []
+  const direct = (await Promise.all(chunk([...new Set(termIds)], IN_LIST_CHUNK).map(ids =>
+    db.select({ taxonomyId: taxonomyTerms.taxonomyId }).from(taxonomyTerms).where(inArray(taxonomyTerms.id, ids)),
+  ))).flat()
+  const taxonomyIds = [...new Set(direct.map(d => d.taxonomyId))]
+  if (taxonomyIds.length === 0) return []
+  const rows = await db.select({ id: taxonomyTerms.id, parentId: taxonomyTerms.parentId })
+    .from(taxonomyTerms)
+    .innerJoin(taxonomies, eq(taxonomies.id, taxonomyTerms.taxonomyId))
+    .where(and(inArray(taxonomyTerms.taxonomyId, taxonomyIds), eq(taxonomies.siteId, siteId)))
+  const parentOf = new Map(rows.map(r => [r.id, r.parentId]))
+  const out = new Set<string>()
+  for (const id of termIds) {
+    // No FK on parent_id, so the walk is cycle-guarded like every other one here.
+    let cursor: string | null | undefined = id
+    while (cursor && parentOf.has(cursor) && !out.has(cursor)) {
+      out.add(cursor)
+      cursor = parentOf.get(cursor)
+    }
+  }
+  return [...out]
+}
+
 // ── Content ↔ term assignments ───────────────────────────────────────────────
 
 /**

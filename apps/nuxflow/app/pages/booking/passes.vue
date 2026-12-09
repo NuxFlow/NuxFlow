@@ -91,6 +91,8 @@ async function buy() {
         <span class="block text-2xl font-extrabold mt-1">{{ formatPrice(pass.price, pass.currency) }}</span>
         <span class="block text-sm text-primary-600 dark:text-primary-400 mt-1">{{ pass.credits === 1 ? '1 session' : `${pass.credits} sessions` }}</span>
         <span v-if="pass.description" class="block text-sm opacity-80 mt-2">{{ pass.description }}</span>
+        <span v-if="pass.onlyFor.length" class="block text-sm opacity-80 mt-2">For: {{ pass.onlyFor.join(', ') }}</span>
+        <span v-if="pass.introOnly" class="block text-xs font-medium text-primary-600 dark:text-primary-400 mt-2">Intro offer, for first-time customers</span>
         <span class="block text-xs opacity-60 mt-2">{{ pass.validDays ? `Valid for ${pass.validDays} days from purchase` : 'Never expires' }}</span>
       </button>
     </div>

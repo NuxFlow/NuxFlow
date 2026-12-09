@@ -76,6 +76,7 @@ function extraItemFields(item: NuxFlowBackup['content'][number]) {
   if (item.eventCurrency !== undefined) out.eventCurrency = item.eventCurrency
   if (item.eventCancelHours !== undefined) out.eventCancelHours = item.eventCancelHours
   if (item.eventPassesAllowed !== undefined) out.eventPassesAllowed = item.eventPassesAllowed
+  if (item.eventPassCredits !== undefined) out.eventPassCredits = item.eventPassCredits
   if (item.fields !== undefined) out.fields = item.fields
   return out
 }

@@ -7,6 +7,7 @@ import { requireRole } from '../../../utils/permissions'
 import { requireSiteId } from '../../../utils/site-context'
 import { writeAuditLog } from '../../../utils/audit'
 import { refundUnusedCredits } from '../../../utils/class-passes'
+import { validateSiteTermIds } from '../../../utils/taxonomy'
 
 const bodySchema = z.discriminatedUnion('action', [
   // Changes to what's on sale. People who already bought keep what they bought.
@@ -19,6 +20,9 @@ const bodySchema = z.discriminatedUnion('action', [
     currency: z.string().regex(/^[a-z]{3}$/i, 'Use a three-letter currency code, such as GBP').transform(c => c.toUpperCase()).optional(),
     validDays: z.number().int().min(1).max(3650).nullish(),
     isActive: z.boolean().optional(),
+    introOnly: z.boolean().optional(),
+    // Changing these doesn't change passes already bought, which keep the terms they came with.
+    allowedTermIds: z.array(z.string().min(1).max(64)).max(50).nullish(),
   }),
   // On someone's pass (`id` is the holding's): money back for the credits they haven't used.
   z.object({ action: z.literal('refund-holding') }),
@@ -71,7 +75,11 @@ export default defineEventHandler(async (event) => {
     return { id, creditsTotal: nextTotal, creditsUsed: nextUsed, expiresAt: nextExpiresAt }
   }
 
-  const { action: _action, ...fields } = body
+  const { action: _action, allowedTermIds: terms, ...rest } = body
+  const fields = {
+    ...rest,
+    ...(terms !== undefined ? { allowedTermIds: terms?.length ? await validateSiteTermIds(db, siteId, terms) : null } : {}),
+  }
   const [row] = await db.update(classPasses)
     .set({ ...fields, updatedAt: new Date().toISOString() })
     .where(and(eq(classPasses.id, id), eq(classPasses.siteId, siteId)))

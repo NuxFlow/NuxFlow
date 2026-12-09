@@ -33,6 +33,8 @@ export interface RsvpPublicState {
   currency: string | null
   canPayByCard: boolean
   canUsePass: boolean
+  /** Sessions a pass pays per place, when a pass can be used. */
+  passCredits: number | null
   cancelHours: number | null
   /** A repeating event's next dates. Null for a one-off. */
   dates: BookableDate[] | null
@@ -165,6 +167,8 @@ export interface MyBookings {
     creditsTotal: number
     expiresAt: string | null
     status: 'active' | 'refunded'
+    /** The kinds of class it can be spent on (term names). Empty: any class. */
+    onlyFor: string[]
   }[]
   /** Paid orders (shop, bookings, passes…), newest first, each with its signed order link. */
   orders: {
@@ -287,6 +291,8 @@ export interface ClassPassHolding {
   amountRefunded: number
   currency: string
   stripePaymentIntentId: string | null
+  /** Term ids it can be spent on, copied from the pass. Null: any class. */
+  allowedTermIds: string[] | null
   createdAt: string
 }
 
