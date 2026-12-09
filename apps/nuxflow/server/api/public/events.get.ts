@@ -11,6 +11,7 @@ import { notFound } from '../../utils/response'
 import { withEdgeCache } from '../../utils/edge-cache'
 import { eventIcsPath, eventTimeframe, expandSeries, lastEventDate } from '../../utils/event-feed'
 import { publicPathForItem } from '../../utils/seo'
+import { eventResourcesById } from '../../utils/event-resources'
 
 // Out-of-range numbers are clamped rather than refused, so a block with an odd setting still renders.
 const querySchema = z.object({
@@ -22,6 +23,9 @@ const querySchema = z.object({
   offset: z.coerce.number().int().catch(0).transform(n => Math.max(0, n)),
   // Adds each event's terms in this taxonomy, for the block's filter (class type, say).
   taxonomy: z.string().max(100).optional(),
+  // Only one teacher's or one room's classes (ids from Admin → Teachers and rooms).
+  teacher: z.string().max(40).optional(),
+  room: z.string().max(40).optional(),
 })
 
 /** Most repeating events read per request. */
@@ -45,12 +49,14 @@ const COLUMNS = {
   eventPrice: true,
   eventCurrency: true,
   eventStatus: true,
+  eventTeacherId: true,
+  eventRoomId: true,
 } as const
 
 async function loadEvents(event: H3Event, siteId: string) {
   // Anonymous, read-only and edge-cached — fine to read from a D1 replica.
   const db = useReplicaDb(event)
-  const { from, to, past, limit, offset, taxonomy } = parseQuery(event, querySchema)
+  const { from, to, past, limit, offset, taxonomy, teacher, room } = parseQuery(event, querySchema)
 
   // Find the event content type ID
   const [type, site] = await Promise.all([
@@ -70,6 +76,8 @@ async function loadEvents(event: H3Event, siteId: string) {
     // A translation is the same event, not another one.
     isNull(contentItems.sourceItemId),
   ]
+  if (teacher) conditions.push(eq(contentItems.eventTeacherId, teacher))
+  if (room) conditions.push(eq(contentItems.eventRoomId, room))
 
   const now = new Date()
   const hasWindow = Boolean(from || to)
@@ -119,7 +127,12 @@ async function loadEvents(event: H3Event, siteId: string) {
 
   const termsById = taxonomy ? await loadTerms(db, siteId, taxonomy, [...new Set(merged.map(row => row.id))]) : null
   const locale = site?.locale || 'en'
-  const events = merged.map(({ eventRsvpEnabled, eventRecurrence: _rule, eventPrice, eventCurrency, eventStatus, ...row }) => {
+  const resources = await eventResourcesById(db, siteId, merged.flatMap(row => [row.eventTeacherId, row.eventRoomId]))
+  const resource = (id: string | null) => {
+    const r = id ? resources.get(id) : undefined
+    return r ? { id: r.id, name: r.name } : null
+  }
+  const events = merged.map(({ eventRsvpEnabled, eventRecurrence: _rule, eventPrice, eventCurrency, eventStatus, eventTeacherId, eventRoomId, ...row }) => {
     const paid = (eventPrice ?? 0) > 0
     const status = eventStatus === 'postponed' || eventStatus === 'cancelled' ? eventStatus : 'scheduled'
     const query = row.date ? `?date=${row.date}` : ''
@@ -131,6 +144,8 @@ async function loadEvents(event: H3Event, siteId: string) {
       status,
       price: paid ? eventPrice : null,
       currency: paid ? eventCurrency || 'USD' : null,
+      teacher: resource(eventTeacherId),
+      room: resource(eventRoomId),
       ...(termsById ? { terms: termsById.get(row.id) ?? [] } : {}),
     }
   })

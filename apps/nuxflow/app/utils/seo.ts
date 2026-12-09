@@ -117,6 +117,7 @@ export interface JsonLdPage {
     rsvp?: boolean
     /** A repeating event's next dates — one Event each. */
     upcoming?: { startAt: string; endAt?: string | null }[]
+    teacher?: { name: string } | null
   } | null
   /** A product's variants (the page API's `product`). */
   product?: {
@@ -268,6 +269,7 @@ export function buildPageJsonLd(page: JsonLdPage, site: JsonLdSite): Json[] {
         ? { '@type': 'VirtualLocation', url: e.url }
         : e.location ? { '@type': 'Place', name: e.location, address: e.location } : undefined,
       organizer: publisher,
+      performer: e.teacher ? { '@type': 'Person', name: e.teacher.name } : undefined,
       isAccessibleForFree: free || undefined,
       offers,
     })

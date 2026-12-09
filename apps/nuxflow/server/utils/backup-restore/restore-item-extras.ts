@@ -19,6 +19,7 @@ import { chunk } from '../../../shared/lib/array'
 import { noteLimit } from './plan-limits'
 import { addRestoreWarning } from './types'
 import type { WrittenItem } from './restore-content'
+import { relinkEventResources } from './restore-event-resources'
 import type { BackupContentItem, BackupProduct, BackupProductVariant, NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
 
 export async function restoreItemExtras(
@@ -35,6 +36,7 @@ export async function restoreItemExtras(
     const target = written.get(item.slug)
     if (!target) continue
     await relinkItem(db, siteId, item, target.id, result)
+    await relinkEventResources(db, siteId, item, target.id, result)
     if (item.product) await restoreProduct(event, db, siteId, item, item.product, target.id, opts, result)
     // A new item has no calendar to clear; an overwritten one follows the backup, even to none.
     if (item.availability !== undefined && (item.availability || !target.created)) {

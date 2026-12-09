@@ -6,6 +6,7 @@ import { contentItems, sites } from '@nuxflow/db/schema'
 import { useReplicaDb } from '../../../utils/db'
 import { withEdgeCache } from '../../../utils/edge-cache'
 import { expandSeries, toIcsEvent } from '../../../utils/event-feed'
+import { resourceNamesFor } from '../../../utils/event-resources'
 import { publicPathForItem } from '../../../utils/seo'
 import { requireSiteId } from '../../../utils/site-context'
 import { parseQuery } from '../../../utils/validate'
@@ -40,16 +41,17 @@ export default defineEventHandler(async (event) => {
           eq(contentItems.status, 'published'),
           eq(contentItems.visibility, 'public'),
         ),
-        columns: { id: true, slug: true, title: true, excerpt: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRecurrence: true, eventStatus: true, updatedAt: true },
+        columns: { id: true, slug: true, title: true, excerpt: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRecurrence: true, eventStatus: true, eventTeacherId: true, eventRoomId: true, updatedAt: true },
       }),
       db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { domain: true, timezone: true, locale: true } }),
     ])
     if (!row?.eventStartAt || !site) notFound('This event was not found.')
     const timeZone = site.timezone || 'UTC'
     const pageUrl = `${getRequestURL(event).origin}${publicPathForItem({ slug: row.slug }, site.locale || 'en')}`
+    const resources = (await resourceNamesFor(db, siteId, [row]))(row)
 
     if (!row.eventRecurrence) {
-      return buildIcsCalendar({ domain: site.domain, timeZone, events: [toIcsEvent(row, pageUrl)] })
+      return buildIcsCalendar({ domain: site.domain, timeZone, events: [toIcsEvent(row, pageUrl, resources)] })
     }
     const today = todayIn(timeZone)
     const dates = date
@@ -59,7 +61,7 @@ export default defineEventHandler(async (event) => {
     return buildIcsCalendar({
       domain: site.domain,
       timeZone,
-      events: dates.map(d => toIcsEvent({ ...d, id: `${row.id}-${d.date}` }, `${pageUrl}?date=${d.date}`)),
+      events: dates.map(d => toIcsEvent({ ...d, id: `${row.id}-${d.date}` }, `${pageUrl}?date=${d.date}`, resources)),
     })
   })
 })

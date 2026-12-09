@@ -30,6 +30,7 @@ import { restoreMembershipTiers } from './backup-restore/restore-tiers'
 import { restoreRedirects } from './backup-restore/restore-redirects'
 import { restoreItemExtras } from './backup-restore/restore-item-extras'
 import { restoreClassPasses, restoreShopSwitch } from './backup-restore/restore-shop'
+import { restoreEventResources } from './backup-restore/restore-event-resources'
 import { restoreChatKnowledge } from './backup-restore/restore-chatbot'
 import { restoreAuthors, restoreComments, restoreMailboxes } from './backup-restore/restore-people'
 
@@ -91,6 +92,7 @@ export async function applyBackup(
   await restoreChatKnowledge(db, siteId, backup, opts, result)
   // Last: products, calendars and the links to forms and tiers need those restored first.
   await restoreShopSwitch(event, db, siteId, backup, opts, result)
+  await restoreEventResources(db, siteId, backup, opts, result)
   await restoreItemExtras(event, db, siteId, backup, opts, result, written)
 
   return result

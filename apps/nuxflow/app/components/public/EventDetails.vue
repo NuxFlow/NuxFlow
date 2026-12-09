@@ -49,9 +49,16 @@ const link = computed(() => (props.event.url && /^https?:\/\//i.test(props.event
         <dt><UIcon name="i-lucide-tag" class="w-4 h-4 mt-0.5 text-primary-500" /><span class="sr-only">Price</span></dt>
         <dd class="text-gray-700 dark:text-gray-300" data-allow-mismatch="text">{{ formatPrice(event.price, event.currency ?? 'USD') }} per place</dd>
       </div>
-      <div v-if="event.location" class="flex items-start gap-2.5">
+      <div v-if="event.location || event.room" class="flex items-start gap-2.5">
         <dt><UIcon name="i-lucide-map-pin" class="w-4 h-4 mt-0.5 text-primary-500" /><span class="sr-only">Where</span></dt>
-        <dd class="text-gray-700 dark:text-gray-300">{{ event.location }}</dd>
+        <dd class="text-gray-700 dark:text-gray-300" data-testid="event-room">{{ [event.room?.name, event.location].filter(Boolean).join(', ') }}</dd>
+      </div>
+      <div v-if="event.teacher" class="flex items-start gap-2.5">
+        <dt><UIcon name="i-lucide-user-round" class="w-4 h-4 mt-0.5 text-primary-500" /><span class="sr-only">Teacher</span></dt>
+        <dd class="text-gray-700 dark:text-gray-300" data-testid="event-teacher">
+          With {{ event.teacher.name }}
+          <span v-if="event.teacher.description" class="block text-xs text-gray-500 dark:text-gray-400 whitespace-pre-line">{{ event.teacher.description }}</span>
+        </dd>
       </div>
     </dl>
     <div v-if="event.icsUrl || link" class="flex flex-wrap gap-2">

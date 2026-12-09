@@ -9,7 +9,8 @@ import { ASSISTANT_SETTINGS, type AssistantSettingDef } from '../../shared/lib/a
 import { checkAssistantSettings, readAssistantSettings, saveAssistantSettings } from './assistant-settings'
 import { hasApiKeyScope, canEditContentItem, AUTHOR_SETTABLE_STATUSES, type Role } from './permissions'
 import { deriveVisibilityFromSettings, getContentItem, getContentTypeBySlug } from './content-queries'
-import { reconcileBookings } from './event-rsvp'
+import { promoteAllWaitlists, reconcileBookings } from './event-rsvp'
+import { listEventResources } from './event-resources'
 import { scopedById } from './db-helpers'
 import { writeAuditLog } from './audit'
 import { semanticSearch } from './embeddings'
@@ -27,7 +28,7 @@ import { PAGE_PASSWORD_MAX_LENGTH, resolvePageSettings, settingsForEditor } from
 import { errorMessage, httpErrorStatus } from './errors'
 import { MCP_SITE_TOOLS, callSiteTool } from './mcp-site-tools'
 import { MCP_BUSINESS_TOOLS, callBusinessTool } from './mcp-business-tools'
-import { apiKeyRoleAtLeast, textResult, type McpToolContext, type McpToolDefinition, type McpToolResult } from './mcp-common'
+import { apiKeyRoleAtLeast, textResult, toolJsonResult, type McpToolContext, type McpToolDefinition, type McpToolResult } from './mcp-common'
 import { contentSlugProblem, getContentTermIds, getPublicItemTerms, getTaxonomyContentTypeSlugs, getTermRefsWithAncestors, replaceContentTermsStatements } from './taxonomy'
 import { slugify } from '../../shared/lib/slug'
 
@@ -226,6 +227,8 @@ const DATE_INPUT_PROPERTIES = {
   eventCancelHours: { type: 'number', description: 'Events: paid bookings cancelled at least this many hours before the start get their money or credits back. Leave out for any time before it starts.' },
   eventPassesAllowed: { type: 'boolean', description: 'Events: whether a paid event can be booked with a class pass. Defaults to yes.' },
   eventPassCredits: { type: 'number', description: 'Events: how many sessions a class pass pays per place (for a longer class or workshop). Leave out for 1.' },
+  eventTeacherId: { type: 'string', description: 'Events: the teacher\'s id, from list_teachers_and_rooms. Null to clear.' },
+  eventRoomId: { type: 'string', description: 'Events: the room\'s id, from list_teachers_and_rooms. Null to clear. Its places cap the event\'s, and two live events can\'t use a room at the same time (refused with the clashing event named).' },
   eventReminderHours: { type: 'number', description: 'Events: the reminder email goes out this many hours before each date. Leave out for 24; 0 for no reminder.' },
   eventSecondReminderHours: { type: 'number', description: 'Events: an optional second, closer reminder this many hours before each date (less than eventReminderHours). Leave out or 0 for none.' },
 }
@@ -343,6 +346,11 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
       },
       required: ['id'],
     },
+  },
+  list_teachers_and_rooms: {
+    description: 'List this site\'s teachers and rooms (Admin → Teachers and rooms) with their ids, for eventTeacherId / eventRoomId on create_content and update_content. A room\'s capacity caps the places of an event held there; hidden ones can\'t be picked for another event.',
+    scope: 'read:content',
+    inputSchema: { type: 'object', properties: {} },
   },
   list_taxonomies: {
     description: 'List this site\'s taxonomies (e.g. categories, tags) with their terms, as "taxonomySlug/termSlug" paths usable with set_content_terms. `contentTypes` lists the content types a taxonomy applies to (empty = all).',
@@ -669,6 +677,8 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     eventCancelHours: parsed.data.eventCancelHours ?? null,
     eventPassesAllowed: parsed.data.eventPassesAllowed ?? null,
     eventPassCredits: parsed.data.eventPassCredits ?? null,
+    eventTeacherId: parsed.data.eventTeacherId ?? null,
+    eventRoomId: parsed.data.eventRoomId ?? null,
     eventReminderHours: parsed.data.eventReminderHours ?? null,
     eventSecondReminderHours: parsed.data.eventSecondReminderHours ?? null,
   })
@@ -779,12 +789,12 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (dateCheck.problem !== undefined) return textResult(`Error: ${dateCheck.problem}`)
   const updateImageProblem = inlineImageProblem(parsedUpdate.data)
   if (updateImageProblem) return textResult(`Error: ${updateImageProblem}`)
-  const { scheduledAt, unpublishAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed, eventPassCredits, eventReminderHours, eventSecondReminderHours } = parsedUpdate.data
+  const { scheduledAt, unpublishAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed, eventPassCredits, eventReminderHours, eventSecondReminderHours, eventTeacherId, eventRoomId } = parsedUpdate.data
   if (unpublishAt !== undefined && !sameInstant(unpublishAt, existing.unpublishAt) && !apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
     return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to set a take-down date.`)
   }
   Object.assign(updates, dateCheck.dates)
-  for (const [key, value] of Object.entries({ scheduledAt, unpublishAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed, eventPassCredits, eventReminderHours, eventSecondReminderHours })) {
+  for (const [key, value] of Object.entries({ scheduledAt, unpublishAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed, eventPassCredits, eventReminderHours, eventSecondReminderHours, eventTeacherId, eventRoomId })) {
     if (value !== undefined) Object.assign(updates, { [key]: value })
   }
 
@@ -813,8 +823,12 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
 
   // Same as PATCH /api/v1/content/:id: bookings follow new dates or a new place.
   const timesChanged = dateCheck.dates.eventStartAt !== undefined || dateCheck.dates.eventEndAt !== undefined || eventAllDay !== undefined || eventRecurrence !== undefined
-  if (timesChanged || eventLocation !== undefined) {
-    waitUntil(ctx.event, reconcileBookings(ctx.event, id, { timesChanged, placeChanged: eventLocation !== undefined && eventLocation !== existing.eventLocation })
+  const placeChanged = (eventLocation !== undefined && eventLocation !== existing.eventLocation) || (eventRoomId !== undefined && eventRoomId !== existing.eventRoomId)
+  if (eventRoomId !== undefined && eventRoomId !== existing.eventRoomId) {
+    waitUntil(ctx.event, promoteAllWaitlists(ctx.event, id).catch(err => console.error('[event-rsvp] Waitlist update failed:', err)))
+  }
+  if (timesChanged || placeChanged) {
+    waitUntil(ctx.event, reconcileBookings(ctx.event, id, { timesChanged, placeChanged })
       .catch(err => console.error('[event-rsvp] Updating bookings failed:', err)))
   }
 
@@ -1243,6 +1257,7 @@ async function runTool(name: string, args: unknown, ctx: McpToolContext): Promis
     case 'create_translation': return createTranslation(args, ctx)
     case 'search_content': return searchContent(args, ctx)
     case 'list_taxonomies': return listTaxonomies(args, ctx)
+    case 'list_teachers_and_rooms': return toolJsonResult({ teachersAndRooms: (await listEventResources(ctx.db, ctx.siteId)).map(({ id, kind, name, capacity, isActive }) => ({ id, kind, name, capacity, hidden: !isActive })) })
     case 'create_term': return createTerm(args, ctx)
     case 'update_term': return updateTerm(args, ctx)
     case 'delete_term': return deleteTerm(args, ctx)

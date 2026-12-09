@@ -23,6 +23,7 @@ import { refundPayment, withPendingOrder } from './orders'
 import { listAppointmentsFor } from './appointments'
 import { customerOrderList } from './shop-checkout'
 import { bookingCheckoutOptions } from './booking-checkout'
+import { eventPlace, eventResourcesById, eventTeacherLine } from './event-resources'
 import { toMinorUnits } from '../../shared/lib/money'
 import type { BookingMethod, CancelTerms, PaymentExtras, MyBookings, RsvpAnswer, RsvpLinkDetails, RsvpLinkResult, RsvpPublicState, RsvpState } from '../../shared/lib/booking-types'
 
@@ -108,6 +109,8 @@ const EVENT_COLUMNS = {
   eventLocation: true,
   eventRsvpEnabled: true,
   eventRsvpCapacity: true,
+  eventTeacherId: true,
+  eventRoomId: true,
   eventRsvpClosesAt: true,
   eventRsvpCloseHours: true,
   eventStatus: true,
@@ -139,6 +142,11 @@ export interface RsvpEvent {
   eventPassCredits: number | null
   eventRsvpCloseHours: number | null
   eventStatus: 'scheduled' | 'postponed' | 'cancelled' | null
+  eventTeacherId: string | null
+  eventRoomId: string | null
+  /** Names from Admin → Teachers and rooms, for emails and calendar files. */
+  teacherName: string | null
+  roomName: string | null
   timeZone: string
   locale: string
 }
@@ -167,7 +175,19 @@ export async function getRsvpEvent(db: Db, siteId: string, id: string): Promise<
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { timezone: true, locale: true } }),
   ])
   if (!item) return null
-  return { ...item, timeZone: site?.timezone || 'UTC', locale: site?.locale || 'en' }
+  const resources = await eventResourcesById(db, siteId, [item.eventTeacherId, item.eventRoomId])
+  const room = item.eventRoomId ? resources.get(item.eventRoomId) : undefined
+  // A room's places cap the event's, so every seat count below follows the smaller.
+  const roomCap = room?.capacity ?? null
+  const capacity = roomCap != null && (item.eventRsvpCapacity == null || roomCap < item.eventRsvpCapacity) ? roomCap : item.eventRsvpCapacity
+  return {
+    ...item,
+    eventRsvpCapacity: capacity,
+    teacherName: item.eventTeacherId ? resources.get(item.eventTeacherId)?.name ?? null : null,
+    roomName: room?.name ?? null,
+    timeZone: site?.timezone || 'UTC',
+    locale: site?.locale || 'en',
+  }
 }
 
 /**
@@ -483,7 +503,8 @@ export async function rsvpCalendarFile(event: H3Event, id: string, token: string
           eventStartAt: item.eventStartAt!,
           eventEndAt: item.eventEndAt,
           eventAllDay: item.eventAllDay,
-          eventLocation: item.eventLocation,
+          eventLocation: eventPlace(item.eventLocation, item.roomName),
+          excerpt: eventTeacherLine(item.teacherName),
           url: pageUrl,
           updatedAt: row.updatedAt,
         }]
@@ -497,7 +518,7 @@ async function sendRsvpEmail(event: H3Event, item: RsvpSlot, row: Pick<RsvpRow, 
   const origin = bookingOrigin(event)
   const dateQuery = item.occurrenceDate ? `?date=${item.occurrenceDate}` : ''
   const eventUrl = `${origin}${publicPathForItem({ slug: item.slug }, item.locale)}${dateQuery}`
-  const details = [when, item.eventLocation].filter((d): d is string => Boolean(d)).join(' · ')
+  const details = [when, eventPlace(item.eventLocation, item.roomName), eventTeacherLine(item.teacherName)].filter((d): d is string => Boolean(d)).join(' · ')
   const places = row.seats === 1 ? '1 place' : `${row.seats} places`
   const cancelNote = `Can't make it after all? Use this link to give up your place:${cancelPolicy(item)} `
   const hasPlace = kind === 'confirmed' || kind === 'paid' || kind === 'promoted' || kind === 'waitlist' || kind === 'changed' || kind === 'reminder'
@@ -1440,7 +1461,7 @@ export async function listBookingsFor(event: H3Event, email: string): Promise<My
       status: row.status,
       title: slot.title,
       when: formatEventWhen(eventTimes(slot), slot.timeZone, slot.locale),
-      location: slot.eventLocation,
+      location: eventPlace(slot.eventLocation, slot.roomName),
       cancelUrl: await rsvpLink(event, 'cancel', siteId, row.id),
       payUrl: row.status === 'offered' ? await rsvpLink(event, 'pay', siteId, row.id) : null,
     })

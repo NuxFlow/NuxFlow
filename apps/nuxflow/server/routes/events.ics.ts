@@ -7,6 +7,7 @@ import { contentItems, sites } from '@nuxflow/db/schema'
 import { eq, and, gte, asc, isNotNull, isNull, or } from 'drizzle-orm'
 import { withEdgeCache } from '../utils/edge-cache'
 import { expandSeries, lastEventDate, toIcsEvent } from '../utils/event-feed'
+import { resourceNamesFor } from '../utils/event-resources'
 import { publicPathForItem } from '../utils/seo'
 
 /** Most events in the subscription feed — plenty for a calendar app. */
@@ -62,16 +63,17 @@ async function buildEventsIcs(event: H3Event, siteId: string) {
     // rather than the events coming up next.
     orderBy: [asc(contentItems.eventStartAt)],
     limit: FEED_LIMIT,
-    columns: { id: true, slug: true, title: true, excerpt: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRecurrence: true, eventStatus: true, updatedAt: true },
+    columns: { id: true, slug: true, title: true, excerpt: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRecurrence: true, eventStatus: true, eventTeacherId: true, eventRoomId: true, updatedAt: true },
   })
 
   const origin = getRequestURL(event).origin
   const today = todayIn(timeZone)
   const pageUrl = (slug: string) => `${origin}${publicPathForItem({ slug }, site.locale || 'en')}`
+  const names = await resourceNamesFor(db, siteId, rows)
   const entries = rows.flatMap((row) => {
-    if (!row.eventRecurrence) return [toIcsEvent(row, pageUrl(row.slug))]
+    if (!row.eventRecurrence) return [toIcsEvent(row, pageUrl(row.slug), names(row))]
     return expandSeries(row, timeZone, addDays(today, -30), addDays(today, SERIES_DAYS_AHEAD))
-      .map(date => toIcsEvent({ ...date, id: `${row.id}-${date.date}` }, `${pageUrl(row.slug)}?date=${date.date}`))
+      .map(date => toIcsEvent({ ...date, id: `${row.id}-${date.date}` }, `${pageUrl(row.slug)}?date=${date.date}`, names(row)))
   })
   return buildIcsCalendar({ ...calendar, events: entries.slice(0, FEED_LIMIT * 4) })
 }

@@ -4,6 +4,7 @@
 import type { FieldDetail } from './custom-fields'
 import type { EpisodeInfo } from './podcast'
 import type { PublicProduct } from './product-types'
+import type { PublicEventResource } from './event-resources'
 
 /** A video on the page, for VideoObject structured data (server/utils/video-seo.ts). */
 export interface PageVideo {
@@ -38,6 +39,9 @@ export interface PublicEventInfo {
   currency?: string | null
   /** Postponed or cancelled are shown on the page and in Event JSON-LD. */
   status?: EventStatus
+  /** From Admin → Teachers and rooms. */
+  teacher?: PublicEventResource | null
+  room?: PublicEventResource | null
 }
 
 export type EventStatus = 'scheduled' | 'postponed' | 'cancelled'

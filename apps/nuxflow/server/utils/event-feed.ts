@@ -1,6 +1,7 @@
 import { eventDay, floatingDate, occurrencesBetween, type EventRecurrence, type IcsEvent } from '@nuxflow/canvas/events'
 import { and, eq, gte, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
 import { contentItems } from '@nuxflow/db/schema'
+import { eventPlace, eventTeacherLine } from './event-resources'
 
 /** Where a single event's calendar file is served (routes/_nuxflow/event-ics/[id].ts). */
 export function eventIcsPath(id: string): string {
@@ -30,15 +31,18 @@ export function eventTimeframe(which: 'upcoming' | 'past', now: Date, timeZone: 
 export function toIcsEvent(
   row: { id: string; title: string; excerpt: string | null; eventStartAt: string | null; eventEndAt: string | null; eventAllDay: boolean | null; eventLocation: string | null; eventUrl: string | null; updatedAt: string | null; eventStatus?: string | null },
   pageUrl: string,
+  /** Names from Admin → Teachers and rooms. */
+  resources: { teacherName?: string | null; roomName?: string | null } = {},
 ): IcsEvent {
+  const teacher = eventTeacherLine(resources.teacherName)
   return {
     id: row.id,
     title: row.title,
-    excerpt: row.excerpt,
+    excerpt: teacher ? [teacher, row.excerpt].filter(Boolean).join('. ') : row.excerpt,
     eventStartAt: row.eventStartAt ?? '',
     eventEndAt: row.eventEndAt,
     eventAllDay: row.eventAllDay,
-    eventLocation: row.eventLocation,
+    eventLocation: eventPlace(row.eventLocation, resources.roomName),
     url: pageUrl || row.eventUrl,
     updatedAt: row.updatedAt,
     // Postponed: the date is no longer firm. Calendar apps show a cancelled one struck through.

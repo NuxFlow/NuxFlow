@@ -13,7 +13,7 @@ import {
   menus, forms, media,
   themes, dynamicPlugins, pluginStorage,
   userSiteRoles, membershipTiers, redirects,
-  products, productVariants, availabilityFeeds, availabilityBlocks, classPasses, chatKnowledge,
+  products, productVariants, availabilityFeeds, availabilityBlocks, classPasses, chatKnowledge, eventResources,
   comments, mailboxes, mediaFolders, users,
 } from '@nuxflow/db/schema'
 import { IN_LIST_CHUNK } from './db-helpers'
@@ -81,7 +81,7 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
         publishedAt: true, settings: true, locale: true, sourceItemId: true,
         authorId: true, scheduledAt: true, unpublishAt: true, createdAt: true,
         canonicalUrl: true, metaRobots: true, focusKeyword: true, allowComments: true,
-        eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRsvpEnabled: true, eventRsvpCapacity: true, eventRsvpClosesAt: true, eventRsvpCloseHours: true, eventStatus: true, eventRecurrence: true, eventPrice: true, eventCurrency: true, eventCancelHours: true, eventPassesAllowed: true, eventPassCredits: true, eventReminderHours: true, eventSecondReminderHours: true, fields: true,
+        eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRsvpEnabled: true, eventRsvpCapacity: true, eventRsvpClosesAt: true, eventRsvpCloseHours: true, eventStatus: true, eventRecurrence: true, eventPrice: true, eventCurrency: true, eventCancelHours: true, eventPassesAllowed: true, eventPassCredits: true, eventTeacherId: true, eventRoomId: true, eventReminderHours: true, eventSecondReminderHours: true, fields: true,
       },
     }),
     db.query.taxonomies.findMany({ where: eq(taxonomies.siteId, siteId) }),
@@ -300,6 +300,9 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
   // Products, availability and links to forms/tiers, keyed by content item.
   const formSlugById = new Map(formRows.map(f => [f.id, f.slug]))
   const tierNameById = new Map(tierRows.map(t => [t.id, t.name]))
+  // Teachers and rooms; events name theirs (ids are new on the site it's restored to).
+  const resourceRows = await db.query.eventResources.findMany({ where: eq(eventResources.siteId, siteId), orderBy: [asc(eventResources.kind), asc(eventResources.sortOrder), asc(eventResources.name)] })
+  const resourceNameById = new Map(resourceRows.map(r => [r.id, r.name]))
   const productByItem = new Map<string, BackupProduct>()
   for (const p of productRows) {
     productByItem.set(p.contentItemId, { optionNames: p.optionNames, images: p.images, variants: [] })
@@ -375,6 +378,8 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
       eventCancelHours: item.eventCancelHours,
       eventPassesAllowed: item.eventPassesAllowed,
       eventPassCredits: item.eventPassCredits,
+      eventTeacherName: item.eventTeacherId ? resourceNameById.get(item.eventTeacherId) ?? null : null,
+      eventRoomName: item.eventRoomId ? resourceNameById.get(item.eventRoomId) ?? null : null,
       fields: item.fields,
       ...itemLinks(item.settings, formSlugById, tierNameById),
       product: productByItem.get(item.id)?.variants.length ? productByItem.get(item.id)! : null,
@@ -467,6 +472,15 @@ export async function buildBackup(event: H3Event, siteId: string, options: Build
       introOnly: p.introOnly,
       // As taxonomy/term paths: term ids are new on the site it's restored to.
       allowedTerms: (p.allowedTermIds ?? []).map(id => termSlugById.get(id)).filter((s): s is string => s !== undefined),
+    })),
+    eventResources: resourceRows.map(r => ({
+      kind: r.kind,
+      name: r.name,
+      description: r.description,
+      imageUrl: r.imageUrl,
+      capacity: r.capacity,
+      sortOrder: r.sortOrder,
+      isActive: r.isActive,
     })),
     shop: { enabled: shopEnabled },
     chatKnowledge: chatKnowledgeRows,

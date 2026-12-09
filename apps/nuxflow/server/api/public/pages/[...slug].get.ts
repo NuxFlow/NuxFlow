@@ -1,5 +1,6 @@
 import { defineEventHandler, getHeader, getRouterParam, sendRedirect, setHeader } from 'h3'
 import { useDb, useReplicaDb, type Db } from '../../../utils/db'
+import { eventResourcesById, toPublicEventResource } from '../../../utils/event-resources'
 import { contentItems, contentTaxonomyTerms, contentTypes, media, sites, users } from '@nuxflow/db/schema'
 import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, sql } from 'drizzle-orm'
 import { describeRecurrence, upcomingOccurrences } from '@nuxflow/canvas/events'
@@ -180,7 +181,7 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
             eq(contentItems.status, 'published'),
             ...(page.visibility === 'public' ? [eq(contentItems.visibility, 'public')] : []),
           ),
-          columns: { locale: true, slug: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRsvpEnabled: true, eventRecurrence: true, eventPrice: true, eventCurrency: true, eventStatus: true, fields: true, settings: true, ogImage: true, metaRobots: true, visibility: true },
+          columns: { locale: true, slug: true, eventStartAt: true, eventEndAt: true, eventAllDay: true, eventLocation: true, eventUrl: true, eventRsvpEnabled: true, eventRecurrence: true, eventPrice: true, eventCurrency: true, eventStatus: true, eventTeacherId: true, eventRoomId: true, fields: true, settings: true, ogImage: true, metaRobots: true, visibility: true },
         })
       : Promise.resolve(null),
     db.query.contentItems.findMany({
@@ -355,6 +356,8 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     ? upcomingOccurrences({ eventStartAt: eventSource.eventStartAt, eventEndAt: eventSource.eventEndAt, eventAllDay: eventSource.eventAllDay }, recurrence, site?.timezone || 'UTC', 6)
     : []
   const nextDate = nextDates[0] ?? null
+  // Teachers and rooms are the original's, like its bookings.
+  const eventResources = eventSource?.eventStartAt ? await eventResourcesById(db, siteId, [rsvpSource.eventTeacherId, rsvpSource.eventRoomId]) : new Map()
 
   // The featured image's alt text comes from the media library, read live, so describing
   // a picture in Media updates every page that uses it.
@@ -436,6 +439,8 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
           allDay: eventSource.eventAllDay,
           location: eventSource.eventLocation,
           url: eventSource.eventUrl,
+          teacher: rsvpSource.eventTeacherId ? toPublicEventResource(eventResources.get(rsvpSource.eventTeacherId)) : null,
+          room: rsvpSource.eventRoomId ? toPublicEventResource(eventResources.get(rsvpSource.eventRoomId)) : null,
           timeZone: site?.timezone || 'UTC',
           // Kept on the original, like its bookings: a translation says what the original says.
           status: rsvpSource.eventStatus === 'postponed' || rsvpSource.eventStatus === 'cancelled' ? rsvpSource.eventStatus : 'scheduled',

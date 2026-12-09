@@ -1,9 +1,10 @@
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { contentTypes } from '@nuxflow/db/schema'
-import { eventDay, floatingDate, parseStoredDate } from '@nuxflow/canvas/events'
+import { eventDay, floatingDate, parseStoredDate, type EventRecurrence } from '@nuxflow/canvas/events'
 import type { Db } from './db'
 import { MAX_REMINDER_HOURS, reminderTiming } from '../../shared/lib/booking-reminders'
+import { eventResourceProblem, findRoomClash } from './event-resources'
 
 // The date rules every path that writes content goes through (REST create/update, MCP),
 // so an event can't go live with no date or end before it starts, and "scheduled" always
@@ -50,6 +51,10 @@ export const contentDateFields = {
   // Reminder emails: hours before each date (null first = 24, 0 = none; null second = none).
   eventReminderHours: z.number().int().min(0).max(MAX_REMINDER_HOURS).nullish(),
   eventSecondReminderHours: z.number().int().min(0).max(MAX_REMINDER_HOURS).nullish(),
+  // Admin → Teachers and rooms. A room's places cap the event's; two live classes can't
+  // share a room at the same time.
+  eventTeacherId: z.string().min(1).max(40).nullish(),
+  eventRoomId: z.string().min(1).max(40).nullish(),
 }
 
 export interface ContentDateValues {
@@ -61,14 +66,17 @@ export interface ContentDateValues {
   eventStartAt?: string | null
   eventEndAt?: string | null
   eventAllDay?: boolean | null
-  eventRecurrence?: { until?: string | null } | null
+  eventRecurrence?: EventRecurrence | null
   eventReminderHours?: number | null
   eventSecondReminderHours?: number | null
+  eventStatus?: string | null
+  eventTeacherId?: string | null
+  eventRoomId?: string | null
 }
 
 export interface ContentDateContext {
   /** The stored item on an update, null on a create. */
-  existing: (ContentDateValues & { typeId: string; sourceItemId?: string | null }) | null
+  existing: (ContentDateValues & { id?: string; typeId: string; sourceItemId?: string | null }) | null
   /** The item's content type, when the caller already has it. */
   typeSlug?: string
   /** A translation takes its dates from its original, so it may have none of its own. */
@@ -146,6 +154,32 @@ export async function checkContentDates(db: Db, siteId: string, input: ContentDa
     if (when && when.getTime() <= Date.now()) return { problem: 'Pick a take-down time in the future.' }
     const publishOn = status === 'scheduled' ? parseStoredDate(scheduledAt) : null
     if (when && publishOn && when <= publishOn) return { problem: 'The take-down time must be after the publish time.' }
+  }
+
+  // A teacher or room newly picked must exist here and not be hidden; one already on the
+  // event stays even once hidden.
+  for (const kind of ['teacher', 'room'] as const) {
+    const key = kind === 'teacher' ? 'eventTeacherId' : 'eventRoomId'
+    const picked = input[key]
+    if (picked && picked !== existing?.[key]) {
+      const problem = await eventResourceProblem(db, siteId, kind, picked)
+      if (problem) return { problem }
+    }
+  }
+
+  const roomId = merged('eventRoomId')
+  const isTranslation = Boolean(context.sourceItemId ?? existing?.sourceItemId)
+  const roomTouched = statusChanged || (['eventRoomId', 'eventStartAt', 'eventEndAt', 'eventAllDay', 'eventRecurrence', 'eventStatus'] as const).some(k => input[k] !== undefined)
+  if (roomId && start && roomTouched && !isTranslation && status != null && LIVE_STATUSES.has(status) && merged('eventStatus') !== 'cancelled') {
+    const clash = await findRoomClash(db, siteId, {
+      id: existing?.id,
+      eventRoomId: roomId,
+      eventStartAt: start,
+      eventEndAt: end,
+      eventAllDay: allDay,
+      eventRecurrence: merged('eventRecurrence') ?? null,
+    }, timeZone)
+    if (clash) return { problem: clash }
   }
 
   const goingLive = status != null && LIVE_STATUSES.has(status)
