@@ -10,7 +10,8 @@ import { isSiteTeamMember } from '../../../utils/permissions'
 
 // The signed-in person's own profile: name, photo, a short bio and a website — shown with the
 // posts they write. Accounts are global, so this is the same on every site. The email
-// address is not changed here (it's the sign-in identity; see roadmap).
+// address is not changed here: it's the sign-in identity, changed through Better Auth's
+// changeEmail (a link to the new address).
 
 const httpsUrl = z.string().trim().max(500).refine((v) => {
   try {

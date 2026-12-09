@@ -387,6 +387,12 @@ Each date has its own places and its own attendee list, with a date picker at th
 
 Changing the rule so a date no longer exists cancels that date's bookings and refunds them, the same as calling it off.
 
+#### Changing one date
+
+When one date is different, such as a later start, another venue or a cover teacher, choose it under **Change one date…** below the rule. Set a new start and end time (not for all-day events), a location, a teacher or a room for that date only. Anything you leave as it is stays as the series has it, and a new start on its own keeps the class the same length. The changed date shows everywhere the series does: its page, the calendar block, calendar files and feeds.
+
+When you save, everyone booked on that date is emailed the new details. The pencil next to a changed date edits it, and the undo arrow puts it back as the rest of the series.
+
 ### Paid bookings
 Give an event a **Price per place** to charge for it. Visitors book with no account: they enter their name and email, pay on Stripe's page, and get a confirmation email. It needs Stripe set up, with its webhook, in **Settings → Payments** (see the [Payments Setup Guide](./payments-setup.md)). Until then a paid event's page says booking isn't open.
 
@@ -403,26 +409,45 @@ A class pass is a block of sessions bought in one go. Set them up in **Sales →
 
 No account is needed. A pass belongs to the email address it was bought with. To use it, a visitor chooses **Use my class pass** on a class and enters that address, and we email a link to confirm. That link is what stops someone else spending their sessions by typing their address.
 
-- One session is used per place. Cancelling in time puts it back. If the pass has run out or been refunded by then, the booking says the session can't be used again.
+- One session is used per place. For a longer class that should cost more, set **Sessions per place** in the event's details, such as 2. Cancelling in time puts them back. If the pass has run out or been refunded by then, the booking says the session can't be used again.
 - A pass has to be valid on the date of the class, not just on the day they book.
 - Where someone has several passes, the one that runs out first is used first.
 - Turn off **Can be booked with a class pass** on any event that shouldn't take them.
+- **Only for classes tagged** limits a pass to classes with those terms, such as a "Beginners" pass. A pass keeps the terms it was bought with.
+- **Intro offer** sells the pass only to an email address that has never bought anything from your site before.
 - **Add for someone** records a pass sold in person. No money is taken, and they're emailed how to use it.
 - **Refund unused sessions** gives money back for what's left, at its share of the price paid, and stops the pass.
 
 Visitors can see their bookings and passes (and any shop orders) at `/booking/my`: they enter their email and get a link that works for 7 days.
 
-Pass holders are personal data your site holds. They, and the attendee lists, aren't in site backups yet (the passes you sell are), and Stripe's tax features aren't switched on, so check what you need to charge. Mention both lists in your privacy policy.
+Pass holders are personal data your site holds. They, and the attendee lists, aren't in site backups (the passes you sell are). Mention both lists in your privacy policy.
 
-To see who is coming, open the event and select **View attendees** (editors and above). From there you can export a CSV, email all confirmed attendees (for a repeating class, those booked on one date, or with no date chosen everyone booked on a date still to come), add someone by hand (including pay-at-the-door bookings; tick **Email them to say they're booked** to send them the usual booking email), move or cancel a booking (the person is emailed), and erase someone's details if they ask you to. Attendee lists are personal data that your site holds: mention them in your privacy policy. They aren't included in site backups yet.
+### Discount codes and tax
+In **Settings → Payments**, the **Bookings and class passes** card controls Stripe's checkout for paid places and passes:
+- **Discount codes** adds a box for a code on Stripe's page. Make the codes in your Stripe dashboard (Product catalogue → Coupons). A code that takes off the whole price still books the place or gives the pass, with nothing to pay.
+- **Stripe Tax** has Stripe work out and add tax from the customer's billing address. Switch Stripe Tax on in your Stripe account first. **Prices include tax** says whether your prices already include it.
 
-**Today's bookings** (Content → Today's bookings, editors and above) is the door list: everyone with a confirmed place at an event, or a confirmed appointment, on one day, in time order and in your site's time zone. It includes all-day events and every day of a multi-day event. Tick people off as they arrive (the count at the top keeps track), search for a name, step to another day, or print it. It also shows who still has to pay at the door. Ticks are saved as you go, so several people can work the door at once.
+The card has its own Save button. Discounts and tax show on the attendee list, the class passes list and in the CSV exports.
+
+### Teachers and rooms
+Add your teachers and rooms under **Content → Teachers and rooms** (editors and above). A room can have a number of places. Then pick them in an event's details.
+- A room's places cap the event's: a class in a room for 12 never takes more than 12, whatever its own limit says.
+- Two classes can't be in the same room at the same time. Saving one that would be refuses and names the other class. This checks every date of a repeating class, and only classes that are live and going ahead.
+- The teacher and room show on the event's page, in booking emails and calendar files, and on the calendar block.
+- Hiding one keeps it on the events that have it, but it can't be picked again. Deleting one takes it off every event.
+
+They're in site backups, and events are linked back to them by name when restored.
+
+To see who is coming, open the event and select **View attendees** (editors and above). From there you can export a CSV, email all confirmed attendees (for a repeating class, those booked on one date, or with no date chosen everyone booked on a date still to come), add someone by hand (including pay-at-the-door bookings; tick **Email them to say they're booked** to send them the usual booking email), move or cancel a booking (the person is emailed), and erase someone's details if they ask you to. You can also mark who came and who didn't (**Mark as came** / **Mark as didn't come** in a booking's actions), filter the list by it and see the counts at the top; it's in the CSV too. Attendee lists are personal data that your site holds: mention them in your privacy policy. They aren't included in site backups.
+
+**Today's bookings** (Content → Today's bookings, editors and above) is the door list: everyone with a confirmed place at an event, or a confirmed appointment, on one day, in time order and in your site's time zone. It includes all-day events and every day of a multi-day event. Tick people off as they arrive (the count at the top keeps track) and mark anyone who didn't come with **No-show**, search for a name, step to another day, or print it. It also shows who still has to pay at the door. Ticks are saved as you go, so several people can work the door at once.
 
 ### 2. Events Calendar Block
 To display events on your website:
 - Add the **Events Calendar** block to a Canvas page.
 - Choose between **List view** (a timeline of event cards, upcoming or past), **Calendar Grid** (a month grid visitors can page through; selecting a date shows its events) and **Weekly timetable** (the week laid out by day, for a class schedule).
 - On the timetable, **Filter buttons from taxonomy** turns a taxonomy's terms into buttons visitors can filter by. Make a taxonomy such as "Class type" that applies to events, tag each class, and enter its slug here.
+- Each event shows its teacher and room, if it has them. **Let visitors filter by teacher and room** adds a choice of each above the events.
 - Each event links to its own page. Visitors can select **Add to Calendar** to download a standard `.ics` file.
 
 ### 3. Subscription & Feeds
@@ -1226,7 +1251,7 @@ Mailing-list email is **only ever sent through a third-party provider**: Resend,
 
 To send newsletters with Brevo, enter a **Brevo list ID** under **Copy to Brevo**. Confirmed subscribers are added to that Brevo contact list and removed when they unsubscribe. This uses the Brevo API key from Settings → Email. If a copy fails, a warning icon appears next to that person on the Subscribers tab.
 
-NuxFlow doesn't send newsletters itself yet; see the [roadmap](./roadmap.md#mailing-list-whats-next).
+NuxFlow doesn't send newsletters itself yet.
 
 ---
 

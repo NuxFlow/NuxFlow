@@ -69,8 +69,8 @@ export async function subscriberLink(event: H3Event, purpose: LinkPurpose, siteI
 
 /**
  * RFC 8058 one-click target — mail clients POST here directly, with no page in between.
- * Used in the List-Unsubscribe header of the welcome email (and of newsletters, when they
- * come: docs/roadmap.md). Confirmation emails aren't list mail and don't need it.
+ * Used in the List-Unsubscribe header of the welcome email (and of newsletters, if they
+ * are ever added). Confirmation emails aren't list mail and don't need it.
  */
 export async function oneClickUnsubscribeUrl(event: H3Event, siteId: string, id: string): Promise<string> {
   const token = await subscriberToken('unsubscribe', siteId, id)

@@ -180,11 +180,11 @@ Press **Refund** on a paid order:
 
 Stripe keeps its own fee on a refund. Refunds made in Stripe's dashboard show on the order too, as "refunded in Stripe's dashboard", as long as the `charge.refunded` webhook event is switched on.
 
-Refunding doesn't put stock back. If the item comes back to you, add it to the variant's stock in the editor.
+A full refund puts the stock back. A part refund returns money only: if an item comes back to you, add it to the variant's stock in the editor.
 
 ### Posting orders
 
-There's no "mark as shipped" yet. For now, post from the address on the order and email the customer yourself.
+Open the order in **Admin → Orders** and choose **Mark as sent** once it's in the post. You can add a tracking number and the courier's tracking link, and tick the box to email the customer that it's on its way. **Packing slip** prints one for the parcel. For click and collect, choose **Mark as collected** when the customer picks it up. **Undo** puts an order back to not sent.
 
 ### Personal data
 
@@ -219,14 +219,12 @@ If you sell in several countries, try a UK, an EU and a US address to see tax an
 
 ## What isn't built yet
 
-These are planned (see the [Roadmap](./roadmap.md)) but not there yet:
+These aren't there yet:
 
-- Marking orders as shipped, tracking numbers and a "shipped" email
-- Delivery zones and weight-based rates (today: one rate per order)
-- Putting stock back automatically on a refund
+- Putting stock back on a part refund (a full refund puts it back; a part refund returns money only)
+- Courier label export
 - Low-stock notifications and a sales summary on the dashboard
-- CSV export of orders, including courier formats
 - Orders in site backups
 - Gift cards and store credit (Stripe promotion codes are supported at checkout)
-- Order history on a customer's account, and product import from WooCommerce
+- Product import from WooCommerce
 - More than one currency, and payment providers other than Stripe
