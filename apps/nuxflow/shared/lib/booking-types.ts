@@ -182,6 +182,9 @@ export interface MyBookings {
 
 // ── Staff lists ─────────────────────────────────────────────────────────────
 
+/** Whether someone came to what they booked. Null: not marked. */
+export type Attendance = 'attended' | 'no_show' | null
+
 /** One booking on Admin → an event → Attendees (GET /api/v1/rsvps). */
 export interface AdminRsvp {
   id: string
@@ -197,6 +200,8 @@ export interface AdminRsvp {
   currency: string | null
   /** Class pass credits used for it. */
   creditsSpent: number
+  /** Marked by the team on the attendee list or Today's bookings. */
+  attendance: Attendance
   createdAt: string
 }
 
@@ -302,6 +307,7 @@ export interface DayListPerson {
   currency: string | null
   note: string
   attended: boolean
+  attendance: Attendance
 }
 
 /** An event date or an appointment on that day, with who's booked. */

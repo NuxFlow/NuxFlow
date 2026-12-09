@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { formatEventWhen } from '@nuxflow/canvas/events'
-import type { AdminRsvp, AdminRsvpList, RsvpStatus } from '#shared/lib/booking-types'
+import type { AdminRsvp, AdminRsvpList, Attendance, RsvpStatus } from '#shared/lib/booking-types'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 
@@ -32,17 +32,36 @@ const when = computed(() => (data.value?.event.eventStartAt
   ? formatEventWhen({ eventStartAt: data.value.event.eventStartAt, eventEndAt: data.value.event.eventEndAt, eventAllDay: data.value.event.eventAllDay }, data.value.event.timeZone)
   : 'No date yet'))
 
-const statusFilter = ref<RsvpStatus | 'all'>('all')
+const statusFilter = ref<RsvpStatus | 'all' | 'attended' | 'no_show'>('all')
 const filterOptions = [
   { label: 'Everyone', value: 'all' },
   { label: 'Coming', value: 'confirmed' },
+  { label: 'Came', value: 'attended' },
+  { label: 'Didn\'t come', value: 'no_show' },
   { label: 'Waitlist', value: 'waitlist' },
   { label: 'Not yet confirmed', value: 'pending' },
   { label: 'Paying now', value: 'held' },
   { label: 'Place offered', value: 'offered' },
   { label: 'Cancelled', value: 'cancelled' },
 ]
-const rows = computed(() => (data.value?.rsvps ?? []).filter(r => statusFilter.value === 'all' || r.status === statusFilter.value))
+const rows = computed(() => (data.value?.rsvps ?? []).filter((r) => {
+  const filter = statusFilter.value
+  if (filter === 'all') return true
+  if (filter === 'attended' || filter === 'no_show') return r.attendance === filter
+  return r.status === filter
+}))
+
+// Who came, out of those booked. Places, not bookings, like the other counts.
+const attendanceTotals = computed(() => {
+  let came = 0
+  let missed = 0
+  for (const r of data.value?.rsvps ?? []) {
+    if (r.status !== 'confirmed') continue
+    if (r.attendance === 'attended') came += r.seats
+    if (r.attendance === 'no_show') missed += r.seats
+  }
+  return { came, missed }
+})
 
 const statusLabel: Record<RsvpStatus, string> = { pending: 'Not yet confirmed', held: 'Paying now', offered: 'Place offered', confirmed: 'Coming', waitlist: 'Waitlist', cancelled: 'Cancelled' }
 const statusColor: Record<RsvpStatus, 'neutral' | 'success' | 'warning' | 'error'> = { pending: 'neutral', held: 'warning', offered: 'warning', confirmed: 'success', waitlist: 'warning', cancelled: 'error' }
@@ -61,6 +80,7 @@ const columns = [
   { accessorKey: 'seats', header: 'Places' },
   { accessorKey: 'status', header: 'Status' },
   { id: 'payment', header: 'Payment' },
+  { id: 'attendance', header: 'Came?' },
   { accessorKey: 'createdAt', header: 'Asked' },
   { id: 'actions', header: actionsHeader },
 ]
@@ -87,8 +107,22 @@ async function markPaid(row: AdminRsvp) {
   await refresh()
 }
 
+async function markAttendance(row: AdminRsvp, attendance: Attendance) {
+  const url: string = `/api/v1/rsvps/${row.id}`
+  await run(() => $fetch<Record<string, unknown>, string>(url, { method: 'PATCH', body: { attendance } }), {
+    key: `row:${row.id}`,
+    errorTitle: `Couldn't update ${row.name}`,
+  })
+  await refresh()
+}
+
 function rowActions(row: AdminRsvp) {
   const actions = []
+  if (row.status === 'confirmed') {
+    if (row.attendance !== 'attended') actions.push({ label: 'Mark as came', icon: 'i-lucide-user-check', onSelect: () => markAttendance(row, 'attended') })
+    if (row.attendance !== 'no_show') actions.push({ label: 'Mark as didn\'t come', icon: 'i-lucide-user-x', onSelect: () => markAttendance(row, 'no_show') })
+    if (row.attendance) actions.push({ label: 'Clear came / didn\'t come', icon: 'i-lucide-eraser', onSelect: () => markAttendance(row, null) })
+  }
   if (row.status !== 'confirmed') actions.push({ label: 'Mark as coming', icon: 'i-lucide-check', onSelect: () => setStatus(row, 'confirmed') })
   if (row.status !== 'cancelled' && row.paymentStatus !== 'paid' && (data.value?.event.eventPrice ?? 0) > 0) {
     actions.push({ label: 'Mark paid at the door', icon: 'i-lucide-banknote', onSelect: () => markPaid(row) })
@@ -255,6 +289,10 @@ async function cancelDate() {
         <template #payment-cell="{ row }">
           <span class="text-sm">{{ paymentLabel(row.original) }}</span>
         </template>
+        <template #attendance-cell="{ row }">
+          <UBadge v-if="row.original.attendance === 'attended'" color="success" variant="subtle" size="xs">Came</UBadge>
+          <UBadge v-else-if="row.original.attendance === 'no_show'" color="error" variant="subtle" size="xs">Didn't come</UBadge>
+        </template>
         <template #createdAt-cell="{ row }">
           <span class="text-sm text-gray-400">{{ formatLocalDate(row.original.createdAt) }}</span>
         </template>
@@ -266,7 +304,10 @@ async function cancelDate() {
           </div>
         </template>
       </UTable>
-      <p class="text-xs text-gray-400 mt-3">Moving someone or cancelling their place emails them, and cancelling refunds whatever they paid. Places freed up go to the waitlist automatically.</p>
+      <p v-if="attendanceTotals.came || attendanceTotals.missed" class="text-sm text-gray-500 dark:text-gray-400 mt-3" data-testid="attendance-totals">
+        {{ attendanceTotals.came }} came, {{ attendanceTotals.missed }} didn't come.
+      </p>
+      <p class="text-xs text-gray-400 mt-3">Moving someone or cancelling their place emails them, and cancelling refunds whatever they paid. Places freed up go to the waitlist automatically. Marking who came or didn't come emails nobody.</p>
     </UCard>
 
     <UModal

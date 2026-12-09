@@ -8,30 +8,40 @@ import { requireSiteId } from '../../../utils/site-context'
 import { writeAuditLog } from '../../../utils/audit'
 import { announceBooking, emailOrganiserChange, getRsvpEvent, setRsvpStatus, slotOf } from '../../../utils/event-rsvp'
 import { resolveStripeProvider } from '../../../utils/payments/resolve'
+import { setAttendance } from '../../../utils/bookings-today'
 
 const bodySchema = z.object({
   status: z.enum(['confirmed', 'waitlist', 'cancelled']).optional(),
   paymentStatus: z.enum(['paid']).optional(),
-}).refine(b => b.status !== undefined || b.paymentStatus !== undefined, {
-  message: 'Provide status or paymentStatus',
+  // Whether they came: on its own, never with the others.
+  attendance: z.enum(['attended', 'no_show']).nullable().optional(),
+}).refine(b => b.status !== undefined || b.paymentStatus !== undefined || b.attendance !== undefined, {
+  message: 'Provide status, paymentStatus or attendance',
 })
 
 // The organiser moves someone: off the waitlist (even past the capacity), back onto it, or
 // off the list. The person is told by email. Cancelling always gives back what they paid,
 // whatever the event's own cancellation rule says: that rule is for people cancelling themselves.
-// Organisers can also mark an unpaid booking as paid at the door.
+// Organisers can also mark an unpaid booking as paid at the door, and whether someone came.
 export default defineEventHandler(async (event) => {
   const { userId } = await requireRole(event, 'editor')
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const rsvpId = getRouterParam(event, 'id')!
-  const { status, paymentStatus } = await parseBody(event, bodySchema)
+  const { status, paymentStatus, attendance } = await parseBody(event, bodySchema)
 
   const row = await db.query.eventRsvps.findFirst({
     where: and(eq(eventRsvps.id, rsvpId), eq(eventRsvps.siteId, siteId)),
   })
   const item = await getRsvpEvent(db, siteId, row?.contentItemId ?? '')
   if (!row || !item) notFound('That booking was not found.')
+
+  if (attendance !== undefined && !status && !paymentStatus) {
+    if (row.status !== 'confirmed') conflict('Only someone who is coming can be marked as there or not.')
+    const result = await setAttendance(event, 'event', row.id, attendance)
+    await writeAuditLog(event, userId, { action: 'update', resource: 'event_rsvp', resourceId: row.id, before: { attendance: row.attendance }, after: { attendance } })
+    return { id: row.id, status: row.status, attendance: result.attendance }
+  }
 
   if (paymentStatus === 'paid' && !status) {
     if (row.status === 'cancelled') conflict('Cannot mark a cancelled booking as paid.')

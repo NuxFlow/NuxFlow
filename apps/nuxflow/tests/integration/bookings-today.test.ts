@@ -135,8 +135,8 @@ describe('ticking people off', () => {
     (postRoute as Handler)(ev({ userId: opts.userId ?? editorId, site: opts.site, foreign: opts.foreign, body: { action: 'attendance', ...body } }))
 
   it('records and clears an arrival, for events and appointments', async () => {
-    expect(await tick({ kind: 'event', id: samId, attended: true })).toEqual({ attended: true })
-    expect(await tick({ kind: 'appointment', id: apptId, attended: true })).toEqual({ attended: true })
+    expect(await tick({ kind: 'event', id: samId, attended: true })).toEqual({ attended: true, attendance: 'attended' })
+    expect(await tick({ kind: 'appointment', id: apptId, attended: true })).toEqual({ attended: true, attendance: 'attended' })
     const day = await list()
     expect(day.entries.find(e => e.title === 'Evening yoga')!.people.find(p => p.id === samId)!.attended).toBe(true)
     expect(day.entries.find(e => e.kind === 'appointment')!.people[0]!.attended).toBe(true)
@@ -146,6 +146,18 @@ describe('ticking people off', () => {
 
     await tick({ kind: 'event', id: samId, attended: false })
     expect(await db().query.eventRsvps.findFirst({ where: eq(eventRsvps.id, samId) })).toMatchObject({ attendance: null, attendanceAt: null })
+  })
+
+  it('marks a no-show, and clears it', async () => {
+    expect(await tick({ kind: 'event', id: samId, attendance: 'no_show' })).toEqual({ attended: false, attendance: 'no_show' })
+    expect(await tick({ kind: 'appointment', id: apptId, attendance: 'no_show' })).toEqual({ attended: false, attendance: 'no_show' })
+    const day = await list()
+    expect(day.entries.find(e => e.title === 'Evening yoga')!.people.find(p => p.id === samId)).toMatchObject({ attended: false, attendance: 'no_show' })
+    expect(await db().query.appointments.findFirst({ where: eq(appointments.id, apptId) })).toMatchObject({ attendance: 'no_show' })
+
+    await tick({ kind: 'event', id: samId, attendance: null })
+    expect(await db().query.eventRsvps.findFirst({ where: eq(eventRsvps.id, samId) })).toMatchObject({ attendance: null, attendanceAt: null })
+    await expect(tick({ kind: 'event', id: samId })).rejects.toMatchObject({ statusCode: 422 })
   })
 
   it('refuses another site\'s booking, a cancelled one, another site\'s page and authors', async () => {
