@@ -2,7 +2,7 @@
 // Admin → Today's bookings: one day's confirmed event bookings and appointments in time
 // order, to use as a door list. Ticking someone off records that they came
 // (server/utils/bookings-today.ts). Editor+, like the attendee and appointment lists.
-import type { DayList, DayListEntry, DayListPerson } from '#shared/lib/booking-types'
+import type { Attendance, DayList, DayListEntry, DayListPerson } from '#shared/lib/booking-types'
 import { addDays } from '@nuxflow/canvas/events'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
@@ -68,17 +68,27 @@ function payment(p: DayListPerson): { label: string; color: 'success' | 'warning
 }
 
 const { run, isRunning } = useAdminAction()
-async function toggle(entry: DayListEntry, person: DayListPerson) {
-  const attended = !person.attended
+async function mark(entry: DayListEntry, person: DayListPerson, attendance: Attendance) {
   await run(async () => {
-    await $fetch<{ attended: boolean }>('/_nuxflow/bookings-today', {
+    await $fetch<{ attendance: Attendance }>('/_nuxflow/bookings-today', {
       method: 'POST',
-      body: { action: 'attendance', kind: entry.kind, id: person.id, attended },
+      body: { action: 'attendance', kind: entry.kind, id: person.id, attendance },
     })
     // Update in place rather than reloading: someone may be mid-search at the door.
     const original = data.value?.entries.find(e => e.key === entry.key)?.people.find(p => p.id === person.id)
-    if (original) original.attended = attended
+    if (original) {
+      original.attendance = attendance
+      original.attended = attendance === 'attended'
+    }
   }, { errorTitle: 'Couldn\'t update the list', key: `tick:${person.id}` })
+}
+
+function toggle(entry: DayListEntry, person: DayListPerson) {
+  return mark(entry, person, person.attended ? null : 'attended')
+}
+
+function toggleNoShow(entry: DayListEntry, person: DayListPerson) {
+  return mark(entry, person, person.attendance === 'no_show' ? null : 'no_show')
 }
 
 function print() {
@@ -90,7 +100,7 @@ function print() {
   <AdminPage width="default">
     <template #title>
       <h1 class="text-xl font-semibold tracking-tight text-highlighted">Today's bookings</h1>
-      <p class="text-sm text-muted">Everyone booked for events and appointments on one day, in time order. Tick people off as they arrive.</p>
+      <p class="text-sm text-muted">Everyone booked for events and appointments on one day, in time order. Tick people off as they arrive, and mark anyone who didn't come.</p>
     </template>
 
     <div class="flex flex-wrap items-center gap-2 print:hidden">
@@ -152,6 +162,19 @@ function print() {
               <p v-if="person.note" class="text-xs text-muted mt-0.5">“{{ person.note }}”</p>
             </div>
             <UBadge v-if="payment(person)" size="sm" variant="subtle" :color="payment(person)!.color">{{ payment(person)!.label }}</UBadge>
+            <UButton
+              size="xs"
+              :variant="person.attendance === 'no_show' ? 'soft' : 'ghost'"
+              :color="person.attendance === 'no_show' ? 'error' : 'neutral'"
+              icon="i-lucide-user-x"
+              class="print:hidden"
+              :aria-pressed="person.attendance === 'no_show'"
+              :disabled="isRunning(`tick:${person.id}`)"
+              :data-testid="`no-show-${person.id}`"
+              @click="toggleNoShow(entry, person)"
+            >
+              {{ person.attendance === 'no_show' ? 'Didn\'t come' : 'No-show' }}
+            </UButton>
           </li>
         </ul>
       </section>

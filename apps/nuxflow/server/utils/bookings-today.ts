@@ -8,11 +8,11 @@ import { getSiteInfo } from './site-info'
 import { getRsvpEvent, slotForRow, type RsvpEvent } from './event-rsvp'
 import { placeFor } from './appointments'
 import { notFound } from './response'
-import type { DayList, DayListEntry } from '../../shared/lib/booking-types'
+import type { Attendance, DayList, DayListEntry } from '../../shared/lib/booking-types'
 
 // Admin → Today's bookings: one day's confirmed event bookings and appointments together, as
 // a door list the team can tick people off on. Ticks go in the `attendance` column both tables
-// have (only 'attended' is written; 'no_show' is reserved).
+// have: 'attended', 'no_show', or null for not marked. The attendee list marks them too.
 
 /** Most bookings of each kind read for one day. */
 const DAY_LIMIT = 500
@@ -94,6 +94,7 @@ export async function listBookingsForDay(event: H3Event, requested?: string): Pr
       currency: item.eventCurrency,
       note: '',
       attended: row.attendance === 'attended',
+      attendance: row.attendance ?? null,
     })
   }
 
@@ -121,6 +122,7 @@ export async function listBookingsForDay(event: H3Event, requested?: string): Pr
         currency: row.currency,
         note: row.note,
         attended: row.attendance === 'attended',
+        attendance: row.attendance ?? null,
       }],
     })
   }
@@ -128,11 +130,14 @@ export async function listBookingsForDay(event: H3Event, requested?: string): Pr
   return { date, timeZone, entries, truncated: rsvps.length >= DAY_LIMIT || appts.length >= DAY_LIMIT }
 }
 
-/** Tick someone off (or untick them). Only a confirmed booking can be marked. */
-export async function setAttendance(event: H3Event, kind: 'event' | 'appointment', id: string, attended: boolean): Promise<{ attended: boolean }> {
+/**
+ * Marks whether someone came: 'attended', 'no_show', or null to clear it. Only a confirmed
+ * booking can be marked, since nobody else was expected.
+ */
+export async function setAttendance(event: H3Event, kind: 'event' | 'appointment', id: string, attendance: Attendance): Promise<{ attended: boolean; attendance: Attendance }> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
-  const values = { attendance: attended ? 'attended' as const : null, attendanceAt: attended ? new Date().toISOString() : null }
+  const values = { attendance, attendanceAt: attendance ? new Date().toISOString() : null }
   const done = kind === 'event'
     ? await db.update(eventRsvps).set(values)
         .where(and(eq(eventRsvps.id, id), eq(eventRsvps.siteId, siteId), eq(eventRsvps.status, 'confirmed')))
@@ -141,6 +146,5 @@ export async function setAttendance(event: H3Event, kind: 'event' | 'appointment
         .where(and(eq(appointments.id, id), eq(appointments.siteId, siteId), eq(appointments.status, 'confirmed')))
         .returning({ id: appointments.id })
   if (!done.length) notFound('That booking was not found, or isn\'t confirmed.')
-  return { attended }
+  return { attended: attendance === 'attended', attendance }
 }
-

@@ -107,3 +107,33 @@ describe('PATCH /api/v1/rsvps/:id — paid at the door', () => {
     await expect((patchRsvp as Handler)(editorEvent(id, { paymentStatus: 'paid' }))).rejects.toMatchObject({ statusCode: 409 })
   })
 })
+
+describe('PATCH /api/v1/rsvps/:id — who came', () => {
+  it('marks a confirmed booking as came or didn\'t come, and clears it', async () => {
+    const db = getCurrentTestDb()
+    const id = ulid()
+    await db.insert(eventRsvps).values({ id, siteId: SITE, contentItemId: eventId, email: 'came@example.com', name: 'Came', seats: 1, status: 'confirmed' })
+
+    expect(await (patchRsvp as Handler)(editorEvent(id, { attendance: 'attended' }))).toMatchObject({ id, status: 'confirmed', attendance: 'attended' })
+    let row = await db.query.eventRsvps.findFirst({ where: eq(eventRsvps.id, id) })
+    expect(row).toMatchObject({ attendance: 'attended', status: 'confirmed' })
+    expect(row!.attendanceAt).toBeTruthy()
+
+    await (patchRsvp as Handler)(editorEvent(id, { attendance: 'no_show' }))
+    expect(await db.query.eventRsvps.findFirst({ where: eq(eventRsvps.id, id) })).toMatchObject({ attendance: 'no_show' })
+
+    await (patchRsvp as Handler)(editorEvent(id, { attendance: null }))
+    row = await db.query.eventRsvps.findFirst({ where: eq(eventRsvps.id, id) })
+    expect(row).toMatchObject({ attendance: null, attendanceAt: null })
+
+    const audit = await db.query.auditLogs.findMany({ where: and(eq(auditLogs.resourceId, id), eq(auditLogs.resource, 'event_rsvp')) })
+    expect(audit).toHaveLength(3)
+  })
+
+  it('refuses someone who isn\'t coming', async () => {
+    const db = getCurrentTestDb()
+    const id = ulid()
+    await db.insert(eventRsvps).values({ id, siteId: SITE, contentItemId: eventId, email: 'waiting@example.com', name: 'Waiting', seats: 1, status: 'waitlist' })
+    await expect((patchRsvp as Handler)(editorEvent(id, { attendance: 'attended' }))).rejects.toMatchObject({ statusCode: 409 })
+  })
+})
