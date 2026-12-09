@@ -62,6 +62,37 @@ test.describe.serial('Booking classes', () => {
     await expect(page.getByRole('group', { name: 'Days of the week' }).getByRole('button', { name: 'Sat' })).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 })
   })
 
+  test('one date of a series can be given its own time, and it survives saving', async ({ page, request }) => {
+    const first = isoDay(new Date(Date.now() + 3 * DAY))
+    const { id } = await createEvent(request, {
+      title: `E2E Changed Date ${RUN}`,
+      slug: `e2e-changed-date-${RUN}`,
+      status: 'draft',
+      eventStartAt: `${first}T09:00:00.000Z`,
+      eventEndAt: `${first}T10:00:00.000Z`,
+      eventRecurrence: { freq: 'daily', interval: 7 },
+    })
+    await gotoHydrated(page, `/admin/content/${id}`)
+    const changes = page.getByTestId('event-date-changes')
+    await changes.getByTestId('event-date-change-pick').click()
+    const secondDate = isoDay(new Date(Date.parse(`${first}T00:00:00.000Z`) + 7 * DAY))
+    await page.getByRole('option', { name: secondDate }).click()
+    await changes.getByTestId('date-change-start').fill('19:30')
+    await changes.getByTestId('date-change-apply').click()
+    await expect(changes.getByText(/19:30/)).toBeVisible()
+
+    await page.getByRole('button', { name: 'Save draft' }).first().click()
+    await expect.poll(async () => {
+      const saved = await (await request.get(`/api/v1/content/${id}`)).json()
+      return (saved.data ?? saved).eventRecurrence?.overrides?.[secondDate]?.startTime
+    }, { timeout: 15_000 }).toBe('19:30')
+
+    await page.reload()
+    await expect(page.getByTestId('event-date-changes').getByText(secondDate)).toBeVisible({ timeout: 15_000 })
+    await page.getByRole('button', { name: `Undo the change to ${secondDate}` }).click()
+    await expect(page.getByTestId('event-date-changes').getByText(/19:30/)).toHaveCount(0)
+  })
+
   test('a visitor chooses a date on a repeating class, and each date has its own list', async ({ page, request }) => {
     const firstDay = new Date(Date.now() + DAY)
     const first = isoDay(firstDay)

@@ -48,20 +48,21 @@ export default defineEventHandler(async (event) => {
     if (!row?.eventStartAt || !site) notFound('This event was not found.')
     const timeZone = site.timezone || 'UTC'
     const pageUrl = `${getRequestURL(event).origin}${publicPathForItem({ slug: row.slug }, site.locale || 'en')}`
-    const resources = (await resourceNamesFor(db, siteId, [row]))(row)
 
     if (!row.eventRecurrence) {
-      return buildIcsCalendar({ domain: site.domain, timeZone, events: [toIcsEvent(row, pageUrl, resources)] })
+      const names = await resourceNamesFor(db, siteId, [row])
+      return buildIcsCalendar({ domain: site.domain, timeZone, events: [toIcsEvent(row, pageUrl, names(row))] })
     }
     const today = todayIn(timeZone)
     const dates = date
       ? expandSeries(row, timeZone, date, date)
       : expandSeries(row, timeZone, today, addDays(today, SERIES_DAYS_AHEAD))
     if (date && dates.length === 0) notFound('This event was not found.')
+    const names = await resourceNamesFor(db, siteId, dates)
     return buildIcsCalendar({
       domain: site.domain,
       timeZone,
-      events: dates.map(d => toIcsEvent({ ...d, id: `${row.id}-${d.date}` }, `${pageUrl}?date=${d.date}`, resources)),
+      events: dates.map(d => toIcsEvent({ ...d, id: `${row.id}-${d.date}` }, `${pageUrl}?date=${d.date}`, names(d))),
     })
   })
 })

@@ -400,7 +400,7 @@ export default defineEventHandler(async (event) => {
 
   // More places (or RSVPs switched on) can let people in off the waitlist.
   // A new room can mean more places too (its capacity caps the event's).
-  if (changedFields.has('eventRsvpCapacity') || changedFields.has('eventRsvpEnabled') || changedFields.has('eventRoomId')) {
+  if (changedFields.has('eventRsvpCapacity') || changedFields.has('eventRsvpEnabled') || changedFields.has('eventRoomId') || changedFields.has('eventRecurrence')) {
     waitUntil(event, promoteAllWaitlists(event, id).catch(err => console.error('[event-rsvp] Waitlist update failed:', err)))
   }
 
@@ -409,7 +409,8 @@ export default defineEventHandler(async (event) => {
   const timesChanged = ['eventStartAt', 'eventEndAt', 'eventAllDay', 'eventRecurrence'].some(key => changedFields.has(key as keyof typeof updateFields))
   const placeChanged = changedFields.has('eventLocation') || changedFields.has('eventRoomId')
   if (timesChanged || placeChanged) {
-    waitUntil(event, reconcileBookings(event, id, { timesChanged, placeChanged }).catch(err => console.error('[event-rsvp] Updating bookings failed:', err)))
+    const previousRecurrence = changedFields.has('eventRecurrence') ? existing.eventRecurrence ?? null : undefined
+    waitUntil(event, reconcileBookings(event, id, { timesChanged, placeChanged, previousRecurrence }).catch(err => console.error('[event-rsvp] Updating bookings failed:', err)))
   }
 
   return { id, version: nextVersion, ...(draft ? { draft: null } : {}) }

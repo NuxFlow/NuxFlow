@@ -357,7 +357,11 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
     : []
   const nextDate = nextDates[0] ?? null
   // Teachers and rooms are the original's, like its bookings.
-  const eventResources = eventSource?.eventStartAt ? await eventResourcesById(db, siteId, [rsvpSource.eventTeacherId, rsvpSource.eventRoomId]) : new Map()
+  // The next date's own place, teacher and room when it was changed on its own.
+  const nextChange = nextDate?.change
+  const teacherId = nextChange?.teacherId !== undefined ? nextChange.teacherId : rsvpSource.eventTeacherId
+  const roomId = nextChange?.roomId !== undefined ? nextChange.roomId : rsvpSource.eventRoomId
+  const eventResources = eventSource?.eventStartAt ? await eventResourcesById(db, siteId, [teacherId, roomId]) : new Map()
 
   // The featured image's alt text comes from the media library, read live, so describing
   // a picture in Media updates every page that uses it.
@@ -437,10 +441,10 @@ async function assemblePageResponse(db: Db, page: ContentItemRow, siteId: string
           price: (rsvpSource.eventPrice ?? 0) > 0 ? rsvpSource.eventPrice : null,
           currency: (rsvpSource.eventPrice ?? 0) > 0 ? rsvpSource.eventCurrency || 'USD' : null,
           allDay: eventSource.eventAllDay,
-          location: eventSource.eventLocation,
+          location: nextChange?.location !== undefined ? nextChange.location : eventSource.eventLocation,
           url: eventSource.eventUrl,
-          teacher: rsvpSource.eventTeacherId ? toPublicEventResource(eventResources.get(rsvpSource.eventTeacherId)) : null,
-          room: rsvpSource.eventRoomId ? toPublicEventResource(eventResources.get(rsvpSource.eventRoomId)) : null,
+          teacher: teacherId ? toPublicEventResource(eventResources.get(teacherId)) : null,
+          room: roomId ? toPublicEventResource(eventResources.get(roomId)) : null,
           timeZone: site?.timezone || 'UTC',
           // Kept on the original, like its bookings: a translation says what the original says.
           status: rsvpSource.eventStatus === 'postponed' || rsvpSource.eventStatus === 'cancelled' ? rsvpSource.eventStatus : 'scheduled',

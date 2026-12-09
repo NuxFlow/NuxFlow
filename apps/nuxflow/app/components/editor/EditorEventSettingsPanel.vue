@@ -312,6 +312,15 @@ const capacityText = computed({
               </UButton>
             </div>
           </div>
+          <EditorEventDateChanges
+            v-model:rule="eventRecurrence"
+            :start-at="eventStartAt"
+            :end-at="eventEndAt"
+            :all-day="eventAllDay"
+            :time-zone="timeZone"
+            :teacher-items="teacherItems"
+            :room-items="roomItems"
+          />
         </template>
       </div>
       <UFormField label="Location / Venue" class="text-xs">
