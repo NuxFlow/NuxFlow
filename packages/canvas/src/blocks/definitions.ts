@@ -1477,6 +1477,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
         translatable: false,
         placeholder: 'No filter',
       },
+      { key: 'filterResources', label: 'Let visitors filter by teacher and room', type: 'toggle' },
       {
         key: 'timeframe',
         label: 'Show',

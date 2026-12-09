@@ -88,6 +88,9 @@ export interface CanvasEventItem {
   terms?: Array<{ slug: string; name: string }>
   /** Postponed or cancelled is shown next to its title. */
   status?: 'scheduled' | 'postponed' | 'cancelled'
+  /** Its teacher and room (NuxFlow: Admin → Teachers and rooms). */
+  teacher?: { id: string; name: string } | null
+  room?: { id: string; name: string } | null
 }
 
 /** One link of a menu for the Links block (CanvasHost.loadMenu): its address already worked out. */

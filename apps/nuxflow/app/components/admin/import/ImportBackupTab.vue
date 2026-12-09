@@ -7,7 +7,7 @@ const INCLUDED = [
   'Pages, posts and their authors', 'Comments', 'Categories & tags', 'Content types and custom fields',
   'Menus', 'Forms', 'Redirects', 'Site settings', 'Inbox addresses', 'Media files and folders',
   'Themes (CSS)', 'Plugins (code)', 'Team members & roles', 'Membership tiers and class passes',
-  'Products and downloads', 'Holiday-let calendars', 'Chatbot knowledge',
+  'Products and downloads', 'Holiday-let calendars', 'Teachers and rooms', 'Chatbot knowledge',
 ]
 const includeSecrets = ref(false)
 const toast = useToast()

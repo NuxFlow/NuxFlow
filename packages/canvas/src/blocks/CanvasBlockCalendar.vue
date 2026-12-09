@@ -16,6 +16,8 @@ const props = withDefaults(defineProps<{
   weekStartsOn?: 'monday' | 'sunday'
   /** A taxonomy whose terms become category filter buttons across all views. */
   filterTaxonomy?: string
+  /** Lets visitors pick one teacher or one room, from those the shown events have. */
+  filterResources?: boolean
   /** List view only: what's coming up, or what has finished. */
   timeframe?: 'upcoming' | 'past'
   limit?: number
@@ -29,6 +31,7 @@ const props = withDefaults(defineProps<{
   displayMode: 'list',
   weekStartsOn: 'monday',
   filterTaxonomy: undefined,
+  filterResources: false,
   timeframe: 'upcoming',
   limit: 10,
   showSubscribe: true,
@@ -113,10 +116,34 @@ const filterTerms = computed(() => {
   return [...terms].map(([slug, name]) => ({ slug, name }))
 })
 
-const filteredEvents = computed(() => {
-  if (!activeTerm.value) return events.value
-  return events.value.filter(e => e.terms?.some(t => t.slug === activeTerm.value))
-})
+const activeTeacher = ref('')
+const activeRoom = ref('')
+
+/** The teachers and rooms the loaded events have, for the visitor's two pickers. */
+function resourceOptions(kind: 'teacher' | 'room') {
+  const found = new Map<string, string>()
+  for (const event of events.value) {
+    const r = event[kind]
+    if (r) found.set(r.id, r.name)
+  }
+  return [...found].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name))
+}
+const teacherOptions = computed(() => (props.filterResources ? resourceOptions('teacher') : []))
+const roomOptions = computed(() => (props.filterResources ? resourceOptions('room') : []))
+
+function matches(e: CanvasEventItem): boolean {
+  if (activeTerm.value && !e.terms?.some(t => t.slug === activeTerm.value)) return false
+  if (activeTeacher.value && e.teacher?.id !== activeTeacher.value) return false
+  if (activeRoom.value && e.room?.id !== activeRoom.value) return false
+  return true
+}
+
+const filteredEvents = computed(() => events.value.filter(matches))
+
+/** "With Anna · Studio 1", or empty. */
+function whoWhere(event: CanvasEventItem): string {
+  return [event.teacher ? `With ${event.teacher.name}` : '', event.room?.name ?? ''].filter(Boolean).join(' · ')
+}
 
 const weekDays = computed(() => {
   const today = todayIn(timeZone.value)
@@ -129,7 +156,7 @@ const weekDays = computed(() => {
       day: label.toLocaleDateString(locale.value, { day: 'numeric', month: 'short', timeZone: 'UTC' }),
       isToday: date === today,
       events: events.value
-        .filter(e => dayOf(e) === date && (!activeTerm.value || e.terms?.some(t => t.slug === activeTerm.value)))
+        .filter(e => dayOf(e) === date && matches(e))
         .sort((a, b) => a.eventStartAt.localeCompare(b.eventStartAt)),
     }
   })
@@ -267,6 +294,24 @@ const selectedLabel = computed(() => selectedDate.value
         <p v-if="description" class="text-lg text-gray-500 dark:text-gray-400 max-w-2xl mx-auto whitespace-pre-wrap">{{ description }}</p>
       </div>
 
+      <!-- A visitor's choice of one teacher or one room. -->
+      <div v-if="teacherOptions.length || roomOptions.length" class="canvas-calendar-resource-filters flex flex-wrap justify-center gap-3 mb-6">
+        <label v-if="teacherOptions.length" class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+          Teacher
+          <select v-model="activeTeacher" class="rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-2 py-1 text-sm text-gray-900 dark:text-white">
+            <option value="">Any</option>
+            <option v-for="t in teacherOptions" :key="t.id" :value="t.id">{{ t.name }}</option>
+          </select>
+        </label>
+        <label v-if="roomOptions.length" class="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400">
+          Room
+          <select v-model="activeRoom" class="rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-2 py-1 text-sm text-gray-900 dark:text-white">
+            <option value="">Any</option>
+            <option v-for="r in roomOptions" :key="r.id" :value="r.id">{{ r.name }}</option>
+          </select>
+        </label>
+      </div>
+
       <!-- 🗓 DISPLAY MODE: WEEKLY TIMETABLE — stays on screen while another week loads. -->
       <div v-if="displayMode === 'week'" class="canvas-timetable mb-8">
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -318,6 +363,7 @@ const selectedLabel = computed(() => selectedDate.value
             >
               <span class="block text-xs font-bold text-primary-600 dark:text-primary-400">{{ startTime(event) }}</span>
               <span class="block text-sm font-semibold leading-snug text-gray-900 dark:text-white">{{ event.title }}<span v-if="statusText(event)" class="canvas-event-status ml-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" :data-status="event.status">{{ statusText(event) }}</span></span>
+              <span v-if="whoWhere(event)" class="canvas-event-resources block text-xs text-gray-500 dark:text-gray-400">{{ whoWhere(event) }}</span>
               <span v-if="event.eventLocation" class="block text-xs text-gray-500 dark:text-gray-400">{{ event.eventLocation }}</span>
               <span v-if="event.price" class="block text-xs text-gray-500 dark:text-gray-400">{{ priceLabel(event) }}</span>
             </a>
@@ -413,6 +459,7 @@ const selectedLabel = computed(() => selectedDate.value
               <span v-if="statusText(event)" class="canvas-event-status ml-1.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 align-middle text-[10px] font-bold uppercase tracking-wide text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" :data-status="event.status">{{ statusText(event) }}</span>
             </h4>
             <p class="text-xs text-primary-500 font-semibold mt-1">{{ when(event) }}</p>
+            <p v-if="whoWhere(event)" class="canvas-event-resources text-xs text-gray-500 dark:text-gray-400 mt-0.5">{{ whoWhere(event) }}</p>
             <p v-if="event.eventLocation" class="text-xs text-gray-400 mt-0.5 flex items-center gap-1">
               📍 {{ event.eventLocation }}
             </p>
@@ -492,6 +539,7 @@ const selectedLabel = computed(() => selectedDate.value
               <p class="text-xs font-semibold text-gray-400 dark:text-gray-500 flex flex-wrap items-center gap-3">
                 <span class="flex items-center gap-1">🕒 {{ when(event) }}</span>
                 <span v-if="event.eventLocation" class="flex items-center gap-1">📍 {{ event.eventLocation }}</span>
+                <span v-if="whoWhere(event)" class="canvas-event-resources flex items-center gap-1">{{ whoWhere(event) }}</span>
               </p>
               <p v-if="event.excerpt" class="text-sm text-gray-500 dark:text-gray-400 line-clamp-2">{{ event.excerpt }}</p>
 

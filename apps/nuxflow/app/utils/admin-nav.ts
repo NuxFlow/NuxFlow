@@ -75,6 +75,8 @@ export const ADMIN_NAV: AdminNavItem[] = [
   // One day's event bookings and appointments together: the door list. Same floor as both lists.
   { label: 'Today\'s bookings', to: '/admin/bookings/today', icon: 'i-lucide-clipboard-check', minRole: 'editor', group: 'content' },
   { label: 'Calendar', to: '/admin/calendar', icon: 'i-lucide-calendar-days', feature: 'events', group: 'content' },
+  // Who teaches and where: picked on each event. Same floor as its write route.
+  { label: 'Teachers and rooms', to: '/admin/event-resources', icon: 'i-lucide-door-open', minRole: 'editor', feature: 'events', group: 'content' },
   { label: 'Categories & tags', to: '/admin/taxonomies', icon: 'i-lucide-tag', minRole: 'editor', feature: 'blog', group: 'content' },
   { label: 'Content types', to: '/admin/content-types', icon: 'i-lucide-shapes', minRole: 'admin', feature: 'developer', group: 'content' },
   { label: 'Generate with AI', to: '/admin/content/generate', icon: 'i-lucide-sparkles', minRole: 'editor', feature: 'ai', group: 'content' },

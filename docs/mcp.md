@@ -53,6 +53,7 @@ All MCP requests must be authenticated.
 | `search_content` | `read:content` | Finds published content by topic or keyword (semantic search when Vectorize is set up, keyword search otherwise). |
 | `list_revisions` | `read:content` | Lists saved revisions (milestones and autosaves) for a content item, newest first. |
 | `list_taxonomies` | `read:content` | Lists the site's taxonomies and their terms as `taxonomy/term` paths. |
+| `list_teachers_and_rooms` | `read:content` | Lists the site's teachers and rooms with their ids, for `eventTeacherId`/`eventRoomId` on events. |
 | `create_content` | `write:content` | Creates a page, post, event, product, or custom content type item, including excerpt, SEO, featured/OG image, access, custom fields, locale, and event details. |
 | `update_content` | `write:content` | Changes an item's title, slug, content, status, take-down date (`unpublishAt`), excerpt, SEO, images, access, custom fields, language, product, or event details. Moving or removing dates tells the people booked, and refunds them if a date is gone. |
 | `create_translation` | `write:content` | Creates a translation of an existing content item in another language, linked to the source item. |

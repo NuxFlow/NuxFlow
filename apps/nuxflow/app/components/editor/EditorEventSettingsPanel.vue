@@ -4,6 +4,7 @@ import type { AdminFormsResponse } from '#shared/lib/form-types'
 // content/[id].vue for consistency with its other already-extracted sidebar sections
 // (PublishControls, SeoPanel, TermPicker, RevisionHistory, MediaPicker, TranslateModal).
 import { describeRecurrence, type EventRecurrence } from '@nuxflow/canvas/events'
+import type { EventResource } from '#shared/lib/event-resources'
 import { MAX_REMINDER_HOURS, reminderHoursText, reminderTiming } from '#shared/lib/booking-reminders'
 
 const eventStartAt = defineModel<string>('eventStartAt', { required: true })
@@ -21,6 +22,20 @@ const eventCancelHours = defineModel<number | null>('eventCancelHours', { requir
 const eventPassesAllowed = defineModel<boolean>('eventPassesAllowed', { required: true })
 // Sessions a class pass pays per place; null = 1.
 const eventPassCredits = defineModel<number | null>('eventPassCredits', { required: true })
+// Admin → Teachers and rooms. Empty string in the pickers means none.
+const eventTeacherId = defineModel<string | null>('eventTeacherId', { required: true })
+const eventRoomId = defineModel<string | null>('eventRoomId', { required: true })
+const { data: resourceData } = useFetch<{ resources: EventResource[] }>('/_nuxflow/event-resources', { server: false, key: 'event-resources' })
+/** Visible ones, plus a hidden one this event already has (so it still shows). */
+function resourceItems(kind: 'teacher' | 'room', current: string | null) {
+  const list = (resourceData.value?.resources ?? []).filter(r => r.kind === kind && (r.isActive || r.id === current))
+  return [{ label: 'None', value: '' }, ...list.map(r => ({ label: r.kind === 'room' && r.capacity ? `${r.name} (${r.capacity} places)` : r.name, value: r.id }))]
+}
+const teacherItems = computed(() => resourceItems('teacher', eventTeacherId.value))
+const roomItems = computed(() => resourceItems('room', eventRoomId.value))
+const teacherModel = computed({ get: () => eventTeacherId.value ?? '', set: (v: string) => { eventTeacherId.value = v || null } })
+const roomModel = computed({ get: () => eventRoomId.value ?? '', set: (v: string) => { eventRoomId.value = v || null } })
+const hasResources = computed(() => (resourceData.value?.resources.length ?? 0) > 0 || Boolean(eventTeacherId.value || eventRoomId.value))
 // Bookings close this many hours before each date; null = when it starts.
 const eventRsvpCloseHours = defineModel<number | null>('eventRsvpCloseHours', { required: true })
 // Reminder emails, hours before each date: null first = 24, 0 = none; null second = none.
@@ -306,6 +321,17 @@ const capacityText = computed({
           class="text-sm"
         />
       </UFormField>
+      <template v-if="hasResources">
+        <UFormField label="Teacher" class="text-xs">
+          <USelect v-model="teacherModel" :items="teacherItems" class="w-full text-sm" data-testid="event-teacher" />
+        </UFormField>
+        <UFormField label="Room" class="text-xs" description="Its places cap this event's. Two live classes can't be in one room at once.">
+          <USelect v-model="roomModel" :items="roomItems" class="w-full text-sm" data-testid="event-room" />
+        </UFormField>
+      </template>
+      <p v-else class="text-xs text-gray-500 dark:text-gray-400">
+        Add teachers and rooms in <NuxtLink to="/admin/event-resources" class="underline">Teachers and rooms</NuxtLink> to pick them here.
+      </p>
       <UFormField label="Event Link / Registration URL" class="text-xs">
         <UInput
           v-model="eventUrl"

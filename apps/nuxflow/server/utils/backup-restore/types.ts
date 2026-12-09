@@ -75,6 +75,9 @@ export interface BackupContentItem {
    */
   intakeFormSlug?: string | null
   accessTierName?: string | null
+  /** The event's teacher and room, by name (Admin → Teachers and rooms). */
+  eventTeacherName?: string | null
+  eventRoomName?: string | null
   /** A shop product's options and variants (Admin → Shop). Absent for anything else. */
   product?: BackupProduct | null
   /** A holiday let's followed calendars and own blocked nights. Absent for anything else. */
@@ -153,6 +156,17 @@ export interface BackupAvailability {
 }
 
 /** A block of classes a site sells (Admin → Class passes). Holdings — what people bought — never travel. */
+/** A teacher or room (Admin → Teachers and rooms), matched by kind + name on restore. */
+export interface BackupEventResource {
+  kind: 'teacher' | 'room'
+  name: string
+  description: string | null
+  imageUrl: string | null
+  capacity: number | null
+  sortOrder: number
+  isActive: boolean
+}
+
 export interface BackupClassPass {
   name: string
   description: string | null
@@ -359,6 +373,8 @@ export interface NuxFlowBackup {
   redirects?: BackupRedirect[]
   /** Optional: absent from backups made before class passes were included. */
   classPasses?: BackupClassPass[]
+  /** Optional: absent from backups made before teachers and rooms were included. */
+  eventResources?: BackupEventResource[]
   /**
    * Whether the shop was switched on. `shop.enabled` is server-managed (turning it on checks
    * the plan), so it travels here rather than in `settings`. Absent in older backups.
@@ -454,6 +470,8 @@ const backupContentItemSchema = z.object({
   fields: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])).nullable().optional(),
   intakeFormSlug: z.string().max(200).nullable().optional(),
   accessTierName: z.string().max(200).nullable().optional(),
+  eventTeacherName: z.string().max(200).nullable().optional(),
+  eventRoomName: z.string().max(200).nullable().optional(),
   product: z.lazy(() => backupProductSchema).nullable().optional(),
   availability: z.lazy(() => backupAvailabilitySchema).nullable().optional(),
   authorEmail: z.string().max(254).nullable().optional(),
@@ -524,6 +542,17 @@ const backupClassPassSchema = z.object({
   isActive: z.boolean(),
   introOnly: z.boolean().optional(),
   allowedTerms: z.array(z.string().max(400)).max(50).optional(),
+})
+
+const backupEventResourceSchema = z.object({
+  kind: z.enum(['teacher', 'room']),
+  name: z.string().trim().min(1).max(120),
+  description: z.string().max(2000).nullable(),
+  // Same rule as the admin route: https or a site path.
+  imageUrl: z.string().max(2048).regex(/^(?:https:\/\/|\/)\S*$/).nullable(),
+  capacity: z.number().int().min(1).max(100_000).nullable(),
+  sortOrder: z.number().int().min(0).max(10_000),
+  isActive: z.boolean(),
 })
 
 const backupChatKnowledgeSchema = z.object({
@@ -688,6 +717,7 @@ export const nuxFlowBackupSchema = z.object({
   membershipTiers: z.array(backupMembershipTierSchema),
   redirects: z.array(backupRedirectSchema).optional(),
   classPasses: z.array(backupClassPassSchema).max(200).optional(),
+  eventResources: z.array(backupEventResourceSchema).max(500).optional(),
   shop: z.object({ enabled: z.boolean() }).optional(),
   chatKnowledge: z.array(backupChatKnowledgeSchema).max(500).optional(),
   // Not capped: a longer list is restored up to MAX_BACKUP_COMMENTS with a warning.
@@ -767,6 +797,7 @@ export interface RestoreResult {
   redirects: { created: number; updated: number; skipped: number }
   /** Optional so callers that build a result by hand (tests, older code) still type-check. */
   classPasses?: { created: number; updated: number; skipped: number }
+  eventResources?: { created: number; updated: number; skipped: number }
   chatKnowledge?: { created: number; updated: number; skipped: number }
   comments?: { created: number; skipped: number }
   mailboxes?: { created: number; updated: number; skipped: number }
