@@ -149,7 +149,7 @@ function startOver() {
             class="nuxflow-chat-msg nuxflow-chat-msg--bot rounded-2xl rounded-tl-sm px-3 py-2 text-sm whitespace-pre-wrap break-words"
             :class="m.error ? 'bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200' : 'bg-gray-100 dark:bg-gray-800'"
           >
-            <span v-if="m.text">{{ m.text }}</span>
+            <span v-if="m.text"><template v-for="(seg, i) in chatSegments(m.text)" :key="i"><strong v-if="seg.bold">{{ seg.text }}</strong><template v-else>{{ seg.text }}</template></template></span>
             <span v-else class="inline-flex gap-1" aria-label="Typing">
               <span class="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce" />
               <span class="w-1.5 h-1.5 rounded-full bg-gray-400 animate-bounce [animation-delay:150ms]" />

@@ -49,7 +49,9 @@ const widthClass = computed(() => {
           {{ description }}
         </p>
       </div>
-      <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2 shrink-0">
+      <!-- max-w-full, not shrink-0: on a phone the buttons wrap instead of running off the
+           right edge (QA GAP-018, "Past" on Appointments). -->
+      <div v-if="$slots.actions" class="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
         <slot name="actions" />
       </div>
     </div>

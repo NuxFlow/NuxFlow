@@ -52,11 +52,24 @@ const pageLinks = computed(() => {
   ]
 })
 const route = useRoute()
-const active = ref(
-  tabs.value.some(t => t.label === route.query.tab)
-    ? (route.query.tab as string)
-    : 'General',
-)
+// `?tab=payments`, `?tab=Podcast` and `?tab=ai-settings` all open their tab (QA GAP-016/019:
+// only the exact label worked, so links typed in lower case landed on General).
+function tabFromQuery(value: unknown): string | null {
+  if (typeof value !== 'string' || !value) return null
+  const want = value.toLowerCase().replace(/[^a-z]/g, '')
+  return tabs.value.find(t => t.label.toLowerCase().replace(/[^a-z]/g, '') === want
+    || t.label.toLowerCase().split(/[^a-z]/)[0] === want)?.label ?? null
+}
+const active = ref(tabFromQuery(route.query.tab) ?? 'General')
+watch(() => route.query.tab, (tab) => {
+  const label = tabFromQuery(tab)
+  if (label) active.value = label
+})
+// A tab hidden until the role/feature list loads (Podcast, AI…) opens once it's known.
+watch(tabs, () => {
+  const label = tabFromQuery(route.query.tab)
+  if (label && active.value === 'General' && label !== 'General') active.value = label
+})
 
 const { loading: saving, run: runSave, toast } = useAdminAction()
 // Declared before the seeding watch below, which fills it (see snapshotSaveBody()).

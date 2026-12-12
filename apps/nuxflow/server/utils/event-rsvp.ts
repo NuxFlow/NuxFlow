@@ -992,6 +992,7 @@ export async function describeRsvpLink(event: H3Event, purpose: 'cancel' | 'pay'
   return {
     ...linkResult(item, started ? 'started' : row.status),
     seats: row.seats,
+    creditsSpent: row.creditsSpent,
     terms: await passTermsChecked(useDb(event), requireSiteId(event), row, cancellationTerms(item, row)),
     amount: isPaidEvent(item) ? (item.eventPrice ?? 0) * row.seats : null,
     currency: item.eventCurrency || 'USD',

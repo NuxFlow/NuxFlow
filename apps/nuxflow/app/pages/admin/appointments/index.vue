@@ -244,7 +244,7 @@ async function erase(a: AdminAppointment) {
         <div class="border-t border-gray-100 dark:border-gray-800 pt-4 space-y-2">
           <p class="text-sm font-semibold text-gray-900 dark:text-white">Import busy times from an external calendar</p>
           <p class="text-xs text-gray-500">
-            Paste your Google Calendar, Apple iCloud, or Outlook private iCal (<code>https://</code> or <code>webcal://</code>) address. Busy events block out booking times, and the calendar is checked again every hour.
+            Paste your Google Calendar, Apple iCloud, or Outlook private iCal (<code>https://</code> or <code>webcal://</code>) address. Busy events block out booking times, and the calendar is checked again every hour. Events your calendar marks as <strong>free</strong> (Google often does this for all-day events) don't block anything — set them to Busy there.
           </p>
           <div class="flex flex-wrap items-center gap-2">
             <UInput v-model="busyUrlDraft" placeholder="https://calendar.google.com/calendar/ical/…/basic.ics" class="flex-1 min-w-60" aria-label="External calendar URL" />

@@ -149,6 +149,8 @@ test.describe.serial('Calendar and events', () => {
 
     await rita.getByRole('button', { name: 'Actions for Rita Guest' }).click()
     await page.getByRole('menuitem', { name: 'Cancel their place' }).click()
+    // It asks first, since it emails them.
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel their place' }).click()
     await expect(rita).toContainText('Cancelled', { timeout: 15_000 })
     await expect(sam).toContainText('Coming', { timeout: 15_000 })
   })
