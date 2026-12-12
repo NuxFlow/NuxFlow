@@ -5,7 +5,7 @@ import { getContentTypeBySlugOrThrow } from '../../../utils/content-queries'
 import { parsePagination } from '../../../utils/pagination'
 import { hasApiKeyScope, isSiteTeamMember } from '../../../utils/permissions'
 import { paginate, countRows } from '@nuxflow/db/queries'
-import { contentItems, contentTaxonomyTerms, productVariants, taxonomies, taxonomyTerms, users } from '@nuxflow/db/schema'
+import { contentItems, contentTaxonomyTerms, contentTypes, productVariants, taxonomies, taxonomyTerms, users } from '@nuxflow/db/schema'
 import { and, asc, eq, desc, gt, inArray, ne } from 'drizzle-orm'
 import { chunk } from '../../../../shared/lib/array'
 import { IN_LIST_CHUNK, containsText } from '../../../utils/db-helpers'
@@ -41,6 +41,8 @@ const querySchema = z.object({
   seo: z.enum(['1']).optional(),
 })
 
+const ALL_TYPES = 'all'
+
 const SORTS = {
   updated: [desc(contentItems.updatedAt)],
   oldest: [asc(contentItems.createdAt)],
@@ -70,9 +72,16 @@ export default defineEventHandler(async (event) => {
     ? hasApiKeyScope(event, 'read:content')
     : await isSiteTeamMember(event)
 
-  const type = await getContentTypeBySlugOrThrow(db, siteId, typeSlug, `Content type "${typeSlug}" not found`)
+  // `type=all`: every type in one list (Admin → All content), each item naming its type.
+  const allTypes = typeSlug === ALL_TYPES
+  const siteTypes = allTypes
+    ? await db.select({ id: contentTypes.id, slug: contentTypes.slug, name: contentTypes.name, singularName: contentTypes.singularName }).from(contentTypes).where(eq(contentTypes.siteId, siteId))
+    : []
+  const type = allTypes
+    ? { id: ALL_TYPES, slug: ALL_TYPES, name: 'All content' }
+    : await getContentTypeBySlugOrThrow(db, siteId, typeSlug, `Content type "${typeSlug}" not found`)
 
-  const conditions = [eq(contentItems.siteId, siteId), eq(contentItems.typeId, type.id)]
+  const conditions = [eq(contentItems.siteId, siteId), ...(allTypes ? [] : [eq(contentItems.typeId, type.id)])]
 
   // Everyone else (members, unauthenticated callers) sees only published PUBLIC content —
   // a members-only, password-protected or private item's title and slug are not theirs
@@ -122,7 +131,7 @@ export default defineEventHandler(async (event) => {
   const where = and(...conditions)
   const columns = {
     id: true, title: true, slug: true, status: true, publishedAt: true, updatedAt: true, authorId: true, version: true, locale: true, sourceItemId: true,
-    eventStartAt: true, eventEndAt: true, eventAllDay: true, trashedAt: true,
+    eventStartAt: true, eventEndAt: true, eventAllDay: true, trashedAt: true, typeId: true,
   } as const
 
   if (query.updatedAfter) {
@@ -153,7 +162,7 @@ export default defineEventHandler(async (event) => {
     ? (await db.selectDistinct({ id: users.id, name: users.name })
         .from(contentItems)
         .innerJoin(users, eq(users.id, contentItems.authorId))
-        .where(and(eq(contentItems.siteId, siteId), eq(contentItems.typeId, type.id)))
+        .where(and(eq(contentItems.siteId, siteId), ...(allTypes ? [] : [eq(contentItems.typeId, type.id)])))
         .orderBy(asc(users.name)))
     : undefined
   const seoById = new Map<string, { seoTitle: string | null; seoDescription: string | null; metaRobots: string | null }>()
@@ -165,8 +174,10 @@ export default defineEventHandler(async (event) => {
       for (const { id, ...seo } of rows) seoById.set(id, seo)
     }
   }
+  const typeById = new Map(siteTypes.map(t => [t.id, t]))
   const withAuthors = items.map((i, n) => ({
     ...i,
+    ...(allTypes ? { typeSlug: typeById.get(i.typeId)?.slug ?? null, typeName: typeById.get(i.typeId)?.singularName ?? null } : {}),
     authorName: i.authorId ? (names.get(i.authorId) ?? null) : null,
     ...(isTeam ? { path: paths[n]!.path } : {}),
     ...seoById.get(i.id),

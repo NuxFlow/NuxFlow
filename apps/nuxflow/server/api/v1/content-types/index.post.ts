@@ -48,6 +48,8 @@ export default defineEventHandler(async (event) => {
   const body = await parseBody(event, bodySchema)
 
   if (body.action === 'create') {
+    // "all" names every type at once in the content list (GET /api/v1/content?type=all).
+    if (body.slug === 'all') throw validationError('"all" is kept for the list of every type. Choose another key.')
     const taken = await db.query.contentTypes.findFirst({ where: and(eq(contentTypes.siteId, siteId), eq(contentTypes.slug, body.slug)), columns: { id: true } })
     if (taken) throw conflict('There is already a content type with that key.')
     const id = ulid()

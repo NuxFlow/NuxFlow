@@ -59,6 +59,18 @@ async function list(query: Record<string, string>) {
 }
 
 describe('GET /api/v1/content for the team', () => {
+  it('lists every type with type=all, naming each item\'s type', async () => {
+    const db = getCurrentTestDb()
+    const pageType = await seedContentType(db, SITE, { slug: 'page', name: 'Pages', singularName: 'Page' })
+    await seedContentItem(db, SITE, pageType, { title: 'About us', slug: 'about-us', status: 'draft' })
+    const all = await (listHandler as Handler)(editorEvent({ query: { type: 'all', sort: 'title' } })) as { items: (ListItem & { typeSlug?: string; typeName?: string })[]; total: number; type: { slug: string } }
+    expect(all.type.slug).toBe('all')
+    expect(all.total).toBe(4)
+    expect(all.items.find(i => i.slug === 'about-us')).toMatchObject({ typeSlug: 'page', typeName: 'Page' })
+    expect(all.items.find(i => i.slug === 'bread')).toMatchObject({ typeSlug: 'post', typeName: 'Post' })
+    await db.delete(contentItems).where(and(eq(contentItems.siteId, SITE), eq(contentItems.slug, 'about-us')))
+  })
+
   it('finds items by title or address', async () => {
     expect((await list({ q: 'recipe' })).items.map(i => i.slug)).toEqual(['spring-recipes'])
     expect((await list({ q: 'bread' })).items.map(i => i.title)).toEqual(['Bread basics'])

@@ -21,6 +21,10 @@ export interface ContentListItem {
   eventAllDay: boolean | null
   /** When it went into the Trash (status 'trashed'); deleted for good TRASH_DAYS later. */
   trashedAt: string | null
+  typeId: string
+  /** With `type=all`: the item's type, by slug and singular name ("post", "Post"). */
+  typeSlug?: string | null
+  typeName?: string | null
   /** The item's public address (`/`, `/about`, `/es/about`), for the team's list; absent for a delta sync. */
   path?: string
   /** With `?seo=1` (SEO → Bulk edit): the item's own search title, description and robots. */
@@ -39,7 +43,7 @@ export interface ContentListItem {
 
 export interface ContentListResponse {
   items: ContentListItem[]
-  /** The content type listed (its whole row; only these are relied on). */
+  /** The content type listed (its whole row; only these are relied on). `slug: 'all'` with `type=all`. */
   type: { id: string; slug: string; name: string }
   page: number
   limit: number

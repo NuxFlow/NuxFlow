@@ -11,7 +11,10 @@ const route = useRoute()
 // Deleting content is editor+ (content/[id].delete.ts).
 const siteRole = useSiteRole()
 const isAdmin = computed(() => siteRole.can('admin'))
-const typeSlug = computed(() => (route.query.type as string) || 'page')
+// No type = every type ("All content" in the sidebar); ?type=page and so on narrows it.
+const ALL_TYPES = 'all'
+const typeSlug = computed(() => (route.query.type as string) || ALL_TYPES)
+const isAllTypes = computed(() => typeSlug.value === ALL_TYPES)
 
 function downloadExport(format: 'json' | 'csv' | 'markdown', onlyCurrentType: boolean) {
   const params = new URLSearchParams({ format })
@@ -20,11 +23,11 @@ function downloadExport(format: 'json' | 'csv' | 'markdown', onlyCurrentType: bo
 }
 
 const exportMenuItems = computed(() => [
-  [
+  ...(isAllTypes.value ? [] : [[
     { label: `Export ${inSentence(typeTitle.value)} (JSON)`, icon: 'i-lucide-file-json', onSelect: () => downloadExport('json', true) },
     { label: `Export ${inSentence(typeTitle.value)} (CSV)`, icon: 'i-lucide-file-spreadsheet', onSelect: () => downloadExport('csv', true) },
     { label: `Export ${inSentence(typeTitle.value)} (Markdown ZIP)`, icon: 'i-lucide-file-text', onSelect: () => downloadExport('markdown', true) },
-  ],
+  ]]),
   [
     { label: 'Export all content (JSON)', icon: 'i-lucide-download', onSelect: () => downloadExport('json', false) },
     { label: 'Export all content (CSV)', icon: 'i-lucide-download', onSelect: () => downloadExport('csv', false) },
@@ -43,8 +46,8 @@ function itemViews(row: ContentListItem): number | null {
   if (row.path) return map[row.path] ?? 0
   const candidates = [
     `/${row.slug}`,
-    typeSlug.value === 'post' ? `/blog/${row.slug}` : null,
-    typeSlug.value === 'event' ? `/events/${row.slug}` : null,
+    (row.typeSlug ?? typeSlug.value) === 'post' ? `/blog/${row.slug}` : null,
+    (row.typeSlug ?? typeSlug.value) === 'event' ? `/events/${row.slug}` : null,
     row.slug === 'home' ? '/' : null,
   ].filter((p): p is string => Boolean(p))
   for (const p of candidates) {
@@ -53,8 +56,13 @@ function itemViews(row: ContentListItem): number | null {
   return 0
 }
 const currentType = computed(() => typesData.value?.types.find(t => t.slug === typeSlug.value))
-const typeTitle = computed(() => currentType.value?.name ?? `${typeSlug.value.charAt(0).toUpperCase()}${typeSlug.value.slice(1)}s`)
-const typeSingular = computed(() => inSentence(currentType.value?.singularName ?? typeSlug.value))
+const typeTitle = computed(() => isAllTypes.value ? 'All content' : currentType.value?.name ?? `${typeSlug.value.charAt(0).toUpperCase()}${typeSlug.value.slice(1)}s`)
+const typeSingular = computed(() => isAllTypes.value ? 'item' : inSentence(currentType.value?.singularName ?? typeSlug.value))
+// What "New …" can make: the listed type, or with every type listed, a page plus a menu of the rest.
+const canCreate = (slug: string) => (slug === 'product' ? siteRole.can('editor') : siteRole.can('author'))
+const newTypeItems = computed(() => (typesData.value?.types ?? [])
+  .filter(t => t.slug !== 'page' && canCreate(t.slug))
+  .map(t => ({ label: `New ${inSentence(t.singularName)}`, icon: 'i-lucide-plus', to: `/admin/content/new?type=${t.slug}` })))
 
 useHead({ title: typeTitle })
 const typeOptions = computed(() =>
@@ -62,6 +70,7 @@ const typeOptions = computed(() =>
     .filter(t => t.slug !== 'product' || siteRole.can('editor'))
     .map(t => ({ label: t.name, value: t.slug })),
 )
+const typeMenu = computed(() => [{ label: 'All types', value: ALL_TYPES }, ...typeOptions.value])
 
 const siteTimeZone = await useSiteTimeZone()
 function eventWhen(row: ContentListItem): string {
@@ -212,6 +221,7 @@ const wideOnly = { class: { th: 'hidden md:table-cell', td: 'hidden md:table-cel
 const columns = computed(() => [
   ...(canBulk.value ? [{ id: 'select', header: 'Select' }] : []),
   { accessorKey: 'title', header: 'Title' },
+  ...(isAllTypes.value ? [{ id: 'type', header: 'Type', meta: wideOnly }] : []),
   ...(typeSlug.value === 'event' ? [{ accessorKey: 'eventStartAt', header: 'When' }] : []),
   ...(typeSlug.value === 'product' ? [{ id: 'price', header: 'Price' }, { id: 'stock', header: 'Stock' }] : []),
   { accessorKey: 'authorName', header: 'Author', meta: wideOnly },
@@ -466,11 +476,11 @@ async function deleteForGood(row: ContentListItem) {
         <USelect
           v-if="typeOptions.length > 1"
           :model-value="typeSlug"
-          :items="typeOptions"
+          :items="typeMenu"
           size="sm"
           class="w-40"
           aria-label="Content type"
-          @update:model-value="(v: string) => router.push({ query: { type: v } })"
+          @update:model-value="(v: string) => router.push({ query: v === ALL_TYPES ? {} : { type: v } })"
         />
         <USelect
           v-model="selectedLocale"
@@ -491,7 +501,13 @@ async function deleteForGood(row: ContentListItem) {
             Export
           </UButton>
         </UDropdownMenu>
-        <UButton v-if="typeSlug === 'product' ? siteRole.can('editor') : siteRole.can('author')" :to="`/admin/content/new?type=${typeSlug}`" icon="i-lucide-plus">
+        <UFieldGroup v-if="isAllTypes && canCreate('page')">
+          <UButton to="/admin/content/new?type=page" icon="i-lucide-plus">New page</UButton>
+          <UDropdownMenu v-if="newTypeItems.length" :items="newTypeItems">
+            <UButton icon="i-lucide-chevron-down" aria-label="New something else" />
+          </UDropdownMenu>
+        </UFieldGroup>
+        <UButton v-else-if="!isAllTypes && canCreate(typeSlug)" :to="`/admin/content/new?type=${typeSlug}`" icon="i-lucide-plus">
           New {{ typeSingular }}
         </UButton>
       </div>
@@ -533,14 +549,14 @@ async function deleteForGood(row: ContentListItem) {
       <p v-else-if="!accumulated.length && filtered" class="text-sm text-gray-500 text-center py-8">Nothing matches. <button type="button" class="text-primary-500 hover:underline" @click="clearFilters">Clear the search</button></p>
       <div v-else-if="!accumulated.length && listStatus !== 'pending'" class="text-center py-10 space-y-3">
         <UIcon name="i-lucide-file-text" class="w-10 h-10 mx-auto text-gray-400 opacity-50" />
-        <p class="text-sm text-gray-500">No {{ inSentence(typeTitle) }} yet.</p>
+        <p class="text-sm text-gray-500">{{ isAllTypes ? 'Nothing here yet.' : `No ${inSentence(typeTitle)} yet.` }}</p>
         <UButton
-          v-if="typeSlug === 'product' ? siteRole.can('editor') : siteRole.can('author')"
-          :to="`/admin/content/new?type=${typeSlug}`"
+          v-if="canCreate(isAllTypes ? 'page' : typeSlug)"
+          :to="`/admin/content/new?type=${isAllTypes ? 'page' : typeSlug}`"
           size="sm"
           icon="i-lucide-plus"
         >
-          New {{ typeSingular }}
+          New {{ isAllTypes ? 'page' : typeSingular }}
         </UButton>
       </div>
       <UTable v-else :data="accumulated" :columns="columns">
@@ -555,6 +571,9 @@ async function deleteForGood(row: ContentListItem) {
         </template>
         <template #views-cell="{ row }">
           <span class="text-sm tabular-nums text-gray-500 dark:text-gray-400">{{ itemViews(row.original)?.toLocaleString() ?? '—' }}</span>
+        </template>
+        <template #type-cell="{ row }">
+          <span class="text-sm text-gray-500">{{ row.original.typeName ?? row.original.typeSlug ?? '—' }}</span>
         </template>
         <template #title-cell="{ row }">
           <div class="flex items-center gap-2">
