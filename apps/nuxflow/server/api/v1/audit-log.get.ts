@@ -55,9 +55,16 @@ export default defineEventHandler(async (event) => {
     userName: l.userId ? (names.get(l.userId) ?? null) : null,
     createdAt: l.createdAt,
     aiAssist: readAiAssist(l.after),
+    ...(l.resource === 'settings' ? { settingKeys: readSettingKeys(l.after) } : {}),
   }))
   return { logs: entries, page, limit }
 })
+
+/** The setting names the settings PATCH records (`after.keys`); at most 50, names only. */
+function readSettingKeys(after: unknown): string[] {
+  const keys = after && typeof after === 'object' ? (after as { keys?: unknown }).keys : null
+  return Array.isArray(keys) ? keys.filter((k): k is string => typeof k === 'string').slice(0, 50) : []
+}
 
 function readAiAssist(after: unknown): AuditLogEntry['aiAssist'] {
   const a = after && typeof after === 'object' ? (after as { aiAssist?: unknown }).aiAssist : null

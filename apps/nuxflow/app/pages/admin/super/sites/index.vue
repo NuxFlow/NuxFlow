@@ -18,8 +18,9 @@ const { data: planData } = await useFetch<{ plans: { id: string; name: string }[
 // The select can't hold null, so "no plan" is this sentinel in the form. No plan means no
 // limits, except that a customer site gets no AI on your account (ai-allowance.ts).
 const UNLIMITED = 'unlimited'
+// Your own (primary) site keeps platform AI without a plan, so it doesn't get the warning.
 const planItems = computed(() => [
-  { label: 'No plan (no limits, but no AI on your account)', value: UNLIMITED },
+  { label: selectedSite.value?.isPrimary ? 'No plan (no limits)' : 'No plan (no limits, but no AI on your account)', value: UNLIMITED },
   ...(planData.value?.plans ?? []).map(p => ({ label: p.name, value: p.id })),
 ])
 // Moving a site between pools (AdminSiteMoveModal). Only with pools, which need the hosting switch.
@@ -299,7 +300,7 @@ async function deleteSite() {
     </div>
 
     <UCard>
-      <UTable :data="items" :columns="columns">
+      <UTable :data="items" :columns="columns" :empty="(data?.sites.length ?? 0) > 0 ? 'No sites match your search.' : 'No sites yet.'">
         <template #name-cell="{ row }">
           <div class="flex items-center gap-1.5">
             <span class="text-sm font-medium text-gray-900 dark:text-white">{{ row.original.name }}</span>

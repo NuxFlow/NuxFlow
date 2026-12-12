@@ -197,6 +197,8 @@ function submit() {
     icon.value = ''
     rel.value = ''
     show.value = 'all'
+    // Back to the top level: the next item silently went under the same parent (QA GAP-013).
+    parentId.value = props.initialParentId ?? TOP
   }
 }
 

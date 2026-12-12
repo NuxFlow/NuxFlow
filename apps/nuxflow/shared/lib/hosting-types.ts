@@ -51,6 +51,8 @@ export interface HostingSignupInfo {
   plans: PublicHostingPlan[]
   /** The operator's terms of service; when set, sign-up asks people to agree to them. */
   termsUrl: string | null
+  /** False while Platform → "Customers' own domains" isn't set up, so plans don't promise them. */
+  customDomains?: boolean
 }
 
 /** GET /api/accounts/hosting/subdomain: is this address free? */
