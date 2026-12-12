@@ -3,7 +3,7 @@
 // Admin → Starter sites, so a starter looks the same everywhere it's offered.
 import type { StarterSummary } from '#shared/lib/starters'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   starters: StarterSummary[]
   /** Highlighted card (the wizard's choice). */
   selected?: string | null
@@ -18,7 +18,12 @@ const props = defineProps<{
   disabled?: boolean
   /** One column of short rows, thumbnail beside the text (the setup wizard's card is small). */
   compact?: boolean
-}>()
+}>(), {
+  // Vue casts a missing Boolean prop to false, which would read as "no storage": keep unset unset.
+  storageReady: undefined,
+  disabled: false,
+  compact: false,
+})
 const emit = defineEmits<{ select: [id: string] }>()
 
 function blocked(s: StarterSummary): boolean {

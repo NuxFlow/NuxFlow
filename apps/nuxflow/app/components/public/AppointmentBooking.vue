@@ -189,8 +189,8 @@ async function submit() {
       <div v-if="result" role="status" class="rounded-xl border border-current/15 p-5 text-center space-y-1">
         <template v-if="result === 'pending'">
           <p class="font-semibold">Check your inbox</p>
-          <p v-if="free.service.approval" class="text-sm opacity-80">We've sent a link to <strong>{{ email }}</strong>. Click it within the hour to send your request. We'll then let you know by email once it's accepted.</p>
-          <p v-else class="text-sm opacity-80">We've sent a link to <strong>{{ email }}</strong>. Click it within the hour to confirm your appointment.</p>
+          <p v-if="free.service.approval" class="text-sm opacity-80">We've sent a link to <strong>{{ email }}</strong>. Click it within 15 minutes to send your request. We'll then let you know by email once it's accepted.</p>
+          <p v-else class="text-sm opacity-80">We've sent a link to <strong>{{ email }}</strong>. Click it within 15 minutes to confirm your appointment; after that the time may go to someone else.</p>
         </template>
         <template v-else-if="result === 'requested'">
           <p class="font-semibold">Request sent</p>

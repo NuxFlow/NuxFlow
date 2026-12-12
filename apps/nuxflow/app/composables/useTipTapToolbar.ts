@@ -107,10 +107,10 @@ export function useTipTapToolbar(
         items: [
           { icon: 'i-lucide-table', label: 'Insert Table', action: () => e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run() },
           ...(e.isActive('table') ? [
-            { icon: 'i-lucide-row-insert-top', label: 'Add Row Above', action: () => e.chain().focus().addRowBefore().run() },
-            { icon: 'i-lucide-row-insert-bottom', label: 'Add Row Below', action: () => e.chain().focus().addRowAfter().run() },
-            { icon: 'i-lucide-column-insert-left', label: 'Add Column Left', action: () => e.chain().focus().addColumnBefore().run() },
-            { icon: 'i-lucide-column-insert-right', label: 'Add Column Right', action: () => e.chain().focus().addColumnAfter().run() },
+            { icon: 'i-lucide-between-horizontal-start', label: 'Add Row Above', action: () => e.chain().focus().addRowBefore().run() },
+            { icon: 'i-lucide-between-horizontal-end', label: 'Add Row Below', action: () => e.chain().focus().addRowAfter().run() },
+            { icon: 'i-lucide-between-vertical-start', label: 'Add Column Left', action: () => e.chain().focus().addColumnBefore().run() },
+            { icon: 'i-lucide-between-vertical-end', label: 'Add Column Right', action: () => e.chain().focus().addColumnAfter().run() },
             { icon: 'i-lucide-square-minus', label: 'Delete Row', action: () => e.chain().focus().deleteRow().run() },
             { icon: 'i-lucide-square-minus', label: 'Delete Column', action: () => e.chain().focus().deleteColumn().run() },
             { icon: 'i-lucide-trash-2', label: 'Delete Table', action: () => e.chain().focus().deleteTable().run() },

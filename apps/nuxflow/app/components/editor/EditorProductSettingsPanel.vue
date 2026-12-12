@@ -52,10 +52,12 @@ const megabytes = (bytes: number | null | undefined) => (bytes ? `${(bytes / 1_0
 // doesn't make and delete variants with every keystroke.
 const optionDrafts = ref<{ name: string; values: string }[]>([])
 
-function draftsFromProduct() {
-  optionDrafts.value = product.value.optionNames.map((name, i) => ({
+// Takes the product explicitly: straight after `product.value = …` the model still reads the
+// old prop until the parent re-renders, so rebuilding from it emptied the rows (QA BUG-022).
+function draftsFromProduct(source = product.value) {
+  optionDrafts.value = source.optionNames.map((name, i) => ({
     name,
-    values: [...new Set(product.value.variants.map(v => v.options[i] ?? '').filter(Boolean))].join(', '),
+    values: [...new Set(source.variants.map(v => v.options[i] ?? '').filter(Boolean))].join(', '),
   }))
 }
 draftsFromProduct()
@@ -116,7 +118,7 @@ function applyOptions() {
   const old = product.value.variants
   const first = old[0]
   const sameNames = names.length === product.value.optionNames.length
-  product.value = {
+  const next = {
     ...product.value,
     optionNames: names,
     variants: combos.map((combo) => {
@@ -128,7 +130,8 @@ function applyOptions() {
       return blankVariant(combo, first)
     }),
   }
-  draftsFromProduct()
+  product.value = next
+  draftsFromProduct(next)
 }
 
 // ── Variants ──────────────────────────────────────────────────────────────

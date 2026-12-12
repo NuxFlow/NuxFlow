@@ -22,19 +22,20 @@ const eventCancelHours = defineModel<number | null>('eventCancelHours', { requir
 const eventPassesAllowed = defineModel<boolean>('eventPassesAllowed', { required: true })
 // Sessions a class pass pays per place; null = 1.
 const eventPassCredits = defineModel<number | null>('eventPassCredits', { required: true })
-// Admin → Teachers and rooms. Empty string in the pickers means none.
+// Admin → Teachers and rooms. NO_RESOURCE in the pickers means none (USelect drops an item whose value is '').
+const NO_RESOURCE = '__none'
 const eventTeacherId = defineModel<string | null>('eventTeacherId', { required: true })
 const eventRoomId = defineModel<string | null>('eventRoomId', { required: true })
 const { data: resourceData } = useFetch<{ resources: EventResource[] }>('/_nuxflow/event-resources', { server: false, key: 'event-resources' })
 /** Visible ones, plus a hidden one this event already has (so it still shows). */
 function resourceItems(kind: 'teacher' | 'room', current: string | null) {
   const list = (resourceData.value?.resources ?? []).filter(r => r.kind === kind && (r.isActive || r.id === current))
-  return [{ label: 'None', value: '' }, ...list.map(r => ({ label: r.kind === 'room' && r.capacity ? `${r.name} (${r.capacity} places)` : r.name, value: r.id }))]
+  return [{ label: 'None', value: NO_RESOURCE }, ...list.map(r => ({ label: r.kind === 'room' && r.capacity ? `${r.name} (${r.capacity} places)` : r.name, value: r.id }))]
 }
 const teacherItems = computed(() => resourceItems('teacher', eventTeacherId.value))
 const roomItems = computed(() => resourceItems('room', eventRoomId.value))
-const teacherModel = computed({ get: () => eventTeacherId.value ?? '', set: (v: string) => { eventTeacherId.value = v || null } })
-const roomModel = computed({ get: () => eventRoomId.value ?? '', set: (v: string) => { eventRoomId.value = v || null } })
+const teacherModel = computed({ get: () => eventTeacherId.value ?? NO_RESOURCE, set: (v: string) => { eventTeacherId.value = v && v !== NO_RESOURCE ? v : null } })
+const roomModel = computed({ get: () => eventRoomId.value ?? NO_RESOURCE, set: (v: string) => { eventRoomId.value = v && v !== NO_RESOURCE ? v : null } })
 const hasResources = computed(() => (resourceData.value?.resources.length ?? 0) > 0 || Boolean(eventTeacherId.value || eventRoomId.value))
 // Bookings close this many hours before each date; null = when it starts.
 const eventRsvpCloseHours = defineModel<number | null>('eventRsvpCloseHours', { required: true })
