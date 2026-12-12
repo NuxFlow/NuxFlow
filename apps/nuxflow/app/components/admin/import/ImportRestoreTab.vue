@@ -5,7 +5,13 @@ import { inspectBackupSummary, type BackupSummary } from '#shared/lib/backup-ins
 
 const restoreFile = ref<File | null>(null)
 const restoreWhat = ref(['content', 'taxonomies', 'menus', 'forms', 'redirects'])
-const restoreConflict = ref<'skip' | 'overwrite' | 'archive'>('skip')
+// Same default as a theme bundle's demo import: the backup's pages go live, and this
+// site's own pages at the same addresses are kept as drafts — nothing is lost, and a new
+// site's starter Home page doesn't silently win over the backup's (QA, Dec 2026).
+const restoreConflict = ref<'skip' | 'overwrite' | 'archive'>('archive')
+// Upload progress (0–100) while the file is sent, then null while the server restores.
+const uploadPercent = ref<number | null>(null)
+const restoreStage = ref<'upload' | 'restore' | null>(null)
 const settingsMode = ref<'replace' | 'keep'>('replace')
 const settingsGroups = ref<string[]>(SETTING_GROUPS.filter(g => g.defaultOn).map(g => g.id))
 const restoring = ref(false)
@@ -107,10 +113,10 @@ async function onRestoreFile(e: Event) {
 async function runRestore() {
   if (!restoreFile.value) return
   const conflictSummary = restoreConflict.value === 'overwrite'
-    ? 'Existing items with matching slugs will be overwritten.'
+    ? 'Where this site already has a page, form or menu with the same address or name, it is replaced by the backup\'s.'
     : restoreConflict.value === 'archive'
-      ? 'Existing items with matching slugs will be archived as drafts and kept alongside restored items.'
-      : 'Existing items with matching slugs will be skipped.'
+      ? 'The backup\'s pages go live. Where this site already has one at the same address (such as Home), that one is kept as a draft.'
+      : 'Where this site already has a page at the same address (such as Home), this site\'s stays and the backup\'s is left out.'
   const settingsNote = restoreWhat.value.includes('settings') && settingsMode.value === 'replace'
     ? ' Selected site settings will be replaced with values from the backup.'
     : ''
@@ -133,12 +139,7 @@ async function runRestore() {
     })
     // The file is the whole body (not a form): the server streams it into storage and
     // reads it back a piece at a time, so a big backup fits in the Worker's memory.
-    const res = await $fetch<typeof restoreResult.value>(`/api/v1/restore?${params}`, {
-      method: 'POST',
-      body: restoreFile.value,
-      headers: { 'Content-Type': 'application/octet-stream' },
-    })
-    restoreResult.value = res
+    restoreResult.value = await sendRestore(`/api/v1/restore?${params}`, restoreFile.value)
   } catch (e: unknown) {
     const hasMessage = Boolean((e as { data?: { message?: string } } | null)?.data?.message)
     restoreError.value = !hasMessage && (getErrorStatus(e) ?? 0) >= 500
@@ -146,7 +147,38 @@ async function runRestore() {
       : getErrorMessage(e, 'Restore failed. Check the file and try again.')
   } finally {
     restoring.value = false
+    restoreStage.value = null
+    uploadPercent.value = null
   }
+}
+
+// Not $fetch: only XMLHttpRequest reports upload progress, and a big backup takes a while
+// to send before the server starts restoring. Errors are shaped like $fetch's ({ status,
+// data: { message } }) so getErrorMessage()/getErrorStatus() read them the same way.
+function sendRestore(url: string, file: File): Promise<typeof restoreResult.value> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', url)
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+    xhr.setRequestHeader('Accept', 'application/json')
+    restoreStage.value = 'upload'
+    uploadPercent.value = 0
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) uploadPercent.value = Math.round((e.loaded / e.total) * 100)
+    }
+    xhr.upload.onload = () => {
+      uploadPercent.value = 100
+      restoreStage.value = 'restore'
+    }
+    xhr.onload = () => {
+      let data: unknown = null
+      try { data = JSON.parse(xhr.responseText) } catch { /* not JSON (e.g. an error page) */ }
+      if (xhr.status >= 200 && xhr.status < 300) resolve(data as typeof restoreResult.value)
+      else reject(Object.assign(new Error(`Restore failed (${xhr.status})`), { status: xhr.status, statusCode: xhr.status, data }))
+    }
+    xhr.onerror = () => reject(new Error('The connection dropped while sending the backup. Check your connection and try again.'))
+    xhr.send(file)
+  })
 }
 </script>
 
@@ -265,22 +297,39 @@ async function runRestore() {
         </UFormField>
       </div>
 
-      <UFormField label="Conflict handling" hint="What to do when a slug already exists">
-        <div class="flex flex-wrap gap-4">
-          <label class="flex items-center gap-2 text-sm cursor-pointer text-gray-700 dark:text-gray-300">
-            <input v-model="restoreConflict" type="radio" value="skip" class="text-primary-500">
-            Skip (keep existing)
+      <UFormField label="When this site already has a page at the same address" hint="For example the Home page every new site starts with">
+        <div class="space-y-2">
+          <label class="flex items-start gap-2 text-sm cursor-pointer text-gray-700 dark:text-gray-300">
+            <input v-model="restoreConflict" type="radio" value="archive" class="mt-0.5 text-primary-500" data-testid="restore-conflict-archive">
+            <span>
+              Use the backup's pages <span class="text-xs text-gray-500">(recommended)</span>
+              <span class="block text-xs text-gray-500 dark:text-gray-400">The backup's pages go live; this site's own ones are kept as drafts.</span>
+            </span>
           </label>
-          <label class="flex items-center gap-2 text-sm cursor-pointer text-gray-700 dark:text-gray-300">
-            <input v-model="restoreConflict" type="radio" value="overwrite" class="text-primary-500">
-            Overwrite
+          <label class="flex items-start gap-2 text-sm cursor-pointer text-gray-700 dark:text-gray-300">
+            <input v-model="restoreConflict" type="radio" value="overwrite" class="mt-0.5 text-primary-500" data-testid="restore-conflict-overwrite">
+            <span>
+              Replace this site's pages
+              <span class="block text-xs text-gray-500 dark:text-gray-400">This site's pages are overwritten with the backup's. Use this to undo changes on the same site.</span>
+            </span>
           </label>
-          <label class="flex items-center gap-2 text-sm cursor-pointer text-gray-700 dark:text-gray-300">
-            <input v-model="restoreConflict" type="radio" value="archive" class="text-primary-500">
-            Archive existing (keep both)
+          <label class="flex items-start gap-2 text-sm cursor-pointer text-gray-700 dark:text-gray-300">
+            <input v-model="restoreConflict" type="radio" value="skip" class="mt-0.5 text-primary-500" data-testid="restore-conflict-skip">
+            <span>
+              Keep this site's pages
+              <span class="block text-xs text-gray-500 dark:text-gray-400">The backup's page is left out wherever this site already has one.</span>
+            </span>
           </label>
         </div>
       </UFormField>
+
+      <div v-if="restoring" class="space-y-1.5" data-testid="restore-progress">
+        <p class="text-sm text-gray-700 dark:text-gray-300">
+          <template v-if="restoreStage === 'upload'">Sending the backup… {{ uploadPercent ?? 0 }}%</template>
+          <template v-else>Restoring pages, settings and images. A big backup can take a minute or two; keep this tab open.</template>
+        </p>
+        <UProgress :model-value="restoreStage === 'upload' ? (uploadPercent ?? 0) : null" size="sm" />
+      </div>
 
       <UAlert v-if="restoreError" icon="i-lucide-circle-x" color="error" variant="soft" :description="restoreError" />
 
@@ -295,6 +344,9 @@ async function runRestore() {
           <ul class="text-sm space-y-0.5 mt-1">
             <li v-if="restoreResult.result.site.updated">Site info: updated</li>
             <li>Content: {{ restoreResult.result.content.created }} created<span v-if="restoreResult.result.content.updated">, {{ restoreResult.result.content.updated }} updated</span>, {{ restoreResult.result.content.skipped }} skipped</li>
+            <li v-if="restoreResult.result.content.skipped && restoreConflict === 'skip'" class="text-orange-500">
+              {{ restoreResult.result.content.skipped }} of the backup's pages were left out because this site already had pages at those addresses, so this site's versions are the live ones. To use the backup's versions, restore again with “Use the backup's pages”.
+            </li>
             <li>Taxonomies: {{ restoreResult.result.taxonomies.created }} created, {{ restoreResult.result.terms.created }} terms</li>
             <li>Menus: {{ restoreResult.result.menus.created }} created</li>
             <li>Forms: {{ restoreResult.result.forms.created }} created</li>
