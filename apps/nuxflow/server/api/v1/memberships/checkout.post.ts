@@ -137,7 +137,8 @@ export default defineEventHandler(async (event) => {
       after: { tierId: tier.id, provider: 'stripe', status: 'active' },
     })
 
-    return { url: body.returnUrl }
+    // Back with ?subscribed=1, so the page says the membership is active (QA BUG-035).
+    return { url: subscribedUrl(body.returnUrl) }
   }
 
   // Resolve payment integration dynamically (per-tenant override of env variables).

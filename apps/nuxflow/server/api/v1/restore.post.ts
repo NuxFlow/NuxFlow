@@ -110,7 +110,13 @@ export default defineEventHandler(async (event) => {
 
     backup = parseBackupJson(new TextDecoder().decode(backupFile))
   } else {
-    backup = parseBackupJson(new TextDecoder().decode(file.data))
+    // Not a zip: it has to be a backup.json. Anything else (a renamed file, a broken
+    // download) says what was expected rather than "not valid JSON".
+    const text = new TextDecoder().decode(file.data)
+    if (!/^\s*\{/.test(text)) {
+      throw badRequest('This file isn\'t a NuxFlow backup. Upload the .zip (or backup .json) that Backup → Download made.')
+    }
+    backup = parseBackupJson(text)
   }
 
   const mediaResult = { uploaded: 0, skipped: 0 }

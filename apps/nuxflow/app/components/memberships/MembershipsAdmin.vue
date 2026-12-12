@@ -58,7 +58,7 @@ const tierForm = reactive({
   name: '',
   description: '',
   price: 0,
-  currency: 'USD',
+  currency: 'GBP',
   interval: 'month' as 'month' | 'year' | 'one_time',
   features: [] as string[],
   allowPromotionCodes: false,
@@ -80,7 +80,9 @@ function openNewTier() {
     name: '',
     description: '',
     price: 0,
-    currency: 'USD',
+    // The currency the site already sells in (its other tiers), else GBP like shop and
+    // event prices — a USD default kept slipping onto UK sites.
+    currency: tiers.value.at(-1)?.currency?.toUpperCase() || 'GBP',
     interval: 'month',
     features: [],
     allowPromotionCodes: false,
@@ -354,7 +356,7 @@ const tabs = [
               <UInput v-model.number="tierForm.price" type="number" min="0" step="0.01" class="w-full" required />
             </UFormField>
             <UFormField label="Currency">
-              <UInput v-model="tierForm.currency" placeholder="USD" maxlength="3" class="w-full" />
+              <UInput v-model="tierForm.currency" placeholder="GBP" maxlength="3" class="w-full" />
             </UFormField>
             <UFormField label="Interval">
               <USelect

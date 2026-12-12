@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { ADMIN_NAV, ADMIN_NAV_GROUPS, SUPER_ADMIN_NAV, activeNavTo, canAccessNavItem, findNavRule, groupNavItems, isNavItemEnabled, isTeamRole, navGroupOf, roleAtLeast, type Role } from '../../app/utils/admin-nav'
+import { ADMIN_NAV, ADMIN_NAV_GROUPS, SUPER_ADMIN_NAV, activeNavTo, canAccessNavItem, findNavRule, groupNavItems, isNavItemEnabled, isOutsidePlan, isTeamRole, navGroupOf, roleAtLeast, type Role } from '../../app/utils/admin-nav'
 import { DEFAULT_SITE_FEATURES, intersectSiteFeatures, parsePlanAllowedFeatures, parseSiteFeatures } from '../../shared/lib/site-features'
 import { safeNextPath } from '../../app/composables/useAccounts'
 import { evaluateArithmeticExpression } from '../../app/utils/safe-math'
@@ -243,6 +243,18 @@ describe('admin-nav', () => {
     expect(canAccessNavItem(shop, { role: 'admin', isSuperAdmin: false, planFeatures: null })).toBe(true)
     expect(canAccessNavItem(shop, { role: 'admin', isSuperAdmin: false, planFeatures: { shop: true } })).toBe(true)
     expect(canAccessNavItem(shop, { role: 'admin', isSuperAdmin: false, planFeatures: { shop: false } })).toBe(false)
+    expect(isOutsidePlan(shop, { planFeatures: { shop: false } })).toBe(true)
+    expect(isOutsidePlan(findNavRule('/admin/users')!, { planFeatures: { shop: false } })).toBe(false)
+  })
+
+  it('keeps Today\'s bookings while events or appointments is on, in the plan and in Features (QA BUG-051)', () => {
+    const today = findNavRule('/admin/bookings/today')!
+    const admin = { role: 'admin' as const, isSuperAdmin: false }
+    expect(canAccessNavItem(today, { ...admin, planFeatures: { events: false, appointments: true } })).toBe(true)
+    expect(canAccessNavItem(today, { ...admin, planFeatures: { events: false, appointments: false } })).toBe(false)
+    expect(isOutsidePlan(today, { planFeatures: { events: false, appointments: false } })).toBe(true)
+    expect(isNavItemEnabled(today, { features: { events: false } })).toBe(true)
+    expect(isNavItemEnabled(today, { features: { events: false, appointments: false } })).toBe(false)
   })
 })
 

@@ -1,4 +1,4 @@
-import { findNavRule, canAccessNavItem, isTeamRole } from '~/utils/admin-nav'
+import { findNavRule, canAccessNavItem, isOutsidePlan, isTeamRole } from '~/utils/admin-nav'
 import { fetchAdminAccess } from '~/composables/useAdminAccess'
 
 // Bounces direct navigation to an /admin section the current user's role can't use
@@ -40,6 +40,9 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (!rule) return // no configured rule for this path — allow; server still enforces the real boundary
 
   if (!canAccessNavItem(rule, access)) {
-    return navigateTo('/admin/forbidden')
+    // Hosting pages with the hosting switch off: say where to turn it on (QA GAP-020).
+    if (rule.hostingOnly && !access.hostingPlatform && access.isSuperAdmin) return navigateTo('/admin/forbidden?reason=hosting')
+    // A section the plan leaves out says so, rather than blaming the role (QA BUG-051).
+    return navigateTo(isOutsidePlan(rule, access) && isTeamRole(access.role) ? '/admin/forbidden?reason=plan' : '/admin/forbidden')
   }
 })

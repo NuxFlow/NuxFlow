@@ -85,7 +85,8 @@ describe('POST /api/v1/memberships/checkout', () => {
     const event = mkEvent(userId, { tierId: freeTierId, returnUrl: 'http://localhost/success' })
     const result = await (checkoutHandler as HandlerFn)(event) as { url: string }
 
-    expect(result.url).toBe('http://localhost/success')
+    // ?subscribed=1 so the page can say the membership is active (QA BUG-035).
+    expect(result.url).toBe('http://localhost/success?subscribed=1')
 
     // Verify subscription created in DB
     const db = getCurrentTestDb()

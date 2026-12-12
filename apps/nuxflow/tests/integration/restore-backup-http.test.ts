@@ -367,6 +367,16 @@ describe('POST /api/v1/restore (real HTTP handler)', () => {
     })
   })
 
+  it('(d.3) says a file that is neither a zip nor JSON isn\'t a NuxFlow backup (QA GAP-022)', async () => {
+    const notABackup = new TextEncoder().encode('%PDF-1.7 renamed to backup.zip')
+    const event = mkRestoreEvent(VALIDATION_SITE, notABackup)
+
+    await expect((restorePostHandler as HandlerFn)(event)).rejects.toMatchObject({
+      statusCode: 400,
+      message: expect.stringMatching(/isn't a NuxFlow backup/i),
+    })
+  })
+
   it('(e) rejects a hand-crafted backup.json granting super_admin at the HTTP layer, not just the underlying function', async () => {
     const backup = minimalBackup({
       users: [{ email: 'attacker@http-backup.test', name: 'Attacker', role: 'super_admin' } as unknown as NuxFlowBackup['users'][number]],

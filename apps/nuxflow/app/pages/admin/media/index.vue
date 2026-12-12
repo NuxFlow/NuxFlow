@@ -561,9 +561,9 @@ async function copyUrl(url: string) {
 
     <UAlert v-if="mediaError" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(mediaError, 'Could not load the media library')" />
 
-    <div class="flex items-center justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-2">
       <h1 class="text-xl font-bold text-gray-900 dark:text-white">Media library</h1>
-      <div class="flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <UButton
           v-if="can('author')"
           icon="i-lucide-image-plus"
@@ -603,7 +603,7 @@ async function copyUrl(url: string) {
       <input ref="fileInput" type="file" multiple class="sr-only" @change="handleUpload">
     </div>
 
-    <div class="flex gap-4 items-start">
+    <div class="flex flex-col md:flex-row gap-4 md:items-start">
       <AdminMediaFolderSidebar
         ref="folderSidebar"
         :folders="folders"

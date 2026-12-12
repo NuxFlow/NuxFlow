@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { z } from 'zod'
+import type { HostingSignupInfo } from '#shared/lib/hosting-types'
 
 definePageMeta({ layout: 'auth' })
 
@@ -47,6 +48,12 @@ const {
 // Registration always belongs to a site (its own "public registration" setting). On the
 // accounts origin that's the `site` it was opened for; on a single-site install, this one.
 const { data: regStatus } = await useFetch<{ enabled: boolean }>('/api/public/auth/registration-status', { immediate: !isAccountsHost })
+// On the accounts origin with no site there's nothing to join: an account is made while
+// starting a website (My hosting → Start a website), so point there when sign-ups are open.
+const { data: hostingInfo } = await useFetch<HostingSignupInfo>('/api/accounts/hosting', {
+  immediate: isAccountsHost && !siteId.value,
+})
+const canStartWebsite = computed(() => Boolean(hostingInfo.value?.enabled && hostingInfo.value.signupsOpen && hostingInfo.value.plans.length))
 const registrationEnabled = computed(() => isAccountsHost ? Boolean(site.value?.allowRegistration) : (regStatus.value?.enabled ?? false))
 
 // After registering on the accounts origin: sign in, then continue into the site as a member.
@@ -118,8 +125,19 @@ async function signInSocial(provider: 'google' | 'github') {
       :subheading="isAccountsHost ? 'Your account works on every NuxFlow site.' : undefined"
     />
 
+    <!-- Accounts origin, no site: accounts are made while starting a website -->
+    <div v-if="!registrationEnabled && canStartWebsite" class="glass rounded-2xl p-6 text-center space-y-3">
+      <UIcon name="i-lucide-globe" class="w-10 h-10 text-primary-500 mx-auto" />
+      <p class="font-semibold text-gray-900 dark:text-white">Start your website</p>
+      <p class="text-sm text-gray-600 dark:text-gray-400">Pick a plan and an address, and you'll create your account on the way.</p>
+      <UButton to="/account/hosting/new" block>Start a website</UButton>
+      <NuxtLink :to="signInPath" class="inline-block text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline">
+        I already have an account
+      </NuxtLink>
+    </div>
+
     <!-- Registration disabled -->
-    <div v-if="!registrationEnabled" class="rounded-2xl border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/60 p-6 text-center space-y-3">
+    <div v-else-if="!registrationEnabled" class="rounded-2xl border border-amber-300 bg-amber-50 dark:border-amber-700 dark:bg-amber-950/60 p-6 text-center space-y-3">
       <UIcon name="i-lucide-lock" class="w-10 h-10 text-amber-500 mx-auto" />
       <p class="font-semibold text-gray-900 dark:text-white">Registration is currently closed</p>
       <p class="text-sm text-gray-600 dark:text-gray-400">New account creation is disabled. Please contact the site administrator if you need access.</p>

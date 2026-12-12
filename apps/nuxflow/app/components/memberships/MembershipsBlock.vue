@@ -34,10 +34,13 @@ const signupsDisabledMessage = computed(() => data.value?.signupsDisabledMessage
 const { loggedIn } = useUserSession()
 const loading = ref<string | null>(null)
 const toast = useToast()
+const { registerUrl, onJoinReady, loadCurrent, current } = useMembershipJoin()
+onMounted(loadCurrent)
+onJoinReady(subscribe)
 
 async function subscribe(tierId: string) {
   if (!loggedIn.value) {
-    window.location.href = `/register?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`
+    window.location.href = registerUrl(tierId)
     return
   }
   loading.value = tierId
@@ -103,7 +106,13 @@ const containerStyle = computed(() => {
           ]"
         >
           <div
-            v-if="highlightTierName && tier.name === highlightTierName"
+            v-if="current === tier.id"
+            class="absolute top-0 right-1/2 translate-x-1/2 -translate-y-1/2 rounded-full bg-emerald-500 px-4 py-1 text-xs font-bold text-white uppercase tracking-wider"
+          >
+            Your plan
+          </div>
+          <div
+            v-else-if="highlightTierName && tier.name === highlightTierName"
             class="absolute top-0 right-1/2 translate-x-1/2 -translate-y-1/2 rounded-full bg-primary-500 px-4 py-1 text-xs font-bold text-gray-950 uppercase tracking-wider"
           >
             Popular
@@ -130,7 +139,11 @@ const containerStyle = computed(() => {
             </li>
           </ul>
 
+          <UButton v-if="current === tier.id" block variant="soft" color="neutral" to="/account">
+            Manage your plan
+          </UButton>
           <UButton
+            v-else
             block
             :loading="loading === tier.id"
             :disabled="signupsDisabled || (!!loading && loading !== tier.id)"

@@ -124,6 +124,8 @@ export interface CanvasBlockDefinition {
   id: string
   name: string
   description?: string
+  /** Extra words the block picker's search matches (QA GAP-007: "price" didn't find Pricing). */
+  keywords?: string[]
   icon: string
   category: 'layout' | 'content' | 'media' | 'cta' | 'forms' | 'advanced' | 'commerce'
   fields: FieldSchema[]
