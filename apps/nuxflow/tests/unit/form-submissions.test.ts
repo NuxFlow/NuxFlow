@@ -127,3 +127,15 @@ describe('signatures in the submission view', () => {
     expect(signatureImageUrl('s1', 'name', 'Sam Smith')).toBeNull()
   })
 })
+
+describe('choice labels (QA GAP-014)', () => {
+  it('shows a choice field\'s label, not its stored value, in lists and CSV', () => {
+    const fields = [{ name: 'size', label: 'Size', type: 'select', options: [{ label: 'Option 2', value: 'option_2' }, { label: 'Large', value: 'l' }] }]
+    const subs = [{ id: '1', createdAt: '2026-12-12', status: 'new' as const, data: { size: 'option_2', extra: ['l'] } }]
+    const cols = submissionColumns(fields, subs)
+    expect(cols[0]!.choices).toEqual({ option_2: 'Option 2', l: 'Large' })
+    expect(displayValue('option_2', cols[0]!.choices)).toBe('Option 2')
+    expect(displayValue(['option_2', 'l', 'other'], cols[0]!.choices)).toBe('Option 2, Large, other')
+    expect(submissionsToCsv(cols, subs)).toContain('Option 2')
+  })
+})

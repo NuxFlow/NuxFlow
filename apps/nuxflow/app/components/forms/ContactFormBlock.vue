@@ -129,8 +129,9 @@ async function submit() {
           </span>
         </label>
 
-        <UButton type="submit" :loading="loading" block>
-          {{ submitLabel }}
+        <!-- Waits for the spam check: pressed while it still said "Verifying…", the send was refused as spam (QA GAP-014). -->
+        <UButton type="submit" :loading="loading" :disabled="hasTurnstile && !form.turnstileToken" block>
+          {{ hasTurnstile && !form.turnstileToken ? 'One moment…' : submitLabel }}
         </UButton>
 
         <p v-if="!requireConsent && effectivePrivacyUrl" class="text-xs opacity-70 text-center">

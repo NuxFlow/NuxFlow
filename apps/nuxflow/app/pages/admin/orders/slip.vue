@@ -70,6 +70,7 @@ function printSlip() {
             <tr class="border-b border-gray-300 text-left">
               <th class="py-2 w-20">Qty</th>
               <th class="py-2">Item</th>
+              <th v-if="toPack.some(l => l.sku)" class="py-2 w-32">SKU</th>
               <th class="py-2 w-10 print:table-cell hidden" aria-label="Packed" />
             </tr>
           </thead>
@@ -77,6 +78,7 @@ function printSlip() {
             <tr v-for="line in toPack" :key="line.id" class="border-b border-gray-200">
               <td class="py-2">{{ line.quantity }}</td>
               <td class="py-2">{{ line.name }}<span v-if="line.description" class="text-gray-600"> · {{ line.description }}</span></td>
+              <td v-if="toPack.some(l => l.sku)" class="py-2 font-mono text-sm">{{ line.sku || '' }}</td>
               <td class="py-2 print:table-cell hidden"><span class="inline-block w-4 h-4 border border-gray-500" /></td>
             </tr>
           </tbody>

@@ -256,7 +256,7 @@ async function saveSettings() {
             <USwitch v-model="form.discountCodes" label="Accept discount codes" />
           </UFormField>
           <UFormField hint="Stripe's payment page asks for one and won't continue without it. You'll see it on the order, which helps couriers and collections.">
-            <USwitch v-model="form.askPhone" label="Ask for a phone number" />
+            <USwitch v-model="form.askPhone" label="Ask for a phone number (required at checkout)" />
           </UFormField>
           <UFormField hint="An optional box on Stripe's payment page, up to 255 characters. You'll see it on the order and the packing slip, and it's repeated in their receipt.">
             <USwitch v-model="form.askNote" label="Let customers add a note" />

@@ -123,7 +123,7 @@ defineExpose({
     >
       <span class="flex items-center gap-2 truncate min-w-0">
         <UIcon name="i-lucide-folder" class="w-4 h-4 shrink-0" />
-        <span class="truncate">{{ folder.name }}</span>
+        <span class="truncate" :title="folder.name">{{ folder.name }}</span>
       </span>
       <span class="flex items-center gap-1 shrink-0">
         <span class="text-xs opacity-60">{{ folder.fileCount }}</span>

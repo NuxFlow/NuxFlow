@@ -228,10 +228,10 @@ describe('what visitors see', () => {
 
   it('gives live stock without exact numbers unless few are left', async () => {
     const { id, s, m } = await publishedProduct()
-    const { variants } = await (publicShop as Handler)(ev({ query: { product: id } })) as { variants: { id: string; state: string; message: string }[] }
+    const { variants } = await (publicShop as Handler)(ev({ query: { product: id } })) as { variants: { id: string; state: string; message: string; max: number }[] }
     expect(variants).toEqual(expect.arrayContaining([
-      { id: s.id, state: 'out', message: 'Out of stock' },
-      { id: m.id, state: 'low', message: 'Only 3 left' },
+      { id: s.id, state: 'out', message: 'Out of stock', max: 0 },
+      { id: m.id, state: 'low', message: 'Only 3 left', max: 3 },
     ]))
   })
 

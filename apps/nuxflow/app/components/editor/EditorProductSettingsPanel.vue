@@ -44,7 +44,11 @@ async function removeFile(v: ProductFormVariant) {
   }, { key: `file:${v.id}`, successTitle: 'File removed', errorTitle: "Couldn't remove the file" })
 }
 
-const megabytes = (bytes: number | null | undefined) => (bytes ? `${(bytes / 1_048_576).toFixed(1)} MB` : '')
+// A small PDF read "0.0 MB" (QA GAP-015): KB under a megabyte.
+const megabytes = (bytes: number | null | undefined) => {
+  if (!bytes) return ''
+  return bytes < 1_048_576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1_048_576).toFixed(1)} MB`
+}
 
 // ── Options ────────────────────────────────────────────────────────────────
 
@@ -155,7 +159,10 @@ function setTracked(v: ProductFormVariant, tracked: boolean) {
 }
 
 function setStock(v: ProductFormVariant, value: unknown) {
-  v.stock = Math.max(0, Math.floor(Number(value) || 0))
+  const n = Math.floor(Number(value) || 0)
+  // A negative stock used to be saved as 0 without a word (QA GAP-015).
+  if (n < 0) useToast().add({ title: "Stock can't be below 0", description: 'Set to 0 instead.', color: 'warning' })
+  v.stock = Math.max(0, n)
 }
 
 function setWeight(v: ProductFormVariant, value: unknown) {
@@ -235,7 +242,7 @@ function removeImage(i: number) {
             </div>
             <div class="grid grid-cols-2 gap-2 items-end">
               <UFormField label="Type" class="text-xs">
-                <USelect v-model="v.kind" size="xs" :items="[{ label: 'Posted', value: 'physical' }, { label: 'Download', value: 'digital' }]" />
+                <USelect v-model="v.kind" size="xs" class="w-full" :items="[{ label: 'Posted', value: 'physical' }, { label: 'Download', value: 'digital' }]" />
               </UFormField>
               <UFormField label="SKU" hint="Optional" class="text-xs">
                 <UInput :model-value="v.sku ?? ''" size="xs" maxlength="64" @update:model-value="v.sku = String($event) || null" />

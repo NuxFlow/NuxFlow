@@ -101,6 +101,12 @@ function missingOnStep(): string | null {
   return field ? field.label || field.name : null
 }
 
+// The "Please answer…" message goes once that question is answered, not only on the next
+// Next press (QA GAP-014). Server errors set elsewhere aren't about a missing answer and stay.
+watch(values, () => {
+  if (stepError.value.startsWith('Please answer') && !missingOnStep()) stepError.value = ''
+}, { deep: true })
+
 function goTo(index: number) {
   stepIndex.value = Math.max(0, Math.min(index, steps.value.length - 1))
   stepError.value = ''
@@ -250,8 +256,9 @@ async function submit() {
           <UButton v-if="stepIndex > 0" type="button" variant="outline" color="neutral" icon="i-lucide-arrow-left" @click="goTo(stepIndex - 1)">
             Back
           </UButton>
-          <UButton type="submit" :loading="loading" class="flex-1 justify-center" :trailing-icon="isLastStep ? undefined : 'i-lucide-arrow-right'">
-            {{ isLastStep ? submitLabel : 'Next' }}
+          <!-- Waits for the spam check: pressed while it still said "Verifying…", the send was refused as spam (QA GAP-014). -->
+          <UButton type="submit" :loading="loading" :disabled="isLastStep && hasTurnstile && !turnstileToken" class="flex-1 justify-center" :trailing-icon="isLastStep ? undefined : 'i-lucide-arrow-right'">
+            {{ isLastStep ? (hasTurnstile && !turnstileToken ? 'One moment…' : submitLabel) : 'Next' }}
           </UButton>
         </div>
       </form>

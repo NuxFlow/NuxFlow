@@ -22,14 +22,15 @@ export function submissionFiles(submissionId: string, key: string, value: unknow
   }))
 }
 
-export interface InboxField { id?: string; name?: string; label?: string; type?: string }
+export interface InboxField { id?: string; name?: string; label?: string; type?: string; options?: { label?: string; value?: string }[] }
 export interface InboxSubmission {
   id: string
   createdAt: string
   status: SubmissionStatus
   data: Record<string, unknown>
 }
-export interface SubmissionColumn { key: string; label: string }
+/** `choices`: a choice field's stored values → their labels ("option_2" → "Option 2"). */
+export interface SubmissionColumn { key: string; label: string; choices?: Record<string, string> }
 
 /** A field's data key: submissions are keyed by `name`; forms imported from older
  * bundles may only carry `id` (the built-in contact form's ids equal its keys). */
@@ -49,7 +50,11 @@ export function submissionColumns(fields: InboxField[] | null | undefined, submi
     const key = fieldKey(f)
     if (!key || seen.has(key) || f.type === 'hidden' || f.type === 'step') continue
     seen.add(key)
-    cols.push({ key, label: f.label || key })
+    // Answers are stored as the option's value; show its label instead (QA GAP-014).
+    const choices = Object.fromEntries((f.options ?? [])
+      .filter(o => typeof o.value === 'string' && o.value && o.label)
+      .map(o => [o.value!, o.label!]))
+    cols.push({ key, label: f.label || key, ...(Object.keys(choices).length ? { choices } : {}) })
   }
   for (const s of submissions) {
     for (const key of Object.keys(s.data ?? {})) {
@@ -61,14 +66,15 @@ export function submissionColumns(fields: InboxField[] | null | undefined, submi
   return cols
 }
 
-export function displayValue(value: unknown): string {
+export function displayValue(value: unknown, choices?: Record<string, string>): string {
   if (value === null || value === undefined) return ''
+  if (choices && typeof value === 'string' && Object.hasOwn(choices, value)) return choices[value]!
   // A drawn signature kept as a data URL (a site with no storage) is shown as a picture
   // in the submission view; in lists and CSV it's just marked as signed.
   if (typeof value === 'string') return value.startsWith('data:image/') ? '(signed)' : value
   const files = storedFormFiles(value)
   if (files.length) return files.map(f => f.name).join(', ')
-  if (Array.isArray(value)) return value.map(displayValue).join(', ')
+  if (Array.isArray(value)) return value.map(v => displayValue(v, choices)).join(', ')
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   return typeof value === 'object' ? JSON.stringify(value) : String(value)
 }
@@ -93,7 +99,7 @@ export function replyAddress(fields: InboxField[] | null | undefined, sub: Inbox
 
 /** One-line preview for the list: the first two non-empty values, then a snippet of the rest. */
 export function submissionPreview(columns: SubmissionColumn[], sub: InboxSubmission): { title: string; detail: string } {
-  const values = columns.map(c => displayValue(sub.data?.[c.key]).trim()).filter(Boolean)
+  const values = columns.map(c => displayValue(sub.data?.[c.key], c.choices).trim()).filter(Boolean)
   return { title: values[0] ?? '(empty submission)', detail: values.slice(1, 3).join(' · ') }
 }
 
@@ -105,6 +111,6 @@ export function submissionPreview(columns: SubmissionColumn[], sub: InboxSubmiss
 export function submissionsToCsv(columns: SubmissionColumn[], submissions: InboxSubmission[]): string {
   return toCsv([
     ['Submitted at', 'Status', ...columns.map(c => c.label)],
-    ...submissions.map(s => [s.createdAt, s.status, ...columns.map(c => displayValue(s.data?.[c.key]))]),
+    ...submissions.map(s => [s.createdAt, s.status, ...columns.map(c => displayValue(s.data?.[c.key], c.choices))]),
   ])
 }

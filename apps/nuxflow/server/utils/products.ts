@@ -250,7 +250,10 @@ function publicShippingRates(
 }
 
 /** Live stock for a product page (which is cached whole), without saying how many are left unless few are. */
-export async function liveStock(db: Db, siteId: string, itemId: string): Promise<{ id: string; state: StockState; message: string }[]> {
+/** The product page's quantity picker never goes above this. */
+const MAX_PICKER_QUANTITY = 20
+
+export async function liveStock(db: Db, siteId: string, itemId: string): Promise<{ id: string; state: StockState; message: string; max: number }[]> {
   const variants = await db.select({ id: productVariants.id, stock: productVariants.stock, kind: productVariants.kind })
     .from(productVariants)
     .innerJoin(contentItems, and(eq(contentItems.id, productVariants.contentItemId), eq(contentItems.siteId, siteId)))
@@ -261,7 +264,15 @@ export async function liveStock(db: Db, siteId: string, itemId: string): Promise
       eq(contentItems.status, 'published'),
       eq(contentItems.visibility, 'public'),
     ))
-  return variants.map(v => ({ id: v.id, state: v.kind === 'digital' ? 'in_stock' : stockState(v.stock), message: stockMessage(v.stock, v.kind) }))
+  // `max` caps the quantity picker (QA GAP-015: it offered more than was left). It gives the
+  // exact count only when the message already does ("Only 3 left"); otherwise it's the
+  // picker's own 20, so stock numbers stay private and the basket still has the last word.
+  return variants.map(v => ({
+    id: v.id,
+    state: v.kind === 'digital' ? 'in_stock' : stockState(v.stock),
+    message: stockMessage(v.stock, v.kind),
+    max: v.kind !== 'digital' && v.stock !== null && stockState(v.stock) !== 'in_stock' ? Math.max(0, v.stock) : MAX_PICKER_QUANTITY,
+  }))
 }
 
 export interface ProductCard {

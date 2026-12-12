@@ -44,10 +44,10 @@ function choose(i: number, value: string) {
 
 // ── Live stock ────────────────────────────────────────────────────────────
 
-const live = ref<Record<string, { state: 'in_stock' | 'low' | 'out'; message: string }>>({})
+const live = ref<Record<string, { state: 'in_stock' | 'low' | 'out'; message: string; max?: number }>>({})
 onMounted(async () => {
   try {
-    const result = await $fetch<{ variants: { id: string; state: 'in_stock' | 'low' | 'out'; message: string }[] }>('/api/public/shop', { query: { product: props.product.id } })
+    const result = await $fetch<{ variants: { id: string; state: 'in_stock' | 'low' | 'out'; message: string; max?: number }[] }>('/api/public/shop', { query: { product: props.product.id } })
     live.value = Object.fromEntries(result.variants.map(v => [v.id, v]))
   }
   catch {
@@ -70,6 +70,13 @@ const route = useRoute()
 const quantity = ref(1)
 const added = ref(false)
 watch(variant, () => { added.value = false })
+// No more than is left (from the live stock check), so the basket doesn't refuse it later.
+const maxQuantity = computed(() => {
+  const v = variant.value
+  const max = v ? live.value[v.id]?.max : undefined
+  return typeof max === 'number' && max > 0 ? max : 20
+})
+watch(maxQuantity, (max) => { if (quantity.value > max) quantity.value = max })
 
 function addToBasket() {
   const v = variant.value
@@ -146,7 +153,7 @@ watch(variant, () => { if (variant.value?.imageUrl) shown.value = -1 })
       </p>
 
       <div v-if="canBuy && variant" class="flex flex-wrap items-center gap-3">
-        <UInputNumber v-model="quantity" :min="1" :max="20" class="w-28" aria-label="Quantity" />
+        <UInputNumber v-model="quantity" :min="1" :max="maxQuantity" class="w-28" aria-label="Quantity" />
         <UButton size="lg" icon="i-lucide-shopping-bag" @click="addToBasket">Add to basket</UButton>
       </div>
       <p v-if="added" class="text-sm text-gray-600 dark:text-gray-400" role="status">

@@ -27,7 +27,7 @@ withDefaults(defineProps<{
         <UInput v-model="cloudflare.accountId" placeholder="e.g. abc123def456..." class="font-mono" />
       </UFormField>
       <UFormField label="Stream API Token" hint="Create a token with Stream:Edit permission at dash.cloudflare.com → My Profile → API Tokens">
-        <UInput v-model="cloudflare.streamToken" type="password" placeholder="••••••••" />
+        <UInput v-model="cloudflare.streamToken" type="password" placeholder="Not set — paste a token" />
       </UFormField>
     </div>
     <template #footer>
