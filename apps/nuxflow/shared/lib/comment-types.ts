@@ -31,4 +31,7 @@ export interface AdminComment {
   itemId: string
   itemTitle: string | null
   itemSlug: string | null
+  parentId?: string | null
+  /** Who the comment it replies to was from ("In reply to Sam"). */
+  parentAuthorName?: string | null
 }
