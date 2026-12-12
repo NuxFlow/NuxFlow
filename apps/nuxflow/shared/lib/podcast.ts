@@ -108,7 +108,8 @@ export function durationSeconds(text: string): number | null {
 /** 2710 → "45:10", 3723 → "1:02:03"; empty string for invalid/non-positive numbers. */
 export function formatDuration(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds <= 0) return ''
-  const total = Math.round(seconds)
+  // Rounded down, like audio players count (2:41.6 showed as 2:42 here and 2:41 in the player, QA GAP-019).
+  const total = Math.floor(seconds)
   const h = Math.floor(total / 3600)
   const m = Math.floor((total % 3600) / 60)
   const s = total % 60

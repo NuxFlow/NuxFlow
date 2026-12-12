@@ -131,13 +131,16 @@ const csvUrl = computed(() => `/api/v1/orders?${new URLSearchParams({
   ...(search.value ? { search: search.value } : {}),
 })}`)
 
+// On a phone only order, customer, total and status show, so nothing starts off-screen
+// (QA GAP-015); the rest is in the order view.
+const wideOnly = { class: { th: 'hidden md:table-cell', td: 'hidden md:table-cell' } }
 const columns = [
   { id: 'number', header: 'Order' },
   { id: 'customer', header: 'Customer' },
-  { id: 'items', header: 'For' },
+  { id: 'items', header: 'For', meta: wideOnly },
   { id: 'total', header: 'Total' },
   { id: 'status', header: 'Status' },
-  { id: 'date', header: 'Date' },
+  { id: 'date', header: 'Date', meta: wideOnly },
 ]
 
 /** Paid, with something to post or hand over. */
@@ -413,8 +416,8 @@ async function confirmRefund() {
           <UButton variant="link" class="px-0" @click="openOrder(row.original)">#{{ row.original.number }}</UButton>
         </template>
         <template #customer-cell="{ row }">
-          <span class="block">{{ row.original.name || row.original.email }}</span>
-          <span v-if="row.original.name" class="block text-xs text-gray-400">{{ row.original.email }}</span>
+          <span class="block max-w-40 md:max-w-none truncate" :title="row.original.name || row.original.email">{{ row.original.name || row.original.email }}</span>
+          <span v-if="row.original.name" class="block max-w-40 md:max-w-none truncate text-xs text-gray-400">{{ row.original.email }}</span>
         </template>
         <template #items-cell="{ row }">
           <span class="text-sm">{{ itemsSummary(row.original) }}</span>
@@ -454,6 +457,21 @@ async function confirmRefund() {
           <div class="flex items-center justify-between gap-2">
             <UBadge :color="STATUS[detail.order.status].color" variant="soft">{{ STATUS[detail.order.status].label }}</UBadge>
             <span class="text-sm text-gray-500">{{ formatLocalDateTime(detail.order.paidAt ?? detail.order.createdAt) }}</span>
+          </div>
+          <!-- Near the top, so a toast (bottom right) never sits over them (QA GAP-015). -->
+          <div v-if="canRefund || ((detail.order.status === 'paid' || detail.order.status === 'partially_refunded' || detail.order.status === 'refunded') && detail.order.email)" class="flex flex-wrap items-center gap-2">
+            <UButton
+              v-if="(detail.order.status === 'paid' || detail.order.status === 'partially_refunded' || detail.order.status === 'refunded') && detail.order.email"
+              size="xs"
+              variant="outline"
+              color="neutral"
+              icon="i-lucide-mail"
+              :loading="isRunning('resend-receipt')"
+              @click="resendReceipt"
+            >
+              Resend receipt
+            </UButton>
+            <UButton v-if="canRefund" size="xs" color="error" variant="outline" icon="i-lucide-undo-2" @click="startRefund">Refund</UButton>
           </div>
 
           <div>
@@ -525,18 +543,6 @@ async function confirmRefund() {
             </UFormField>
             <div class="flex flex-wrap items-center gap-2">
               <UButton size="xs" variant="outline" :loading="isRunning('save-note')" @click="saveNote">Save note</UButton>
-              <UButton
-                v-if="(detail.order.status === 'paid' || detail.order.status === 'partially_refunded' || detail.order.status === 'refunded') && detail.order.email"
-                size="xs"
-                variant="outline"
-                color="neutral"
-                icon="i-lucide-mail"
-                :loading="isRunning('resend-receipt')"
-                @click="resendReceipt"
-              >
-                Resend receipt
-              </UButton>
-              <UButton v-if="canRefund" size="xs" color="error" variant="outline" icon="i-lucide-undo-2" @click="startRefund">Refund</UButton>
             </div>
           </div>
           <p v-if="!canRefund && detail.order.status === 'pending'" class="text-sm text-gray-500">The customer hasn't finished paying. If they don't, this closes by itself.</p>

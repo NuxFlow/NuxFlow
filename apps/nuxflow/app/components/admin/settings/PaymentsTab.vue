@@ -7,6 +7,9 @@ defineProps<{
   saving: boolean
   onSave: () => Promise<void>
 }>()
+
+// Saved secrets come back masked, so a filled field means it's set (here or by the host).
+const stripeReady = computed(() => !!payments.value.stripeSecretKey.trim() && !!payments.value.stripeWebhookSecret.trim())
 </script>
 
 <template>
@@ -54,6 +57,9 @@ defineProps<{
         <div class="flex items-center gap-2 border-b border-gray-100 dark:border-gray-800 pb-2">
           <UIcon name="i-lucide-credit-card" class="w-5 h-5 text-primary-500" />
           <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Stripe</h3>
+          <!-- Card bookings, passes, appointments and the shop need both (bookingPaymentsReady()). -->
+          <UBadge v-if="stripeReady" color="success" variant="subtle" size="xs" class="ml-auto" data-testid="stripe-ready">Card payments ready</UBadge>
+          <UBadge v-else color="neutral" variant="subtle" size="xs" class="ml-auto" data-testid="stripe-ready">Card payments off: needs the secret key and webhook secret</UBadge>
         </div>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <UFormField label="Stripe Secret Key">

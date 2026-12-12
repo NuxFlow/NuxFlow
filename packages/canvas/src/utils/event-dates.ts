@@ -177,15 +177,23 @@ export function formatEventWhen(
   const start = parseStoredDate(event.eventStartAt)!
   const end = parseStoredDate(event.eventEndAt)
   const zone = safeZone(timeZone)
-  const time = (date: Date, withZone: boolean) => date.toLocaleTimeString(locale, {
+  const time = (date: Date, withZone: boolean) => tidyZoneName(date.toLocaleTimeString(locale, {
     hour: '2-digit',
     minute: '2-digit',
     timeZone: zone,
     ...(withZone && showZone ? { timeZoneName: 'short' as const } : {}),
-  })
+  }))
   if (!end) return `${formatDay(range.first)}, ${time(start, true)}`
   if (range.first === range.last) return `${formatDay(range.first)}, ${time(start, false)} – ${time(end, true)}`
   return `${formatDay(range.first)}, ${time(start, false)} – ${formatDay(eventDay(event.eventEndAt, false, timeZone))}, ${time(end, true)}`
+}
+
+/**
+ * Some runtimes' locale data name a zero offset "GMT+0" while others say "GMT", so the same
+ * event read "GMT" on its page and "GMT+0" in emails and Today's bookings (QA GAP-016).
+ */
+export function tidyZoneName(text: string): string {
+  return text.replace(/\b(GMT|UTC)[+\u2212-]0{1,2}(?::?00)?\b/g, '$1')
 }
 
 function safeZone(timeZone: string): string {

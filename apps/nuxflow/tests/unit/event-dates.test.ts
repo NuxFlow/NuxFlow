@@ -191,3 +191,14 @@ describe('calendar files', () => {
     expect(foldIcsLine('short')).toBe('short')
   })
 })
+
+describe('tidyZoneName (QA GAP-016)', () => {
+  it('names a zero offset the same way everywhere, and leaves real offsets alone', async () => {
+    const { tidyZoneName } = await import('@nuxflow/canvas/events')
+    expect(tidyZoneName('10:00 AM GMT+0')).toBe('10:00 AM GMT')
+    expect(tidyZoneName('10:00 UTC+00:00')).toBe('10:00 UTC')
+    expect(tidyZoneName('10:00 GMT+5:30')).toBe('10:00 GMT+5:30')
+    expect(tidyZoneName('10:00 GMT+05:30')).toBe('10:00 GMT+05:30')
+    expect(tidyZoneName('10:00 GMT')).toBe('10:00 GMT')
+  })
+})

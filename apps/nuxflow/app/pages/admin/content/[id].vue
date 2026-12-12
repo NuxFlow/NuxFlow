@@ -365,6 +365,7 @@ watch(item, (loaded) => {
   nextTick(() => {
     dirty.value = false
     clearTimeout(autoSaveTimer)
+    rememberClean()
   })
 }, { immediate: true })
 
@@ -556,7 +557,16 @@ function aiAssistForSave() {
 }
 function onAiReview(active: boolean) {
   aiReviewing.value = active
-  if (!active) saveError.value = ''
+  if (active) return
+  saveError.value = ''
+  // Discard puts the page back as it was; if nothing else changed, there's nothing unsaved
+  // (it used to leave "Unsaved changes" and a leave-page prompt, QA GAP-017).
+  nextTick(() => {
+    if (dirty.value && cleanFormJson !== null && JSON.stringify(form) === cleanFormJson) {
+      dirty.value = false
+      clearTimeout(autoSaveTimer)
+    }
+  })
 }
 function onAiKept(info: { kind: 'generate' | 'edit'; instruction: string; summary: string }) {
   pendingAiAssist.value = info
@@ -605,6 +615,17 @@ watch(form, () => {
 })
 
 useUnsavedChangesGuard(() => dirty.value)
+
+// The form as it was when it last had no unsaved changes (loaded or saved).
+let cleanFormJson: string | null = null
+function rememberClean() {
+  nextTick(() => {
+    if (!dirty.value) cleanFormJson = JSON.stringify(form)
+  })
+}
+watch(dirty, (now) => {
+  if (!now) rememberClean()
+})
 
 // ── Unsaved work kept in this browser (editor-backup.ts, audit F2) ───────────
 // Written a second after each edit while there are unsaved changes, cleared by a save.
@@ -901,6 +922,7 @@ async function confirmPrePublish(): Promise<boolean> {
     fieldDefs: fieldDefs.value,
     fields: form.fields as Record<string, unknown>,
     blockFields: type => getBlockDefinition(type)?.fields,
+    variantPrices: form.product?.variants.map(v => v.priceMinor) ?? null,
   })
   if (!problems.length) return true
   const scheduling = form.status === 'scheduled'

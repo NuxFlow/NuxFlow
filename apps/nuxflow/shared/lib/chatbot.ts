@@ -372,3 +372,23 @@ export interface ChatInsightItem {
   reason: 'unanswered' | 'unhelpful'
   createdAt: string
 }
+
+/**
+ * Workers AI's toMarkdown() starts a PDF with a "# file.pdf" title and a "## Metadata" list
+ * (Author=, Producer=, PDFFormatVersion=…). That isn't anything the chatbot should learn or
+ * an admin needs to read (QA GAP-017), so both go; the text itself is left as it is.
+ */
+export function stripDocumentMetadata(text: string, fileName: string): string {
+  const lines = text.split('\n')
+  let i = 0
+  while (i < lines.length && !lines[i]!.trim()) i++
+  if (lines[i]?.trim() === `# ${fileName}`) i++
+  while (i < lines.length && !lines[i]!.trim()) i++
+  if (/^##\s+Metadata\s*$/i.test(lines[i] ?? '')) {
+    i++
+    while (i < lines.length && !/^#{1,2}\s/.test(lines[i]!)) i++
+    // The "## Contents" heading that follows says nothing either.
+    if (/^##\s+Contents\s*$/i.test(lines[i] ?? '')) i++
+  }
+  return lines.slice(i).join('\n')
+}

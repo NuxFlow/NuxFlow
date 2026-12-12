@@ -337,6 +337,8 @@ describe('leads', () => {
     expect(mailbox).toMatchObject({ name: 'Website chat', kind: 'inbox' })
     const [msg] = await db().select().from(emailMessages).where(and(eq(emailMessages.siteId, SITE), eq(emailMessages.mailboxId, mailbox!.id)))
     expect(msg).toMatchObject({ fromAddress: 'ann@example.com', fromName: 'Ann Lee', category: 'lead', direction: 'inbound', status: 'new' })
+    // The subject is what they asked for in the form, not the chat's first question (QA GAP-017).
+    expect(msg!.subject).toBe('Website chat: For 80 people')
     expect(msg!.textBody).toContain('For 80 people')
     expect(msg!.textBody).toContain('Visitor: Can you cater a wedding?')
     expect(msg!.textBody).not.toContain('0123') // phone only when the settings ask for it
