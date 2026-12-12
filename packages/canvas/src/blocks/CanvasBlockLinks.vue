@@ -52,7 +52,8 @@ const containerStyle = computed(() => ({
 </script>
 
 <template>
-  <section class="canvas-links" :data-layout="layout" :style="containerStyle">
+  <!-- Visitors get nothing, not an empty padded box, when there are no links (QA GAP-009). -->
+  <section v-if="inEditor || items.length" class="canvas-links" :data-layout="layout" :style="containerStyle">
     <div class="max-w-6xl mx-auto">
       <h2 v-if="title" class="canvas-links-heading text-2xl font-bold mb-4" :class="{ 'text-center': align === 'center', 'text-right': align === 'right' }">{{ title }}</h2>
 

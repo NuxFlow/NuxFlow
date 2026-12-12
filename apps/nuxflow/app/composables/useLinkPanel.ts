@@ -66,7 +66,7 @@ export function useLinkPanel(editor: Ref<Editor | undefined>) {
         $fetch<ContentListResponse>('/api/v1/content', { query: { type, q, limit: 5, sort: 'title' } }).catch(() => null)))
       if (ask !== asked) return
       suggestions.value = lists.flatMap(list => (list?.items ?? [])
-        .filter(i => !i.sourceItemId && i.status !== 'archived')
+        .filter(i => !i.sourceItemId && i.status !== 'archived' && !isArchivedCopy(i))
         .map(i => ({ id: i.id, title: i.title, path: i.slug === 'home' ? '/' : `/${i.slug}`, type: list!.type.name })))
         .slice(0, 8)
     }, 250)
@@ -129,4 +129,9 @@ export function useLinkPanel(editor: Ref<Editor | undefined>) {
     confirmLink,
     cancelLink,
   }
+}
+
+/** A page a starter switch or restore set aside as "(Backup — …)" (QA GAP-004): never a link target. */
+function isArchivedCopy(item: { slug: string; status: string }): boolean {
+  return item.status !== 'published' && /-backup-\d/.test(item.slug)
 }

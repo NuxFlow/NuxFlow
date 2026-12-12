@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
+import { canvasApiKey } from '../editor/canvasApi'
 import type { SpacingValue } from '../types'
 import { spacingToCss } from '../utils/spacing'
 import { useCanvasHost, type CanvasProductCard } from '../host'
@@ -50,12 +51,14 @@ const found = useBlockData<CanvasProductCard | null>(
   { refreshOnMount: true },
 )
 const item = computed(() => found.data.value ?? null)
+// The "choose a product" hint is for the editor only, never the live page (QA GAP-009).
+const inEditor = inject(canvasApiKey, null) !== null
 const loaded = computed(() => !found.pending.value || found.data.value !== undefined)
 watch(found.error, (err) => { if (err) console.error('Failed to load the product:', err) })
 </script>
 
 <template>
-  <section class="canvas-product w-full" :style="containerStyle">
+  <section v-if="item || inEditor || !loaded" class="canvas-product w-full" :style="containerStyle">
     <div class="mx-auto max-w-5xl px-6">
       <p v-if="loaded && !item" class="text-center text-sm text-gray-500 dark:text-gray-400">{{ product ? 'That product isn\'t on sale.' : 'Choose a product in this block\'s settings.' }}</p>
       <div v-if="item" class="grid items-center gap-8 md:grid-cols-2">

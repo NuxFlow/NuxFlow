@@ -441,7 +441,7 @@ const bodyHtml = computed(() => editorMode.value === 'tiptap' ? renderTipTap(for
 // Plain text for AI term suggestions — the excerpt, else the prose body with tags stripped.
 const bodyText = computed(() => form.excerpt || stripHtmlToPlainText(bodyHtml.value ?? ''))
 
-useHead({ title: computed(() => form.title || `${isNew.value ? 'New' : 'Edit'} ${typeSingular.value.toLowerCase()}`) })
+useHead({ title: computed(() => form.title || `${isNew.value ? 'New' : 'Edit'} ${inSentence(typeSingular.value)}`) })
 
 // Auto-generate slug from title on new items
 function slugFromTitle(title: string): string {
@@ -844,6 +844,10 @@ async function saveNow(overrideStatus?: string, opts?: SaveOptions) {
       // A working copy isn't saved stock: its difference is applied at Update.
       if (form.product && !toWorkingCopy) for (const v of form.product.variants) v.stockWas = v.stock
       if (overrideStatus) form.status = overrideStatus
+      // Just went live with no date set: show when, without a reload (QA GAP-004).
+      if (body.status === 'published' && !form.publishedAt && !toWorkingCopy) {
+        form.publishedAt = utcToZoned(new Date().toISOString(), siteTimeZone.value) || undefined
+      }
     }
     if (newPassword) {
       applyingSaveResult = true
@@ -1482,6 +1486,7 @@ onUnmounted(() => {
           v-if="showRevisions && !isNew"
           :content-id="id"
           :can-edit="canEdit"
+          :saved-version="itemVersion"
           @restored="onRevisionRestored"
         />
       </div>

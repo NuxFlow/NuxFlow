@@ -21,9 +21,9 @@ function downloadExport(format: 'json' | 'csv' | 'markdown', onlyCurrentType: bo
 
 const exportMenuItems = computed(() => [
   [
-    { label: `Export ${typeTitle.value.toLowerCase()} (JSON)`, icon: 'i-lucide-file-json', onSelect: () => downloadExport('json', true) },
-    { label: `Export ${typeTitle.value.toLowerCase()} (CSV)`, icon: 'i-lucide-file-spreadsheet', onSelect: () => downloadExport('csv', true) },
-    { label: `Export ${typeTitle.value.toLowerCase()} (Markdown ZIP)`, icon: 'i-lucide-file-text', onSelect: () => downloadExport('markdown', true) },
+    { label: `Export ${inSentence(typeTitle.value)} (JSON)`, icon: 'i-lucide-file-json', onSelect: () => downloadExport('json', true) },
+    { label: `Export ${inSentence(typeTitle.value)} (CSV)`, icon: 'i-lucide-file-spreadsheet', onSelect: () => downloadExport('csv', true) },
+    { label: `Export ${inSentence(typeTitle.value)} (Markdown ZIP)`, icon: 'i-lucide-file-text', onSelect: () => downloadExport('markdown', true) },
   ],
   [
     { label: 'Export all content (JSON)', icon: 'i-lucide-download', onSelect: () => downloadExport('json', false) },
@@ -54,7 +54,7 @@ function itemViews(row: ContentListItem): number | null {
 }
 const currentType = computed(() => typesData.value?.types.find(t => t.slug === typeSlug.value))
 const typeTitle = computed(() => currentType.value?.name ?? `${typeSlug.value.charAt(0).toUpperCase()}${typeSlug.value.slice(1)}s`)
-const typeSingular = computed(() => (currentType.value?.singularName ?? typeSlug.value).toLowerCase())
+const typeSingular = computed(() => inSentence(currentType.value?.singularName ?? typeSlug.value))
 
 useHead({ title: typeTitle })
 const typeOptions = computed(() =>
@@ -91,7 +91,13 @@ watch(search, (v) => {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(() => { searchTerm.value = v.trim() }, 300)
 })
-const statusFilter = ref<string>('all')
+// Kept in the address (?status=draft), so Back and a shared link keep it (QA GAP-004).
+const statusFilter = ref<string>(typeof route.query.status === 'string' && route.query.status ? route.query.status : 'all')
+watch(statusFilter, (v) => {
+  if ((route.query.status ?? 'all') === v) return
+  const { status: _status, ...rest } = route.query
+  router.replace({ query: v === 'all' ? rest : { ...rest, status: v } })
+})
 // Author: anyone, "Mine" (the signed-in person) or one person (?author=<user id>).
 const { user: sessionUser } = useUserSession()
 const authorFilter = ref<string>(typeof route.query.author === 'string' && route.query.author ? route.query.author : 'all')
@@ -200,15 +206,18 @@ const statusColor: Record<string, Color> = {
   trashed: 'error',
 }
 
+// On a phone, Author, Views and Updated give way so the table fits without sideways
+// scrolling (QA GAP-006).
+const wideOnly = { class: { th: 'hidden md:table-cell', td: 'hidden md:table-cell' } }
 const columns = computed(() => [
   ...(canBulk.value ? [{ id: 'select', header: 'Select' }] : []),
   { accessorKey: 'title', header: 'Title' },
   ...(typeSlug.value === 'event' ? [{ accessorKey: 'eventStartAt', header: 'When' }] : []),
   ...(typeSlug.value === 'product' ? [{ id: 'price', header: 'Price' }, { id: 'stock', header: 'Stock' }] : []),
-  { accessorKey: 'authorName', header: 'Author' },
+  { accessorKey: 'authorName', header: 'Author', meta: wideOnly },
   { accessorKey: 'status', header: 'Status' },
-  ...(pageViewsData.value?.readable ? [{ id: 'views', header: 'Views (30d)' }] : []),
-  { accessorKey: 'updatedAt', header: 'Updated' },
+  ...(pageViewsData.value?.readable ? [{ id: 'views', header: 'Views (30d)', meta: wideOnly }] : []),
+  { accessorKey: 'updatedAt', header: 'Updated', meta: wideOnly },
   { id: 'actions', header: actionsHeader },
 ])
 
@@ -436,8 +445,8 @@ async function deleteForGood(row: ContentListItem) {
 
 <template>
   <div class="space-y-4">
-    <div class="flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-3 min-w-0">
         <h1 class="text-xl font-bold text-gray-900 dark:text-white">{{ typeTitle }}</h1>
         <!-- Every content type, custom ones included (they have no menu entry of their own). -->
         <USelect
@@ -475,14 +484,16 @@ async function deleteForGood(row: ContentListItem) {
     </div>
 
     <div class="flex flex-wrap items-center gap-2">
-      <UInput v-model="search" icon="i-lucide-search" placeholder="Find by title or address…" size="sm" class="w-64" aria-label="Find by title or address" />
+      <UInput v-model="search" icon="i-lucide-search" placeholder="Find by title or address…" size="sm" class="w-full sm:w-64" aria-label="Find by title or address" />
       <USelect v-model="statusFilter" :items="statusOptions" size="sm" class="w-36" aria-label="Status" />
       <USelect v-model="authorFilter" :items="authorOptions" size="sm" class="w-40" aria-label="Author" />
       <USelect v-model="sort" :items="sortOptions" size="sm" class="w-44" aria-label="Sort" />
-      <span class="text-xs text-gray-500 ml-auto">{{ total }} {{ total === 1 ? typeSingular : typeTitle.toLowerCase() }}{{ filtered ? ' found' : '' }}</span>
+      <span class="text-xs text-gray-500 ml-auto">{{ total }} {{ total === 1 ? typeSingular : inSentence(typeTitle) }}{{ filtered ? ' found' : '' }}</span>
     </div>
 
-    <div v-if="selected.size" class="flex flex-wrap items-center gap-2 rounded-lg border border-primary-200 dark:border-primary-900 bg-primary-50/60 dark:bg-primary-950/30 px-3 py-2">
+    <!-- Floats over the page instead of pushing the rows down, so the next tick lands on the
+         row it was aimed at (QA GAP-004). -->
+    <div v-if="selected.size" class="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 flex flex-wrap items-center gap-2 rounded-lg border border-primary-200 dark:border-primary-900 bg-white dark:bg-gray-900 shadow-lg px-3 py-2" data-testid="bulk-bar">
       <span class="text-sm font-medium text-gray-900 dark:text-white">{{ selected.size }} selected</span>
       <template v-if="inTrash">
         <UButton size="xs" variant="soft" icon="i-lucide-undo-2" :loading="isRunning('bulk')" @click="bulk('restore')">Restore</UButton>
@@ -508,7 +519,7 @@ async function deleteForGood(row: ContentListItem) {
       <p v-else-if="!accumulated.length && filtered" class="text-sm text-gray-500 text-center py-8">Nothing matches. <button type="button" class="text-primary-500 hover:underline" @click="clearFilters">Clear the search</button></p>
       <div v-else-if="!accumulated.length && listStatus !== 'pending'" class="text-center py-10 space-y-3">
         <UIcon name="i-lucide-file-text" class="w-10 h-10 mx-auto text-gray-400 opacity-50" />
-        <p class="text-sm text-gray-500">No {{ typeTitle.toLowerCase() }} yet.</p>
+        <p class="text-sm text-gray-500">No {{ inSentence(typeTitle) }} yet.</p>
         <UButton
           v-if="typeSlug === 'product' ? siteRole.can('editor') : siteRole.can('author')"
           :to="`/admin/content/new?type=${typeSlug}`"

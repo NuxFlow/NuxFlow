@@ -84,3 +84,11 @@ export function formatLocalDateTime(value: DateInput, fallback = '—'): string 
   const d = toValidDate(value)
   return d ? d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : fallback
 }
+
+/**
+ * A name as it reads mid-sentence: "Blog Posts" → "blog posts", but acronyms keep their
+ * capitals ("QA properties" stays, not "qa properties" — QA GAP-004).
+ */
+export function inSentence(name: string): string {
+  return name.split(/(\s+)/).map(word => /^[A-Z0-9]{2,}s?$/.test(word) ? word : word.toLowerCase()).join('')
+}
