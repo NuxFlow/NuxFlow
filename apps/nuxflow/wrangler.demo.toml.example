@@ -30,7 +30,7 @@ NUXT_PUBLIC_SITE_URL = "https://demo.nuxflow.dev"
 # NUXT_BETTER_AUTH_SECRET =
 
 [triggers]
-crons = ["* * * * *", "*/5 * * * *", "0 * * * *", "15 * * * *", "30 * * * *", "0 2 * * *", "0 3 * * *", "30 3 * * *", "0 4 * * *"]
+crons = ["* * * * *", "*/5 * * * *", "0 * * * *", "15 * * * *", "30 * * * *", "45 * * * *", "0 2 * * *", "0 3 * * *", "30 3 * * *", "0 4 * * *"]
 
 # Workers Logs — see wrangler.toml.example for the full rationale; included free on both
 # Free and Paid plans, no separate add-on needed.

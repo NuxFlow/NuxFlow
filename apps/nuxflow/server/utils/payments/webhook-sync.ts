@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, ne, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { membershipTiers, subscriptions, users } from '@nuxflow/db/schema'
 import { useDb } from '../db'
@@ -9,6 +9,27 @@ import { writeAuditLog } from '../audit'
 import type { PaymentProviderName, SubscriptionStatus } from './types'
 import { requireSiteId } from '../site-context'
 import { httpError } from '../response'
+import type { Db } from '../db'
+
+/**
+ * A member who starts a paid membership leaves their free one behind: it ends, as it does
+ * when they switch to another free tier, so the account shows one membership and they
+ * aren't left holding a free row they can't see or cancel (QA BUG-034). Only true free
+ * tiers (`free_`, not `free_once_`, which is a paid one-time membership).
+ */
+export async function endReplacedFreeTiers(db: Db, siteId: string, userId: string, keepTierId: string | null): Promise<void> {
+  const now = new Date().toISOString()
+  await db.update(subscriptions)
+    .set({ status: 'cancelled', cancelledAt: now, updatedAt: now })
+    .where(and(
+      eq(subscriptions.siteId, siteId),
+      eq(subscriptions.userId, userId),
+      sql`substr(${subscriptions.providerSubscriptionId}, 1, 5) = 'free_'`,
+      sql`substr(${subscriptions.providerSubscriptionId}, 1, 10) != 'free_once_'`,
+      sql`${subscriptions.status} in ('active', 'trialing')`,
+      ...(keepTierId ? [ne(subscriptions.tierId, keepTierId)] : []),
+    ))
+}
 
 // The column each provider's webhook payload actually resolves a membership tier by.
 const TIER_LOOKUP_COLUMN = {
@@ -199,6 +220,7 @@ export async function upsertSubscriptionFromWebhook(event: H3Event, evt: Subscri
     .returning({ id: subscriptions.id })
 
   const wasInsert = row?.id === newId
+  if (evt.status === 'active' || evt.status === 'trialing') await endReplacedFreeTiers(db, siteId, evt.userId, tier?.id ?? null)
 
   // No real "acting user" for a webhook-driven system event — `userId: null` is the
   // honest attribution (see buildAuditLogInsert's comment); the affected user and

@@ -5,8 +5,8 @@
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { H3Event } from 'h3'
-import { eq } from 'drizzle-orm'
-import { appointments, eventRsvps } from '@nuxflow/db/schema'
+import { and, eq } from 'drizzle-orm'
+import { appointments, contentTypes, eventRsvps } from '@nuxflow/db/schema'
 import type { DayList } from '../../shared/lib/booking-types'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
@@ -127,6 +127,21 @@ describe('the day list', () => {
     const next = await list({ date: '2027-07-16' })
     // The course is on all three of its days; it started earliest.
     expect(next.entries.map(e => e.title)).toEqual(['Pottery course', 'Massage', 'Tomorrow'])
+  })
+
+  it('shows a series date\'s changed place, not the usual one', async () => {
+    const type = (await db().query.contentTypes.findFirst({ where: and(eq(contentTypes.siteId, SITE), eq(contentTypes.slug, 'event')) }))!.id
+    const series = await seedContentItem(db(), SITE, type, {
+      slug: 'weekly-class',
+      title: 'Weekly class',
+      eventStartAt: '2027-07-22T14:00:00.000Z',
+      eventLocation: 'Main studio',
+      eventRecurrence: { freq: 'weekly', interval: 1, overrides: { '2027-07-29': { location: 'Garden room' } } },
+    })
+    await rsvp(series, '2027-07-22T14:00:00.000Z', 'First', { occurrenceDate: '2027-07-22' })
+    await rsvp(series, '2027-07-29T14:00:00.000Z', 'Second', { occurrenceDate: '2027-07-29' })
+    expect((await list({ date: '2027-07-22' })).entries.find(e => e.title === 'Weekly class')).toMatchObject({ location: 'Main studio' })
+    expect((await list({ date: '2027-07-29' })).entries.find(e => e.title === 'Weekly class')).toMatchObject({ location: 'Garden room' })
   })
 })
 

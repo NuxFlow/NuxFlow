@@ -86,6 +86,9 @@ async function relinkItem(db: Db, siteId: string, item: BackupContentItem, itemI
         changed = true
       }
     }
+    else if (!(await planIncludes(db, siteId, 'memberships'))) {
+      addRestoreWarning(result, `"${item.title}" is for the "${item.accessTierName}" membership, but this site's plan doesn't include memberships, so nobody can open it — choose who can see it again.`)
+    }
     else {
       addRestoreWarning(result, `"${item.title}" is for the "${item.accessTierName}" membership, which isn't on this site, so nobody can open it — restore membership tiers too, or choose who can see it again.`)
     }
@@ -119,7 +122,10 @@ async function restoreProduct(
   opts: RestoreOptions,
   result: RestoreResult,
 ): Promise<void> {
-  if (!(await planIncludes(db, siteId, 'shop'))) return
+  if (!(await planIncludes(db, siteId, 'shop'))) {
+    addRestoreWarning(result, 'Product details (prices, options, stock) weren\'t restored: this site\'s plan doesn\'t include a shop. The product pages were restored without them.')
+    return
+  }
   const existing = await loadProduct(db, siteId, itemId)
   if (!existing.product && !(await checkPlanLimit(db, siteId, 'products')).allowed) {
     noteLimit(result, 'products')

@@ -11,7 +11,7 @@ import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole, seedContentType, seedContentItem, seedMedia, seedSetting } from '../helpers/seed'
-import { contentItems, contentTaxonomyTerms, crawlerHits, redirects, siteSettings, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
+import { contentItems, contentTaxonomyTerms, crawlerHits, menus, redirects, siteSettings, taxonomies, taxonomyTerms } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 
@@ -665,6 +665,23 @@ describe('SEO audit route', () => {
     expect(hidden?.issues.map(i => i.code)).toEqual(['noindex'])
     expect(res.items.find(i => i.path === '/es/about')).toBeDefined()
     expect(res.site.find(s => s.id === 'description')?.severity).toBe('warning')
+  })
+
+  it('checks only menus shown on the site, submenus included (QA BUG-043)', async () => {
+    const db = getCurrentTestDb()
+    await db.insert(menus).values([
+      { id: ulid(), siteId: SITE, name: 'Main menu (Backup — 2026-12-07)', location: null, items: [{ id: 'b1', label: 'Old', url: '/no-such-old-page', children: [] }] },
+      { id: ulid(), siteId: SITE, name: 'Live header', location: 'header', items: [{ id: 'h1', label: 'Shop', url: '/first-post', children: [{ id: 'h2', label: 'Gone', url: '/no-such-sub-page', children: [] }] }] },
+    ])
+    try {
+      const res = await (auditHandler as Handler)(editorEv()) as { site: { id: string; message: string }[] }
+      const menuItem = res.site.find(s => s.id === 'menu_links')
+      expect(menuItem?.message).toContain('/no-such-sub-page')
+      expect(menuItem?.message).not.toContain('/no-such-old-page')
+    }
+    finally {
+      await db.delete(menus).where(eq(menus.siteId, SITE))
+    }
   })
 
   it('requires at least editor', async () => {

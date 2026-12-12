@@ -13,7 +13,7 @@ What happens:
 
 | | |
 |---|---|
-| Your pages and posts | **Nothing is deleted.** Every published or scheduled page and post becomes a draft, and you can publish any of them again. A page at the same address as one of the starter's (usually the home page) is renamed "(Backup — date)". The privacy page stays live unless the starter has its own. |
+| Your content | **Nothing is deleted.** Everything published or scheduled (pages, posts, events, products and custom types) becomes a draft, and you can publish any of them again. A page at the same address as one of the starter's (usually the home page) is renamed "(Backup — date)". The privacy page stays live unless the starter has its own. |
 | Menus | The starter's menus take the header and footer positions. Your old menus are kept, just not shown. |
 | Forms | The starter's forms are added. Old forms with the same address are renamed and closed. Their past entries stay. |
 | Look | The starter's theme, colours, fonts and header options become active. If you switch to a starter without a theme, the previous starter's theme is switched off. A theme you installed yourself stays active. |

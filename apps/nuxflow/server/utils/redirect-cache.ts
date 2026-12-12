@@ -60,6 +60,19 @@ export function normalizeRedirectPath(path: string): string {
   return p.toLowerCase()
 }
 
+/**
+ * The identity of a rule's source, the way the redirect store matches it: the normalized
+ * path, plus the lower-cased query for an exact query rule (WordPress `/?p=123`). Saving
+ * with the plain path instead turned `/?p=11` into a rule for `/`, so a restored backup of
+ * a WordPress-imported site redirected its home page (QA BUG-055).
+ */
+export function redirectSourceKey(from: string): string {
+  const qIdx = from.indexOf('?')
+  if (qIdx === -1 || from.includes('*')) return normalizeRedirectPath(from)
+  const query = from.slice(qIdx).split('#', 1)[0]!.toLowerCase()
+  return query.length > 1 ? `${normalizeRedirectPath(from.slice(0, qIdx))}${query}` : normalizeRedirectPath(from)
+}
+
 /** Carries the incoming query string over to a target that doesn't set its own. */
 export function redirectTarget(to: string, search: string): string {
   if (!search || to.includes('?')) return to

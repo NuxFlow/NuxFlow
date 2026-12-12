@@ -1070,6 +1070,16 @@ describe('delivery options', () => {
     expect(await stockOf(v!)).toBe(5)
   })
 
+  it('refuses when the delivery price changed since the visitor saw it, and accepts the price they were shown', async () => {
+    const { variantIds: [v] } = await product([{ priceMinor: 2000 }])
+    await expect(checkout([{ variantId: v!, quantity: 1 }], { country: 'GB', deliveryId: 'uk-express', shippingMinor: 500 }))
+      .rejects.toMatchObject({ statusCode: 409, data: { code: 'delivery_changed' } })
+    expect(await stockOf(v!)).toBe(5)
+    stripe.createOrderCheckout.mockResolvedValueOnce({ id: 'cs_same', url: 'https://checkout.stripe.test/same' })
+    const { orderId } = await checkout([{ variantId: v!, quantity: 1 }], { country: 'GB', deliveryId: 'uk-express', shippingMinor: 900 })
+    expect(await getOrder(orderId)).toMatchObject({ shippingMinor: 900 })
+  })
+
   it('won\'t save options that leave a country without delivery', async () => {
     await expect(settings({ shippingCountries: ['GB', 'US', 'FR'] })).rejects.toMatchObject({ statusCode: 422 })
   })

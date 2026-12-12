@@ -5,7 +5,7 @@ import type { BatchItem } from 'drizzle-orm/batch'
 import { ulid } from 'ulid'
 import type { Db } from './db'
 import { chunk } from '../../shared/lib/array'
-import { clearRedirectCache, normalizeRedirectPath } from './redirect-cache'
+import { clearRedirectCache, normalizeRedirectPath, redirectSourceKey } from './redirect-cache'
 
 /**
  * Validation shared by create, edit, and import. `to` may be a site path (`/new`) or an
@@ -30,7 +30,7 @@ export const redirectRuleSchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['to'], message: 'Destination must be a site path starting with / or an http(s) URL' })
     return
   }
-  if (rule.to.startsWith('/') && normalizeRedirectPath(rule.to) === normalizeRedirectPath(rule.from)) {
+  if (rule.to.startsWith('/') && normalizeRedirectPath(rule.to) === redirectSourceKey(rule.from)) {
     ctx.addIssue({ code: 'custom', path: ['to'], message: 'A redirect cannot point to itself' })
   }
 })
@@ -70,7 +70,7 @@ export async function saveRedirects(
   const original = new Set(loaded.map(r => r.id))
   const rows = new Map<string, PlannedRow>(loaded.map(r => [r.id, {
     ...r,
-    normFrom: normalizeRedirectPath(r.from),
+    normFrom: redirectSourceKey(r.from),
     normTo: r.to.startsWith('/') ? normalizeRedirectPath(r.to) : null,
   }]))
   const deleted = new Set<string>()
@@ -88,7 +88,7 @@ export async function saveRedirects(
 
   const results: SavedRedirect[] = []
   for (const rule of rules) {
-    const from = normalizeRedirectPath(rule.from)
+    const from = redirectSourceKey(rule.from)
     const to = rule.statusCode === 410 ? '' : rule.to
     const normTo = to.startsWith('/') ? normalizeRedirectPath(to) : null
     let existing: PlannedRow | undefined

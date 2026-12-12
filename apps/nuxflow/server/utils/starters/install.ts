@@ -18,6 +18,8 @@ import { deleteStoredMedia } from '../media-providers/storage-delete'
 import { getCfBindings } from '../cf-env'
 import { assertWithinPlan } from '../hosting-plans'
 import { sanitizeSvg } from '../sanitize-css-svg'
+import { chunk } from '../../../shared/lib/array'
+import { IN_LIST_CHUNK } from '../db-helpers'
 import { extractImageDimensions } from '../image-dimensions'
 import { conflict, httpError, notFound } from '../response'
 import { isHttpError } from '../errors'
@@ -362,8 +364,9 @@ export async function cancelStarterInstall(event: H3Event, siteId: string, insta
   if (row.lockedUntil && row.lockedUntil > new Date().toISOString() && row.status !== 'failed') {
     throw conflict('A step is running right now. Try again in a moment.')
   }
-  const cancelled = await save(db, row, { status: 'cancelled', lockedUntil: null })
-
+  // Files first, then the status: marking it cancelled first meant a failure part-way left
+  // the copied images behind for good, since a cancelled install returns early above (QA
+  // BUG-015). Now a retry finds it still open and cleans up again.
   // A failed install got as far as applying, so its images may be in use on the new pages.
   if (row.status !== 'failed') {
     const files = await db.query.media.findMany({
@@ -377,9 +380,10 @@ export async function cancelStarterInstall(event: H3Event, siteId: string, insta
         console.warn('[starters] could not delete a cancelled install\'s file:', err)
       }
     }
-    if (files.length > 0) {
-      await db.delete(media).where(and(eq(media.siteId, siteId), inArray(media.id, files.map(f => f.id))))
+    for (const ids of chunk(files.map(f => f.id), IN_LIST_CHUNK)) {
+      await db.delete(media).where(and(eq(media.siteId, siteId), inArray(media.id, ids)))
     }
   }
+  const cancelled = await save(db, row, { status: 'cancelled', lockedUntil: null })
   return installView(cancelled)
 }

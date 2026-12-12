@@ -5,7 +5,7 @@ import { ulid } from 'ulid'
 import { fromMinorUnits } from '../../shared/lib/money'
 import { useDb } from './db'
 import { requireSiteId } from './site-context'
-import { assertWebhookSiteMatch } from './payments/webhook-sync'
+import { assertWebhookSiteMatch, endReplacedFreeTiers } from './payments/webhook-sync'
 import { recordPassPurchase, sendPassPurchasedEmail } from './class-passes'
 import { notifySiteRole } from './notify'
 import { queuePluginHook } from './plugin-hooks'
@@ -256,6 +256,7 @@ async function activateOneTimeTier(event: H3Event, userId: string, tierId: strin
     targetWhere: sql`substr(provider_subscription_id, 1, 5) = 'free_'`,
     set: { status: 'active', currentPeriodStart: start, currentPeriodEnd: end, cancelledAt: null, updatedAt: sql`(datetime('now'))` },
   }).returning({ id: subscriptions.id })
+  await endReplacedFreeTiers(db, siteId, userId, tierId)
   return row?.id ?? null
 }
 
