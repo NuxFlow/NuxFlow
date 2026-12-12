@@ -123,3 +123,12 @@ describe('Outgoing webhooks API and dispatch', () => {
     expect(afterDelete.webhooks).toEqual([])
   })
 })
+
+describe('validateWebhookUrl (QA GAP-022)', () => {
+  it("refuses the site's own address, with or without www", async () => {
+    const { validateWebhookUrl } = await import('../../server/utils/outgoing-webhooks')
+    expect(validateWebhookUrl('https://www.example.org/hook', ['example.org'])).toMatch(/own address/)
+    expect(validateWebhookUrl('https://example.org/hook', ['Example.org'])).toMatch(/own address/)
+    expect(validateWebhookUrl('https://hooks.zapier.com/x', ['example.org'])).toBeNull()
+  })
+})

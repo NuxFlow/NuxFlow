@@ -1291,6 +1291,7 @@ onUnmounted(() => {
           :saved-status="isNew ? undefined : (savedStatus ?? undefined)"
           :working-copy="workingCopy"
           :discarding="isActionRunning('discard')"
+          :error="saveError"
           @update:model-value="v => { form.status = v.status; form.scheduledAt = v.scheduledAt; form.unpublishAt = v.unpublishAt; form.publishedAt = v.publishedAt; form.authorId = v.authorId }"
           @save="save()"
           @publish="publish()"

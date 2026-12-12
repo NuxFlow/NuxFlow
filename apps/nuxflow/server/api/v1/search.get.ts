@@ -34,7 +34,9 @@ function parseSnippet(snippet: string): SearchExcerptSegment[] {
     if (part === '</mark>') { highlighted = false; continue }
     if (part) segments.push({ text: part, highlighted })
   }
-  return segments
+  // A snippet with no words at all (just "." from a page whose text starts with
+  // punctuation, QA GAP-010) says nothing: show no excerpt instead.
+  return segments.some(seg => /[\p{L}\p{N}]/u.test(seg.text)) ? segments : []
 }
 
 export default defineEventHandler(async (event) => {

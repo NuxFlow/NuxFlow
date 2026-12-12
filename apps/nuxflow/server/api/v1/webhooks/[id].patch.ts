@@ -11,6 +11,7 @@ import {
   readOutgoingWebhooks,
   toWebhookSummary,
   validateWebhookUrl,
+  webhookOwnHosts,
   writeOutgoingWebhooks,
 } from '../../../utils/outgoing-webhooks'
 import { isPluginHookEvent, type PluginHookEvent } from '../../../../shared/lib/plugin-permissions'
@@ -30,7 +31,7 @@ export default defineEventHandler(async (event) => {
   const body = await parseBody(event, bodySchema)
 
   if (body.url !== undefined) {
-    const urlProblem = validateWebhookUrl(body.url)
+    const urlProblem = validateWebhookUrl(body.url, webhookOwnHosts(event))
     if (urlProblem) throw validationError(urlProblem)
   }
 

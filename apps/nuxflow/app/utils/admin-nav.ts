@@ -168,6 +168,7 @@ export function activeNavTo(path: string, contentType?: unknown): string | undef
   if (rule.to === '/admin/content') {
     if (contentType === 'post') return POSTS_TO
     if (contentType === 'event') return EVENTS_TO
+    if (contentType === 'product') return PRODUCTS_TO
   }
   return rule.to
 }

@@ -17,7 +17,9 @@ const { run, isRunning } = useAdminAction()
 const { confirm } = useConfirm()
 
 const folder = ref<InboxFolder>('inbox')
-const category = ref<string | undefined>(undefined)
+// 'all' rather than undefined: the menu showed a blank box for an undefined value (QA GAP-014).
+const ALL_CATEGORIES = 'all'
+const category = ref<string>(ALL_CATEGORIES)
 const ALL_ASSIGNEES = '__all__'
 const assignedTo = ref(ALL_ASSIGNEES)
 const search = ref('')
@@ -45,7 +47,7 @@ const mailboxFilter = ref(ALL_MAILBOXES)
 const { data, pending, error, refresh } = await useFetch<InboxListResponse>('/api/v1/inbox', {
   query: computed(() => ({
     folder: folder.value,
-    category: category.value,
+    category: category.value === ALL_CATEGORIES ? undefined : category.value,
     assignedTo: assignedTo.value === ALL_ASSIGNEES ? undefined : assignedTo.value,
     q: debouncedSearch.value || undefined,
     page: page.value,
@@ -84,7 +86,7 @@ const assigneeFilterOptions = computed(() => [
 ])
 
 const categoryOptions = [
-  { label: 'All categories', value: undefined },
+  { label: 'All categories', value: ALL_CATEGORIES },
   { label: 'Leads', value: 'lead' },
   { label: 'Support', value: 'support' },
   { label: 'Other', value: 'other' },
@@ -221,7 +223,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(data.value.total / data.
 
         <div class="flex gap-2">
           <UInput v-model="search" icon="i-lucide-search" placeholder="Search messages…" class="flex-1 min-w-0" />
-          <USelect v-if="folder !== 'sent'" v-model="category" :items="categoryOptions" class="w-40" />
+          <USelect v-if="folder !== 'sent'" v-model="category" :items="categoryOptions" aria-label="Category" class="w-40" />
         </div>
         <div class="flex flex-wrap gap-2">
           <USelect

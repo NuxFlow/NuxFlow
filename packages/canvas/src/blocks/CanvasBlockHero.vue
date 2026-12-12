@@ -76,6 +76,11 @@ const containerStyle = computed(() => ({
   padding: spacingToCss(props.padding, '80px 24px'),
 }))
 
+// A theme's `main h1` rule beat the inherited colour, so the headline ignored "Text colour"
+// (QA GAP-010). Set on the heading itself, but only once someone has chosen a colour: the
+// default leaves the theme's headline colour alone.
+const headlineStyle = computed(() => (props.textColor && props.textColor.toLowerCase() !== '#111827' ? { color: props.textColor } : undefined))
+
 const primaryCtaBg = computed(() => props.ctaBgColor || props.textColor)
 const primaryCtaColor = computed(() => props.bgGradient ? '#030712' : (props.bgColor ?? '#ffffff'))
 
@@ -148,7 +153,7 @@ const logoStyle = computed(() => {
         <UIcon :name="logoIcon" mode="svg" class="w-8 h-8 text-white" />
       </div>
 
-      <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight text-balance break-words">{{ headline }}</h1>
+      <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight text-balance break-words" :style="headlineStyle">{{ headline }}</h1>
       <p v-if="subtext" class="text-lg sm:text-xl opacity-80 max-w-2xl leading-relaxed whitespace-pre-wrap" :class="align === 'center' ? 'mx-auto' : ''">{{ subtext }}</p>
 
       <!-- CTAs -->
