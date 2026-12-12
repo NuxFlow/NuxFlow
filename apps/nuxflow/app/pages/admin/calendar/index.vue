@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { addDays, todayIn } from '@nuxflow/canvas/events'
-import { canMoveItem, datesForDrop, itemTime, monthCells, type CalendarItem } from '~/utils/calendar'
+import { canMoveItem, datesForDrop, itemLink, itemTime, monthCells, type CalendarItem } from '~/utils/calendar'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Calendar' })
@@ -70,6 +70,8 @@ const statusOptions = [
   { label: 'Draft', value: 'draft' },
   { label: 'In review', value: 'review' },
   { label: 'Archived', value: 'archived' },
+  { label: 'Booked (appointments)', value: 'confirmed' },
+  { label: 'Waiting for approval', value: 'requested' },
 ]
 const viewTabs = [{ label: 'Month', value: 'month' }, { label: 'Agenda', value: 'agenda' }]
 
@@ -126,10 +128,14 @@ const statusClass: Record<string, string> = {
   draft: 'bg-gray-100 text-gray-700 dark:bg-white/10 dark:text-gray-300',
   review: 'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300',
   archived: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+  confirmed: 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-300',
+  requested: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300',
 }
 
 const isEvent = (item: CalendarItem) => item.type?.slug === 'event'
-const chipTitle = (item: CalendarItem) => [item.title, item.type?.name, item.status, item.eventLocation].filter(Boolean).join(' · ')
+const isAppointment = (item: CalendarItem) => item.type?.slug === 'appointment'
+const statusLabel = (item: CalendarItem) => item.status === 'confirmed' ? 'booked' : item.status === 'requested' ? 'waiting for approval' : item.status
+const chipTitle = (item: CalendarItem) => [item.title, item.type?.name, statusLabel(item), item.eventLocation].filter(Boolean).join(' · ')
 
 // ── Adding ───────────────────────────────────────────────────────────────────
 
@@ -272,7 +278,7 @@ async function onDrop(day: string) {
                   <NuxtLink
                     v-for="item in itemsByDate[cell.date] ?? []"
                     :key="item.id"
-                    :to="`/admin/content/${item.id}`"
+                    :to="itemLink(item)"
                     :title="chipTitle(item)"
                     :draggable="canMoveItem(item)"
                     class="flex items-center gap-1 text-[11px] leading-tight rounded px-1.5 py-1 hover:opacity-75 transition-opacity min-w-0"
@@ -281,6 +287,7 @@ async function onDrop(day: string) {
                     @dragend="onDragEnd"
                   >
                     <UIcon v-if="isEvent(item)" name="i-lucide-calendar-check" class="w-3 h-3 shrink-0" />
+                    <UIcon v-else-if="isAppointment(item)" name="i-lucide-user-round" class="w-3 h-3 shrink-0" />
                     <span class="truncate">{{ item.title }}</span>
                   </NuxtLink>
                 </div>
@@ -296,12 +303,13 @@ async function onDrop(day: string) {
             <h2 class="text-sm font-semibold mb-1.5" :class="day === todayStr ? 'text-primary-600 dark:text-primary-400' : 'text-gray-700 dark:text-gray-300'">{{ dayLabel(day) }}</h2>
             <ul class="space-y-1">
               <li v-for="item in itemsByDate[day]" :key="item.id">
-                <NuxtLink :to="`/admin/content/${item.id}`" class="flex flex-wrap items-center gap-2 rounded-lg border border-gray-100 dark:border-white/[0.07] px-3 py-2 text-sm hover:border-primary-500/50 transition-colors">
+                <NuxtLink :to="itemLink(item)" class="flex flex-wrap items-center gap-2 rounded-lg border border-gray-100 dark:border-white/[0.07] px-3 py-2 text-sm hover:border-primary-500/50 transition-colors">
                   <span class="text-xs text-gray-400 tabular-nums w-10">{{ itemTime(item, timeZone) || 'All day' }}</span>
                   <UIcon v-if="isEvent(item)" name="i-lucide-calendar-check" class="w-3.5 h-3.5 text-gray-400" />
+                  <UIcon v-else-if="isAppointment(item)" name="i-lucide-user-round" class="w-3.5 h-3.5 text-gray-400" />
                   <span class="font-medium text-gray-900 dark:text-white">{{ item.title }}</span>
                   <span v-if="item.eventLocation" class="text-xs text-gray-400">{{ item.eventLocation }}</span>
-                  <span class="ml-auto text-[11px] rounded px-1.5 py-0.5 capitalize" :class="statusClass[item.status] ?? statusClass.draft">{{ item.status }}</span>
+                  <span class="ml-auto text-[11px] rounded px-1.5 py-0.5 capitalize" :class="statusClass[item.status] ?? statusClass.draft">{{ statusLabel(item) }}</span>
                 </NuxtLink>
               </li>
             </ul>
@@ -316,6 +324,7 @@ async function onDrop(day: string) {
           <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-sm bg-orange-400 dark:bg-orange-600" /> In Review</span>
           <span class="flex items-center gap-1.5"><span class="inline-block w-2.5 h-2.5 rounded-sm bg-red-400 dark:bg-red-600" /> Archived</span>
           <span class="flex items-center gap-1.5"><UIcon name="i-lucide-calendar-check" class="w-3 h-3" /> Event</span>
+          <span class="flex items-center gap-1.5"><UIcon name="i-lucide-user-round" class="w-3 h-3" /> Appointment</span>
           <span v-if="view === 'month'" class="hidden lg:inline">Drag an item to another day to move it.</span>
         </div>
       </div>
@@ -328,7 +337,7 @@ async function onDrop(day: string) {
         <ul class="space-y-1 max-h-[28rem] overflow-y-auto">
           <li v-for="item in unscheduled" :key="item.id">
             <NuxtLink
-              :to="`/admin/content/${item.id}`"
+              :to="itemLink(item)"
               :title="chipTitle(item)"
               :draggable="canMoveItem(item)"
               class="flex items-center gap-1.5 text-xs rounded px-2 py-1.5 hover:opacity-75 transition-opacity min-w-0"

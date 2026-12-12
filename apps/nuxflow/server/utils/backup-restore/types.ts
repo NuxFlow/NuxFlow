@@ -796,7 +796,7 @@ export interface RestoreOptions {
   /** Author of newly created content items (a starter site's installer). Unset = none, as before. */
   authorId?: string
   /** Reads a file bundled in the backup .zip (digital products' downloads). Unset = none bundled. */
-  readFile?: (path: string) => Uint8Array | undefined
+  readFile?: (path: string) => Uint8Array | undefined | Promise<Uint8Array | undefined>
 }
 
 export interface RestoreResult {

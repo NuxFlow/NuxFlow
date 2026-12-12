@@ -4,6 +4,7 @@
 // WorkerEntrypoint export into `ctx.exports`, which is how plugin-runtime.ts makes
 // per-plugin stubs of them (compatibility date >= 2025-11-17 turns ctx.exports on).
 import handler from 'nitropack/presets/cloudflare/runtime/cloudflare-module'
+import { stageRestoreUpload } from './utils/restore-staging'
 
 export { NuxflowPluginHost, NuxflowPluginEgress } from './plugin-host/entrypoints'
 // A member pool's private admin entrypoint, called by its control plane over a service binding.
@@ -38,4 +39,22 @@ async function email(message: ForwardableEmailMessage, env: unknown, ctx: Execut
   await Promise.allSettled(pending)
 }
 
-export default { ...handler, email }
+type FetchHandler = (request: Request, env: unknown, ctx: ExecutionContext) => Promise<Response>
+
+/**
+ * A backup upload is streamed into R2 here, before Nitro reads the whole body into memory
+ * (QA BUG-054, server/utils/restore-staging.ts). Every other request goes straight through
+ * (minus the staging headers, which only this sets).
+ */
+async function fetch(request: Request, env: unknown, ctx: ExecutionContext): Promise<Response> {
+  const nitroFetch = (handler as unknown as { fetch: FetchHandler }).fetch
+  const staged = await stageRestoreUpload(request, env as { MEDIA_BUCKET?: R2Bucket })
+  if (!staged.cleanup) return nitroFetch(staged.request, env, ctx)
+  try {
+    return await nitroFetch(staged.request, env, ctx)
+  } finally {
+    ctx.waitUntil(staged.cleanup())
+  }
+}
+
+export default { ...handler, fetch, email }

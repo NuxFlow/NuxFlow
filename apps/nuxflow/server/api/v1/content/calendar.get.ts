@@ -1,8 +1,8 @@
 import { defineEventHandler } from 'h3'
 import { useDb } from '../../../utils/db'
-import { canEditContentItem, requireRole } from '../../../utils/permissions'
+import { canEditContentItem, requireRole, roleAtLeast } from '../../../utils/permissions'
 import { parseQuery } from '../../../utils/validate'
-import { contentItems, contentTypes } from '@nuxflow/db/schema'
+import { appointments, contentItems, contentTypes } from '@nuxflow/db/schema'
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, ne, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { addDays, eventDayRange, floatingDate, occurrencesBetween, utcToZoned } from '@nuxflow/canvas/events'
@@ -120,8 +120,53 @@ export default defineEventHandler(async (event) => {
     return [{ ...describe(row), calendarDate: first, calendarEndDate: last }]
   })
 
-  return { items, unscheduled: undated.map(describe), timeZone }
+  // Appointments are people's bookings, so only those who can see Admin → Appointments
+  // (editor+) get them (QA BUG-038). Live ones only: confirmed, or waiting for approval.
+  const booked = roleAtLeast(role, 'editor')
+    ? await db.select({
+        id: appointments.id,
+        serviceName: appointments.serviceName,
+        name: appointments.name,
+        startsAt: appointments.startsAt,
+        endsAt: appointments.endsAt,
+        status: appointments.status,
+      })
+        .from(appointments)
+        .where(and(
+          eq(appointments.siteId, siteId),
+          inArray(appointments.status, ['confirmed', 'requested']),
+          gte(appointments.startsAt, fromTs),
+          lte(appointments.startsAt, toTs),
+        ))
+    : []
+  const appointmentItems = booked.flatMap((a) => {
+    const day = utcToZoned(a.startsAt, timeZone).slice(0, 10)
+    return !day || day < from || day > to ? [] : [appointmentEntry(a, day)]
+  })
+
+  return { items: [...items, ...appointmentItems], unscheduled: undated.map(describe), timeZone }
 })
+
+/** An appointment shaped like a calendar entry: not draggable, links to Admin → Appointments. */
+function appointmentEntry(a: { id: string; serviceName: string; name: string; startsAt: string; endsAt: string; status: string }, day: string) {
+  return {
+    id: `appointment:${a.id}`,
+    title: `${a.serviceName}: ${a.name}`,
+    status: a.status,
+    type: { slug: 'appointment', name: 'Appointment' },
+    version: 0,
+    canEdit: false,
+    publishedAt: null,
+    scheduledAt: null,
+    eventStartAt: a.startsAt,
+    eventEndAt: a.endsAt,
+    eventAllDay: false,
+    eventLocation: null,
+    calendarDate: day,
+    calendarEndDate: day,
+    link: '/admin/appointments',
+  }
+}
 
 // Events anchor to their dates. Published items anchor to when they went out, anything else
 // with a publish date (scheduled, or a planned draft) to that date.

@@ -1,4 +1,5 @@
-import { defineEventHandler, readMultipartFormData } from 'h3'
+import { defineEventHandler, getHeader, readMultipartFormData, readRawBody } from 'h3'
+import type { H3Event } from 'h3'
 import { z } from 'zod'
 import { mediaFolderResolver } from '../../utils/backup-restore/restore-media-folders'
 import { eq } from 'drizzle-orm'
@@ -6,7 +7,6 @@ import { requireRole } from '../../utils/permissions'
 import { applyBackup, parseBackupJson, rewriteImageUrls } from '../../utils/backup'
 import type { NuxFlowBackup, RestoreOptions } from '../../utils/backup'
 import { assertContentLength } from '../../utils/validate'
-import { unzipSync } from 'fflate'
 import { getActiveProvider, providerForFile } from '../../utils/media-providers/index'
 import { isSiteStorageKey } from '../../utils/media-providers/storage-delete'
 import { checkPlanLimit } from '../../utils/hosting-plans'
@@ -14,10 +14,12 @@ import { noteLimit } from '../../utils/backup-restore/plan-limits'
 import { media } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import { useDb } from '../../utils/db'
-import { validateZipArchive } from '../../utils/zip-validate'
+import { memoryZipSource, openZip, r2ZipSource } from '../../utils/backup-restore/zip-reader'
+import type { ZipReader, ZipSource } from '../../utils/backup-restore/zip-reader'
 import { isHttpError } from '../../utils/errors'
 import { purgeAllPublicPages } from '../../utils/edge-cache'
-import { waitUntil } from '../../utils/cf-env'
+import { getCfBindings, waitUntil } from '../../utils/cf-env'
+import { isRawRestoreType, RESTORE_SIZE_HEADER, RESTORE_UPLOAD_HEADER, stagedRestoreKey } from '../../utils/restore-staging'
 import { writeAuditLog } from '../../utils/audit'
 import { rateLimit } from '../../utils/rate-limit'
 import { requireSiteId } from '../../utils/site-context'
@@ -67,42 +69,51 @@ export default defineEventHandler(async (event) => {
   )
 
   assertContentLength(event, MAX_UPLOAD_BYTES + 1024 * 1024, 'Backup file exceeds 100 MB limit')
-  const formData = await readMultipartFormData(event)
-  const file = formData?.find(f => f.name === 'file')
-  if (!file) throw badRequest('No file uploaded')
-
-  if (file.data.byteLength > MAX_UPLOAD_BYTES) {
-    throw httpError({ status: 413, message: 'Backup file exceeds 100 MB limit' })
+  const upload = await receiveUpload(event)
+  try {
+    return await restoreFrom(event, { userId, siteId, db, query, what }, upload.source)
+  } finally {
+    await upload.cleanup()
   }
+})
 
+interface RestoreContext {
+  userId: string
+  siteId: string
+  db: ReturnType<typeof useDb>
+  query: z.infer<typeof querySchema>
+  what: RestoreOptions['what']
+}
+
+async function restoreFrom(event: H3Event, { userId, siteId, db, query, what }: RestoreContext, source: ZipSource) {
   let backup: NuxFlowBackup
-  // Decompresses one zip entry on demand. The archive is never unzipped as a whole: the
-  // upload (up to 100 MB) plus every decompressed file at once didn't fit in a Worker's
-  // 128 MB of memory. Stays a no-op for a raw .json upload — every backup.media entry then
-  // has no matching zip entry below, so the media re-upload loop naturally skips all of
-  // them (content-only: images keep referencing their original site's URLs).
-  let readZipEntry: (path: string) => Uint8Array | undefined = () => undefined
+  // Reads one zip entry on demand, by range, from wherever the upload is kept (QA
+  // BUG-054). Stays a no-op for a raw .json upload — every backup.media entry then has no
+  // matching zip entry below, so the media re-upload loop naturally skips all of them
+  // (content-only: images keep referencing their original site's URLs).
+  let readZipEntry: (path: string) => Promise<Uint8Array | undefined> = async () => undefined
 
-  if (looksLikeZip(file.data)) {
-    // Robustly validate the ZIP archive for Zip Slip (path traversal) and Zip Bomb (uncompressed size)
-    validateZipArchive(file.data, MAX_UPLOAD_BYTES)
-
-    const zipData = file.data
-    // Entry paths are matched with forward slashes to support Windows-packaged ZIP archives.
-    readZipEntry = (path) => {
-      const out = unzipSync(zipData, { filter: entry => entry.name.replace(/\\/g, '/') === path })
-      return Object.values(out)[0]
+  const head = await source.read(0, Math.min(source.size, 2))
+  if (looksLikeZip(head)) {
+    let zip: ZipReader
+    try {
+      // Checks the archive for Zip Slip (path traversal) and Zip Bomb (uncompressed size).
+      zip = await openZip(source, MAX_UPLOAD_BYTES)
+    } catch (e: unknown) {
+      if (isHttpError(e)) throw e
+      throw badRequest('Invalid zip file — upload a NuxFlow .zip or .json backup')
     }
+    readZipEntry = path => zip.read(path)
 
     let backupFile: Uint8Array | undefined
     try {
-      backupFile = readZipEntry('backup.json')
+      backupFile = await readZipEntry('backup.json')
     } catch (e: unknown) {
       if (isHttpError(e)) throw e
       throw badRequest('Invalid zip file — upload a NuxFlow .zip or .json backup')
     }
     if (!backupFile) {
-      if (readZipEntry('theme.css') || readZipEntry('demo.json')) {
+      if (zip.has('theme.css') || zip.has('demo.json')) {
         throw badRequest('This looks like a NuxFlow theme bundle, not a site backup — upload it under Admin → Themes instead.')
       }
       throw badRequest('backup.json not found in zip')
@@ -112,7 +123,7 @@ export default defineEventHandler(async (event) => {
   } else {
     // Not a zip: it has to be a backup.json. Anything else (a renamed file, a broken
     // download) says what was expected rather than "not valid JSON".
-    const text = new TextDecoder().decode(file.data)
+    const text = new TextDecoder().decode(await source.read(0, source.size))
     if (!/^\s*\{/.test(text)) {
       throw badRequest('This file isn\'t a NuxFlow backup. Upload the .zip (or backup .json) that Backup → Download made.')
     }
@@ -167,7 +178,7 @@ export default defineEventHandler(async (event) => {
         throw badRequest(`Invalid zipPath in backup metadata: ${zipPath}. Directory traversal is forbidden.`)
       }
       try {
-        const imageData = readZipEntry(zipPath)
+        const imageData = await readZipEntry(zipPath)
         if (!imageData) {
           mediaResult.skipped++
           continue
@@ -253,4 +264,39 @@ export default defineEventHandler(async (event) => {
 
   if (storageFull) noteLimit(result, 'storage')
   return { success: true, result, media: mediaResult }
-})
+}
+
+/**
+ * Takes the uploaded backup. The Restore tab sends the file as the raw request body, which
+ * the Worker entry streams into R2 before Nitro buffers it (server/utils/restore-staging.ts);
+ * it's read back here by range. Without R2 the raw body is one buffer. A multipart form
+ * (older clients, the API) still works, the way it always did.
+ */
+async function receiveUpload(event: H3Event): Promise<{ source: ZipSource; cleanup: () => Promise<void> }> {
+  const none = async () => {}
+  if (!isRawRestoreType(getHeader(event, 'content-type'))) {
+    const formData = await readMultipartFormData(event)
+    const file = formData?.find(f => f.name === 'file')
+    if (!file) throw badRequest('No file uploaded')
+    if (file.data.byteLength > MAX_UPLOAD_BYTES) {
+      throw httpError({ status: 413, message: 'Backup file exceeds 100 MB limit' })
+    }
+    return { source: memoryZipSource(file.data), cleanup: none }
+  }
+
+  const stagedKey = stagedRestoreKey(getHeader(event, RESTORE_UPLOAD_HEADER))
+  const bucket = getCfBindings(event).r2
+  if (stagedKey && bucket) {
+    const size = Number(getHeader(event, RESTORE_SIZE_HEADER))
+    if (!Number.isFinite(size) || size <= 0) throw badRequest('No file uploaded')
+    return {
+      source: r2ZipSource(bucket, stagedKey, size),
+      cleanup: () => bucket.delete(stagedKey).catch(() => {}),
+    }
+  }
+
+  const raw = await readRawBody(event, false)
+  if (!raw?.byteLength) throw badRequest('No file uploaded')
+  if (raw.byteLength > MAX_UPLOAD_BYTES) throw httpError({ status: 413, message: 'Backup file exceeds 100 MB limit' })
+  return { source: memoryZipSource(raw), cleanup: none }
+}

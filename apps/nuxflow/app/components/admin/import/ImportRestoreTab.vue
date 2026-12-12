@@ -125,21 +125,25 @@ async function runRestore() {
   restoreError.value = ''
   restoreResult.value = null
   try {
-    const formData = new FormData()
-    formData.append('file', restoreFile.value)
     const params = new URLSearchParams({
       what: restoreWhat.value.join(','),
       conflictMode: restoreConflict.value,
       settingsMode: settingsMode.value,
       settingsGroups: settingsGroups.value.join(','),
     })
+    // The file is the whole body (not a form): the server streams it into storage and
+    // reads it back a piece at a time, so a big backup fits in the Worker's memory.
     const res = await $fetch<typeof restoreResult.value>(`/api/v1/restore?${params}`, {
       method: 'POST',
-      body: formData,
+      body: restoreFile.value,
+      headers: { 'Content-Type': 'application/octet-stream' },
     })
     restoreResult.value = res
   } catch (e: unknown) {
-    restoreError.value = getErrorMessage(e, 'Restore failed. Check the file and try again.')
+    const hasMessage = Boolean((e as { data?: { message?: string } } | null)?.data?.message)
+    restoreError.value = !hasMessage && (getErrorStatus(e) ?? 0) >= 500
+      ? 'The restore stopped on the server before it finished, so some of it may not have been restored. Try again; if it keeps failing, restore the backup.json from inside the .zip on its own.'
+      : getErrorMessage(e, 'Restore failed. Check the file and try again.')
   } finally {
     restoring.value = false
   }

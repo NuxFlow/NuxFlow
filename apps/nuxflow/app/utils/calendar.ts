@@ -20,6 +20,13 @@ export interface CalendarItem {
   calendarEndDate?: string
   /** One date of a repeating event, which is changed in the event's editor, not dragged. */
   repeats?: boolean
+  /** Where the entry opens, when it isn't a content item (appointments). */
+  link?: string
+}
+
+/** Where a calendar entry opens. */
+export function itemLink(item: CalendarItem): string {
+  return item.link ?? `/admin/content/${item.id}`
 }
 
 export interface CalendarCell {
@@ -51,7 +58,7 @@ function moveKeepingTime(stored: string, shift: number, timeZone: string): strin
 
 /** Whether dragging can move it: when something was published is a fact, not a plan. */
 export function canMoveItem(item: CalendarItem): boolean {
-  if (!item.canEdit || item.repeats) return false
+  if (!item.canEdit || item.repeats || item.link) return false
   if (item.type?.slug === 'event' || item.eventStartAt) return true
   return item.status === 'draft' || item.status === 'review' || item.status === 'scheduled'
 }
