@@ -41,11 +41,11 @@
   },
   "dependencies": {
     "@clack/prompts": "^0.11.0",
-    "@noble/post-quantum": "^0.7.1",
+    "@noble/post-quantum": "^0.8.0",
     "citty": "^0.2.2",
     "consola": "^3.4.2",
     "esbuild": "^0.28.2",
-    "fflate": "^0.8.3",
+    "fflate": "^0.8.4",
     "fs-extra": "^11.4.1"
   },
   "devDependencies": {
