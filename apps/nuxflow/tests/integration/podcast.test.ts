@@ -100,6 +100,7 @@ describe('parsing', () => {
     expect(formatDuration(2710)).toBe('45:10')
     expect(formatDuration(3723)).toBe('1:02:03')
     expect(formatDuration(0)).toBe('')
+    expect(formatDuration(161.6)).toBe('2:41')
     expect(parseEpisode({ podcast: { audioUrl: 'javascript:alert(1)' } })).toBeNull()
     expect(parseEpisode({ podcast: { audioUrl: 'https://cdn.test/a.mp3', duration: 'soon', episode: -1, episodeType: 'bonus', artwork: 'https://cdn.test/art.jpg' } })).toMatchObject({
       duration: '',

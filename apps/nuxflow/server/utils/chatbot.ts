@@ -297,8 +297,10 @@ export async function recordChatLead(event: H3Event, siteId: string, conversatio
     `Page: ${conversation.pagePath}`,
   ].filter(Boolean).join('\n')
   const text = [lead.message ? `${lead.message}\n` : null, details, transcript ? `\n— Conversation —\n\n${transcript}` : null].filter(Boolean).join('\n').slice(0, 100_000)
-  const firstQuestion = messages.find(m => m.role === 'user')?.text ?? lead.message ?? ''
-  const subject = `Website chat: ${firstQuestion ? firstQuestion.slice(0, 80) : lead.name}`
+  // What the visitor wrote in the contact form says what they want; the chat's first
+  // question may be about something else (QA GAP-017).
+  const topic = lead.message?.trim() || messages.find(m => m.role === 'user')?.text || ''
+  const subject = `Website chat: ${topic ? topic.replace(/\s+/g, ' ').slice(0, 80) : lead.name}`
 
   // One enquiry per conversation: asking again adds to the same thread.
   const id = ulid()
@@ -314,7 +316,7 @@ export async function recordChatLead(event: H3Event, siteId: string, conversatio
       fromName: lead.name,
       toAddress: mailbox.address,
       subject,
-      snippet: makeSnippet(lead.message || firstQuestion || details),
+      snippet: makeSnippet(topic || details),
       textBody: text,
       category: 'lead',
       aiSummary: lead.message ? lead.message.slice(0, 200) : null,
@@ -330,7 +332,7 @@ export async function recordChatLead(event: H3Event, siteId: string, conversatio
     minRole: 'editor',
     type: 'chat.lead',
     title: `Chat enquiry from ${lead.name}`,
-    body: `${lead.name} <${lead.email}> left their details in the website chat${firstQuestion ? `: ${makeSnippet(firstQuestion)}` : '.'}`,
+    body: `${lead.name} <${lead.email}> left their details in the website chat${topic ? `: ${makeSnippet(topic)}` : '.'}`,
     data: { emailMessageId: id, threadId },
     sendEmailNotification: true,
     sendPush: true,

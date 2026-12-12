@@ -134,13 +134,20 @@ const filtered = computed(() => {
 
 // Grouped by category, unless a search is narrowing things down — then name
 // matches come first in one flat list, since the grouping no longer helps.
+/** Saved sections and global blocks matching the search (all of them with no search). */
+const shownTemplates = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  return q ? savedTemplates.value.filter(t => t.name.toLowerCase().includes(q)) : savedTemplates.value
+})
+
 const sections = computed(() => {
   if (query.value.trim()) {
     const q = query.value.trim().toLowerCase()
     const sorted = [...filtered.value].sort((a, b) =>
       Number(!a.name.toLowerCase().includes(q)) - Number(!b.name.toLowerCase().includes(q)),
     )
-    return sorted.length ? [{ id: 'results', label: '', blocks: sorted }] : []
+    // Labelled, so results don't read as part of the Saved list above them (QA GAP-015).
+    return sorted.length ? [{ id: 'results', label: shownTemplates.value.length ? 'Blocks' : '', blocks: sorted }] : []
   }
   return categories.value
     .map(c => ({ id: c.id, label: activeCategory.value ? '' : c.label, blocks: filtered.value.filter(b => b.category === c.id) }))
@@ -233,13 +240,13 @@ function pickFirst() {
 
         <!-- Block list -->
         <div class="overflow-y-auto flex-1 min-h-0 px-5 py-4 space-y-6">
-          <div v-if="savedTemplates.length && (activeCategory === null || activeCategory === '__saved__')">
+          <div v-if="shownTemplates.length && (activeCategory === null || activeCategory === '__saved__')">
             <p class="text-xs font-semibold uppercase tracking-wider text-primary-600 dark:text-primary-400 mb-2">
               Saved sections &amp; global blocks
             </p>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div
-                v-for="tpl in savedTemplates.filter(t => !query.trim() || t.name.toLowerCase().includes(query.trim().toLowerCase()))"
+                v-for="tpl in shownTemplates"
                 :key="tpl.id"
                 class="flex items-start justify-between gap-2 rounded-lg border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 p-3 hover:border-primary-400 hover:bg-primary-50/50 dark:hover:border-primary-600 dark:hover:bg-primary-950/30 transition-colors group"
               >

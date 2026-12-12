@@ -18,6 +18,13 @@ describe('pre-publish check (audit F5)', () => {
     })).toEqual([])
   })
 
+  it('warns about a product price of 0 (QA GAP-015)', () => {
+    const base = { content: doc(para('Hello')), seoDescription: 'x', excerpt: '', ogImage: '/a.jpg', fieldDefs: [], fields: {}, blockFields }
+    expect(prePublishProblems({ ...base, variantPrices: [0] })).toEqual(['The price is 0, so it will be free to buy.'])
+    expect(prePublishProblems({ ...base, variantPrices: [500, 0] })).toEqual(['1 option has a price of 0, so it will be free to buy.'])
+    expect(prePublishProblems({ ...base, variantPrices: [500] })).toEqual([])
+  })
+
   it('lists an empty body, no description, no featured image and empty required fields', () => {
     const problems = prePublishProblems({
       content: doc({ type: 'paragraph' }),

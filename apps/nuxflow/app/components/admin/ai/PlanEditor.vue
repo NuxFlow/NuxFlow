@@ -64,6 +64,10 @@ function slugFromTitle(title: string): string {
           <UButton size="xs" variant="ghost" color="error" icon="i-lucide-trash-2" aria-label="Remove page" :disabled="disabled || pages.length <= 1" @click="remove(index)" />
         </div>
       </div>
+      <!-- "home" is the homepage on purpose (site-generation.ts); it said nothing (QA GAP-017). -->
+      <p v-if="page.slug.trim() === 'home'" class="text-xs text-gray-500 dark:text-gray-400">
+        A new homepage. It's saved as a draft next to your current one, which stays live until you choose "Publish as homepage".
+      </p>
       <UTextarea
         :model-value="page.description"
         class="w-full"

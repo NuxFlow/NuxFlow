@@ -21,6 +21,8 @@ export interface PrePublishInput {
   fields: Record<string, unknown>
   /** A Canvas block's fields, by block type (getBlockDefinition in the app). */
   blockFields: (type: string) => CheckedField[] | undefined
+  /** A product's variant prices in minor units (null for anything that isn't a product). */
+  variantPrices?: number[] | null
 }
 
 function isBlank(value: unknown): boolean {
@@ -90,6 +92,10 @@ export function prePublishProblems(input: PrePublishInput): string[] {
   else if (missingAlt > 1) problems.push(`${missingAlt} images have no alt text (a description for people who can't see them, and for search engines).`)
   if (isBlank(input.seoDescription) && isBlank(input.excerpt)) problems.push('There\'s no search description (SEO) or excerpt, so search engines pick their own text.')
   if (!isCanvas(input.content) && isBlank(input.ogImage)) problems.push('There\'s no featured image, so lists and social media shares have no picture.')
+  // A £0 price sells it for nothing (QA GAP-015); usually a price not filled in yet.
+  const free = (input.variantPrices ?? []).filter(p => p === 0).length
+  if (free && free === input.variantPrices!.length) problems.push('The price is 0, so it will be free to buy.')
+  else if (free) problems.push(`${free} ${free === 1 ? 'option has' : 'options have'} a price of 0, so ${free === 1 ? 'it' : 'they'} will be free to buy.`)
   for (const def of input.fieldDefs) {
     if (def.required && isBlank(input.fields[def.key])) problems.push(`"${def.label}" is required and empty.`)
   }

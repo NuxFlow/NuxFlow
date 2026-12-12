@@ -9,6 +9,7 @@ import { containsText, likeContains } from './db-helpers'
 import {
   CHAT_DOCUMENT_LIMITS, CHAT_DOCUMENT_TYPES, chatDocumentExtension,
   type ChatConversationSummary, type ChatInsightItem, type ChatInsightsResponse, type ChatKnowledgeEntry, type ChatKnowledgeKind, type ChatTranscriptMessage,
+  stripDocumentMetadata,
 } from '../../shared/lib/chatbot'
 import { csvCell } from '../../shared/lib/csv'
 
@@ -200,7 +201,7 @@ export async function chatDocumentText(event: H3Event, file: ChatDocumentFile): 
     const blob = new Blob([file.data as BlobPart], { type: file.type || 'application/octet-stream' })
     const result = await ai.toMarkdown({ name: file.name, blob })
     if (result.format === 'error') validationError(`That file couldn't be read: ${result.error}`)
-    text = result.data
+    text = stripDocumentMetadata(result.data, file.name)
   }
   // Tidy: no NUL bytes, no runs of blank lines.
   text = text.replace(/\0/g, '').replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()

@@ -57,7 +57,11 @@ function onWpFile(e: Event) {
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
+// Set once a step has reached the server, so a file that never parsed doesn't say
+// "anything already imported has been kept" (QA GAP-019).
+let stepsSent = false
 async function step<T extends object>(url: string, body: Record<string, unknown>): Promise<T> {
+  stepsSent = true
   for (let attempt = 1; ; attempt++) {
     try {
       return await $fetch<Record<string, unknown>>(url, { method: 'POST', body }) as T
@@ -89,6 +93,7 @@ async function importTerms(
 async function runWpImport() {
   if (!wpFile.value) return
   wpImporting.value = true
+  stepsSent = false
   wpError.value = ''
   wpResult.value = null
   wpProgress.value = { phase: 'reading', mediaDone: 0, mediaTotal: 0, mediaFailed: 0, contentDone: 0, contentTotal: 0 }
@@ -255,7 +260,9 @@ async function runWpImport() {
   }
   catch (e: unknown) {
     const message = e instanceof Error ? e.message : 'Import failed. Check the file format and try again.'
-    wpError.value = `${message} Anything already imported has been kept; running the import again will skip it and carry on.`
+    wpError.value = stepsSent
+      ? `${message} Anything already imported has been kept; running the import again will skip it and carry on.`
+      : `${message} Nothing was imported.`
     wpProgress.value = null
   }
   finally {
