@@ -21,6 +21,10 @@ const props = withDefaults(defineProps<{
 }>(), {
   // Vue casts a missing Boolean prop to false, which would read as "no storage": keep unset unset.
   storageReady: undefined,
+  selected: null,
+  actionLabel: undefined,
+  currentId: null,
+  busyId: null,
   disabled: false,
   compact: false,
 })

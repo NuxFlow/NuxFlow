@@ -197,15 +197,20 @@ export default defineNuxtPlugin((nuxtApp) => {
       return call(() => $fetch<CanvasSiteStyles>('/_nuxflow/editor-styles'), "Could not load the site's theme")
     },
     pickerFeatures: (() => {
+      // Kept for a minute, and fetched past the browser's cache (`no-cache` revalidates):
+      // the public site answer may be five minutes old, so switching the shop on left its
+      // blocks out of the picker until it expired (QA BUG-023).
       let cached: { shop: boolean; classPasses: boolean } | null = null
+      let cachedAt = 0
       let inFlight: Promise<{ shop: boolean; classPasses: boolean }> | null = null
       return async () => {
-        if (cached) return cached
+        if (cached && Date.now() - cachedAt < 60_000) return cached
         if (!inFlight) {
           inFlight = Promise.all([
-            publicFetch<{ shop?: unknown | null }>('/api/public/site').catch(() => null),
-            publicFetch<{ passes?: unknown[] }>('/api/public/class-passes').catch(() => null),
+            publicFetch<{ shop?: unknown | null }>('/api/public/site', { cache: 'no-cache' }).catch(() => null),
+            publicFetch<{ passes?: unknown[] }>('/api/public/class-passes', { cache: 'no-cache' }).catch(() => null),
           ]).then(([site, passes]) => {
+            cachedAt = Date.now()
             cached = {
               shop: site ? Boolean(site.shop) : false,
               classPasses: (passes?.passes?.length ?? 0) > 0,
@@ -235,12 +240,13 @@ export default defineNuxtPlugin((nuxtApp) => {
       const url: string = `/api/v1/canvas-templates/${id}`
       await call(() => $fetch<Record<string, unknown>>(url, { method: 'DELETE' }), 'Could not delete template')
     },
-    // Lazy, so visitors never download admin-only components.
-    mediaPicker: defineAsyncComponent(() => import('~/components/editor/MediaPicker.vue')),
-    appointmentBooking: defineAsyncComponent(() => import('~/components/public/AppointmentBooking.vue')),
-    availabilityEnquiry: defineAsyncComponent(() => import('~/components/public/AvailabilityEnquiry.vue')),
-    chatPanel: defineAsyncComponent(() => import('~/components/public/ChatInline.vue')),
-    voiceInput: defineAsyncComponent(() => import('~/components/ai/VoiceInput.vue')),
+    // Lazy, so visitors never download admin-only components. `.then(m => m.default)`: a bare
+    // import() server-renders as an empty comment in the Workers build (see lazyBlock(), QA BUG-009).
+    mediaPicker: defineAsyncComponent(() => import('~/components/editor/MediaPicker.vue').then(m => m.default)),
+    appointmentBooking: defineAsyncComponent(() => import('~/components/public/AppointmentBooking.vue').then(m => m.default)),
+    availabilityEnquiry: defineAsyncComponent(() => import('~/components/public/AvailabilityEnquiry.vue').then(m => m.default)),
+    chatPanel: defineAsyncComponent(() => import('~/components/public/ChatInline.vue').then(m => m.default)),
+    voiceInput: defineAsyncComponent(() => import('~/components/ai/VoiceInput.vue').then(m => m.default)),
   }
   nuxtApp.vueApp.provide(canvasHostKey, host)
 })

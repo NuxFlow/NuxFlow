@@ -333,6 +333,19 @@ describe('theme-resolver', () => {
     expect(admin.head).toEqual([])
   })
 
+  it('goes before the site\'s own accent colour and fonts, so they win over the theme\'s (QA BUG-013)', async () => {
+    const html = blank()
+    html.head.push('<link rel="preconnect">', '<style data-nuxflow-on-primary>a</style>', '<style data-nuxflow-appearance>b</style>', '<style>custom</style>')
+    await renderTheme(html, { event: ev() })
+    expect(html.head).toEqual([
+      '<link rel="preconnect">',
+      '<style data-nuxflow-theme>:root{--a:1}</style>',
+      '<style data-nuxflow-on-primary>a</style>',
+      '<style data-nuxflow-appearance>b</style>',
+      '<style>custom</style>',
+    ])
+  })
+
   it('serves a preview theme instead of the active one when the preview middleware set one', async () => {
     const html = blank()
     await renderTheme(html, { event: ev({ previewId: 'th-preview' }) })
@@ -449,12 +462,13 @@ describe('editor styles (the Canvas editor frame)', () => {
       'https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap',
       'https://fonts.example/serif.css',
     ])
+    // Theme first, so the site's accent colour and fonts win over a theme's own (QA BUG-013).
     expect(styles.styles).toEqual([
+      ':root{--x:base}',
+      ':root{--x:custom}',
       accentReadabilityCss('#c8a57a'),
       appearanceCss({ primaryColor: '#c8a57a', bodyFont: 'Inter', headingFont: 'same' }),
       'h1{font-family:Serif}',
-      ':root{--x:base}',
-      ':root{--x:custom}',
     ])
     expect(JSON.stringify(styles)).not.toContain('steal')
   })

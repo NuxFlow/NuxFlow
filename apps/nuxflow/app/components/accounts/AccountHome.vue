@@ -29,6 +29,16 @@ function siteLink(site: AccountSiteListing): string {
 // then this one. (Signing out alone only ended this browser's, despite the button's name.)
 // Not useAdminAction(): the page leaves straight away either way.
 const signingOutEverywhere = ref(false)
+const signingOut = ref(false)
+async function signOutHere() {
+  signingOut.value = true
+  try {
+    await signOutAndLeave()
+  }
+  finally {
+    signingOut.value = false
+  }
+}
 async function signOutEverywhere() {
   signingOutEverywhere.value = true
   try {
@@ -81,8 +91,14 @@ async function signOutEverywhere() {
     <AccountSecurityPanel />
     <AccountDataAndDeletion />
 
-    <UButton block variant="ghost" color="neutral" icon="i-lucide-log-out" :loading="signingOutEverywhere" @click="signOutEverywhere">
-      Sign out of every site and device
-    </UButton>
+    <div class="flex flex-col sm:flex-row gap-2">
+      <!-- This browser only (QA BUG-036): the other button ends every device's sign-in too. -->
+      <UButton block variant="outline" color="neutral" icon="i-lucide-log-out" :loading="signingOut" class="sm:flex-1" @click="signOutHere">
+        Sign out
+      </UButton>
+      <UButton block variant="ghost" color="neutral" icon="i-lucide-log-out" :loading="signingOutEverywhere" class="sm:flex-1" @click="signOutEverywhere">
+        Sign out of every site and device
+      </UButton>
+    </div>
   </div>
 </template>

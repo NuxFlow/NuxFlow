@@ -180,7 +180,11 @@ export async function loadEditorSiteStyles(event: H3Event, siteId: string): Prom
   const links: string[] = []
   const styles: string[] = []
 
-  // Same order as a public page's <head>: appearance, custom head HTML, theme.
+  // Same order as a public page's <head>: theme, then the site's accent colour and fonts
+  // (so they win over a theme's own — QA BUG-013, theme-head-order.ts), then custom head HTML.
+  if (theme.baseCss) styles.push(theme.baseCss)
+  if (theme.css) styles.push(theme.css)
+
   const values = appearanceValues(appearance)
   const fontHref = siteFontsHref([values.bodyFont, values.headingFont])
   if (fontHref) links.push(fontHref)
@@ -191,9 +195,6 @@ export async function loadEditorSiteStyles(event: H3Event, siteId: string): Prom
   const head = stylesFromHeadHtml(appearance.customHeadHtml)
   links.push(...head.links)
   styles.push(...head.styles)
-
-  if (theme.baseCss) styles.push(theme.baseCss)
-  if (theme.css) styles.push(theme.css)
 
   return { links, styles, darkMode: parseColorMode(appearance.darkMode) }
 }

@@ -20,13 +20,23 @@ const { confirm } = useConfirm()
 const sessions = ref<DeviceSession[]>([])
 const currentToken = ref<string | null>(null)
 const loaded = ref(false)
+// Better Auth lists devices only for a sign-in made in the last day (SESSION_NOT_FRESH), and
+// any other failure used to leave the card silently empty (QA BUG-001).
+const loadProblem = ref<'not_fresh' | 'failed' | null>(null)
+const route = useRoute()
+const { reauthUrl } = useAccounts()
 
 async function load() {
   // Not useAdminAction(): a quiet load; the card says if it failed.
   try {
     const [list, current] = await Promise.all([authClient.listSessions(), authClient.getSession()])
+    const code = (list.error as { code?: string } | null | undefined)?.code
+    loadProblem.value = list.error ? (code === 'SESSION_NOT_FRESH' ? 'not_fresh' : 'failed') : null
     sessions.value = ((list.data ?? []) as DeviceSession[]).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
     currentToken.value = current.data?.session?.token ?? null
+  }
+  catch {
+    loadProblem.value = 'failed'
   }
   finally {
     loaded.value = true
@@ -76,6 +86,13 @@ async function signOutOthers() {
       </div>
     </template>
     <p v-if="!loaded" class="text-sm text-gray-400">Loading…</p>
+    <p v-else-if="loadProblem === 'not_fresh'" class="text-sm text-gray-600 dark:text-gray-300">
+      For your security, sign in again to see and sign out your devices.
+      <NuxtLink :to="reauthUrl(route.fullPath)" class="text-primary-600 dark:text-primary-400 font-medium hover:underline">Sign in again</NuxtLink>
+    </p>
+    <p v-else-if="loadProblem === 'failed'" class="text-sm text-gray-600 dark:text-gray-300">
+      Your devices couldn't be loaded. Reload the page to try again.
+    </p>
     <ul v-else class="divide-y divide-gray-100 dark:divide-gray-800 -my-2">
       <li v-for="s in sessions" :key="s.id" class="py-2.5 flex items-center justify-between gap-3">
         <div class="min-w-0">

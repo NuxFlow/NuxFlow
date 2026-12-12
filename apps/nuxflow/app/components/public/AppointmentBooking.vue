@@ -34,14 +34,19 @@ const result = ref<'pending' | 'requested' | 'confirmed' | null>(null)
 
 const path = () => window.location.pathname.replace(/^\/+|\/+$/g, '')
 
-async function load(from?: string) {
+// A booking in one block of the page tells the page's other booking blocks to show what's
+// free now (they share one diary), so they don't keep offering a time just taken (QA BUG-037).
+const BOOKED_EVENT = 'nuxflow:appointment-booked'
+
+async function load(from?: string, keepDay?: string) {
   loadingTimes.value = true
   try {
     const loaded = await $fetch<FreeTimes>('/_nuxflow/appointments', { query: { path: path(), block: props.block, from } })
     const firstLoad = !free.value
     free.value = loaded
     if (firstLoad) seedIntake(loaded.intake?.fields ?? [])
-    day.value = loaded.days.find(d => d.times.length)?.date ?? ''
+    day.value = (keepDay && loaded.days.find(d => d.date === keepDay && d.times.length)?.date)
+      || loaded.days.find(d => d.times.length)?.date || ''
     start.value = ''
   }
   catch {
@@ -78,7 +83,15 @@ onMounted(() => {
   name.value = user.value?.name ?? ''
   email.value = user.value?.email ?? ''
   load()
+  window.addEventListener(BOOKED_EVENT, onBookedElsewhere)
 })
+onBeforeUnmount(() => window.removeEventListener(BOOKED_EVENT, onBookedElsewhere))
+
+function onBookedElsewhere(e: Event) {
+  // Not this block's own booking, and not while this visitor is mid-way through one.
+  if ((e as CustomEvent).detail === props.block || result.value || sending.value || !free.value) return
+  void load(free.value.days[0]?.date, day.value)
+}
 
 const chosenDay = computed(() => free.value?.days.find(d => d.date === day.value) ?? null)
 const chosenTime = computed(() => chosenDay.value?.times.find(t => t.start === start.value) ?? null)
@@ -157,11 +170,13 @@ async function submit() {
       return
     }
     result.value = answer.status === 'confirmed' || answer.status === 'requested' ? answer.status : 'pending'
+    window.dispatchEvent(new CustomEvent(BOOKED_EVENT, { detail: props.block }))
   }
   catch (e: unknown) {
     errorMessage.value = getErrorMessage(e, 'Something went wrong. Please try again.')
-    // Someone else may have taken it: show what's free now.
-    if (/taken/i.test(errorMessage.value)) await load(free.value?.days[0]?.date)
+    // Someone else may have taken it: show what's free now, on the same day. The message
+    // stays visible above the times, since the form goes until another time is picked.
+    if (/taken/i.test(errorMessage.value)) await load(free.value?.days[0]?.date, day.value)
   }
   finally {
     sending.value = false
@@ -242,7 +257,7 @@ async function submit() {
               class="canvas-appointment-time rounded-lg border px-2 py-2 text-sm"
               :class="start === t.start ? 'border-primary-500 bg-primary-500 text-[color:var(--nuxflow-on-primary,#0f172a)]' : 'border-current/20 hover:border-current/50'"
               :aria-pressed="start === t.start"
-              @click="start = t.start"
+              @click="start = t.start; errorMessage = ''"
             >{{ timeLabel(t, chosenDay.date) }}</button>
           </div>
         </div>
@@ -255,6 +270,7 @@ async function submit() {
           </button>
         </p>
 
+        <p v-if="errorMessage && !chosenTime" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ errorMessage }}</p>
         <form v-if="chosenTime" class="canvas-appointment-form space-y-3" @submit.prevent="submit">
           <p class="font-semibold">Your details</p>
           <div class="grid gap-3 sm:grid-cols-2">

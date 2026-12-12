@@ -17,6 +17,7 @@ if (onSiteDomain) {
 
 const signInSocialAction = useSignIn('social')
 const { siteId, site } = await useAccountsSite()
+useAuthPageTitle('Create an account', computed(() => site.value?.name))
 
 const schema = z.object({
   name: z.string().min(1, 'Name is required'),

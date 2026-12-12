@@ -8,6 +8,7 @@ const { onSiteDomain, accountsLink } = useAccounts()
 // link or client-side navigation on a site's own domain.
 if (onSiteDomain) await navigateTo(`${accountsLink('/reset-password')}${useRequestURL().search}`, { external: true })
 const { siteId, site } = await useAccountsSite()
+useAuthPageTitle('Choose a new password', computed(() => site.value?.name))
 
 const schema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters'),

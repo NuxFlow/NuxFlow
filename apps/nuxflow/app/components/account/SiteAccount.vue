@@ -25,6 +25,18 @@ async function togglePush() {
 
 
 const { onSiteDomain, accountsLink } = useAccounts()
+const { signOutAndLeave } = useUserSession()
+// Not useAdminAction(): the page leaves straight away.
+const signingOut = ref(false)
+async function signOutHere() {
+  signingOut.value = true
+  try {
+    await signOutAndLeave()
+  }
+  finally {
+    signingOut.value = false
+  }
+}
 const { run, isRunning, toast } = useAdminAction()
 
 const { data, refresh: refreshSubscription } = await useFetch<AccountMembership>('/api/v1/account/subscription', {
@@ -296,5 +308,10 @@ async function cancelSubscription() {
       <AccountSecurityPanel />
       <AccountDataAndDeletion />
     </template>
+
+    <!-- Members have no admin sidebar, so this was the only way to sign out (QA BUG-036). -->
+    <UButton block variant="ghost" color="neutral" icon="i-lucide-log-out" :loading="signingOut" @click="signOutHere">
+      Sign out
+    </UButton>
   </div>
 </template>

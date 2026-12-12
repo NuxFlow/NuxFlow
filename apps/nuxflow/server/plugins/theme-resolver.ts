@@ -1,4 +1,5 @@
 import { getRequestURL } from 'h3'
+import { themeInsertIndex } from '../utils/theme-head-order'
 import { defineNitroPlugin } from 'nitropack/runtime'
 import { getCfBindings } from '../utils/cf-env'
 import { loadSiteThemeCss } from '../utils/site-styles'
@@ -31,13 +32,16 @@ export default defineNitroPlugin((nitro) => {
       // is never cached under the site's key, or every visitor would see it.
       const { baseCss, css, isPreview, isCustomizer } = await loadSiteThemeCss(event, siteId, event.context.themePreviewId)
 
-      if (baseCss) {
-        html.head.push(`<style data-nuxflow-theme="base">${baseCss}</style>`)
-      }
+      const blocks: string[] = []
+      if (baseCss) blocks.push(`<style data-nuxflow-theme="base">${baseCss}</style>`)
       if (css) {
         const marker = isPreview ? '="preview"' : isCustomizer ? '="customizer"' : ''
-        html.head.push(`<style data-nuxflow-theme${marker}>${css}</style>`)
+        blocks.push(`<style data-nuxflow-theme${marker}>${css}</style>`)
       }
+      // Theme CSS goes *before* the site's own accent colour and fonts (site-settings-
+      // resolver.ts, whose hook runs first): a theme setting its own colours and fonts (a
+      // starter's) used to win the cascade over what the admin chose (QA BUG-013).
+      html.head.splice(themeInsertIndex(html.head), 0, ...blocks)
       // A bar on every previewed page, so the admin can tell (and leave) the preview.
       if (isPreview) html.bodyAppend.push(PREVIEW_BAR)
     }

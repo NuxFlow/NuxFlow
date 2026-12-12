@@ -47,10 +47,10 @@ async function syncBusyCalendar(urlOverride?: string) {
     errorTitle: "Couldn't sync calendar",
     key: 'sync-cal',
   })
-  if (res) {
-    busyUrlDraft.value = res.busyCalendarUrl ?? ''
-    await refresh()
-  }
+  if (res) busyUrlDraft.value = res.busyCalendarUrl ?? ''
+  // After a failed sync too: the status line showed the old calendar's busy count until a
+  // reload, though a new address starts with none (QA BUG-041).
+  await refresh()
 }
 
 // The feed shows clients' details: if the link gets out, replace it. Calendars subscribed

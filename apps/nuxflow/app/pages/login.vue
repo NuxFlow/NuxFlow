@@ -15,6 +15,7 @@ if (onSiteDomain) {
 }
 
 const { siteId, site } = await useAccountsSite()
+useAuthPageTitle('Sign in', computed(() => site.value?.name))
 
 // Where to go once signed in. On the accounts origin that's `next` (e.g. back into the
 // /authorize handoff for a site) or the account page; on a single-site install, the

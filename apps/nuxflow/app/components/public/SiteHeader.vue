@@ -112,6 +112,7 @@ function onDropdownFocusOut(e: FocusEvent, id: string) {
 }
 
 // ── Language Switcher State ──────────────────────────────────────────────────
+const colorMode = useColorMode()
 const availableLocales = useActiveLocales()
 const showLangMenu = ref(false)
 const langDropdown = ref<HTMLElement | null>(null)
@@ -363,7 +364,9 @@ onUnmounted(() => {
       </nav>
 
       <div class="flex items-center gap-2 ml-auto">
-        <!-- Language Switcher -->
+        <!-- Language Switcher. Client-only: the page fills in its languages after this header
+             has already been server-rendered, so SSR always saw none (QA BUG-007). -->
+        <ClientOnly>
         <div v-if="availableLocales && availableLocales.length > 1" ref="langDropdown" class="relative">
           <button
             ref="langButton"
@@ -371,12 +374,13 @@ onUnmounted(() => {
             :aria-expanded="showLangMenu"
             aria-controls="site-language-menu"
             :aria-label="t('chooseLanguage')"
-            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer select-none"
+            class="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg text-xs font-semibold text-gray-600 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer select-none"
             @click.stop="showLangMenu = !showLangMenu"
           >
             <UIcon name="i-lucide-globe" class="w-4 h-4" />
-            <span class="uppercase tracking-wider font-mono">{{ currentLocale }}</span>
-            <UIcon name="i-lucide-chevron-down" class="w-3.5 h-3.5 transition-transform duration-200" :class="showLangMenu ? 'rotate-180' : ''" />
+            <!-- Globe only on phones, or the menu button is pushed off screen (QA BUG-046). -->
+            <span class="hidden sm:inline uppercase tracking-wider font-mono">{{ currentLocale }}</span>
+            <UIcon name="i-lucide-chevron-down" class="hidden sm:inline w-3.5 h-3.5 transition-transform duration-200" :class="showLangMenu ? 'rotate-180' : ''" />
           </button>
           
           <div
@@ -396,6 +400,7 @@ onUnmounted(() => {
             </NuxtLink>
           </div>
         </div>
+        </ClientOnly>
 
         <NuxtLink
           v-if="site?.shop"
@@ -408,6 +413,19 @@ onUnmounted(() => {
             <span v-if="cart.count.value" class="absolute -top-1 -right-1 min-w-4 h-4 px-1 rounded-full bg-primary-500 text-[color:var(--nuxflow-on-primary,#0f172a)] text-[10px] leading-4 text-center font-semibold">{{ cart.count.value }}</span>
           </ClientOnly>
         </NuxtLink>
+        <!-- Light/dark switch (Themes → Global appearance), only on a site that follows the
+             visitor's system setting. Client-only: the server can't know the visitor's mode. -->
+        <ClientOnly>
+          <button
+            v-if="site?.showColorToggle"
+            type="button"
+            class="flex items-center justify-center w-8 h-8 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
+            :aria-label="colorMode.value === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'"
+            @click="colorMode.preference = colorMode.value === 'dark' ? 'light' : 'dark'"
+          >
+            <UIcon :name="colorMode.value === 'dark' ? 'i-lucide-sun' : 'i-lucide-moon'" class="w-4 h-4" />
+          </button>
+        </ClientOnly>
         <NuxtLink
           v-if="site?.showSearch !== false"
           to="/search"

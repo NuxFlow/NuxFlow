@@ -4,6 +4,7 @@
 // site's membership and notification settings (plus, on a single-site install, the
 // account's own settings, which there live on the site itself). See useAccounts.
 definePageMeta({ layout: false, middleware: ['auth'] })
+useAuthPageTitle('Your account')
 
 const { isAccountsHost } = useAccounts()
 </script>

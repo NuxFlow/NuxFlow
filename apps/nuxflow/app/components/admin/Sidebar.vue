@@ -31,7 +31,12 @@ function switchWorkspace(mode: 'site' | 'server') {
 
 const inboxUnread = useInboxUnreadState()
 const canSeeInbox = computed(() => (roleAtLeast(access.value?.role, 'editor') || !!access.value?.isSuperAdmin) && access.value?.features?.inbox !== false)
+// The badge is drawn only after mount: the count is fetched in the browser (or set by the
+// Inbox page after the sidebar has already been server-rendered), so SSR never knows it and
+// drawing it during hydration was a mismatch (QA BUG-021).
+const badgeReady = ref(false)
 onMounted(() => {
+  badgeReady.value = true
   if (canSeeInbox.value) void fetchInboxUnread()
 })
 
@@ -84,7 +89,7 @@ function linkClass(active: boolean) {
 }
 
 function itemBadge(to: string): NavigationMenuItem['badge'] {
-  if (to === '/admin/inbox' && inboxUnread.value > 0) {
+  if (to === '/admin/inbox' && badgeReady.value && inboxUnread.value > 0) {
     return {
       label: inboxUnread.value > 99 ? '99+' : String(inboxUnread.value),
       color: 'primary',
