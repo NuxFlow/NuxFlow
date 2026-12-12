@@ -86,6 +86,18 @@ export function formatLocalDateTime(value: DateInput, fallback = '—'): string 
 }
 
 /**
+ * An EXIF date ("2026:12:10 09:30:00", the camera's own clock, no time zone) as a readable
+ * date and time, shown exactly as the camera recorded it (QA GAP-012).
+ */
+export function formatExifDate(value: string | null | undefined): string {
+  const m = value?.match(/^(\d{4})[:-](\d{2})[:-](\d{2})(?:[ T](\d{2}):(\d{2}))?/)
+  if (!m) return value ?? ''
+  const d = new Date(Date.UTC(+m[1]!, +m[2]! - 1, +m[3]!, +(m[4] ?? 0), +(m[5] ?? 0)))
+  if (Number.isNaN(d.getTime())) return value ?? ''
+  return d.toLocaleString(undefined, m[4] ? { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' } : { dateStyle: 'medium', timeZone: 'UTC' })
+}
+
+/**
  * A name as it reads mid-sentence: "Blog Posts" → "blog posts", but acronyms keep their
  * capitals ("QA properties" stays, not "qa properties" — QA GAP-004).
  */

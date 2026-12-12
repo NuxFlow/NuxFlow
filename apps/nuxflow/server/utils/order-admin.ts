@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3'
 import { and, desc, eq, gte, inArray, isNull, lt, or, sql, type SQL } from 'drizzle-orm'
 import type { AdminSalesSummary } from '../../shared/lib/shop-types'
-import { orderLines, orderRefunds, orders } from '@nuxflow/db/schema'
+import { orderLines, orderRefunds, orders, productVariants } from '@nuxflow/db/schema'
 import { useDb } from './db'
 import { requireRole } from './permissions'
 import { getShopSettings } from './shop'
@@ -102,7 +102,17 @@ export async function getOrderDetail(event: H3Event, id: string) {
   const ours = refunds.reduce((sum, r) => sum + r.amountMinor, 0)
   // Refunded in Stripe's dashboard, so there's no row of ours for it.
   const refundedElsewhereMinor = Math.max(0, order.refundedMinor - ours)
-  return { order, lines, refunds, refundedElsewhereMinor }
+  // The variants' SKUs, for the packing slip (QA GAP-015). A product line's ref_id is its
+  // variant; a deleted variant simply has none.
+  const variantIds = [...new Set(lines.filter(l => l.kind === 'product' && l.refId).map(l => l.refId!))]
+  const skuById = new Map<string, string | null>()
+  for (const ids of chunk(variantIds, IN_LIST_CHUNK)) {
+    const rows = await db.select({ id: productVariants.id, sku: productVariants.sku }).from(productVariants)
+      .where(and(eq(productVariants.siteId, siteId), inArray(productVariants.id, ids)))
+    for (const r of rows) skuById.set(r.id, r.sku)
+  }
+  const withSku = lines.map(l => ({ ...l, sku: l.kind === 'product' && l.refId ? skuById.get(l.refId) ?? null : null }))
+  return { order, lines: withSku, refunds, refundedElsewhereMinor }
 }
 
 /** What a full refund of this order ends, for the warning beside the button. */

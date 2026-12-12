@@ -121,6 +121,10 @@ export interface CustomerOrder {
   seller: SellerDetails
   /** What they typed in the note box at checkout. */
   note: string | null
+  /** The phone number Stripe's page asked for, when the shop asks for one. */
+  phone?: string | null
+  /** The download box they ticked at checkout (its wording), repeated as in the receipt. */
+  downloadConsent?: string | null
   /** Once the team has posted it (or it's been collected): when, and the courier's tracking. */
   fulfilled: { kind: 'sent' | 'collected'; when: string; trackingNumber: string | null; trackingUrl: string | null } | null
   lines: {
@@ -237,6 +241,8 @@ export interface AdminOrderLine {
   isDigital: boolean
   /** How many times its file has been downloaded. */
   downloads: number
+  /** The variant's current SKU, for the packing slip (product lines only). */
+  sku?: string | null
 }
 
 export interface AdminOrderRefund {

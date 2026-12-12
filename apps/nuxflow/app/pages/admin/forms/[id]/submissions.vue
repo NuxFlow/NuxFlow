@@ -244,7 +244,7 @@ async function downloadCsv() {
                   {{ file.name }} <span class="text-gray-500">({{ formatFileSize(file.size) }})</span>
                 </a>
               </dd>
-              <dd v-else class="text-sm text-gray-900 dark:text-gray-100 whitespace-pre-wrap break-words">{{ displayValue(selected.data[col.key]) || '—' }}</dd>
+              <dd v-else class="text-sm text-gray-900 dark:text-gray-100 whitespace-pre-wrap break-words">{{ displayValue(selected.data[col.key], col.choices) || '—' }}</dd>
             </div>
           </dl>
           <div class="flex flex-wrap gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">

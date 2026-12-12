@@ -1,6 +1,6 @@
 import { defineEventHandler } from 'h3'
-import { and, count, eq } from 'drizzle-orm'
-import { contentTypes, products } from '@nuxflow/db/schema'
+import { and, count, eq, ne } from 'drizzle-orm'
+import { contentItems, contentTypes, products } from '@nuxflow/db/schema'
 import { useDb } from '../../../utils/db'
 import { requireRole } from '../../../utils/permissions'
 import { requireSiteId } from '../../../utils/site-context'
@@ -19,7 +19,10 @@ export default defineEventHandler(async (event) => {
     getShopSettings(event),
     planIncludes(db, siteId, 'shop'),
     bookingPaymentsReady(event),
-    db.select({ n: count() }).from(products).where(eq(products.siteId, siteId)),
+    // Products in the Trash aren't on sale, so they don't count here (QA GAP-015).
+    db.select({ n: count() }).from(products)
+      .innerJoin(contentItems, and(eq(contentItems.id, products.contentItemId), eq(contentItems.siteId, siteId)))
+      .where(and(eq(products.siteId, siteId), ne(contentItems.status, 'trashed'))),
     db.query.contentTypes.findFirst({ where: and(eq(contentTypes.siteId, siteId), eq(contentTypes.slug, 'product')), columns: { id: true } }),
   ])
   return { settings, inPlan, paymentsReady, productCount: productCount?.n ?? 0, hasProductType: Boolean(productType) } satisfies ShopStatus

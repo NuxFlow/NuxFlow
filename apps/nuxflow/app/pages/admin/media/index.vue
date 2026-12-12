@@ -667,7 +667,8 @@ async function copyUrl(url: string) {
           </div>
         </div>
 
-        <div v-if="selectedIds.size" class="flex flex-wrap items-center gap-2 rounded-lg border border-primary-200 dark:border-primary-900 bg-primary-50/60 dark:bg-primary-950/30 px-3 py-2">
+        <!-- Floats over the page instead of pushing the files down (QA GAP-012). -->
+        <div v-if="selectedIds.size" class="fixed bottom-4 inset-x-4 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-40 flex flex-wrap items-center gap-2 rounded-lg border border-primary-200 dark:border-primary-900 bg-white dark:bg-gray-900 shadow-lg px-3 py-2" data-testid="media-bulk-bar">
           <span class="text-sm font-medium text-gray-900 dark:text-white">{{ selectedIds.size }} selected</span>
           <USelect v-model="bulkFolder" :items="folderOptions" size="xs" class="w-40" aria-label="Move to folder" />
           <UButton size="xs" variant="soft" icon="i-lucide-folder-input" :loading="isRunning('bulk')" @click="bulkMove">Move</UButton>

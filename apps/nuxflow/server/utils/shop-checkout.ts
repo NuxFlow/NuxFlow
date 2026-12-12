@@ -914,6 +914,9 @@ export async function customerOrderView(event: H3Event, orderId: string, token: 
       : null,
     seller: await sellerDetails(event, shop, site?.name, locale),
     note: order.customerNote,
+    // Shown as the receipt shows them (QA GAP-015).
+    phone: order.phone ?? null,
+    downloadConsent: order.downloadConsentAt && lines.some(l => l.isDigital) ? DOWNLOAD_CONSENT_TEXT : null,
     fulfilled: order.fulfilledAt
       ? {
           kind: order.fulfilment === 'collect' ? 'collected' : 'sent',

@@ -128,8 +128,9 @@ export default defineEventHandler(async (event) => {
   if (body.quote) {
     const who = original.fromName ? `${original.fromName} <${original.fromAddress}>` : original.fromAddress
     const quoted = (original.textBody ?? '').split(/\r?\n/).slice(0, 80)
-    text += `\n\nOn ${original.createdAt} UTC, ${who} wrote:\n${quoted.map(l => `> ${l}`).join('\n')}`
-    html += `<p style="color:#6b7280">On ${escapeHtml(original.createdAt)} UTC, ${escapeHtml(who)} wrote:</p><blockquote style="margin:0 0 0 8px;padding-left:12px;border-left:3px solid #d1d5db;color:#6b7280">${textToEmailHtml(quoted.join('\n'))}</blockquote>`
+    const when = quoteDate(original.createdAt, site?.timezone, site?.locale)
+    text += `\n\nOn ${when}, ${who} wrote:\n${quoted.map(l => `> ${l}`).join('\n')}`
+    html += `<p style="color:#6b7280">On ${escapeHtml(when)}, ${escapeHtml(who)} wrote:</p><blockquote style="margin:0 0 0 8px;padding-left:12px;border-left:3px solid #d1d5db;color:#6b7280">${textToEmailHtml(quoted.join('\n'))}</blockquote>`
   }
 
   // The sender's Reply-To when they set one (mailing lists, contact forms), else From.
@@ -200,3 +201,17 @@ export default defineEventHandler(async (event) => {
 
   return created(event, { id: replyId })
 })
+
+/**
+ * "10 Dec 2026, 07:44" in the site's own time zone for the quote line (QA GAP-014: it gave
+ * the raw UTC timestamp). Stored dates are SQLite's "YYYY-MM-DD HH:MM:SS" in UTC.
+ */
+function quoteDate(stored: string, timeZone?: string | null, locale?: string | null): string {
+  const d = new Date(/z|[+-]\d\d:?\d\d$/i.test(stored) ? stored : `${stored.replace(' ', 'T')}Z`)
+  if (Number.isNaN(d.getTime())) return `${stored} UTC`
+  try {
+    return d.toLocaleString(locale || 'en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: timeZone || 'UTC' })
+  } catch {
+    return d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' })
+  }
+}

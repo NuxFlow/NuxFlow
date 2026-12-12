@@ -359,7 +359,7 @@ watch(() => props.file?.id, () => { copied.value = false })
                 <span v-if="detailExif.iso">ISO {{ detailExif.iso }}</span>
                 <span v-if="detailExif.focalLength">{{ detailExif.focalLength }}mm</span>
               </div>
-              <p v-if="detailExif.dateTimeOriginal" class="text-gray-400">{{ detailExif.dateTimeOriginal?.replace('T', ' ') }}</p>
+              <p v-if="detailExif.dateTimeOriginal" class="text-gray-400">Taken {{ formatExifDate(detailExif.dateTimeOriginal) }}</p>
             </div>
           </div>
         </div>

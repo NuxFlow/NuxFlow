@@ -38,6 +38,14 @@ const address = computed(() => {
       <p class="font-medium">{{ order.collection.label }}: {{ order.collection.when }}</p>
       <p v-if="order.collection.instructions" class="text-gray-600 dark:text-gray-400 whitespace-pre-line">{{ order.collection.instructions }}</p>
     </div>
+    <div v-if="order.phone" class="text-sm">
+      <p class="font-medium">Phone</p>
+      <p class="text-gray-600 dark:text-gray-400">{{ order.phone }}</p>
+    </div>
+    <div v-if="order.downloadConsent" class="text-sm">
+      <p class="font-medium">Downloads</p>
+      <p class="text-gray-600 dark:text-gray-400">At checkout you ticked: “{{ order.downloadConsent }}”</p>
+    </div>
     <div v-if="order.note" class="text-sm">
       <p class="font-medium">Your note</p>
       <p class="text-gray-600 dark:text-gray-400 whitespace-pre-line">{{ order.note }}</p>

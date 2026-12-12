@@ -630,7 +630,9 @@ async function storeInboxMessage(input: InboundInput): Promise<void> {
       minRole: 'editor',
       type: 'inbox.message',
       title: `New email: ${subject || '(no subject)'}`,
-      body: `${who} wrote to ${resolved.mailbox.name}: ${makeSnippet(text) || '(no text)'}`,
+      // Replying to the notice itself would bounce (it comes from a no-reply address): say so
+      // (QA GAP-014).
+      body: `${who} wrote to ${resolved.mailbox.name}: ${makeSnippet(text) || '(no text)'} (Reply from the Inbox, not to this email.)`,
       data: { emailMessageId: id, threadId },
       sendEmailNotification: true,
       sendPush: true,

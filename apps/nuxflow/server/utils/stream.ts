@@ -245,6 +245,16 @@ export async function createStreamUpload(
       message: 'This Cloudflare account has no Stream minutes. Buy a Stream plan in the Cloudflare dashboard (Stream → Buy minutes) to upload videos — the Workers Paid plan does not include Stream storage.',
     })
   }
+  // A wrong Account ID, or a token without Stream access to it, came back as a bare
+  // "Authentication error" (QA GAP-012): say which two values to check, and where.
+  if (res.status === 401 || res.status === 403 || data?.errors?.some(e => e.code === 10000)) {
+    throw httpError({
+      status: 502,
+      message: account.kind === 'platform'
+        ? "The hosting platform's video account didn't accept the upload. Ask your host to check its Stream settings."
+        : "Cloudflare didn't accept the Stream API token for this Account ID. Check both in Settings → Media: the token needs Stream:Edit on that same account.",
+    })
+  }
   throw httpError({ status: 502, message: data?.errors?.[0]?.message || 'Cloudflare Stream refused to start the upload.' })
 }
 

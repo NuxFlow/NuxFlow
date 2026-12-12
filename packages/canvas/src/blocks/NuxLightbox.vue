@@ -105,7 +105,8 @@ onMounted(() => {
 onUnmounted(() => {
   document.removeEventListener('keydown', handleKey)
   document.body.style.overflow = ''
-  previouslyFocused?.focus()
+  // preventScroll: giving focus back to the thumbnail mustn't jump the page (QA GAP-012).
+  previouslyFocused?.focus({ preventScroll: true })
 })
 </script>
 

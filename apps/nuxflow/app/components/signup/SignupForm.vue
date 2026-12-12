@@ -107,8 +107,9 @@ function rememberSubscribed() {
           maxlength="254"
           class="flex-1"
         />
-        <UButton type="submit" :loading="loading" class="justify-center">
-          {{ buttonLabel || settings.buttonLabel }}
+        <!-- Waits for the spam check: pressed while it still said "Verifying…", the send was refused as spam (QA GAP-014). -->
+        <UButton type="submit" :loading="loading" :disabled="Boolean(turnstileSiteKey) && !turnstileToken" class="justify-center">
+          {{ turnstileSiteKey && !turnstileToken ? 'One moment…' : (buttonLabel || settings.buttonLabel) }}
         </UButton>
       </div>
       <div class="absolute -left-[9999px] w-px h-px overflow-hidden" aria-hidden="true">
