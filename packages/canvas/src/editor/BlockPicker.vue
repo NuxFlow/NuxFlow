@@ -36,6 +36,7 @@ interface PickerBlock {
   id: string
   name: string
   description?: string
+  keywords?: string[]
   icon?: string
   category: string
 }
@@ -90,7 +91,7 @@ const allBlocks = computed<PickerBlock[]>(() => {
       if (siteFeatures.value?.classPasses === false && b.id === 'canvas-class-passes') return false
       return true
     })
-    .map(b => ({ id: b.id, name: b.name, description: b.description, icon: b.icon, category: b.category as string }))
+    .map(b => ({ id: b.id, name: b.name, description: b.description, keywords: b.keywords, icon: b.icon, category: b.category as string }))
   // Blocks from installed dynamic plugins: full definitions first, then registry-only entries.
   const dynamicDefs = getDynamicBlockDefinitions()
   const defIds = new Set(dynamicDefs.map(b => b.id))
@@ -119,7 +120,7 @@ const query = ref('')
 const activeCategory = ref<string | null>(null)
 
 function matches(b: PickerBlock, words: string[]): boolean {
-  const haystack = `${b.name} ${b.description ?? ''} ${CATEGORY_LABELS[b.category] ?? ''}`.toLowerCase()
+  const haystack = `${b.name} ${b.description ?? ''} ${(b.keywords ?? []).join(' ')} ${CATEGORY_LABELS[b.category] ?? ''}`.toLowerCase()
   return words.every(w => haystack.includes(w))
 }
 

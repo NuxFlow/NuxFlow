@@ -32,7 +32,8 @@ export default defineEventHandler(async (event) => {
   // admin/content/index.vue's own load-more pattern.
   const logs = await db.query.auditLogs.findMany({
     where: and(eq(auditLogs.siteId, siteId), resource ? eq(auditLogs.resource, resource) : undefined),
-    orderBy: [desc(auditLogs.createdAt)],
+    // Ids break ties: several entries can share a second, and paging needs one order.
+    orderBy: [desc(auditLogs.createdAt), desc(auditLogs.id)],
     limit,
     offset,
   })

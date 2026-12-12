@@ -266,7 +266,7 @@ const hovered = ref<{ metric: UsageMetric; index: number } | null>(null)
 
       <p class="text-xs text-gray-400">
         Views, renders, API requests, AI calls and emails are counted as they happen and can lag by about a minute.
-        Storage, pages, team, members and plugins are totals taken each night at 3 AM UTC
+        Storage, pages, team, members and plugins are totals taken each night at 02:00 UTC
         (— means no total has been taken yet). CPU time can't be measured from inside the Worker; renders are the stand-in.
       </p>
     </template>

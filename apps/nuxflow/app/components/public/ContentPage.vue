@@ -123,7 +123,15 @@ const siteSeo = computed(() => site.value?.seo)
 const localizedSeo = computed(() => localizeSeoDefaults(site.value, page.value?.locale))
 
 const isHome = computed(() => page.value?.path === '/' || page.value?.slug === 'home')
-const pageTitle = computed(() => page.value?.seoTitle || page.value?.title || localizedSeo.value.title || '')
+// A missing page says so in the tab; a gated or locked page doesn't borrow the homepage's
+// SEO title (which already ends in the site name, so the tab read "Site | Site — …").
+const errorTitle = computed(() => {
+  const status = getErrorStatus(error.value)
+  if (!error.value || status === 402) return ''
+  if (status === 401) return locked.value?.title ?? ''
+  return status === 404 ? t('pageNotFound') : status === 410 ? t('pageRemoved') : t('somethingWrong')
+})
+const pageTitle = computed(() => page.value?.seoTitle || page.value?.title || (error.value ? errorTitle.value : localizedSeo.value.title) || '')
 const pageDesc = computed(() => page.value?.seoDescription || page.value?.excerpt || localizedSeo.value.description || '')
 // One canonical URL per item: an explicit override, else the item's own public path
 // (translations → /{locale}/{source slug}, homepage → /) — never the raw `about-es` slug
@@ -559,10 +567,10 @@ onMounted(async () => {
 
     <div v-else-if="error && getErrorStatus(error) !== 402" class="min-h-[60vh] flex items-center justify-center">
       <div class="text-center">
-        <p class="text-6xl font-bold text-gray-200 dark:text-gray-800">{{ getErrorStatus(error) }}</p>
-        <p class="mt-2 text-gray-500">
+        <p class="text-6xl font-bold text-gray-200 dark:text-gray-800" aria-hidden="true">{{ getErrorStatus(error) }}</p>
+        <h1 class="mt-2 text-lg font-medium text-gray-500">
           {{ getErrorStatus(error) === 404 ? t('pageNotFound') : getErrorStatus(error) === 410 ? t('pageRemoved') : t('somethingWrong') }}
-        </p>
+        </h1>
         <UButton to="/" variant="link" class="mt-4">{{ t('goHome') }}</UButton>
       </div>
     </div>

@@ -256,6 +256,7 @@ async function continueToPayment() {
         <div class="text-center py-6 space-y-2">
           <p class="font-medium text-gray-900 dark:text-white">Sign-up isn't open yet</p>
           <p class="text-sm text-gray-500">Please check back soon.</p>
+          <UButton v-if="loggedIn" to="/account/hosting" variant="link">Go to My hosting</UButton>
         </div>
       </UCard>
 

@@ -49,9 +49,12 @@ const offered = computed(() => {
 
 // Not useAdminAction()'s toast-only flow for the redirect: the page leaves for the
 // provider's checkout, so only a failure is reported.
+const { registerUrl, onJoinReady } = useMembershipJoin()
+onJoinReady(subscribe)
+
 async function subscribe(tierId: string) {
   if (!loggedIn.value) {
-    window.location.href = `/register?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`
+    window.location.href = registerUrl(tierId)
     return
   }
   const result = await run(

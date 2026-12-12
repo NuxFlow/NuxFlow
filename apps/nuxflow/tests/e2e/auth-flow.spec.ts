@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { ADMIN_EMAIL, ADMIN_PASSWORD } from './global-setup'
+import { gotoHydrated } from './helpers'
 
 /**
  * Auth flow E2E tests:
@@ -146,6 +147,15 @@ test.describe('Reset-password page', () => {
     await expect(page.locator('input[name="password"]')).toBeVisible()
     await expect(page.locator('input[name="confirmPassword"]')).toBeVisible()
     await expect(page.getByRole('button', { name: /reset password/i })).toBeVisible()
+  })
+
+  test('a token the server refuses turns into the expired panel with a new-link button', async ({ page }) => {
+    await gotoHydrated(page, '/reset-password?token=fake-token-for-ui-test')
+    await page.locator('input[name="password"]').fill('new-password-123')
+    await page.locator('input[name="confirmPassword"]').fill('new-password-123')
+    await page.getByRole('button', { name: /reset password/i }).click()
+    await expect(page.locator('body')).toContainText(/expired or was already used/i)
+    await expect(page.getByRole('link', { name: /send me a new link/i })).toBeVisible()
   })
 })
 

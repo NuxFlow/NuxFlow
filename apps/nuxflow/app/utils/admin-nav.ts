@@ -33,6 +33,8 @@ export interface AdminNavItem {
   ordersRule?: boolean
   /** Optional feature module (Admin → Features). Turning the module off hides this link from the sidebar & ⌘K. */
   feature?: SiteFeatureKey
+  /** Shown while any one of these modules is on (a page shared by several, e.g. Today's bookings). */
+  anyFeature?: SiteFeatureKey[]
   /** Route-guard rule only — not listed in the sidebar (a sub-page reached from its parent). */
   hidden?: boolean
   /** The sidebar group this link sits in. Omit for a link at the top level. */
@@ -73,7 +75,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   // Upcoming events' bookings, and each event's attendee list (personal data). Same floor as their API.
   { label: 'Bookings', to: '/admin/events', icon: 'i-lucide-users', minRole: 'editor', feature: 'events', group: 'content' },
   // One day's event bookings and appointments together: the door list. Same floor as both lists.
-  { label: 'Today\'s bookings', to: '/admin/bookings/today', icon: 'i-lucide-clipboard-check', minRole: 'editor', group: 'content' },
+  { label: 'Today\'s bookings', to: '/admin/bookings/today', icon: 'i-lucide-clipboard-check', minRole: 'editor', anyFeature: ['events', 'appointments'], group: 'content' },
   { label: 'Calendar', to: '/admin/calendar', icon: 'i-lucide-calendar-days', feature: 'events', group: 'content' },
   // Who teaches and where: picked on each event. Same floor as its write route.
   { label: 'Teachers and rooms', to: '/admin/event-resources', icon: 'i-lucide-door-open', minRole: 'editor', feature: 'events', group: 'content' },
@@ -179,10 +181,21 @@ export function canAccessNavItem(item: AdminNavItem, access: { role: Role | null
   if (!isTeamRole(access?.role) && !access?.isSuperAdmin) return false
   if (item.hostingOnly && !access?.hostingPlatform) return false
   if (item.shopOnly && !access?.shop) return false
-  if (item.feature && access?.planFeatures && access.planFeatures[item.feature] === false) return false
+  if (isOutsidePlan(item, access)) return false
   if (item.superAdminOnly) return access?.isSuperAdmin ?? false
   if (item.ordersRule && access?.orders) return true
   return roleAtLeast(access?.role, item.minRole ?? 'viewer')
+}
+
+/**
+ * The site's hosting plan leaves this section's feature out (QA BUG-051: the forbidden page
+ * blamed the owner's role for it).
+ */
+export function isOutsidePlan(item: AdminNavItem, access: { planFeatures?: Partial<SiteFeatures> | null } | null | undefined): boolean {
+  const plan = access?.planFeatures
+  if (!plan) return false
+  if (item.feature && plan[item.feature] === false) return true
+  return Boolean(item.anyFeature?.every(f => plan[f] === false))
 }
 
 /**
@@ -191,6 +204,7 @@ export function canAccessNavItem(item: AdminNavItem, access: { role: Role | null
  * declines to show it in the sidebar/⌘K without 403-blocking direct bookmarks.
  */
 export function isNavItemEnabled(item: AdminNavItem, access: { features?: Partial<SiteFeatures> } | null | undefined): boolean {
+  if (item.anyFeature) return item.anyFeature.some(f => access?.features?.[f] !== false)
   if (!item.feature) return true
   return access?.features?.[item.feature] !== false
 }

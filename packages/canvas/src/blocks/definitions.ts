@@ -13,6 +13,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-hero',
     name: 'Hero',
+    keywords: ['banner', 'header', 'intro', 'headline', 'cover'],
     description: 'Full-width hero with headline, subtext, and CTA',
     icon: 'i-lucide-layout-template',
     category: 'content',
@@ -66,6 +67,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-text',
     name: 'Text',
+    keywords: ['paragraph', 'words', 'copy', 'writing', 'rich text'],
     description: 'Rich text content block',
     icon: 'i-lucide-type',
     category: 'content',
@@ -97,6 +99,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-image',
     name: 'Image',
+    keywords: ['photo', 'picture', 'pic', 'graphic'],
     description: 'Single image with optional caption',
     icon: 'i-lucide-image',
     category: 'media',
@@ -168,6 +171,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-audio',
     name: 'Audio',
+    keywords: ['sound', 'music', 'podcast', 'mp3'],
     description: 'Embedded audio player for MP3, WAV, OGG or podcast clips',
     icon: 'i-lucide-volume-2',
     category: 'media',
@@ -196,6 +200,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-file',
     name: 'File & PDF',
+    keywords: ['download', 'pdf', 'document', 'attachment'],
     description: 'Download card for PDFs, brochures, menus or other uploaded files',
     icon: 'i-lucide-file-down',
     category: 'media',
@@ -226,6 +231,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-video',
     name: 'Video',
+    keywords: ['youtube', 'vimeo', 'film', 'movie', 'clip'],
     description: 'YouTube, Vimeo, Cloudflare Stream, or uploaded video file',
     icon: 'i-lucide-play-circle',
     category: 'media',
@@ -271,6 +277,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-video-gallery',
     name: 'Video gallery',
+    keywords: ['youtube', 'vimeo', 'films', 'playlist'],
     description: 'Grid of video thumbnails that play in a pop-up player — showreels, portfolios, a YouTube channel',
     icon: 'i-lucide-clapperboard',
     category: 'media',
@@ -344,6 +351,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-columns',
     name: 'Columns',
+    keywords: ['grid', 'side by side', 'layout', 'row'],
     description: 'Multi-column layout — drag any block into each column',
     icon: 'i-lucide-columns-3',
     category: 'layout',
@@ -428,6 +436,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-container',
     name: 'Container',
+    keywords: ['section', 'box', 'wrapper', 'background'],
     description: 'Groups other blocks together with a shared background, padding, and max width',
     icon: 'i-lucide-square',
     category: 'layout',
@@ -463,6 +472,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-features',
     name: 'Features',
+    keywords: ['services', 'benefits', 'icons', 'highlights'],
     description: 'Grid of icon + title + description cards',
     icon: 'i-lucide-layout-grid',
     category: 'content',
@@ -552,6 +562,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-testimonial',
     name: 'Testimonial',
+    keywords: ['review', 'quote', 'customer', 'feedback'],
     description: 'Customer quote with author, role, and star rating',
     icon: 'i-lucide-quote',
     category: 'content',
@@ -607,6 +618,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-before-after',
     name: 'Before & After',
+    keywords: ['compare', 'comparison', 'photo', 'slider'],
     description: 'Two photos with a slider to compare them',
     icon: 'i-lucide-columns-2',
     category: 'media',
@@ -645,6 +657,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-logos',
     name: 'Logo Strip',
+    keywords: ['clients', 'partners', 'brands', 'sponsors'],
     description: 'A row of client, partner or accreditation logos',
     icon: 'i-lucide-badge-check',
     category: 'content',
@@ -675,6 +688,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-map',
     name: 'Map',
+    keywords: ['location', 'address', 'directions', 'google maps'],
     description: 'A map of an address or area you serve',
     icon: 'i-lucide-map-pin',
     category: 'media',
@@ -726,6 +740,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-hours',
     name: 'Opening Hours',
+    keywords: ['opening times', 'open', 'business hours', 'schedule'],
     description: 'Your weekly hours with an "Open now" badge, from Settings → Business',
     icon: 'i-lucide-clock',
     category: 'content',
@@ -758,6 +773,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-google-reviews',
     name: 'Google Reviews',
+    keywords: ['rating', 'stars', 'testimonials', 'feedback'],
     description: 'Your Google rating and recent reviews, from Settings → Business',
     icon: 'i-lucide-star',
     category: 'content',
@@ -794,6 +810,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-appointment',
     name: 'Book an Appointment',
+    keywords: ['book', 'booking', 'schedule', 'session', 'consultation'],
     description: 'One-to-one bookings: visitors pick a free time from your hours',
     icon: 'i-lucide-calendar-clock',
     category: 'commerce',
@@ -847,6 +864,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-chat',
     name: 'Chat',
+    keywords: ['chatbot', 'assistant', 'help', 'support', 'ai'],
     description: 'The website chatbot in the page, instead of the bubble in the corner',
     icon: 'i-lucide-bot-message-square',
     category: 'cta',
@@ -876,6 +894,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-availability',
     name: 'Availability Calendar',
+    keywords: ['holiday let', 'calendar', 'booked dates', 'rental', 'airbnb'],
     description: 'A holiday let calendar: booked nights from Airbnb, Booking.com and your own dates',
     icon: 'i-lucide-calendar-range',
     category: 'commerce',
@@ -923,6 +942,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-menu',
     name: 'Menu',
+    keywords: ['food', 'restaurant', 'cafe', 'dishes', 'price list'],
     description: 'A food and drink menu with sections, prices and dietary labels',
     icon: 'i-lucide-utensils',
     category: 'content',
@@ -983,6 +1003,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-cta',
     name: 'CTA Banner',
+    keywords: ['call to action', 'banner', 'sign up', 'button'],
     description: 'Call-to-action strip with heading and button',
     icon: 'i-lucide-megaphone',
     category: 'cta',
@@ -1019,6 +1040,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-spacer',
     name: 'Spacer',
+    keywords: ['gap', 'space', 'divider', 'padding'],
     description: 'Empty vertical space between blocks',
     icon: 'i-lucide-move-vertical',
     category: 'layout',
@@ -1039,6 +1061,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-gdpr',
     name: 'GDPR Banner',
+    keywords: ['cookies', 'consent', 'privacy', 'banner'],
     description: 'Sticky cookie consent banner at the bottom of the screen',
     icon: 'i-lucide-cookie',
     category: 'cta',
@@ -1087,6 +1110,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-footer',
     name: 'Footer',
+    keywords: ['bottom', 'copyright', 'links'],
     description: 'Standard site footer with links and branding',
     icon: 'i-lucide-panel-bottom',
     category: 'layout',
@@ -1137,6 +1161,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-button',
     name: 'Button',
+    keywords: ['link', 'cta', 'click'],
     description: 'Standalone call-to-action button',
     icon: 'i-lucide-square-play',
     category: 'cta',
@@ -1198,6 +1223,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-accordion',
     name: 'Accordion',
+    keywords: ['faq', 'questions', 'collapse', 'toggle'],
     description: 'Collapsible FAQ panels',
     icon: 'i-lucide-fold-vertical',
     category: 'content',
@@ -1230,6 +1256,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-pricing',
     name: 'Pricing Table',
+    keywords: ['price', 'prices', 'plans', 'packages', 'cost'],
     description: 'Compare packages and plans side-by-side',
     icon: 'i-lucide-credit-card',
     category: 'cta',
@@ -1316,6 +1343,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-gallery',
     name: 'Gallery',
+    keywords: ['photos', 'pictures', 'images', 'portfolio', 'grid'],
     description: 'Photo grid with lightbox — perfect for portfolios and image collections',
     icon: 'i-lucide-images',
     category: 'media',
@@ -1396,6 +1424,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-carousel',
     name: 'Carousel',
+    keywords: ['slider', 'slideshow', 'photos', 'images'],
     description: 'Auto-playing image slider with arrows and dot navigation — great for hero banners and showcases',
     icon: 'i-lucide-gallery-horizontal',
     category: 'media',
@@ -1440,6 +1469,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-calendar',
     name: 'Events Calendar',
+    keywords: ['events', 'dates', 'classes', 'schedule', 'whats on'],
     description: 'Displays a list or month-grid calendar of upcoming site events',
     icon: 'i-lucide-calendar',
     category: 'content',
@@ -1510,6 +1540,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-links',
     name: 'Links',
+    keywords: ['menu', 'navigation', 'list'],
     description: 'Shows a menu from Navigation in the page: a row of links, a list or buttons',
     icon: 'i-lucide-list-tree',
     category: 'layout',
@@ -1556,6 +1587,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-class-passes',
     name: 'Class Passes',
+    keywords: ['passes', 'bundle', 'credits', 'classes', 'price'],
     description: 'Lists the blocks of sessions on sale, with a button to buy',
     icon: 'i-lucide-ticket',
     category: 'commerce',
@@ -1583,6 +1615,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-products',
     name: 'Products',
+    keywords: ['shop', 'store', 'products', 'buy', 'ecommerce'],
     description: 'A grid of products from the shop, all of them or one collection',
     icon: 'i-lucide-shopping-bag',
     category: 'commerce',
@@ -1623,6 +1656,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-product',
     name: 'Product',
+    keywords: ['shop', 'store', 'buy', 'item', 'price'],
     description: 'One product, large, with its price and a button to buy it',
     icon: 'i-lucide-package',
     category: 'commerce',
@@ -1649,6 +1683,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-posts',
     name: 'Posts',
+    keywords: ['blog', 'news', 'articles', 'latest'],
     description: 'A list or grid of the latest published posts, optionally from one category or tag',
     icon: 'i-lucide-newspaper',
     category: 'content',
@@ -1701,6 +1736,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'contact-form/form',
     name: 'Contact Form',
+    keywords: ['contact', 'enquiry', 'email us', 'message'],
     description: 'Embed a contact form with customisable title, description, and button text.',
     icon: 'i-lucide-mail',
     category: 'forms',
@@ -1727,6 +1763,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'dynamic-form/form',
     name: 'Form',
+    keywords: ['survey', 'questionnaire', 'enquiry', 'fields'],
     description: 'Embed a form built in Admin → Forms.',
     icon: 'i-lucide-list-checks',
     category: 'forms',
@@ -1755,6 +1792,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'mailing-list/signup',
     name: 'Signup box',
+    keywords: ['newsletter', 'subscribe', 'email list', 'sign up'],
     description: 'Collect email addresses for the site mailing list — the inline alternative to a popup.',
     icon: 'i-lucide-mail-plus',
     category: 'forms',
@@ -1781,6 +1819,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'html-block/html',
     name: 'HTML',
+    keywords: ['code', 'embed', 'script', 'iframe'],
     description: 'Your own HTML and iframe embeds. Scripts and <style> tags are removed (use Settings → Custom code for scripts).',
     icon: 'i-lucide-code-xml',
     category: 'advanced',
@@ -1808,6 +1847,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'payments/memberships',
     name: 'Membership Pricing',
+    keywords: ['price', 'pricing', 'plans', 'subscription', 'members'],
     description: 'Live membership tier grid with checkout buttons — pulls directly from your Memberships admin.',
     icon: 'i-lucide-badge-dollar-sign',
     category: 'commerce',
@@ -1838,6 +1878,7 @@ export const CANVAS_BLOCKS: CanvasBlockDefinition[] = [
   {
     id: 'canvas-search',
     name: 'Search box',
+    keywords: ['find', 'search box', 'lookup'],
     description: 'Let visitors search your site from any page',
     icon: 'i-lucide-search',
     category: 'content',

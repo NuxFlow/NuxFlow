@@ -74,7 +74,7 @@ defineExpose({
 </script>
 
 <template>
-  <aside class="w-44 shrink-0 space-y-0.5">
+  <aside class="w-full md:w-44 shrink-0 space-y-0.5">
     <button
       class="w-full flex items-center justify-between px-3 py-2 rounded-lg text-sm font-medium transition-colors"
       :class="selectedFolderId === undefined ? 'bg-primary-50 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400' : 'text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800'"

@@ -13,6 +13,12 @@ const noSiteRole = computed(() => {
   return access !== undefined && !access?.role && !access?.isSuperAdmin
 })
 const { central, accountsLink } = useAccounts()
+// Sent here for a section the site's hosting plan doesn't include.
+const route = useRoute()
+const outsidePlan = computed(() => route.query.reason === 'plan' && !noSiteRole.value)
+// Sent here for a hosting page (Customers, Plans, Usage, Pools) while the hosting switch is off.
+const hostingOff = computed(() => route.query.reason === 'hosting' && Boolean(adminAccess.value?.isSuperAdmin))
+const hosted = computed(() => Boolean(adminAccess.value?.hostingPlatform) && central)
 </script>
 
 <template>
@@ -24,6 +30,18 @@ const { central, accountsLink } = useAccounts()
       <h1 class="text-xl font-bold text-gray-900 dark:text-white">You don't have access to this site</h1>
       <p class="text-sm text-gray-500 mt-1">
         You're signed in, but your account isn't a member of this site's team. If you should be, ask one of its admins to invite you.
+      </p>
+    </div>
+    <div v-else-if="hostingOff">
+      <h1 class="text-xl font-bold text-gray-900 dark:text-white">Hosting is switched off</h1>
+      <p class="text-sm text-gray-500 mt-1">
+        This page is for running NuxFlow as a hosting business. Turn on "Run this install as a hosting platform" under Super Admin → Platform to use it.
+      </p>
+    </div>
+    <div v-else-if="outsidePlan">
+      <h1 class="text-xl font-bold text-gray-900 dark:text-white">Not in your plan</h1>
+      <p class="text-sm text-gray-500 mt-1">
+        This site's plan doesn't include this section.<template v-if="hosted"> You can move to a plan that does from My hosting.</template>
       </p>
     </div>
     <div v-else>
@@ -40,8 +58,16 @@ const { central, accountsLink } = useAccounts()
         Go to this site's homepage
       </UButton>
     </div>
-    <UButton v-else to="/admin" icon="i-lucide-arrow-left" variant="soft">
-      Back to dashboard
-    </UButton>
+    <div v-else class="flex flex-wrap justify-center gap-2">
+      <UButton v-if="hostingOff" to="/admin/super/platform" icon="i-lucide-server">
+        Open Platform
+      </UButton>
+      <UButton v-if="outsidePlan && hosted" :to="accountsLink('/account/hosting')" external icon="i-lucide-arrow-up-circle">
+        My hosting
+      </UButton>
+      <UButton to="/admin" icon="i-lucide-arrow-left" variant="soft">
+        Back to dashboard
+      </UButton>
+    </div>
   </div>
 </template>

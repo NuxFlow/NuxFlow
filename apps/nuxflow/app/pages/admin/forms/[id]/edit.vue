@@ -193,10 +193,13 @@ async function save() {
 </script>
 
 <template>
-  <div class="flex gap-6 h-full">
+  <div class="flex flex-col lg:flex-row gap-6 h-full">
+    <!-- Three columns from lg up; on a phone they stack (QA BUG-019: Save was off screen and
+         the name box 25px wide). -->
     <!-- Field palette -->
-    <aside class="w-52 shrink-0 space-y-1">
+    <aside class="lg:w-52 shrink-0">
       <p class="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-2">Add field</p>
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-1 gap-1">
       <button
         v-for="ft in fieldTypes"
         :key="ft.type"
@@ -206,12 +209,13 @@ async function save() {
         <UIcon :name="ft.icon" class="w-4 h-4 shrink-0" />
         {{ ft.label }}
       </button>
+      </div>
     </aside>
 
     <!-- Canvas -->
-    <div class="flex-1 space-y-4">
-      <div class="flex items-center justify-between">
-        <UInput v-model="name" class="text-lg font-bold border-0 shadow-none" />
+    <div class="flex-1 min-w-0 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <UInput v-model="name" class="flex-1 min-w-48 text-lg font-bold border-0 shadow-none" aria-label="Form name" />
         <div class="flex gap-2">
           <UButton :to="`/admin/forms/${id}/submissions`" variant="outline" icon="i-lucide-inbox" size="sm">Submissions</UButton>
           <UButton :loading="isRunning('save')" @click="save">Save form</UButton>
@@ -300,7 +304,7 @@ async function save() {
     </div>
 
     <!-- Field settings panel -->
-    <aside v-if="selectedField" class="w-64 shrink-0 space-y-3">
+    <aside v-if="selectedField" class="w-full lg:w-64 shrink-0 space-y-3">
       <p class="text-xs font-semibold text-gray-400 uppercase tracking-wide">Field settings</p>
       <UFormField :label="selectedField.type === 'step' ? 'Step heading' : 'Label'">
         <UInput v-model="selectedField.label" size="sm" />

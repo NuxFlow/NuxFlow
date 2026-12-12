@@ -985,3 +985,21 @@ describe('canvas-links block', () => {
     expect(def.defaultProps).toMatchObject({ menuId: '', layout: 'row', align: 'left' })
   })
 })
+
+describe('block picker keywords (QA GAP-007)', () => {
+  const keywordsOf = (id: string) => CANVAS_BLOCKS.find(b => b.id === id)?.keywords ?? []
+
+  it('finds blocks by the everyday words people search for', () => {
+    expect(keywordsOf('canvas-pricing')).toContain('price')
+    expect(keywordsOf('payments/memberships')).toContain('price')
+    expect(keywordsOf('mailing-list/signup')).toContain('newsletter')
+    expect(keywordsOf('canvas-products')).toContain('shop')
+    expect(keywordsOf('canvas-image')).toContain('photo')
+  })
+
+  it('keeps keywords lower-case, so the case-folded search matches them', () => {
+    for (const b of CANVAS_BLOCKS) {
+      for (const k of b.keywords ?? []) expect(k).toBe(k.toLowerCase())
+    }
+  })
+})

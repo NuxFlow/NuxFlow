@@ -29,7 +29,10 @@ const token = computed(() => route.query.token as string | undefined)
 const isInvite = computed(() => route.query.purpose === 'invite')
 // Better Auth sends an expired or already-used link back here with ?error=INVALID_TOKEN
 // and no token — that's "expired", not "missing a token".
-const expired = computed(() => route.query.error === 'INVALID_TOKEN')
+// A link that looked whole but which Better Auth refuses on submit (wrong, used or
+// expired token) gets the same panel, with the button to ask for a new one.
+const tokenRejected = ref(false)
+const expired = computed(() => tokenRejected.value || (!token.value && route.query.error === 'INVALID_TOKEN'))
 // An invitee can get a fresh link themselves: completing any password reset accepts their
 // pending invitations (onPasswordReset), so they needn't wait for the inviter to resend.
 const expiredHelp = computed(() => isInvite.value
@@ -61,7 +64,9 @@ async function submit() {
       ? `/login?${new URLSearchParams({ site: siteId.value, next: `/authorize?${new URLSearchParams({ site: siteId.value })}` })}`
       : '/login'), 2500)
   } catch (e: unknown) {
-    error.value = getErrorMessage(e, 'Reset failed. The link may have expired.')
+    const message = getErrorMessage(e, 'Reset failed. The link may have expired.')
+    if (/invalid token|INVALID_TOKEN/i.test(message)) tokenRejected.value = true
+    else error.value = message
   } finally {
     loading.value = false
   }
@@ -77,9 +82,9 @@ async function submit() {
       :subheading="isInvite ? 'Choose a password to accept the invitation' : 'Choose a new password for your account'"
     />
 
-    <div v-if="!token && expired" class="glass rounded-2xl p-6 text-center space-y-3">
+    <div v-if="expired" class="glass rounded-2xl p-6 text-center space-y-3">
       <UIcon name="i-lucide-clock-alert" class="w-10 h-10 text-amber-400 mx-auto" />
-      <p class="font-semibold text-gray-900 dark:text-white">{{ isInvite ? 'This invitation link has expired' : 'This reset link has expired' }}</p>
+      <p class="font-semibold text-gray-900 dark:text-white">{{ isInvite ? 'This invitation link has expired' : 'This reset link has expired or was already used' }}</p>
       <p class="text-sm text-gray-500">
         Links work for one hour and only once.
         {{ expiredHelp }}
