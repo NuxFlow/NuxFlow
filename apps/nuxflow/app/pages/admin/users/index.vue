@@ -253,15 +253,18 @@ async function resetTwoFactor(userId: string) {
 }
 
 const columns = [
-  { accessorKey: 'name', header: 'Name' },
-  { accessorKey: 'email', header: 'Email' },
+  // Name and email share a column, and so do the two dates, so the table fits a desktop
+  // screen with its buttons in view (QA GAP-002).
+  { accessorKey: 'name', header: 'Person' },
   { accessorKey: 'role', header: 'Role' },
   { id: 'status', header: 'Status' },
   { id: 'security', header: 'Security' },
   { accessorKey: 'lastActiveAt', header: 'Last active' },
-  { accessorKey: 'addedAt', header: 'Added' },
   { id: 'actions', header: actionsHeader },
 ]
+const emptyText = computed(() => show.value === 'members'
+  ? 'No members yet. People who sign up on the site, or join a membership, show here.'
+  : 'Nobody here yet.')
 </script>
 
 <template>
@@ -294,16 +297,15 @@ const columns = [
         Nobody matches these filters.
         <UButton variant="link" size="sm" @click="clearFilters">Clear filters</UButton>
       </div>
-      <UTable v-if="!filtered || users.length > 0" :data="users" :columns="columns">
+      <UTable v-if="!filtered || users.length > 0" :data="users" :columns="columns" :empty="emptyText">
         <template #name-cell="{ row }">
-          <div class="flex items-center gap-3">
+          <div class="flex items-center gap-3 min-w-0">
             <UAvatar :src="row.original.image || undefined" :alt="row.original.name" size="sm" />
-            <span class="font-medium text-gray-900 dark:text-white">{{ row.original.name }}</span>
+            <div class="min-w-0">
+              <p class="font-medium text-gray-900 dark:text-white truncate">{{ row.original.name }}</p>
+              <p class="text-sm text-gray-500 dark:text-gray-400 truncate">{{ row.original.email }}</p>
+            </div>
           </div>
-        </template>
-
-        <template #email-cell="{ row }">
-          <span class="text-sm text-gray-500 dark:text-gray-400">{{ row.original.email }}</span>
         </template>
 
         <template #role-cell="{ row }">
@@ -345,6 +347,7 @@ const columns = [
 
         <template #lastActiveAt-cell="{ row }">
           <span class="text-sm text-gray-400">{{ row.original.pending ? '—' : row.original.lastActiveAt ? formatLocalDate(row.original.lastActiveAt) : 'Not yet recorded' }}</span>
+          <span class="block text-xs text-gray-400">Added {{ formatLocalDate(row.original.addedAt) }}</span>
         </template>
 
         <template #security-cell="{ row }">
@@ -356,10 +359,6 @@ const columns = [
           <span v-else class="text-xs text-gray-400">—</span>
         </template>
 
-        <template #addedAt-cell="{ row }">
-          <span class="text-sm text-gray-400">{{ formatLocalDate(row.original.addedAt) }}</span>
-        </template>
-
         <template #actions-cell="{ row }">
           <div class="flex justify-end items-center gap-1">
             <UButton
@@ -369,9 +368,10 @@ const columns = [
               size="xs"
               :title="`Email them a fresh invitation link (it works for ${INVITATION_TTL_DAYS} days)`"
               :loading="isRunning(`resend:${row.original.id}`)"
+              :aria-label="`Resend invite to ${row.original.email}`"
               @click="resendInvite(row.original.id)"
             >
-              Resend invite
+              <span class="hidden 2xl:inline">Resend invite</span>
             </UButton>
 
             <template v-if="isSuperAdmin && row.original.id !== currentUser?.id && !row.original.pending">
@@ -466,11 +466,11 @@ const columns = [
 
           <template v-if="inviteMode === 'one'">
             <UFormField label="Full name" required>
-              <UInput v-model="inviteForm.name" placeholder="Jane Smith" autofocus />
+              <UInput v-model="inviteForm.name" placeholder="Jane Smith" class="w-full" autofocus />
             </UFormField>
 
             <UFormField label="Email address" required>
-              <UInput v-model="inviteForm.email" type="email" placeholder="jane@example.com" />
+              <UInput v-model="inviteForm.email" type="email" placeholder="jane@example.com" class="w-full" />
             </UFormField>
           </template>
 

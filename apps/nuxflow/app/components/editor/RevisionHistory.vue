@@ -3,11 +3,15 @@ import type { RevisionDetail, RevisionKind, RevisionSummary } from '#shared/lib/
 import { diffCanvasBlocks, diffLines, diffSnapshots, extractReadableLines, isCanvasContent } from '#shared/lib/revision-diff'
 import { renderTipTap } from '#shared/lib/render-tiptap'
 
-const props = defineProps<{ contentId: string; canEdit?: boolean }>()
+const props = defineProps<{ contentId: string; canEdit?: boolean; /** Bumped by each save, so the list shows it (QA GAP-004). */ savedVersion?: number | null }>()
 const emit = defineEmits<{ restored: [] }>()
 
 const { data, refresh } = await useFetch<{ revisions?: RevisionSummary[] }>(() => `/api/v1/content/${props.contentId}/revisions`)
 const revisions = computed(() => data.value?.revisions ?? [])
+watch(() => props.savedVersion, (v, old) => { if (v !== old) void refresh() })
+// Opened from the editor's Revisions button: bring it into view (it sits at the bottom of the sidebar).
+const root = useTemplateRef<{ $el?: HTMLElement }>('root')
+onMounted(() => root.value?.$el?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' }))
 const { run, isRunning } = useAdminAction()
 const { confirm } = useConfirm()
 const { can } = useSiteRole()
@@ -131,7 +135,7 @@ async function restore(revisionId: string, scope: 'full' | 'content' = 'full') {
 </script>
 
 <template>
-  <UCard>
+  <UCard ref="root" data-testid="revision-history">
     <div class="space-y-3">
       <div class="flex items-center justify-between gap-2">
         <p class="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Revision history</p>

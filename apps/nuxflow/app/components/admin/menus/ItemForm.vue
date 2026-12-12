@@ -109,7 +109,7 @@ const termChoices = computed(() => {
   const t = taxonomy.value
   if (!t) return []
   return [
-    { path: `/${t.slug}`, name: `All ${t.name.toLowerCase()}` },
+    { path: `/${t.slug}`, name: `All ${inSentence(t.name)}` },
     ...(termsData.value?.terms ?? []).map(term => ({ path: `/${t.slug}/${term.slug}`, name: term.name })),
   ]
 })

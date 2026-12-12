@@ -84,7 +84,7 @@ async function save() {
 </script>
 
 <template>
-  <UModal v-model:open="open" :title="term ? `Edit ${term.name}` : `New ${taxonomy.name.toLowerCase()} term`">
+  <UModal v-model:open="open" :title="term ? `Edit ${term.name}` : `New ${inSentence(taxonomy.name)} term`">
     <template #body>
       <form class="space-y-4" @submit.prevent="save">
         <UFormField label="Name" required>

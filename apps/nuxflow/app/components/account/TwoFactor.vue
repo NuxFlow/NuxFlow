@@ -110,8 +110,8 @@ function downloadCodes() {
           <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">After your password, also ask for a code from an authenticator app (Google Authenticator, 1Password, Authy…).</p>
         </div>
         <template v-if="step === 'idle' && enabled !== null">
-          <UButton v-if="!enabled && hasPassword !== false" size="xs" @click="start('enable')">Turn on</UButton>
-          <div v-else-if="enabled" class="flex gap-2">
+          <UButton v-if="!enabled && hasPassword !== false" size="xs" class="shrink-0 whitespace-nowrap" @click="start('enable')">Turn on</UButton>
+          <div v-else-if="enabled" class="flex shrink-0 gap-2 whitespace-nowrap">
             <UButton size="xs" variant="soft" @click="start('codes')">New backup codes</UButton>
             <UButton size="xs" variant="soft" color="error" @click="start('disable')">Turn off</UButton>
           </div>
