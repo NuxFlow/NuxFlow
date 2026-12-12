@@ -274,7 +274,7 @@ async function bulk(action: BulkAction) {
     })
     if (!ok) return
   }
-  await run(async () => {
+  const done = await run(async () => {
     const failed: string[] = []
     for (const id of ids) {
       const url: string = `/api/v1/content/${id}`
@@ -293,9 +293,23 @@ async function bulk(action: BulkAction) {
     return ids.length
   }, {
     key: 'bulk',
-    successTitle: n => `${n} item${n === 1 ? '' : 's'} ${BULK_DONE[action]}`,
+    // Moving to the Trash gets its own toast below, with Undo.
+    successTitle: n => action === 'trash' ? undefined : `${n} item${n === 1 ? '' : 's'} ${BULK_DONE[action]}`,
     errorTitle: 'Some items weren\'t changed',
   })
+  // Undo for a bulk move to the Trash (QA GAP-004). Restoring gives drafts back at their old
+  // addresses, the same as Restore in the Trash, so the button says so.
+  if (action === 'trash' && done) {
+    useToast().add({
+      title: `${done} item${done === 1 ? '' : 's'} moved to the Trash`,
+      description: `You can restore ${done === 1 ? 'it' : 'them'} from the Trash for ${TRASH_DAYS} days.`,
+      color: 'success',
+      actions: [{
+        label: 'Undo (restore as drafts)',
+        onClick: () => { selected.value = new Set(ids); void bulk('restore') },
+      }],
+    })
+  }
 }
 
 // ── Bulk tag modal ────────────────────────────────────────────────────────────

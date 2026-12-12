@@ -206,6 +206,9 @@ const statusColors: Record<string, UColor> = {
               <div class="min-w-0">
                 <p class="text-sm font-medium truncate">{{ authorLabel(comment) }}</p>
                 <p class="text-xs text-gray-400 truncate">{{ authorEmail(comment) }}</p>
+                <p v-if="comment.parentId" class="text-xs text-gray-500 truncate">
+                  <UIcon name="i-lucide-corner-down-right" class="inline w-3 h-3" /> In reply to {{ comment.parentAuthorName || 'a comment' }}
+                </p>
               </div>
             </div>
             <div class="flex items-center gap-2 shrink-0">
@@ -258,6 +261,7 @@ const statusColors: Record<string, UColor> = {
           <div v-if="replyingToId === comment.id" class="pt-2 border-t border-default space-y-2">
             <UTextarea
               v-model="replyBody"
+              autofocus
               placeholder="Write a reply…"
               :rows="3"
               autoresize

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { SITE_LANGUAGES } from '#shared/lib/site-locale'
 
-const props = defineProps<{ contentItemId: string; sourceLocale?: string | null }>()
+// `existingLocales`: languages this page already has a version in, marked and not offered
+// again (QA GAP-004 — the dialog offered them with no hint).
+const props = defineProps<{ contentItemId: string; sourceLocale?: string | null; existingLocales?: string[] }>()
 const emit = defineEmits<{
   translated: [id: string, locale: string]
   close: []
@@ -14,7 +16,10 @@ const error = ref('')
 // The site's languages (shared/lib/site-locale.ts), minus the page's own: English is one
 // of them, for a site whose default language is something else.
 const commonLocales = computed(() => [
-  ...SITE_LANGUAGES.filter(l => l.value !== (props.sourceLocale ?? '')).map(l => ({ label: `${l.label} (${l.value})`, value: l.value })),
+  ...SITE_LANGUAGES.filter(l => l.value !== (props.sourceLocale ?? '')).map(l => {
+    const done = props.existingLocales?.includes(l.value) ?? false
+    return { label: `${l.label} (${l.value})${done ? ' — already translated' : ''}`, value: l.value, disabled: done }
+  }),
   { label: 'Another language…', value: '__custom__' },
 ])
 

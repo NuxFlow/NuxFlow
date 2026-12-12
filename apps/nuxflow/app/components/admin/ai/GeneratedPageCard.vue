@@ -26,7 +26,8 @@ const statusColor = computed(() => (props.page.item?.status === 'published' ? 's
           <UBadge v-else-if="page.error" color="error" variant="subtle" size="sm">failed</UBadge>
           <UBadge v-else-if="page.missing" color="warning" variant="subtle" size="sm">discarded</UBadge>
         </p>
-        <p class="text-xs text-gray-400">/{{ page.item?.slug ?? page.slug }}</p>
+        <!-- No address until the page exists: a failed single page showed "/" (QA GAP-005). -->
+        <p v-if="page.item?.slug || page.slug" class="text-xs text-gray-400">/{{ page.item?.slug ?? page.slug }}</p>
         <p v-if="page.error" class="text-xs text-red-500 mt-1">{{ page.error }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-1.5">

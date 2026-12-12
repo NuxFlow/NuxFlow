@@ -5,6 +5,7 @@ import { requireRole } from '../../../utils/permissions'
 import { parseQuery } from '../../../utils/validate'
 import { comments, contentItems, users } from '@nuxflow/db/schema'
 import { and, eq, desc, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 import { parsePagination } from '../../../utils/pagination'
 import { requireSiteId } from '../../../utils/site-context'
 import type { AdminComment } from '../../../../shared/lib/comment-types'
@@ -34,6 +35,9 @@ export default defineEventHandler(async (event) => {
     conditions.push(containsText([comments.body, comments.guestName, comments.guestEmail, users.name, users.email], query.q)!)
   }
 
+  // The comment a reply answers, for "In reply to …" (QA GAP-004).
+  const parent = alias(comments, 'parent_comment')
+  const parentUser = alias(users, 'parent_user')
   const rows = await db
     .select({
       id: comments.id,
@@ -49,10 +53,13 @@ export default defineEventHandler(async (event) => {
       itemId: comments.itemId,
       itemTitle: contentItems.title,
       itemSlug: contentItems.slug,
+      parentAuthorName: sql<string | null>`coalesce(${parentUser.name}, ${parent.guestName})`,
     })
     .from(comments)
     .leftJoin(users, eq(comments.authorId, users.id))
     .leftJoin(contentItems, eq(comments.itemId, contentItems.id))
+    .leftJoin(parent, and(eq(parent.id, comments.parentId), eq(parent.siteId, siteId)))
+    .leftJoin(parentUser, eq(parentUser.id, parent.authorId))
     .where(and(...conditions))
     .orderBy(desc(comments.createdAt))
     .limit(limit)

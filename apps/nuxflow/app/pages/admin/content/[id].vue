@@ -991,6 +991,20 @@ async function openPreview() {
 
 async function duplicatePage() {
   if (isNew.value) return
+  // The copy is made from what's stored, so unsaved edits used to be left behind without a
+  // word (QA GAP-004). A draft is saved first; a live page's copy is the live version.
+  const live = form.status === 'published' || Boolean(workingCopy.value)
+  if (dirty.value || (live && workingCopy.value)) {
+    const ok = await useConfirm().confirm({
+      title: live ? 'Duplicate the live page?' : 'Save your changes, then duplicate?',
+      description: live
+        ? "The copy is made from the live page, without the changes you haven't published yet."
+        : 'The copy is made from the saved page, so your changes are saved first.',
+      confirmLabel: live ? 'Duplicate live page' : 'Save and duplicate',
+    })
+    if (!ok) return
+    if (!live) await save()
+  }
   await runAction(async () => {
     const dupUrl: string = `/api/v1/content/${id.value}/duplicate`
     const res = await $fetch<{ id: string }>(dupUrl, { method: 'POST' })
@@ -1531,6 +1545,7 @@ onUnmounted(() => {
           v-if="!isNew"
           :content-item-id="id"
           :source-locale="item?.locale"
+          :existing-locales="(item?.languages ?? []).flatMap(l => l.locale ? [l.locale] : [])"
           @translated="(newId: string) => onTranslated(newId)"
           @close="showTranslateModal = false"
         />

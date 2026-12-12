@@ -29,14 +29,15 @@ const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur'])
 const seo = computed(() => siteInfo.value?.seo)
 
 useHead({
-  // "Site name | Page title" — the site brand first, followed by the page's own title.
+  // "Page title | Site name": search results cut titles at about 60 characters and weigh
+  // the first words most, so the page's own title leads (QA GAP-019; was site first).
   // A page whose title already is the site name (or a page that opts out with
   // `titleTemplate: null`, like the homepage) isn't doubled up.
   titleTemplate: (title) => {
     const name = siteInfo.value?.name
     if (!title) return name ?? ''
     if (!name || title === name || title.startsWith(`${name} | `) || title.endsWith(` | ${name}`)) return title
-    return `${name} | ${title}`
+    return `${title} | ${name}`
   },
   htmlAttrs: {
     lang: pageLocale,

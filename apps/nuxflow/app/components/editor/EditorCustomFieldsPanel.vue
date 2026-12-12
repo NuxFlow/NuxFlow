@@ -291,7 +291,7 @@ function updateRepeaterCell(key: string, idx: number, subKey: string, subType: s
         />
       </UFormField>
     </template>
-    <p class="text-xs text-gray-400">Fields marked * must be filled in to publish.</p>
+    <p v-if="defs.some(d => d.required)" class="text-xs text-gray-400">Fields marked * must be filled in to publish.</p>
 
     <UModal v-model:open="showMediaPicker" title="Choose Media">
       <template #body>

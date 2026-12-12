@@ -144,7 +144,10 @@ const reviewPages = computed<GeneratedPage[]>(() => {
   if (!j?.plan) return []
   const items = new Map(j.items.map(i => [i.id, i]))
   return j.plan.map((p, index) => {
-    const item = p.contentItemId ? items.get(p.contentItemId) : undefined
+    const found = p.contentItemId ? items.get(p.contentItemId) : undefined
+    // A discarded page is in the Trash: shown as discarded, with no Edit/Publish on it
+    // (QA GAP-005 — the card kept offering them for the trashed page).
+    const item = found?.status === 'trashed' ? undefined : found
     return {
       index,
       title: p.title || 'Generated page',
@@ -157,6 +160,9 @@ const reviewPages = computed<GeneratedPage[]>(() => {
   })
 })
 const draftItems = computed(() => reviewPages.value.flatMap(p => (p.item?.status === 'draft' ? [p.item] : [])))
+// The header's verdict: a run where pages failed isn't a green "Generated 0 pages".
+const madeCount = computed(() => reviewPages.value.filter(p => p.item || p.missing).length)
+const failedCount = computed(() => reviewPages.value.filter(p => p.error && !p.item && !p.missing).length)
 
 async function regenerate(index: number) {
   if (!job.value) return
@@ -188,7 +194,7 @@ async function openPreview(page: GeneratedPage) {
 
 async function discard(page: GeneratedPage) {
   if (!page.item) return
-  const ok = await confirm({ title: `Discard "${page.item.title}"?`, description: 'The draft page is deleted.', confirmLabel: 'Discard', color: 'error' })
+  const ok = await confirm({ title: `Discard "${page.item.title}"?`, description: 'The draft page moves to the Trash, where you can restore it for 30 days.', confirmLabel: 'Discard', color: 'error' })
   if (!ok) return
   const url: string = `/api/v1/content/${page.item.id}`
   await run(async () => {
@@ -418,10 +424,16 @@ const statusLabel: Record<GenerationJob['status'], string> = {
       <template #header>
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p class="text-sm font-semibold text-green-600 dark:text-green-400 flex items-center gap-1.5">
-              <UIcon name="i-lucide-check-circle" /> Generated {{ job.items.length }} page{{ job.items.length === 1 ? '' : 's' }}
+            <p v-if="madeCount === 0" class="text-sm font-semibold text-red-600 dark:text-red-400 flex items-center gap-1.5" data-testid="generate-verdict">
+              <UIcon name="i-lucide-x-circle" /> No pages were generated
             </p>
-            <p class="text-xs text-gray-500 mt-0.5">Nothing is live yet — preview each draft, regenerate any you don't like, then publish.</p>
+            <p v-else-if="failedCount" class="text-sm font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1.5" data-testid="generate-verdict">
+              <UIcon name="i-lucide-alert-triangle" /> Generated {{ madeCount }} of {{ madeCount + failedCount }} pages
+            </p>
+            <p v-else class="text-sm font-semibold text-green-600 dark:text-green-400 flex items-center gap-1.5" data-testid="generate-verdict">
+              <UIcon name="i-lucide-check-circle" /> Generated {{ madeCount }} page{{ madeCount === 1 ? '' : 's' }}
+            </p>
+            <p class="text-xs text-gray-500 mt-0.5">{{ failedCount ? 'Press Retry on a page that failed. ' : '' }}Nothing is live yet — preview each draft, regenerate any you don't like, then publish.</p>
           </div>
           <div v-if="draftItems.length" class="flex items-center gap-2">
             <UButton size="sm" variant="outline" color="error" icon="i-lucide-trash-2" :disabled="bulkBusy" @click="forEachDraft('discard')">Discard all</UButton>
