@@ -68,7 +68,8 @@ test.describe.serial('Calendar and events', () => {
     await page.getByTestId('content-title').locator('input').fill(`No date ${RUN}`)
     await page.getByRole('button', { name: 'Publish' }).click()
     await page.getByRole('button', { name: 'Publish anyway' }).click()
-    await expect(page.getByText('Add a start date before publishing this event.')).toBeVisible({ timeout: 15_000 })
+    // Shown next to the Publish button (and in the top bar's save status).
+    await expect(page.getByTestId('publish-error')).toHaveText('Add a start date before publishing this event.', { timeout: 15_000 })
   })
 
   test('publishing keeps the time, through a reload and another save', async ({ page }) => {
