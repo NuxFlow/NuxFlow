@@ -549,7 +549,7 @@ describe('the practitioner’s own calendar', () => {
     await db().update(siteSettings).set({ updatedAt: '2000-01-01 00:00:00' })
       .where(and(eq(siteSettings.siteId, SITE), eq(siteSettings.key, 'appointments.busy_calendar')))
     expect(await syncAppointmentBusyCalendars()).toEqual({ synced: 1, failed: 0 })
-    expect(mockFetchIcal).toHaveBeenLastCalledWith('https://calendar.test/me.ics')
+    expect(mockFetchIcal).toHaveBeenLastCalledWith('https://calendar.test/me.ics', undefined, expect.stringContaining('private iCal address'))
     expect(await timesOn('paid', 13)).not.toContain('10:00')
     expect(await timesOn('paid', 12)).toContain('13:00')
     mockFetchIcal.mockReset()

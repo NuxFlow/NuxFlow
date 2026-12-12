@@ -8,6 +8,7 @@ const { onSiteDomain, accountsLink } = useAccounts()
 // redirects this path there too; this covers client-side navigation).
 if (onSiteDomain) await navigateTo(accountsLink('/forgot-password'), { external: true })
 const { siteId, site } = await useAccountsSite()
+useAuthPageTitle('Reset your password', computed(() => site.value?.name))
 
 const schema = z.object({
   email: z.string().email('Enter a valid email address'),

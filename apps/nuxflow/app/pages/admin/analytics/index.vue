@@ -30,8 +30,12 @@ const access = useAdminAccessState()
 const isSuperAdmin = computed(() => access.value?.isSuperAdmin ?? false)
 const report = computed(() => data.value?.report ?? null)
 
-const fmt = (n: number) => n.toLocaleString()
-const dayLabel = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+// Numbers, dates and country names are first drawn in one fixed locale, so the server and the
+// browser's hydration agree, then in the viewer's own once mounted (QA BUG-033).
+const viewerLocale = ref('en')
+onMounted(() => { viewerLocale.value = navigator.language || 'en' })
+const fmt = (n: number) => n.toLocaleString(viewerLocale.value)
+const dayLabel = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDateString(viewerLocale.value, { day: 'numeric', month: 'short', timeZone: 'UTC' })
 
 // ── Click-to-filter ──────────────────────────────────────────────────────────
 type FilterKey = keyof AnalyticsFilters
@@ -124,12 +128,12 @@ const axisLabels = computed(() => {
 })
 
 // ── Breakdowns ───────────────────────────────────────────────────────────────
-const regionNames = import.meta.client && 'DisplayNames' in Intl ? new Intl.DisplayNames(undefined, { type: 'region' }) : null
+const regionNames = computed(() => 'DisplayNames' in Intl ? new Intl.DisplayNames(viewerLocale.value, { type: 'region' }) : null)
 function countryName(code: string): string {
   if (code === 'XX' || !code) return 'Unknown'
   if (code === 'T1') return 'Tor network'
   try {
-    return regionNames?.of(code) ?? code
+    return regionNames.value?.of(code) ?? code
   } catch {
     return code
   }

@@ -9,6 +9,7 @@ import type { AuthorizeInfo } from '#shared/lib/accounts-types'
 // who arrived because some site sent them here uninvited — continuing is an explicit
 // click, so no site can learn who a visitor is just by redirecting them through this page.
 definePageMeta({ layout: 'auth' })
+useAuthPageTitle('Continue to site')
 
 const route = useRoute()
 const { isAccountsHost } = useAccounts()

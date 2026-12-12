@@ -218,7 +218,7 @@ async function readCapped(res: Response, max: number): Promise<string> {
 }
 
 /** Fetches a calendar file. Errors are plain sentences for the editor's panel. */
-export async function fetchIcal(url: string, fetcher: typeof safeFetch = safeFetch): Promise<string> {
+export async function fetchIcal(url: string, fetcher: typeof safeFetch = safeFetch, checkHint = 'Check the link is still the listing\'s export link.'): Promise<string> {
   let res: Response
   try {
     res = await fetcher(url, {
@@ -230,7 +230,7 @@ export async function fetchIcal(url: string, fetcher: typeof safeFetch = safeFet
     const msg = err instanceof Error ? err.message : String(err)
     throw new Error(/timeout|abort/i.test(msg) ? 'The calendar took too long to answer.' : 'The calendar couldn\'t be reached.', { cause: err })
   }
-  if (!res.ok) throw new Error(`The calendar answered ${res.status}. Check the link is still the listing's export link.`)
+  if (!res.ok) throw new Error(`The calendar answered ${res.status}. ${checkHint}`)
   const text = await readCapped(res, MAX_ICS_BYTES)
   if (!/BEGIN:VCALENDAR/i.test(text)) throw new Error('That link isn\'t a calendar file (.ics).')
   return text

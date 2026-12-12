@@ -23,7 +23,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEscape))
 </script>
 
 <template>
-  <div v-if="shown && bot" class="nuxflow-chat fixed bottom-4 right-4 z-40 flex flex-col items-end gap-3 print:hidden">
+  <!-- Open, it sits above the sticky site header (z-50): on a short window the header
+       covered the panel's name bar with its restart and close buttons (QA BUG-032). -->
+  <div v-if="shown && bot" class="nuxflow-chat fixed bottom-4 right-4 flex flex-col items-end gap-3 print:hidden" :class="open ? 'z-[60]' : 'z-40'">
     <PublicChatPanel v-if="open" :id="panelId" role="dialog" :aria-label="bot.name" @close="open = false" />
     <UButton
       size="xl"

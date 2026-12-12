@@ -41,6 +41,9 @@ watch(applies, (yes) => {
 }, { immediate: true })
 
 function reopen() {
+  // A GDPR Banner block on the page handles #cookie-settings itself; opening this panel
+  // as well put two consent panels on top of each other (QA BUG-010).
+  if (!applies.value) return
   analytics.value = consent.value?.analytics ?? false
   marketing.value = consent.value?.marketing ?? false
   choosing.value = Boolean(consent.value)
@@ -72,14 +75,15 @@ const showPill = computed(() => applies.value && !open.value && Boolean(consent.
 
 function onClick(e: MouseEvent) {
   const link = (e.target as Element | null)?.closest?.('a[href]')
-  if (!link || !link.getAttribute('href')?.endsWith(COOKIE_SETTINGS_HASH)) return
+  if (!link || !link.getAttribute('href')?.endsWith(COOKIE_SETTINGS_HASH) || !applies.value) return
   e.preventDefault()
   reopen()
 }
 
 onMounted(() => {
   document.addEventListener('click', onClick)
-  if (window.location.hash === COOKIE_SETTINGS_HASH) reopen()
+  // After a tick, so a GDPR Banner block on the page has said it's there.
+  if (window.location.hash === COOKIE_SETTINGS_HASH) void nextTick(reopen)
   checkPageLink()
 })
 onBeforeUnmount(() => document.removeEventListener('click', onClick))
@@ -100,15 +104,17 @@ onBeforeUnmount(() => document.removeEventListener('click', onClick))
       class="nuxflow-cookie-banner fixed bottom-0 left-0 right-0 z-50 p-4 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-700 shadow-lg"
     >
       <div class="max-w-4xl mx-auto space-y-3">
-        <div class="flex items-center gap-4 flex-wrap">
-          <p class="flex-1 text-sm text-gray-700 dark:text-gray-300 min-w-0">
+        <!-- Stacked on phones (message, then the buttons in a row): side by side, the message
+             was squeezed into a narrow column and the banner covered half the screen (QA BUG-044). -->
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
+          <p class="sm:flex-1 text-sm text-gray-700 dark:text-gray-300 min-w-0">
             {{ banner.message }}
             <template v-if="banner.policyUrl">
               <a v-if="policyExternal" :href="banner.policyUrl" target="_blank" rel="noopener" class="text-primary-600 dark:text-primary-400 hover:underline ml-1">{{ banner.policyLabel }}</a>
               <NuxtLink v-else :to="banner.policyUrl" class="text-primary-600 dark:text-primary-400 hover:underline ml-1">{{ banner.policyLabel }}</NuxtLink>
             </template>
           </p>
-          <div v-if="!choosing" class="flex gap-2 shrink-0 flex-wrap">
+          <div v-if="!choosing" class="flex gap-2 sm:shrink-0 flex-wrap">
             <UButton size="sm" variant="ghost" color="neutral" @click="choosing = true">{{ banner.chooseLabel }}</UButton>
             <UButton size="sm" variant="outline" color="neutral" @click="save(false, false)">{{ banner.rejectLabel }}</UButton>
             <UButton size="sm" variant="outline" color="neutral" @click="save(true, true)">{{ banner.acceptLabel }}</UButton>

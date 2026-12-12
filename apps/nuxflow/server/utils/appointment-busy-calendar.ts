@@ -93,7 +93,8 @@ export async function syncBusyCalendar(event: H3Event, url?: string): Promise<Bu
 
   const now = new Date()
   try {
-    const text = await fetchIcal(target)
+    // Appointments wording, not the holiday-let one (QA BUG-041).
+    const text = await fetchIcal(target, undefined, 'Check the link is still your calendar\'s private iCal address.')
     const timeZone = (await getSiteInfo(event, siteId))?.timezone || 'UTC'
     const busy = busyTimesFromIcal(text, timeZone, now)
     await saveSetting(event, BUSY_CALENDAR_KEY, { url: target, syncedAt: now.toISOString(), error: null, busy })
