@@ -9,6 +9,7 @@ import { CHAT_RETENTION_DAYS } from '../utils/chatbot'
 import { pruneNotFoundLogs } from '../utils/not-found-log'
 import { PRIVACY_SETTINGS_KEY, parsePrivacySettings } from '../../shared/lib/privacy-settings'
 import { storedFormFiles } from '../../shared/lib/form-files'
+import { pruneRestoreStaging } from '../utils/restore-staging'
 
 function changesCount(res: unknown): number {
   const r = res as { meta?: { changes?: number }; rowsAffected?: number }
@@ -294,6 +295,9 @@ export const pruneOldData = async () => {
   )
 
   const prunedNotFoundLogs = await pruneNotFoundLogs(db)
+  // Backup uploads a Worker that died mid-restore didn't get to delete.
+  const prunedRestoreUploads = await pruneRestoreStaging(getFallbackEnv()?.MEDIA_BUCKET as R2Bucket | undefined)
+    .catch((err: unknown) => { console.error('[prune] Restore staging cleanup failed:', err); return 0 })
 
   // --- Spam form submissions & spam/trash comments (30 days) ---
   const bucket = getFallbackEnv()?.MEDIA_BUCKET
@@ -427,6 +431,7 @@ export const pruneOldData = async () => {
     prunedSiteSessions,
     prunedPluginStorage,
     prunedNotFoundLogs,
+    prunedRestoreUploads,
     prunedSpamFormSubmissions,
     prunedSpamComments,
     prunedRetainedFormSubmissions,

@@ -5,6 +5,8 @@ const props = defineProps<{ status: ChatbotStatusResponse }>()
 const emit = defineEmits<{ changed: [] }>()
 
 const { run, isRunning } = useAdminAction()
+// The wrangler.toml note is for whoever runs the Worker; a site admin can't act on it (QA BUG-031).
+const isOperator = (await fetchAdminAccess())?.isSuperAdmin === true
 const { confirm } = useConfirm()
 const { data, refresh } = await useFetch<{ entries: ChatKnowledgeEntry[] }>('/_nuxflow/chatbot', { query: { view: 'knowledge' } })
 const entries = computed(() => data.value?.entries ?? [])
@@ -100,8 +102,11 @@ async function syncNow() {
             </p>
             <p class="text-gray-500 dark:text-gray-400">New and changed pages are picked up by themselves within a minute or two.</p>
           </template>
-          <p v-else class="text-gray-500 dark:text-gray-400">
+          <p v-else-if="isOperator" class="text-gray-500 dark:text-gray-400">
             This installation has no search index (Vectorize), so the chatbot only knows your business details from Settings → Business. Pages and the entries below need the <code>[[vectorize]]</code> binding in wrangler.toml.
+          </p>
+          <p v-else class="text-gray-500 dark:text-gray-400">
+            The chatbot can't learn your pages or the entries below yet: the search it learns from isn't set up where this site is hosted. Until then it only knows your business details from Settings → Business. Ask your host to switch it on.
           </p>
         </div>
         <UButton v-if="index.indexAvailable" variant="outline" icon="i-lucide-refresh-cw" :loading="isRunning('sync')" @click="syncNow">Update now</UButton>

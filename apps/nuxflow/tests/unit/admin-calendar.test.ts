@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { canMoveItem, datesForDrop, itemTime, monthCells, type CalendarItem } from '../../app/utils/calendar'
+import { canMoveItem, datesForDrop, itemLink, itemTime, monthCells, type CalendarItem } from '../../app/utils/calendar'
 
 const LONDON = 'Europe/London'
 
@@ -44,6 +44,11 @@ describe('canMoveItem', () => {
     expect(canMoveItem(item({ status: 'published' }))).toBe(false)
     expect(canMoveItem(item({ status: 'published', type: eventType }))).toBe(true)
     expect(canMoveItem(item({ status: 'draft', canEdit: false }))).toBe(false)
+    // Appointments open their own page and are never dragged.
+    const booked = item({ status: 'confirmed', canEdit: true, eventStartAt: '2032-03-01T10:00:00.000Z', link: '/admin/appointments' })
+    expect(canMoveItem(booked)).toBe(false)
+    expect(itemLink(booked)).toBe('/admin/appointments')
+    expect(itemLink(item({ id: 'x1' }))).toBe('/admin/content/x1')
   })
 })
 

@@ -32,6 +32,7 @@ const emit = defineEmits<{
   moveTo: [target: { parentId: string | null; slot: string | null }]
   saveAsTemplate: [kind: 'section' | 'global', name: string]
   detachGlobal: []
+  editGlobal: []
 }>()
 
 const savingKind = ref<'section' | 'global' | null>(null)
@@ -280,8 +281,16 @@ async function suggestFocalPoint() {
           Synced global block: {{ block.props.templateName || 'Global block' }}
         </p>
         <p class="text-[11px] text-gray-500 dark:text-gray-400">
-          Changes to this global block update every page using it. Detach it if you want to edit this copy independently.
+          Editing it changes every page that uses it. Detach it to change this page's copy on its own.
         </p>
+        <button
+          type="button"
+          class="w-full px-3 py-1.5 text-xs font-medium rounded-lg bg-primary-600 text-white hover:bg-primary-700 transition-colors"
+          data-testid="edit-global-block"
+          @click="emit('editGlobal')"
+        >
+          Edit global block
+        </button>
         <button
           type="button"
           class="w-full px-3 py-1.5 text-xs font-medium rounded-lg border border-primary-300 dark:border-primary-700 text-primary-700 dark:text-primary-300 hover:bg-primary-100 dark:hover:bg-primary-900/40 transition-colors"

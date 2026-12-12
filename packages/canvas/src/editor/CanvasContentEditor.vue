@@ -10,6 +10,8 @@ import { useCanvasHost, type CanvasTemplateRecord } from '../host'
 import CanvasBlock from './CanvasBlock.vue'
 import BlockPicker from './BlockPicker.vue'
 import SettingsPanel from './SettingsPanel.vue'
+import GlobalBlockEditModal from './GlobalBlockEditModal.vue'
+import { setGlobalTemplate } from './globalTemplates'
 import InsertDivider from './InsertDivider.vue'
 import AiGenerateModal from './AiGenerateModal.vue'
 import CanvasFrame, { type FrameViewport } from './CanvasFrame.vue'
@@ -466,6 +468,7 @@ async function onSaveBlockAsTemplate(kind: 'section' | 'global', name: string) {
       blocks: [cloneJson(blk) as unknown as Record<string, unknown>],
     })
     if (kind === 'global') {
+      setGlobalTemplate(saved.id, { name: saved.name, blocks: saved.blocks as unknown as CanvasBlockData[] })
       // Replace the selected block on the canvas with a synced reference to the new global block.
       const swap = (list: CanvasBlockData[]): CanvasBlockData[] => list.map((b) => {
         if (b.id === blk.id) {
@@ -483,6 +486,22 @@ async function onSaveBlockAsTemplate(kind: 'section' | 'global', name: string) {
       replaceContent({ type: 'canvas', blocks: swap(canvas.value.blocks) })
     }
   } catch { /* ignore */ }
+}
+
+// ── Editing a global block for every page (BUG-011) ─────────────────────────
+const editingGlobalId = ref<string | null>(null)
+
+/** A renamed global block: keep each copy's stored name in step (the preview reads the live one). */
+function onGlobalBlockSaved(entry: { id: string; name: string }) {
+  const rename = (list: CanvasBlockData[]): void => {
+    for (const b of list) {
+      if (b.type === 'canvas-global' && b.props.templateId === entry.id && b.props.templateName !== entry.name) {
+        updateBlockProp(b.id, 'templateName', entry.name)
+      }
+      for (const slot of Object.values(b.children ?? {})) rename(slot)
+    }
+  }
+  rename(canvas.value.blocks)
 }
 
 async function onDetachGlobalBlock() {
@@ -776,8 +795,16 @@ function onRootUpdate(list: CanvasBlockData[]) {
         @move-to="(t) => moveBlockTo(selectedBlock!.id, t)"
         @save-as-template="onSaveBlockAsTemplate"
         @detach-global="onDetachGlobalBlock"
+        @edit-global="editingGlobalId = String(selectedBlock!.props.templateId ?? '') || null"
       />
     </div>
+
+    <GlobalBlockEditModal
+      v-if="editingGlobalId"
+      :template-id="editingGlobalId"
+      @close="editingGlobalId = null"
+      @saved="onGlobalBlockSaved"
+    />
 
     <!-- Block picker modal -->
     <BlockPicker

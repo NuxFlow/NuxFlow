@@ -7,6 +7,7 @@ import { eventDay, floatingDate, todayIn, utcToZoned, zonedToUtc, type EventRecu
 import { renderTipTap } from '#shared/lib/render-tiptap'
 import { stripHtmlToPlainText } from '#shared/lib/html-text'
 import { contentSlugShapeProblem, normalizeContentSlug, slugify } from '#shared/lib/slug'
+import { autosaveWouldDropMedia } from '~/utils/editor-media-guard'
 import { backupDiffers, clearEditorBackup, editorBackupKey, readEditorBackup, writeEditorBackup, type EditorBackup } from '~/utils/editor-backup'
 import { TRASH_DAYS } from '#shared/lib/content-trash'
 import { featuredImagePosition, parseFeaturedImage } from '#shared/lib/featured-image'
@@ -489,6 +490,7 @@ const router = useRouter()
 // over the restored version.
 async function onRevisionRestored() {
   formSeeded = false
+  lastSavedContent.value = null
   await refresh()
 }
 
@@ -562,6 +564,12 @@ function onAiKept(info: { kind: 'generate' | 'edit'; instruction: string; summar
 }
 
 let autoSaveTimer: ReturnType<typeof setTimeout>
+// The body as last saved (or loaded), for the autosave media check below.
+const lastSavedContent = ref<unknown>(null)
+const mediaRemovedUnsaved = ref(false)
+watch(item, (loaded) => {
+  if (loaded && lastSavedContent.value === null) lastSavedContent.value = loaded.content
+}, { immediate: true })
 // Unsaved edits: warns before leaving the page (a new item is never autosaved, and autosave
 // waits 10 s), and cleared by every successful save.
 const dirty = ref(false)
@@ -586,6 +594,12 @@ watch(form, () => {
   // Never autosave an empty body over stored content (an editor switch, or a slip): only an
   // explicit Save can do that.
   if (isEmptyBody(form.content) && !isEmptyBody(item.value?.content)) return
+  // Nor one with fewer pictures/videos than the last save (QA BUG-006): Save still can.
+  mediaRemovedUnsaved.value = autosaveWouldDropMedia(form.content, lastSavedContent.value)
+  if (mediaRemovedUnsaved.value) {
+    clearTimeout(autoSaveTimer)
+    return
+  }
   clearTimeout(autoSaveTimer)
   autoSaveTimer = setTimeout(() => save(undefined, { autosave: true }), 10_000)
 })
@@ -812,6 +826,8 @@ async function saveNow(overrideStatus?: string, opts?: SaveOptions) {
       const result = await $fetch<{ id: string; version: number; draft?: { version: number; updatedAt: string } | null }>(contentUrl, { method: 'PATCH', body })
       itemVersion.value = result.version
       lastSaved.value = new Date()
+      lastSavedContent.value = body.content
+      mediaRemovedUnsaved.value = false
       liveChangedVersion.value = null
       workingCopy.value = result.draft
         ? { version: result.draft.version, updatedAt: result.draft.updatedAt, authorName: null }
@@ -1064,7 +1080,7 @@ onUnmounted(() => {
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <UButton :to="`/admin/content?type=${activeTypeSlug}`" variant="ghost" icon="i-lucide-arrow-left" size="sm" aria-label="Back to the list" />
-        <EditorSaveStatus :saving="saving" :error="saveError" :last-saved="lastSaved" :dirty="dirty" :is-new="isNew" :not-live="Boolean(workingCopy)" />
+        <EditorSaveStatus :saving="saving" :error="saveError" :last-saved="lastSaved" :dirty="dirty" :is-new="isNew" :not-live="Boolean(workingCopy)" :media-removed="mediaRemovedUnsaved" />
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <!-- Editor mode switcher -->
@@ -1481,7 +1497,7 @@ onUnmounted(() => {
       class="sticky -bottom-4 md:-bottom-6 z-20 -mx-4 -mb-4 md:-mx-6 md:-mb-6 flex items-center justify-between gap-3 px-4 py-2 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800"
       data-testid="editor-save-bar"
     >
-      <EditorSaveStatus class="min-w-0 truncate" :saving="saving" :error="saveError" :last-saved="lastSaved" :dirty="dirty" :is-new="isNew" :not-live="Boolean(workingCopy)" />
+      <EditorSaveStatus class="min-w-0 truncate" :saving="saving" :error="saveError" :last-saved="lastSaved" :dirty="dirty" :is-new="isNew" :not-live="Boolean(workingCopy)" :media-removed="mediaRemovedUnsaved" />
       <div class="flex shrink-0 gap-2">
         <UButton variant="outline" size="sm" :loading="saving" @click="save()">
           {{ form.status === 'draft' ? 'Save draft' : 'Save' }}

@@ -5,7 +5,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { and, eq } from 'drizzle-orm'
-import { auditLogs, contentItems, eventRsvps, formSubmissions, forms } from '@nuxflow/db/schema'
+import { appointments, auditLogs, contentItems, eventRsvps, formSubmissions, forms } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
@@ -264,6 +264,26 @@ describe('GET /api/v1/content/calendar', () => {
     expect(asAuthor.find(i => i.title === 'Mine')?.canEdit).toBe(true)
     expect(asAuthor.find(i => i.title === 'Theirs')?.canEdit).toBe(false)
     expect((await month(viewerId)).items.find(i => i.title === 'Mine')?.canEdit).toBe(false)
+  })
+
+  it('shows live appointments to editors only, on the site\'s day (QA BUG-038)', async () => {
+    const db = getCurrentTestDb()
+    const appointment = (status: 'confirmed' | 'requested' | 'cancelled', name: string, startsAt: string) => ({
+      id: ulid(), siteId: SITE, contentItemId: 'page', blockId: 'block', serviceName: 'Massage',
+      startsAt, endsAt: startsAt, blockedUntil: startsAt, email: `${name}@test.test`, name, status,
+    })
+    await db.insert(appointments).values([
+      // 23:30 UTC on 14 March 2032 is still the 14th in London (GMT).
+      appointment('confirmed', 'Ann', '2032-03-14T23:30:00.000Z'),
+      appointment('requested', 'Bob', '2032-03-15T10:00:00.000Z'),
+      appointment('cancelled', 'Cat', '2032-03-16T10:00:00.000Z'),
+    ])
+    const items = (await month(editorId)).items as Array<{ title: string; calendarDate: string; canEdit: boolean; link?: string; status?: string }>
+    const ann = items.find(i => i.title === 'Massage: Ann')
+    expect(ann).toMatchObject({ calendarDate: '2032-03-14', canEdit: false, link: '/admin/appointments' })
+    expect(items.find(i => i.title === 'Massage: Bob')?.status).toBe('requested')
+    expect(items.find(i => i.title === 'Massage: Cat')).toBeUndefined()
+    expect((await month(authorId)).items.some(i => i.title.startsWith('Massage'))).toBe(false)
   })
 })
 

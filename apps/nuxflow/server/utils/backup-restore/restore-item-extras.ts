@@ -185,7 +185,7 @@ async function restoreProduct(
 
   for (const { variantId, source } of files) {
     const path = source.fileZipPath
-    const data = path && !path.includes('..') && !path.startsWith('/') && !path.startsWith('\\') ? opts.readFile?.(path) : undefined
+    const data = path && !path.includes('..') && !path.startsWith('/') && !path.startsWith('\\') ? await opts.readFile?.(path) : undefined
     if (!data) {
       // Same site, same variant: the file it already has is still there.
       const hasFile = existing.variants.some(v => v.id === variantId && v.fileKey)
