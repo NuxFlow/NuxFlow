@@ -5,7 +5,7 @@ import { clearAppearanceCache } from '../appearance-cache'
 import type { H3Event } from 'h3'
 import { and, eq, inArray, like } from 'drizzle-orm'
 import { ulid } from 'ulid'
-import { contentItems, contentTypes, menus, siteSettings, themes } from '@nuxflow/db/schema'
+import { contentItems, menus, siteSettings, themes } from '@nuxflow/db/schema'
 import { useDb, type Db } from '../db'
 import { applyBackup, type NuxFlowBackup, type RestoreResult } from '../backup'
 import { saveSetting } from '../settings'
@@ -79,35 +79,29 @@ export function starterBackup(content: StarterContent, siteName: string): NuxFlo
 }
 
 /**
- * Before a switch: the site's published pages and posts become drafts (nothing is deleted),
+ * Before a switch: everything the site has published becomes a draft (nothing is deleted)
+ * — pages and posts, and events, products and custom types too: only drafting pages and
+ * posts left a yoga starter's classes live on the bakery site it was switched to (QA BUG-016) —
  * except a privacy page the starter doesn't replace — the cookie banner links to it. Menus
  * at a position the starter fills give it up, so the starter's menu shows there.
  */
 async function keepOldContentAsDrafts(db: Db, siteId: string, content: StarterContent): Promise<number> {
-  const types = await db.query.contentTypes.findMany({
-    where: and(eq(contentTypes.siteId, siteId), inArray(contentTypes.slug, ['page', 'post'])),
-    columns: { id: true },
+  const starterSlugs = new Set(content.content.map(c => c.slug))
+  const keep = starterSlugs.has('privacy') ? [] : ['privacy']
+  const rows = await db.query.contentItems.findMany({
+    where: and(
+      eq(contentItems.siteId, siteId),
+      inArray(contentItems.status, ['published', 'scheduled']),
+    ),
+    columns: { id: true, slug: true },
   })
-  let drafted = 0
-  if (types.length > 0) {
-    const starterSlugs = new Set(content.content.map(c => c.slug))
-    const keep = starterSlugs.has('privacy') ? [] : ['privacy']
-    const rows = await db.query.contentItems.findMany({
-      where: and(
-        eq(contentItems.siteId, siteId),
-        inArray(contentItems.typeId, types.map(t => t.id)),
-        inArray(contentItems.status, ['published', 'scheduled']),
-      ),
-      columns: { id: true, slug: true },
-    })
-    const ids = rows.filter(r => !keep.includes(r.slug)).map(r => r.id)
-    for (let i = 0; i < ids.length; i += 50) {
-      const chunk = ids.slice(i, i + 50)
-      await db.update(contentItems).set({ status: 'draft' })
-        .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, chunk)))
-    }
-    drafted = ids.length
+  const ids = rows.filter(r => !keep.includes(r.slug)).map(r => r.id)
+  for (let i = 0; i < ids.length; i += 50) {
+    const chunk = ids.slice(i, i + 50)
+    await db.update(contentItems).set({ status: 'draft' })
+      .where(and(eq(contentItems.siteId, siteId), inArray(contentItems.id, chunk)))
   }
+  const drafted = ids.length
 
   const locations = [...new Set((content.menus ?? []).map(m => m.location).filter((l): l is string => !!l))]
   if (locations.length > 0) {

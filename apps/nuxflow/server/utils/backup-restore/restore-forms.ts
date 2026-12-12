@@ -5,7 +5,7 @@ import type { FormField } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import type { Db } from '../db'
 import { planIncludes } from '../hosting-plans'
-import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
+import { addRestoreWarning, type NuxFlowBackup, type RestoreOptions, type RestoreResult } from './types'
 import { archiveSuffix, freeArchiveSlug } from './shared'
 
 export async function restoreForms(
@@ -16,7 +16,10 @@ export async function restoreForms(
   result: RestoreResult,
 ): Promise<void> {
   if (!opts.what.includes('forms') || !backup.forms) return
-  if (!(await planIncludes(db, siteId, 'forms'))) return
+  if (!(await planIncludes(db, siteId, 'forms'))) {
+    if (backup.forms.length) addRestoreWarning(result, `The backup's ${backup.forms.length} form(s) weren't restored: this site's plan doesn't include forms.`)
+    return
+  }
 
   // One prefetch instead of one findFirst() per form.
   const formSlugs = backup.forms.map(f => f.slug)

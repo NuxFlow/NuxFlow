@@ -3,7 +3,7 @@ import type * as MediaProviders from '../../server/utils/media-providers/index'
 import type { H3Event } from 'h3'
 import { createHash } from 'node:crypto'
 import { and, eq } from 'drizzle-orm'
-import { contentItems, media, menus, siteSettings, starterInstalls, themes } from '@nuxflow/db/schema'
+import { contentItems, contentTypes, media, menus, siteSettings, starterInstalls, themes } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedSite, seedUser, seedRole, seedSetting } from '../helpers/seed'
@@ -193,13 +193,17 @@ describe('Admin → Starter sites', () => {
     const db = getCurrentTestDb()
     const page = (await itemsBySlug(SITE)).get('home')!.typeId
     await db.insert(contentItems).values({ id: 'about-a', siteId: SITE, typeId: page, slug: 'about', title: 'About', status: 'published', visibility: 'public', content: {} })
+    // The previous starter's class: an event, not a page or post (QA BUG-016).
+    await db.insert(contentTypes).values({ id: 'type-event-st', siteId: SITE, slug: 'event-st', name: 'Classes', singularName: 'Class' })
+    await db.insert(contentItems).values({ id: 'class-a', siteId: SITE, typeId: 'type-event-st', slug: 'morning-flow', title: 'Morning Flow', status: 'published', visibility: 'public', content: {} })
 
     const res = await (postHandler as Handler)(adminEvent(SITE, { action: 'install', starterId: 'blog' })) as Answer
     expect(res.install).toBeNull()
-    expect(res.result!.draftedItems).toBe(2) // home + about; privacy kept
+    expect(res.result!.draftedItems).toBe(3) // home + about + the class; privacy kept
 
     const items = await itemsBySlug(SITE)
     expect(items.get('about')!.status).toBe('draft')
+    expect(items.get('morning-flow')!.status).toBe('draft')
     expect(items.get('privacy')!.status).toBe('published')
     expect(items.get('hello-world')!.status).toBe('published')
     expect(JSON.stringify(items.get('home')!.content)).toContain('Welcome to Our Journal')

@@ -381,6 +381,22 @@ describe('hosting plans', () => {
 
     await expect((chatRoute as Handler)(ev({ body: { action: 'message', token: TOKEN, message: 'Hi' } }))).rejects.toMatchObject({ statusCode: 403, data: { code: 'plan_feature' } })
     expect(await sitesNeedingChatIndex(ev(), db())).toEqual([])
+
+    // A restore says what the plan left out, rather than skipping it silently (QA BUG-056).
+    const { restoreChatKnowledge } = await import('../../server/utils/backup-restore/restore-chatbot')
+    const { restoreMembershipTiers } = await import('../../server/utils/backup-restore/restore-tiers')
+    const backup = {
+      chatKnowledge: [{ kind: 'qa', title: 'Hours?', body: '9 to 5', enabled: true }],
+      membershipTiers: [{ name: 'Gold', price: 5 }],
+    } as unknown as Parameters<typeof restoreChatKnowledge>[2]
+    const restored = { warnings: [] } as unknown as Parameters<typeof restoreChatKnowledge>[4]
+    const opts = { what: ['settings', 'membershipTiers'], conflictMode: 'skip' } as unknown as Parameters<typeof restoreChatKnowledge>[3]
+    await restoreChatKnowledge(db(), SITE, backup, opts, restored)
+    await restoreMembershipTiers(db(), SITE, backup, opts, restored)
+    expect(restored.warnings).toEqual([
+      expect.stringContaining('plan doesn\'t include the chatbot'),
+      expect.stringContaining('plan doesn\'t include memberships'),
+    ])
     // Switching it on is refused (it's already on here, so first switch it off).
     await setChatbot({ enabled: false })
     await expect((patchSettings as Handler)(ev({ userId: adminId, body: { settings: { [CHATBOT_SETTING_KEY]: { ...DEFAULT_CHATBOT_SETTINGS, enabled: true } } } })))

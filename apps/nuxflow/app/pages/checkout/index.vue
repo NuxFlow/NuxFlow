@@ -79,6 +79,8 @@ function chooseDelivery(value: string) {
   load()
 }
 const deliveryBody = () => (country.value ? { country: country.value, deliveryId: deliveryId.value || undefined } : {})
+// The checkout also sends the delivery price it showed, so the server refuses a changed one.
+const checkoutDeliveryBody = () => (country.value && quote.value ? { ...deliveryBody(), shippingMinor: quote.value.shippingMinor } : deliveryBody())
 
 const lines = () => cart.items.value.map(i => ({ variantId: i.variantId, quantity: i.quantity }))
 const quoted = (variantId: string) => quote.value?.lines.find(l => l.variantId === variantId)
@@ -151,7 +153,7 @@ async function pay() {
       method: 'POST',
       body: {
         action: 'checkout', lines: lines(), email: email.value || undefined, acceptedTerms: acceptedTerms.value, acceptedDownloadTerms: acceptedDownloadTerms.value, previous: previousCheckout(), turnstileToken: turnstileToken.value || undefined,
-        ...(collecting.value ? { fulfilment: 'collect', collectAt: collectAt.value } : deliveryBody()),
+        ...(collecting.value ? { fulfilment: 'collect', collectAt: collectAt.value } : checkoutDeliveryBody()),
       },
     })
     try {

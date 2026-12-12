@@ -239,6 +239,8 @@ export interface ShopCheckoutRequest {
   /** Posted goods: the country they go to and the delivery option (quoteBasket()'s choices). */
   country?: string
   deliveryId?: string
+  /** The delivery price the basket page showed, so a price change since is caught (QA BUG-024). */
+  shippingMinor?: number
 }
 
 /** The days and times this shop's orders can be collected, from now. */
@@ -334,6 +336,12 @@ export async function startShopCheckout(event: H3Event, input: ShopCheckoutReque
     if (input.country && input.country.toUpperCase() !== delivery.country) conflict('This shop doesn\'t post to that country. Please choose another.', { code: 'delivery_changed' })
     if (input.deliveryId && input.deliveryId !== delivery.option?.id) conflict('That delivery option isn\'t available any more. Please choose another.', { code: 'delivery_changed' })
     if (!delivery.option) conflict('This shop isn\'t posting to that country at the moment.')
+    // Same country and option, but its price changed since the quote: never charge more (or
+    // less) than the basket showed.
+    if (input.shippingMinor !== undefined && input.shippingMinor !== delivered.shippingMinor) {
+      const now = delivered.shippingMinor ? formatMoney(delivered.shippingMinor, shop.currency, locale) : 'free'
+      conflict(`Delivery for this order is now ${now}. Please check your basket and try again.`, { code: 'delivery_changed' })
+    }
   }
   const totals = collecting ? { ...delivered, shippingMinor: 0 } : delivered
   if (shop.returnsPage && !input.acceptedTerms) validationError('Please confirm you\'ve read the returns policy.')

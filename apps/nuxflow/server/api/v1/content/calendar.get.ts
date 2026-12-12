@@ -107,6 +107,8 @@ export default defineEventHandler(async (event) => {
           ...describe(row),
           eventStartAt: date.startAt,
           eventEndAt: date.endAt,
+          // A date changed on its own may be somewhere else that day (QA BUG-026).
+          ...(date.change?.location !== undefined && { eventLocation: date.change.location }),
           calendarDate: range?.first ?? date.date,
           calendarEndDate: range?.last ?? date.date,
           repeats: true,

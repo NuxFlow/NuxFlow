@@ -75,6 +75,10 @@ async function start() {
   void drive()
 }
 
+// The step request in flight, so Cancel can wait for it: the server refuses a cancel while a
+// step holds the lease, and steps run back to back (QA BUG-015).
+let inFlight: Promise<unknown> | null = null
+
 // Not useAdminAction(): progress and any error are shown in the dialog, step by step.
 async function drive() {
   if (!install.value || running.value) return
@@ -82,7 +86,10 @@ async function drive() {
   message.value = ''
   try {
     while (running.value && install.value && ['pending', 'running'].includes(install.value.status)) {
-      const answer: StarterInstallAnswer = await $fetch<StarterInstallAnswer>('/api/v1/starters', { method: 'POST', body: { action: 'step', installId: install.value.id } })
+      const request = $fetch<StarterInstallAnswer>('/api/v1/starters', { method: 'POST', body: { action: 'step', installId: install.value.id } })
+      inFlight = request
+      const answer: StarterInstallAnswer = await request
+      inFlight = null
       if (answer.install) install.value = answer.install
       if (answer.result) result.value = answer.result
       // Another tab holds this step — wait for it rather than doing the work twice.
@@ -93,6 +100,7 @@ async function drive() {
     message.value = getErrorMessage(e, 'Installing stopped')
   }
   finally {
+    inFlight = null
     running.value = false
     emit('changed')
   }
@@ -102,7 +110,11 @@ async function cancelInstall() {
   if (!install.value) return
   running.value = false
   const id = install.value.id
-  const cancelled = await run(() => $fetch<StarterInstallAnswer>('/api/v1/starters', { method: 'POST', body: { action: 'cancel', installId: id } }), {
+  const cancelled = await run(async () => {
+    // Let the running step finish first (the loop won't start another), then cancel.
+    await inFlight?.catch(() => {})
+    return $fetch<StarterInstallAnswer>('/api/v1/starters', { method: 'POST', body: { action: 'cancel', installId: id } })
+  }, {
     successTitle: 'Install cancelled',
     errorTitle: "Couldn't cancel the install",
     key: 'cancel',
@@ -173,7 +185,7 @@ async function downloadBackup() {
       <div v-else class="space-y-4 text-sm text-gray-600 dark:text-gray-300">
         <p>This changes your whole site's content and look:</p>
         <ul class="list-disc space-y-1 pl-5">
-          <li><strong>Nothing is deleted.</strong> Your current pages and posts become drafts, so you can bring any of them back. Ones at the same address as a new page are renamed "(Backup — date)".</li>
+          <li><strong>Nothing is deleted.</strong> Everything you've published (pages, posts, events, products) becomes a draft, so you can bring any of it back. Ones at the same address as a new page are renamed "(Backup — date)".</li>
           <li>The starter's pages, menus and forms are added and published.</li>
           <li v-if="starter?.source === 'catalog'">Its theme, colours and fonts become active.</li>
           <li v-if="starter?.imageCount">Its {{ starter.imageCount }} images are copied into your media library.</li>
@@ -185,7 +197,7 @@ async function downloadBackup() {
           <span class="flex-1">Want a copy of everything first?</span>
           <UButton size="sm" variant="outline" :loading="downloading" @click="downloadBackup">Download a backup</UButton>
         </div>
-        <UCheckbox v-model="understood" label="I understand my current pages and posts will become drafts" />
+        <UCheckbox v-model="understood" label="I understand my published content will become drafts" />
       </div>
     </template>
 

@@ -74,7 +74,8 @@ export async function listBookingsForDay(event: H3Event, requested?: string): Pr
         title: item.title,
         when: formatEventWhen(times, timeZone, locale),
         startsAt: times.eventStartAt,
-        location: item.eventLocation ?? '',
+        // The date's own place when it was changed on its own (QA BUG-026).
+        location: slot.eventLocation ?? '',
         adminUrl: `/admin/events/${item.id}`,
         status: item.eventStatus === 'postponed' || item.eventStatus === 'cancelled' ? item.eventStatus : null,
         people: [],

@@ -30,6 +30,7 @@ const bodySchema = z.discriminatedUnion('action', [
     // Posted goods: where to and how, from the quote's choices.
     country: z.string().regex(/^[A-Za-z]{2}$/).optional(),
     deliveryId: z.string().max(40).optional(),
+    shippingMinor: z.number().int().min(0).max(100_000_000).optional(),
     turnstileToken: z.string().max(4096).optional(),
   }),
   // Back from Stripe without paying: close that checkout so its stock goes back now.
@@ -52,5 +53,5 @@ export default defineEventHandler(async (event) => {
   // Each attempt keeps stock for half an hour, so these are what stop a bot emptying the shop.
   await rateLimit(event, { limit: 6, windowMs: 60_000, keyPrefix: 'shop-checkout' })
   if (!(await verifyTurnstile(body.turnstileToken ?? '', getClientIp(event) ?? undefined))) validationError('Spam check failed')
-  return startShopCheckout(event, { lines: body.lines, email: body.email || undefined, acceptedTerms: body.acceptedTerms, acceptedDownloadTerms: body.acceptedDownloadTerms, previous: body.previous, fulfilment: body.fulfilment, collectAt: body.collectAt, country: body.country, deliveryId: body.deliveryId })
+  return startShopCheckout(event, { lines: body.lines, email: body.email || undefined, acceptedTerms: body.acceptedTerms, acceptedDownloadTerms: body.acceptedDownloadTerms, previous: body.previous, fulfilment: body.fulfilment, collectAt: body.collectAt, country: body.country, deliveryId: body.deliveryId, shippingMinor: body.shippingMinor })
 })

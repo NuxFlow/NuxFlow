@@ -81,7 +81,19 @@ async function setStatus(status: InboxThreadMessage['status'], scope: 'message' 
   const url: string = messageUrl.value
   await run(async () => {
     await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { status, scope } })
-    await refresh()
+    // Opening a message (the GET) marks it read, so re-fetching after "Mark unread" would
+    // undo it straight away (QA BUG-020). Show the change here instead.
+    if (status === 'new' && data.value) {
+      const id = data.value.message.id
+      data.value = {
+        ...data.value,
+        message: { ...data.value.message, status },
+        thread: data.value.thread.map(m => m.id === id ? { ...m, status } : m),
+      }
+    }
+    else {
+      await refresh()
+    }
     emit('changed')
   }, { errorTitle: "Couldn't update message", key: 'message' })
 }

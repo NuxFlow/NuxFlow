@@ -12,6 +12,7 @@ import { classPasses, classPassHoldings, contentItems, contentTaxonomyTerms, eve
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedContentItem, seedContentType, seedRole, seedSetting, seedSite, seedTier, seedUser } from '../helpers/seed'
+import { ulid } from 'ulid'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
@@ -1056,6 +1057,21 @@ describe('one-time membership tiers', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ status: 'active', tierId })
     expect(rows[0]!.providerSubscriptionId.startsWith('free_')).toBe(true)
+  })
+
+  it('ends the member\'s free membership when they buy a one-time one (QA BUG-034)', async () => {
+    const userId = await seedUser(db(), { email: 'upgrade@book.test' })
+    const freeTier = await seedTier(db(), SITE, { name: 'Free', price: 0 })
+    const tierId = await seedTier(db(), SITE, { name: 'Lifetime 2', price: 300, interval: 'one_time', stripePriceId: 'price_once_2' })
+    await seedRole(db(), userId, SITE, 'member')
+    await db().insert(subscriptions).values({ id: ulid(), siteId: SITE, userId, tierId: freeTier, provider: 'stripe', providerSubscriptionId: `free_${userId}`, status: 'active' })
+
+    const session = { id: 'cs_upgrade', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_upgrade', amount_total: 300, currency: 'gbp', metadata: { nuxflowKind: 'tier', userId, siteId: SITE, tierId } }
+    await handleOneOffCheckoutCompleted(ev(), session)
+
+    const rows = await db().query.subscriptions.findMany({ where: eq(subscriptions.userId, userId) })
+    expect(rows.find(r => r.tierId === freeTier)).toMatchObject({ status: 'cancelled' })
+    expect(rows.find(r => r.tierId === tierId)).toMatchObject({ status: 'active' })
   })
 
   it('leaves subscription checkouts to the subscription code', async () => {

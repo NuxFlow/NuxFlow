@@ -124,7 +124,11 @@ export async function signUp(event: H3Event, input: SignupInput): Promise<Signup
     updatedAt: now,
   }
 
-  if (!settings.doubleOptIn) {
+  // Double opt-in needs a third-party provider to send the confirm link. Without one it is
+  // off, as the admin form shows it, or the visitor would wait for an email that never
+  // comes (QA BUG-017: a site whose list settings were never saved defaults it to on).
+  const doubleOptIn = settings.doubleOptIn && canSendListEmail(await loadEmailConfig(event))
+  if (!doubleOptIn) {
     const id = existing?.id ?? ulid()
     if (existing) {
       await db.update(mailingListSubscribers)

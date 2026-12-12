@@ -247,3 +247,26 @@ describe('wildcard redirects and hit tracking', () => {
     expect(row?.lastUsedAt).toBeTruthy()
   })
 })
+
+describe('query-string sources keep their query when saved (QA BUG-055)', () => {
+  const Q_SITE = 'site-redirects-query'
+  beforeAll(async () => {
+    await seedSite(getCurrentTestDb(), { id: Q_SITE, domain: 'redirects-query.localhost' })
+  })
+
+  it('saves /?p=11 as a query rule, never as a rule for the home page', async () => {
+    const { saveRedirects } = await import('../../server/utils/redirects')
+    const { findRedirect, clearRedirectCache } = await import('../../server/utils/redirect-cache')
+    const db = getCurrentTestDb()
+    const saved = await saveRedirects(db, Q_SITE, [
+      { from: '/?p=11', to: '/rye-loaf', statusCode: 301 },
+      { from: '/?page_id=13', to: '/', statusCode: 301 },
+    ], { overwrite: false })
+    expect(saved.map(s => s.from)).toEqual(['/?p=11', '/?page_id=13'])
+    expect(saved.every(s => s.action === 'created')).toBe(true)
+
+    clearRedirectCache(Q_SITE)
+    expect(await findRedirect(db, Q_SITE, '/')).toBeNull()
+    expect((await findRedirect(db, Q_SITE, '/', '?p=11'))?.to).toBe('/rye-loaf')
+  })
+})

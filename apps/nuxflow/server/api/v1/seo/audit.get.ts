@@ -44,7 +44,7 @@ export default defineEventHandler(async (event) => {
       orderBy: [desc(contentItems.publishedAt)],
       limit: AUDIT_ITEM_CAP,
     }),
-    db.query.menus.findMany({ where: eq(menus.siteId, siteId), columns: { name: true, items: true } }),
+    db.query.menus.findMany({ where: eq(menus.siteId, siteId), columns: { name: true, items: true, location: true } }),
     db.query.redirects.findMany({ where: eq(redirects.siteId, siteId), columns: { from: true, statusCode: true } }),
     db.query.taxonomies.findMany({ where: eq(taxonomies.siteId, siteId), columns: { id: true, slug: true } }),
     db.query.media.findMany({
@@ -116,9 +116,14 @@ export default defineEventHandler(async (event) => {
   const brokenMenuLinks: BrokenMenuLink[] = []
   const menuLinkedPaths = new Set<string>()
   if (checkLinks) {
-    for (const menu of siteMenus) {
-      const list = Array.isArray(menu.items) ? menu.items as Array<{ label?: string; url?: string }> : []
-      for (const item of list) {
+    type MenuNode = { label?: string; url?: string; children?: unknown }
+    // Every level, not just the top: a submenu link is as visible as a top-level one.
+    const flatten = (nodes: unknown): MenuNode[] => (Array.isArray(nodes) ? nodes as MenuNode[] : [])
+      .flatMap(n => (n && typeof n === 'object' ? [n, ...flatten(n.children)] : []))
+    // Only menus shown on the site (with a header/footer/sidebar location): the "(Backup — …)"
+    // copies a starter switch leaves have none, and visitors never see them (QA BUG-043).
+    for (const menu of siteMenus.filter(m => m.location)) {
+      for (const item of flatten(menu.items)) {
         if (!item?.url) continue
         const norm = normalizeInternalLinkPath(item.url)
         if (!norm) continue

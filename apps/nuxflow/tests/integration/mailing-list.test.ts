@@ -160,6 +160,15 @@ describe('single opt-in signup', () => {
     expect(rows).toHaveLength(1)
   })
 
+  it('subscribes straight away on a site with no provider even when settings were never saved (QA BUG-017)', async () => {
+    const db = getCurrentTestDb()
+    await seedSite(db, { id: 'site-ml-03', domain: 'ml3.localhost' })
+    const res = await (subscribe as Handler)(publicEvent('site-ml-03', { body: { email: 'fresh@example.com' } })) as { status: string }
+    expect(res.status).toBe('subscribed')
+    expect(await rowFor('site-ml-03', 'fresh@example.com')).toMatchObject({ status: 'subscribed' })
+    expect(mockSend).not.toHaveBeenCalled()
+  })
+
   it('stores nothing when the honeypot is filled', async () => {
     const res = await (subscribe as Handler)(publicEvent(SITE, { body: { email: 'bot@example.com', website: 'http://spam' } })) as { status: string }
     expect(res.status).toBe('pending')

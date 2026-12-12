@@ -6,7 +6,7 @@ import { membershipTiers } from '@nuxflow/db/schema'
 import { ulid } from 'ulid'
 import type { Db } from '../db'
 import { planIncludes } from '../hosting-plans'
-import type { NuxFlowBackup, RestoreOptions, RestoreResult } from './types'
+import { addRestoreWarning, type NuxFlowBackup, type RestoreOptions, type RestoreResult } from './types'
 
 export async function restoreMembershipTiers(
   db: Db,
@@ -16,7 +16,10 @@ export async function restoreMembershipTiers(
   result: RestoreResult,
 ): Promise<void> {
   if (!opts.what.includes('membershipTiers') || !backup.membershipTiers) return
-  if (!(await planIncludes(db, siteId, 'memberships'))) return
+  if (!(await planIncludes(db, siteId, 'memberships'))) {
+    if (backup.membershipTiers.length) addRestoreWarning(result, `The backup's ${backup.membershipTiers.length} membership tier(s) weren't restored: this site's plan doesn't include memberships.`)
+    return
+  }
 
   // One prefetch instead of one findFirst() per tier.
   const tierNames = backup.membershipTiers.map(t => t.name)

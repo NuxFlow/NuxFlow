@@ -23,7 +23,7 @@ test.describe('Starter sites', () => {
     await expect(dialog.getByText('Nothing is deleted.')).toBeVisible()
     const confirm = dialog.getByTestId('starter-confirm')
     await expect(confirm).toBeDisabled()
-    await dialog.getByText('I understand my current pages and posts will become drafts').click()
+    await dialog.getByText('I understand my published content will become drafts').click()
     await expect(confirm).toBeEnabled()
     await dialog.getByRole('button', { name: 'Not now' }).click()
     await expect(dialog).toBeHidden()
