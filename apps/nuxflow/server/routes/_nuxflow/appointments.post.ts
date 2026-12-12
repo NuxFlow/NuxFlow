@@ -6,7 +6,7 @@ import { requireRole } from '../../utils/permissions'
 import { requireSiteId } from '../../utils/site-context'
 import { requirePlanFeature } from '../../utils/hosting-plans'
 import { rateLimit } from '../../utils/rate-limit'
-import { verifyTurnstile } from '../../utils/turnstile'
+import { passesSiteTurnstile } from '../../utils/turnstile'
 import { getClientIp } from '../../utils/client-ip'
 import { bookAppointment, bookAppointmentByTeam, cancelAppointmentByLink, cancelAppointmentByTeam, confirmAppointment, confirmAppointmentByTeam, declineAppointmentByTeam, eraseAppointmentByTeam, resolveService, rotateStaffCalendarLink } from '../../utils/appointments'
 import { syncBusyCalendarFromAdmin } from '../../utils/appointment-busy-calendar'
@@ -142,7 +142,7 @@ export default defineEventHandler(async (event) => {
   // Bookings send email and can take money: not something the shared demo login should do.
   if (isDemoMode(event)) throw forbidden('Booking appointments is switched off in the demo.')
   const ip = getClientIp(event) ?? undefined
-  if (!(await verifyTurnstile(body.turnstileToken ?? '', ip))) validationError('Spam check failed')
+  if (!(await passesSiteTurnstile(event, body.turnstileToken))) validationError('Spam check failed')
 
   const ctx = await resolveService(event, body.path, body.block)
   // A waiver or questionnaire must be answered before the booking goes through.

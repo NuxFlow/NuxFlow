@@ -1,7 +1,7 @@
 import { defineEventHandler, setHeader } from 'h3'
 import { z } from 'zod'
 import { rateLimit } from '../../utils/rate-limit'
-import { verifyTurnstile } from '../../utils/turnstile'
+import { passesSiteTurnstile } from '../../utils/turnstile'
 import { getClientIp } from '../../utils/client-ip'
 import { requireSiteId } from '../../utils/site-context'
 import { verifyBookingAccess } from '../../utils/class-passes'
@@ -43,7 +43,7 @@ export default defineEventHandler(async (event) => {
   await rateLimit(event, { limit: 3, windowMs: 60_000, keyPrefix: 'bookings-send' })
   if (body.website) return { sent: true }
   const ip = getClientIp(event) ?? undefined
-  if (!(await verifyTurnstile(body.turnstileToken ?? '', ip))) validationError('Spam check failed')
+  if (!(await passesSiteTurnstile(event, body.turnstileToken))) validationError('Spam check failed')
   await sendBookingAccessEmail(event, body.email).catch((err) => {
     console.error('[bookings] Access email failed:', err)
   })

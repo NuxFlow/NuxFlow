@@ -231,9 +231,12 @@ const monthLabel = computed(() =>
   new Date(Date.UTC(currentYear.value, currentMonth.value, 1)).toLocaleDateString(locale.value, { month: 'long', year: 'numeric', timeZone: 'UTC' }),
 )
 
+// 0 = the grid starts on Sunday, 1 = Monday (the block's "Week starts on").
+const firstWeekday = computed(() => (props.weekStartsOn === 'sunday' ? 0 : 1))
+
 const weekdays = computed(() => {
   // 2023-01-01 was a Sunday.
-  return Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2023, 0, 1 + i)).toLocaleDateString(locale.value, { weekday: 'short', timeZone: 'UTC' }).slice(0, 2))
+  return Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2023, 0, 1 + firstWeekday.value + i)).toLocaleDateString(locale.value, { weekday: 'short', timeZone: 'UTC' }).slice(0, 2))
 })
 
 const daysWithEvents = computed(() => {
@@ -245,7 +248,8 @@ const daysWithEvents = computed(() => {
 const calendarDays = computed(() => {
   const year = currentYear.value
   const month = currentMonth.value
-  const firstDow = new Date(year, month, 1).getDay()
+  // Blank cells before the 1st, counted from the week's first day (UTC: the date only, no zone).
+  const firstDow = (new Date(Date.UTC(year, month, 1)).getUTCDay() - firstWeekday.value + 7) % 7
   const daysInMonth = new Date(year, month + 1, 0).getDate()
   const today = todayIn(timeZone.value)
 

@@ -75,3 +75,28 @@ describe('parseQuery', () => {
     expect(result.limit).toBe('10')
   })
 })
+
+describe('validation messages name the field (QA BUG-018)', () => {
+  async function messageFor(schema: z.ZodType, body: unknown): Promise<string> {
+    try {
+      await parseBody(mkEvent(body), schema)
+    }
+    catch (err) {
+      return (err as Error).message
+    }
+    throw new Error('expected a validation error')
+  }
+
+  it('explains a bad email', async () => {
+    expect(await messageFor(z.object({ email: z.email() }), { email: 'a@b' })).toBe('Email: enter a full email address, like name@example.com')
+  })
+
+  it('says a missing or empty field is required, with a readable label', async () => {
+    expect(await messageFor(z.object({ forwardTo: z.string() }), {})).toBe('Forward to: this is required')
+    expect(await messageFor(z.object({ name: z.string().min(1) }), { name: '' })).toBe('Name: this is required')
+  })
+
+  it('falls back to the schema message', async () => {
+    expect(await messageFor(z.object({ age: z.number().max(3) }), { age: 9 })).toMatch(/^Age: /)
+  })
+})

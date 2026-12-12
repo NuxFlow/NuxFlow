@@ -193,7 +193,7 @@ export function buildSetupChecklist(i: ChecklistInputs): ChecklistItem[] {
       title: 'Bot protection is half set up',
       detail: hasSiteKey
         ? 'The Turnstile site key is saved, but the CLOUDFLARE_TURNSTILE_SECRET_KEY secret isn\'t set, so visitors see the check but submissions aren\'t actually verified. Add the secret with `wrangler secret put CLOUDFLARE_TURNSTILE_SECRET_KEY`.'
-        : 'The CLOUDFLARE_TURNSTILE_SECRET_KEY secret is set, but no site key is saved, so every form submission is rejected. Paste the site key in Settings → Integrations.',
+        : 'The CLOUDFLARE_TURNSTILE_SECRET_KEY secret is set, but no site key is saved, so forms work but aren\'t checked for bots. Paste the site key in Settings → Integrations to turn the check on.',
       fixUrl: '/admin/settings?tab=Integrations', fixLabel: 'Integrations', docsAnchor: 'spam-protection-turnstile',
     })
   } else if (!hasSiteKey) {

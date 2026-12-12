@@ -1,7 +1,7 @@
 import { defineEventHandler, getRouterParam } from 'h3'
 import { z } from 'zod'
 import { rateLimit } from '../../../utils/rate-limit'
-import { verifyTurnstile } from '../../../utils/turnstile'
+import { passesSiteTurnstile } from '../../../utils/turnstile'
 import { getClientIp } from '../../../utils/client-ip'
 import { formatEventWhen } from '@nuxflow/canvas/events'
 import { getPublicRsvpEvent, RSVP_MAX_SEATS, slotOf, submitRsvp } from '../../../utils/event-rsvp'
@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
   if (body.website) return { status: 'pending' }
 
   const ip = getClientIp(event) ?? undefined
-  if (!(await verifyTurnstile(body.turnstileToken ?? '', ip))) validationError('Spam check failed')
+  if (!(await passesSiteTurnstile(event, body.turnstileToken))) validationError('Spam check failed')
 
   const item = await getPublicRsvpEvent(event, getRouterParam(event, 'id')!)
   const slot = slotOf(item, body.date)

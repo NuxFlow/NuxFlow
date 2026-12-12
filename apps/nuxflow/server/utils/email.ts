@@ -442,7 +442,7 @@ export async function loadEmailConfig(event: H3Event): Promise<EmailConfig> {
   // per 30s window) costs one round trip's worth of latency instead of several serialized
   // ones. Fires on every email send (password resets, invites, form notifications), so
   // this is a real per-request hot path, not an admin-only rarity.
-  const [storedProvider, fromAddress, fromName, resendApiKey, brevoApiKey, zeptoApiKey, siteName] = await Promise.all([
+  const [storedProvider, fromAddress, fromName, resendApiKey, brevoApiKey, zeptoApiKey, siteName, siteInfo] = await Promise.all([
     resolveStringSetting(event, 'email.provider', 'emailProvider'),
     resolveStringSetting(event, 'email.from_address', 'emailFromAddress'),
     resolveStringSetting(event, 'email.from_name'),
@@ -450,7 +450,12 @@ export async function loadEmailConfig(event: H3Event): Promise<EmailConfig> {
     resolveStringSetting(event, 'email.brevo_api_key', 'brevoApiKey'),
     resolveStringSetting(event, 'email.zepto_api_key', 'zeptoApiKey'),
     siteId ? getSiteName(event, siteId) : Promise.resolve(''),
+    siteId ? getSiteInfo(event, siteId).catch(() => null) : Promise.resolve(null),
   ])
+  // The default From is the site's own stored domain, not whatever host the request came in
+  // on: a hosting billing webhook arrives on the accounts origin, and "noreply@accounts.…"
+  // isn't an enabled sending domain (QA BUG-053). The request host only when there's no site.
+  const siteDomain = siteInfo?.domain?.replace(/^www\./, '') || host
 
   // With nothing configured, a site other than the primary one falls back to the shared
   // Cloudflare binding (restricted to its own domain — see assertSharedSenderAllowed)
@@ -462,7 +467,7 @@ export async function loadEmailConfig(event: H3Event): Promise<EmailConfig> {
   // A hosting customer's site sends from the shared sites domain unless it set its own
   // address (see hostingSenderDomain).
   const hostingSender = !fromAddress && emailProvider === 'cloudflare' && siteId
-    ? await hostingSenderDomainForSite(event, siteId, (await getSiteInfo(event, siteId))?.domain ?? host)
+    ? await hostingSenderDomainForSite(event, siteId, siteInfo?.domain ?? host)
     : null
 
   return {
@@ -475,7 +480,7 @@ export async function loadEmailConfig(event: H3Event): Promise<EmailConfig> {
     resendApiKey,
     brevoApiKey,
     zeptoApiKey,
-    domain: host,
+    domain: siteDomain,
     siteId,
     siteName: siteName || undefined,
   }

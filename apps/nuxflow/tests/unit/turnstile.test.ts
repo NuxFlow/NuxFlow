@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { verifyTurnstile } from '../../server/utils/turnstile'
+import type { H3Event } from 'h3'
+
+const siteKey = vi.hoisted(() => ({ value: '' }))
+vi.mock('../../server/utils/settings', () => ({ resolveStringSetting: vi.fn(async () => siteKey.value) }))
+vi.mock('../../server/utils/client-ip', () => ({ getClientIp: () => '1.2.3.4' }))
+
+const { verifyTurnstile, passesSiteTurnstile } = await import('../../server/utils/turnstile')
 
 describe('verifyTurnstile', () => {
   beforeEach(() => {
@@ -80,5 +86,30 @@ describe('verifyTurnstile', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network down')))
 
     expect(await verifyTurnstile('tok')).toBe(false)
+  })
+})
+
+describe('passesSiteTurnstile (QA BUG-050)', () => {
+  const event = {} as H3Event
+  beforeEach(() => {
+    process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY = 'test-secret'
+    siteKey.value = ''
+  })
+  afterEach(() => {
+    delete process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY
+    vi.unstubAllGlobals()
+  })
+
+  it('lets a form through when this site has no site key (no widget can render)', async () => {
+    const mockFetch = vi.fn()
+    vi.stubGlobal('fetch', mockFetch)
+    expect(await passesSiteTurnstile(event, undefined)).toBe(true)
+    expect(mockFetch).not.toHaveBeenCalled()
+  })
+
+  it('checks the token when the site has a key', async () => {
+    siteKey.value = '0x4AAA-site-key'
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ success: false }) }))
+    expect(await passesSiteTurnstile(event, 'bad')).toBe(false)
   })
 })

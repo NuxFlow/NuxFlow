@@ -404,6 +404,13 @@ export async function requireAiSdkModel(event: H3Event, quality: AiQuality = 'fa
   }
   const resolved = await resolveAiSdkModel(event, quality, opts)
   if (!resolved) {
+    // DeepSeek and Ollama have no model that can look at images: say so, rather than
+    // suggesting the working text provider isn't set up (QA BUG-012).
+    if (quality === 'vision' && await resolveAiSdkModel(event, 'fast', opts)) {
+      const provider = await resolveStringSetting(event, 'ai.provider', 'aiProvider')
+      const name = provider === 'deepseek' ? 'DeepSeek' : provider === 'ollama' ? 'Ollama' : 'Your AI provider'
+      throw httpError({ status: 503, message: `${name} can't look at images. For alt text and focal points, add an OpenAI, Anthropic or Gemini key in Settings → AI, or use Workers AI.` })
+    }
     throw httpError({ status: 503, message: 'No AI provider configured. Add an API key in Settings → AI.' })
   }
   // Only AI the platform pays for is limited; the site's own key is never refused.

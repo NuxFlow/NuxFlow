@@ -1,7 +1,7 @@
 import { defineEventHandler } from 'h3'
 import { z } from 'zod'
 import { rateLimit } from '../../../utils/rate-limit'
-import { verifyTurnstile } from '../../../utils/turnstile'
+import { passesSiteTurnstile } from '../../../utils/turnstile'
 import { signUp } from '../../../utils/mailing-list'
 import { getClientIp } from '../../../utils/client-ip'
 import { requirePlanFeature } from '../../../utils/hosting-plans'
@@ -26,7 +26,7 @@ export default defineEventHandler(async (event) => {
   if (body.website) return { status: 'pending', reward: null }
 
   const ip = getClientIp(event) ?? undefined
-  if (!(await verifyTurnstile(body.turnstileToken ?? '', ip))) validationError('Spam check failed')
+  if (!(await passesSiteTurnstile(event, body.turnstileToken))) validationError('Spam check failed')
 
   return signUp(event, { email: body.email, name: body.name, source: body.source, path: body.path })
 })

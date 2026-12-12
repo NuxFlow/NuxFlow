@@ -38,7 +38,8 @@ export default defineEventHandler(async (event) => {
     name: item.title,
     events: blocks.map(b => ({
       id: `availability-${b.id}`,
-      title: b.note || 'Not available',
+      // Never the note: it's private ("only you see it") and this feed goes to booking sites.
+      title: 'Not available',
       // An all-day event's end is its last day; the block's end is the day they leave.
       eventStartAt: b.startDate,
       eventEndAt: addDays(b.endDate, -1),

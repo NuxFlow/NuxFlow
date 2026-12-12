@@ -28,13 +28,24 @@ const richTextFilter = new FilterXSS({
 // HtmlBlock exists specifically for custom/embed HTML (e.g. iframes), so it keeps a wider
 // whitelist than the rich-text block — but script execution is never a legitimate use case
 // for either, so scripts, event handlers, and javascript:/data: URIs stay blocked in both.
+// `class` is allowed on the common elements too: a class name can't run script, and starter
+// designs (and anyone styling an HTML block from their theme CSS) rely on classed links and
+// spans, e.g. `<a class="lc-btn lc-btn-primary">` (QA BUG-045).
+const CLASSABLE = ['p', 'a', 'span', 'strong', 'em', 'b', 'i', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'img', 'figcaption', 'mark'] as const
+const withClass = Object.fromEntries(CLASSABLE.map(tag => [tag, [...new Set([...(richTextWhiteList as Record<string, string[]>)[tag] ?? [], 'class'])]]))
+
 const customHtmlFilter = new FilterXSS({
   whiteList: {
     ...richTextWhiteList,
+    ...withClass,
     div: ['class', 'style'],
     section: ['class', 'style'],
+    article: ['class', 'style'],
+    header: ['class', 'style'],
+    footer: ['class', 'style'],
+    aside: ['class', 'style'],
+    nav: ['class', 'style'],
     figure: ['class', 'style'],
-    figcaption: [],
     iframe: ['src', 'width', 'height', 'frameborder', 'allow', 'allowfullscreen', 'title', 'loading'],
   },
   stripIgnoreTag: true,

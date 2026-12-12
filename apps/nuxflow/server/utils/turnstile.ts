@@ -1,3 +1,7 @@
+import type { H3Event } from 'h3'
+import { resolveStringSetting } from './settings'
+import { getClientIp } from './client-ip'
+
 const SITEVERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 const SITEVERIFY_TIMEOUT_MS = 10_000
 
@@ -41,4 +45,17 @@ export async function verifyTurnstile(token: string, ip?: string): Promise<boole
     console.error('[turnstile] siteverify failed', err)
     return false
   }
+}
+
+/**
+ * The check for a site's own public forms (contact, forms, bookings, RSVPs, passes, mailing
+ * list, shop, appointments, enquiries, chat). Only enforced when *this site* has a Turnstile
+ * site key: the secret is deployment-wide, but the widget only renders with the site's key,
+ * so enforcing without one refused every visitor (QA BUG-050 — every hosted customer site,
+ * which has no key of its own). Sign-in uses verifyTurnstile() with its own rules instead.
+ */
+export async function passesSiteTurnstile(event: H3Event, token: string | null | undefined): Promise<boolean> {
+  if (!getTurnstileSecret()) return true
+  if (!(await resolveStringSetting(event, 'integrations.turnstile_site_key'))) return true
+  return verifyTurnstile(token ?? '', getClientIp(event) ?? undefined)
 }

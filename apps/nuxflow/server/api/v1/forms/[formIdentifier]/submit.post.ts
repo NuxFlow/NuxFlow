@@ -1,7 +1,7 @@
 import { defineEventHandler, getHeader, getRouterParam, readMultipartFormData } from 'h3'
 import { z } from 'zod'
 import { useDb } from '../../../../utils/db'
-import { verifyTurnstile } from '../../../../utils/turnstile'
+import { passesSiteTurnstile } from '../../../../utils/turnstile'
 import { rateLimit } from '../../../../utils/rate-limit'
 import { ulid } from 'ulid'
 import { getFormBySlugOrThrow } from '../../../../utils/resource-queries'
@@ -78,7 +78,7 @@ export default defineEventHandler(async (event) => {
   const data = checkFormAnswers(form.fields, body.data, files)
 
   const ip = getClientIp(event) ?? undefined
-  const valid = await verifyTurnstile(body.turnstileToken ?? '', ip)
+  const valid = await passesSiteTurnstile(event, body.turnstileToken)
   if (!valid) throw validationError('Spam check failed')
 
   const id = ulid()

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { eq } from 'drizzle-orm'
-import { auditLogs, sessions, siteSessions } from '@nuxflow/db/schema'
+import { auditLogs, sessions, siteSessions, sites } from '@nuxflow/db/schema'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedRole, seedSite, seedUser } from '../helpers/seed'
@@ -300,5 +300,25 @@ describe('POST /_nuxflow/auth/exit-impersonation', () => {
     const db = getCurrentTestDb()
     expect(await db.select().from(siteSessions).where(eq(siteSessions.tokenHash, await sha256Hex(token)))).toHaveLength(0)
     expect(await db.select().from(sessions).where(eq(sessions.id, 'sess-op-b9'))).toHaveLength(1)
+  })
+
+  it('sends the operator back to Super Admin on the primary site, never the accounts origin', async () => {
+    const db = getCurrentTestDb()
+    await db.update(sites).set({ isPrimary: true }).where(eq(sites.id, PRIMARY))
+    try {
+      const token = await impersonatedSession()
+      const ev = createMockEvent({
+        siteId: CUSTOMER_SITE,
+        method: 'POST',
+        headers: { 'host': 'cust-b9.localhost', 'sec-fetch-site': 'same-origin' },
+        cookies: { [siteSessionCookieName()]: token },
+      })
+      const res = await (exitHandler as HandlerFn)(ev as unknown as H3Event) as { redirectUrl: string }
+      expect(new URL(res.redirectUrl).host).toBe('primary-b9.localhost')
+      expect(new URL(res.redirectUrl).pathname).toBe('/admin/super/sites')
+    }
+    finally {
+      await db.update(sites).set({ isPrimary: false }).where(eq(sites.id, PRIMARY))
+    }
   })
 })

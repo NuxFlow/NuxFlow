@@ -5,11 +5,13 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
+import { SCHEDULED_TASKS } from '../../shared/lib/scheduled-tasks'
 import {
   MIGRATIONS_DIR,
   TAG_LIST_FORMAT,
   TARGETS_FILE,
   migrationFiles,
+  missingCronSchedules,
   parseTagList,
   parseTargets,
   type ReleaseTarget,
@@ -212,6 +214,10 @@ export function describeTargets(targets: readonly ReleaseTarget[]): string {
 export function deployTarget(target: ReleaseTarget, release: { tag: string; commit: string }, extraArgs: string[] = []): boolean {
   if (!existsSync(join(APP_DIR, target.config))) {
     fail(`Missing wrangler config for ${target.name}: apps/nuxflow/${target.config}`)
+  }
+  const missing = missingCronSchedules(readFileSync(join(APP_DIR, target.config), 'utf8'), Object.keys(SCHEDULED_TASKS))
+  if (missing.length) {
+    fail(`apps/nuxflow/${target.config} doesn't declare these cron schedules, so their tasks would never run on ${target.name}:\n  ${missing.join('\n  ')}\nCopy the crons line from wrangler.toml.example into its [triggers] section, then deploy again.`)
   }
   heading(`Deploying ${target.name}`)
   return wranglerLive([

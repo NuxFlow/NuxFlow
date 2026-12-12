@@ -77,3 +77,19 @@ describe('email logs (super admin + site admin)', () => {
     expect(failedOnly.logs[0]!.toAddress).toBe('bob@example.org')
   })
 })
+
+describe('default From address (QA BUG-053)', () => {
+  it('uses the site\'s stored domain, not the host the request arrived on', async () => {
+    const { loadEmailConfig } = await import('../../server/utils/email')
+    // A hosting billing webhook reaches the primary site's code on the accounts origin.
+    const event = createMockEvent({ siteId: SITE_A, headers: { host: 'accounts.a.test' } }) as unknown as H3Event
+    const config = await loadEmailConfig(event)
+    expect(config.domain).toBe('a.test')
+  })
+
+  it('falls back to the request host when there is no site', async () => {
+    const { loadEmailConfig } = await import('../../server/utils/email')
+    const event = createMockEvent({ siteId: undefined, headers: { host: 'nosite.test' } }) as unknown as H3Event
+    expect((await loadEmailConfig(event)).domain).toBe('nosite.test')
+  })
+})

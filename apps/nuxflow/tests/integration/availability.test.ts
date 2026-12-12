@@ -109,7 +109,9 @@ describe('availability', () => {
     const text = await (icsRoute as Handler)(event(url.searchParams.get('token')!)) as string
     expect(text).toContain(`DTSTART;VALUE=DATE:${d(6).replace(/-/g, '')}`)
     expect(text).toContain(`DTEND;VALUE=DATE:${d(8).replace(/-/g, '')}`)
-    expect(text).toContain('SUMMARY:Family staying')
+    // The note is private (QA BUG-039): booking sites only see that the nights are taken.
+    expect(text).toContain('SUMMARY:Not available')
+    expect(text).not.toContain('Family staying')
     // The Airbnb stay is not sent back out.
     expect(text).not.toContain(d(3).replace(/-/g, ''))
     await expect((icsRoute as Handler)(event('0'.repeat(64)))).rejects.toMatchObject({ statusCode: 404 })

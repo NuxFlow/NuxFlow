@@ -63,6 +63,17 @@ export function statusPageHtml(opts: StatusPageOptions): string {
  */
 const SIGN_IN_PATHS = ['/login', '/forgot-password', '/reset-password', '/authorize', '/_nuxflow/auth/start', '/_nuxflow/auth/callback', '/_nuxflow/auth/impersonate', '/_nuxflow/auth/exit-impersonation']
 
+/**
+ * Pages that stay open in maintenance mode only (not while suspended): declining or reading
+ * an invitation (QA BUG-003), the web app manifest the browser fetches without cookies on
+ * every admin page (BUG-004), and the setup wizard for a site created in maintenance.
+ */
+const MAINTENANCE_OPEN_PATHS = ['/invitation', '/manifest.webmanifest', '/setup']
+
+export function isMaintenanceOpenPath(path: string): boolean {
+  return MAINTENANCE_OPEN_PATHS.some(p => path === p || path.startsWith(`${p}/`))
+}
+
 export function isSignInPath(path: string): boolean {
   return SIGN_IN_PATHS.some(p => path === p || path.startsWith(`${p}/`))
 }

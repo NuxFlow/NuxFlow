@@ -3,6 +3,7 @@ import type { H3Event } from 'h3'
 import { and, eq, gt } from 'drizzle-orm'
 import { contentItems } from '@nuxflow/db/schema'
 import type { Db } from './db'
+import { itemPublicPath } from './public-page'
 
 // Set by GET /api/preview/:token, read by GET /api/public/pages/:slug.
 export const PREVIEW_COOKIE = '__nuxflow_preview'
@@ -42,4 +43,24 @@ export async function findPreviewItem(event: H3Event, db: Db, siteId: string, sl
     columns: { slug: true },
   })
   return source?.slug === slug ? item : null
+}
+
+/**
+ * The public path this browser's preview cookie opens on this site, or null. Lets a shared
+ * preview link show its page while the site is in maintenance (QA BUG-008): showing a
+ * client a page before launch is what preview links are for. Only that one page opens.
+ */
+export async function previewPathForCookie(event: H3Event, db: Db, siteId: string): Promise<string | null> {
+  const token = getCookie(event, PREVIEW_COOKIE)
+  if (!token) return null
+  const item = await db.query.contentItems.findFirst({
+    where: and(
+      eq(contentItems.siteId, siteId),
+      eq(contentItems.previewToken, token),
+      gt(contentItems.previewTokenExpiresAt, new Date().toISOString()),
+    ),
+    columns: { slug: true, locale: true, sourceItemId: true },
+  })
+  if (!item) return null
+  return itemPublicPath(db, siteId, item)
 }

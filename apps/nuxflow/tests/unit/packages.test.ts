@@ -105,6 +105,15 @@ describe('canvas sanitizers', () => {
     expect(out).not.toMatch(/onclick|<script|javascript:/i)
   })
 
+  it('keeps classes on links, spans and sections in custom HTML (starter hero buttons, QA BUG-045)', () => {
+    const html = '<article class="lc-hero"><a class="lc-btn lc-btn-primary" href="/book">Book</a><span class="lc-eyebrow">New</span></article>'
+    expect(sanitizeCustomHtml(html)).toBe(html)
+    // class only, never event handlers or style on links
+    expect(sanitizeCustomHtml('<a class="x" onclick="y()" style="color:red" href="/a">a</a>')).toBe('<a class="x" href="/a">a</a>')
+    // rich text keeps its narrower list
+    expect(sanitizeRichText('<a class="x" href="/a">a</a>')).toBe('<a href="/a">a</a>')
+  })
+
   it.each([
     ['javascript:alert(1)', '#'],
     ['JaVaScRiPt:alert(1)', '#'],

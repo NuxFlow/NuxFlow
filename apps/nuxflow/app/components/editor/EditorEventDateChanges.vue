@@ -18,6 +18,8 @@ const props = defineProps<{
 
 // Select values: "as usual" leaves the field out of the change, '' means none that day.
 const SAME = '__same'
+// The parent's "None" item (EditorEventSettingsPanel's NO_RESOURCE): USelect drops an item whose value is ''.
+const NONE = '__none'
 
 const changes = computed(() => Object.entries(rule.value.overrides ?? {}).sort(([a], [b]) => a.localeCompare(b)))
 
@@ -44,8 +46,8 @@ function open(date: string) {
   draft.startTime = change.startTime ?? ''
   draft.endTime = change.endTime ?? ''
   draft.location = change.location ?? ''
-  draft.teacher = change.teacherId === undefined ? SAME : change.teacherId ?? ''
-  draft.room = change.roomId === undefined ? SAME : change.roomId ?? ''
+  draft.teacher = change.teacherId === undefined ? SAME : change.teacherId ?? NONE
+  draft.room = change.roomId === undefined ? SAME : change.roomId ?? NONE
 }
 
 watch(pickDate, (date) => {
@@ -62,8 +64,8 @@ function apply() {
   if (!props.allDay && draft.startTime) change.startTime = draft.startTime
   if (!props.allDay && draft.endTime) change.endTime = draft.endTime
   if (draft.location.trim()) change.location = draft.location.trim()
-  if (draft.teacher !== SAME) change.teacherId = draft.teacher || null
-  if (draft.room !== SAME) change.roomId = draft.room || null
+  if (draft.teacher !== SAME) change.teacherId = draft.teacher && draft.teacher !== NONE ? draft.teacher : null
+  if (draft.room !== SAME) change.roomId = draft.room && draft.room !== NONE ? draft.room : null
   const date = editing.value
   const next = withoutDate(date)
   if (Object.keys(change).length) next[date] = change
@@ -87,7 +89,7 @@ function close() {
 
 const withSame = (items: Array<{ label: string; value: string }>) => [
   { label: 'As usual', value: SAME },
-  ...items.map(i => (i.value === '' ? { label: 'None that day', value: '' } : i)),
+  ...items.map(i => (i.value === NONE ? { label: 'None that day', value: NONE } : i)),
 ]
 const teacherChoices = computed(() => withSame(props.teacherItems))
 const roomChoices = computed(() => withSame(props.roomItems))
