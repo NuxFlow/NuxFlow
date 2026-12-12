@@ -202,7 +202,7 @@ async function downloadBackup() {
     </template>
 
     <template #footer>
-      <div class="flex w-full justify-end gap-2">
+      <div class="flex w-full items-center justify-end gap-2">
         <template v-if="done">
           <UButton variant="outline" to="/" target="_blank">View site</UButton>
           <UButton @click="open = false">Close</UButton>
@@ -221,6 +221,8 @@ async function downloadBackup() {
           <UButton v-if="running" loading disabled>{{ fresh ? 'Installing' : 'Switching' }}</UButton>
         </template>
         <template v-else>
+          <!-- The disabled button looked pressable (QA GAP-013): say what it's waiting for. -->
+          <span v-if="!understood" class="text-xs text-gray-500 mr-auto">Tick the box above to continue</span>
           <UButton color="neutral" variant="ghost" @click="open = false">Not now</UButton>
           <UButton :disabled="!understood" :loading="isRunning('start')" data-testid="starter-confirm" @click="start">
             Switch to {{ name }}

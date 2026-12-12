@@ -303,12 +303,14 @@ async function saveCSS() {
             {{ theme.hasCss ? 'CSS' : 'Bundled' }}
           </UBadge>
         </div>
-        <div class="flex items-center justify-between gap-2">
+        <!-- Name on its own line, buttons under it: a row of buttons squeezed the name to one
+             letter (QA GAP-013). -->
+        <div class="space-y-2">
           <div class="min-w-0">
-            <p class="font-medium text-gray-900 dark:text-white text-sm truncate">{{ theme.name }}</p>
+            <p class="font-medium text-gray-900 dark:text-white text-sm truncate" :title="theme.name">{{ theme.name }}</p>
             <p class="text-xs text-gray-500 dark:text-gray-400">v{{ theme.version }}</p>
           </div>
-          <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+          <div class="flex items-center gap-1.5 flex-wrap">
             <UButton
               v-if="theme.hasCss"
               size="xs"

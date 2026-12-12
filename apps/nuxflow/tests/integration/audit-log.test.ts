@@ -80,3 +80,16 @@ describe('GET /api/v1/audit-log', () => {
     await expect((listHandler as Handler)(event)).rejects.toMatchObject({ statusCode: 403 })
   })
 })
+
+describe('settings entries', () => {
+  it('lists which settings were saved, by name only (QA GAP-022)', async () => {
+    const db = getCurrentTestDb()
+    await db.insert(auditLogs).values({
+      id: ulid(), siteId: SITE, userId: adminId, action: 'update', resource: 'settings',
+      after: { keys: ['theme.primary_color', 'seo.title'] }, createdAt: new Date(Date.UTC(2026, 0, 2)).toISOString(),
+    })
+    const res = await (listHandler as Handler)(adminEvent({ resource: 'settings' })) as { logs: { settingKeys?: string[] }[] }
+    expect(res.logs[0]!.settingKeys).toEqual(['theme.primary_color', 'seo.title'])
+  })
+})
+

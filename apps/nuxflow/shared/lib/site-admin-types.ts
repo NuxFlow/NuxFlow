@@ -31,6 +31,8 @@ export interface AuditLogEntry {
   createdAt: string
   /** Set when the change was suggested by AI and approved by the user (server/utils/ai-provenance.ts). */
   aiAssist?: { kind: string; instruction: string; summary: string } | null
+  /** For a settings change: which settings were saved (names only, never values). */
+  settingKeys?: string[]
 }
 
 // ── Dashboard: setup checklist (GET /api/v1/site-checklist)

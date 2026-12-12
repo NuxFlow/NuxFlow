@@ -50,8 +50,9 @@ function features(plan: PublicHostingPlan): string[] {
   if (l.maxSiteMembers !== 0) out.push(l.maxSiteMembers == null ? 'Unlimited site members' : `Up to ${l.maxSiteMembers.toLocaleString()} site members`)
   if (l.maxEmailsPerMonth !== 0) out.push(l.maxEmailsPerMonth == null ? 'Unlimited emails a month' : `${l.maxEmailsPerMonth.toLocaleString()} emails a month`)
   if (l.maxInboundEmailsPerMonth !== 0) out.push(l.maxInboundEmailsPerMonth == null ? 'Unlimited received emails' : `${l.maxInboundEmailsPerMonth.toLocaleString()} received emails a month`)
-  // maxAiCallsPerMonth holds AI credits (ai-allowance.ts). Own-key AI is always available.
-  out.push(l.maxAiCallsPerMonth === 0
+  // maxAiCallsPerMonth holds AI credits (ai-allowance.ts). Own-key AI is always available,
+  // but only when the plan includes the AI tools at all.
+  if (!f || f.modules.includes('ai')) out.push(l.maxAiCallsPerMonth === 0
     ? 'AI tools with your own AI key'
     : l.maxAiCallsPerMonth == null ? 'Built-in AI tools' : `Built-in AI tools (${l.maxAiCallsPerMonth.toLocaleString()} credits a month)`)
   if (l.maxVideoMinutes !== 0 && l.maxVideoMinutesWatchedPerMonth !== 0) {
@@ -74,7 +75,7 @@ function features(plan: PublicHostingPlan): string[] {
   if (f?.modules?.includes('plugins') && l.maxPlugins !== 0) {
     out.push(l.maxPlugins == null ? 'Plugins' : `Up to ${l.maxPlugins} ${l.maxPlugins === 1 ? 'plugin' : 'plugins'}`)
   }
-  if (l.maxCustomDomains !== 0) out.push(l.maxCustomDomains === 1 ? 'Connect your own domain' : l.maxCustomDomains == null ? 'Connect your own domains' : `Up to ${l.maxCustomDomains} of your own domains`)
+  if (l.maxCustomDomains !== 0 && data.value.customDomains !== false) out.push(l.maxCustomDomains === 1 ? 'Connect your own domain' : l.maxCustomDomains == null ? 'Connect your own domains' : `Up to ${l.maxCustomDomains} of your own domains`)
   out.push('Free SSL, backups you can take with you')
   return out
 }

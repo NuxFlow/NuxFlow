@@ -143,6 +143,11 @@ onMounted(() => { if (!data.value) refresh() })
                 {{ LOCATION_LABELS[menu.location] ?? menu.location }}
               </UBadge>
               <UBadge v-if="menu.locale" variant="soft" size="xs" color="neutral" class="uppercase">{{ menu.locale }}</UBadge>
+              <!-- Copies kept when a starter or restore replaced a menu (QA GAP-013): say what they are. -->
+              <span v-if="!menu.location && /\(Backup — /.test(menu.name)" class="text-xs text-gray-500">
+                Kept when a starter or restore replaced it · not shown on the site · safe to delete
+              </span>
+              <span v-else-if="!menu.location" class="text-xs text-gray-500">Not shown on the site</span>
               <span class="text-xs text-gray-400">
                 {{ (menu.items as unknown[]).length }} item{{ (menu.items as unknown[]).length === 1 ? '' : 's' }}
               </span>

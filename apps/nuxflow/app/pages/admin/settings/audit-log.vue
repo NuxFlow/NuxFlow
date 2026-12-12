@@ -65,6 +65,11 @@ const actionColor: Record<string, Color> = {
 function baseAction(action: string) {
   return action.replace(/^ai_assisted_/, '')
 }
+function settingKeysText(keys: string[]) {
+  const shown = keys.slice(0, 2).join(', ')
+  return keys.length > 2 ? `${shown} +${keys.length - 2} more` : shown
+}
+
 function aiAssistText(a: NonNullable<AuditLogEntry['aiAssist']>) {
   return [a.instruction && `Asked: "${a.instruction}"`, a.summary, 'Suggested by AI, reviewed and applied by this user.'].filter(Boolean).join(' — ')
 }
@@ -99,6 +104,9 @@ const columns = [
         <template #resourceId-cell="{ row }">
           <NuxtLink v-if="row.original.resource === 'content_item' && row.original.resourceId && row.original.action !== 'delete'" :to="`/admin/content/${row.original.resourceId}`" class="text-xs text-primary-500 hover:underline">Open</NuxtLink>
           <code v-else-if="row.original.resourceId" class="text-xs text-gray-400" :title="row.original.resourceId">{{ row.original.resourceId.slice(0, 12) }}…</code>
+          <span v-else-if="row.original.settingKeys?.length" class="text-xs text-gray-500" :title="row.original.settingKeys.join(', ')">
+            {{ settingKeysText(row.original.settingKeys) }}
+          </span>
         </template>
         <template #userName-cell="{ row }">
           <span class="text-sm text-gray-600 dark:text-gray-300">{{ row.original.userName ?? (row.original.userId ? 'Deleted account' : 'System') }}</span>
