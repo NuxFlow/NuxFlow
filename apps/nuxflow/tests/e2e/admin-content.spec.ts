@@ -55,6 +55,17 @@ test.describe('Admin content list', () => {
     await expect(page.locator('body')).not.toContainText('500')
   })
 
+  test('All content lists every type, with a Type column, and narrows to one type', async ({ page }) => {
+    await gotoHydrated(page, '/admin/content')
+    await expect(page.getByRole('heading', { level: 1, name: 'All content' })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('columnheader', { name: 'Type' })).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'Page', exact: true }).first()).toBeVisible()
+    await expect(page.getByRole('link', { name: 'New page' })).toBeVisible()
+    await gotoHydrated(page, '/admin/content?type=post')
+    await expect(page.getByRole('heading', { level: 1, name: 'Posts' })).toBeVisible({ timeout: 15_000 })
+    await expect(page.getByRole('columnheader', { name: 'Type' })).toHaveCount(0)
+  })
+
   test('shows a button to create new content', async ({ page }) => {
     await page.goto('/admin/content')
     // Rendered as a UButton :to="..." (a navigation link, role="link"), not a <button>.
