@@ -31,7 +31,7 @@
     "@typescript-eslint/eslint-plugin": "^8.75.0",
     "turbo": "^2.11.14",
     "vitest": "^5.1.2",
-    "wrangler": "^4.170.0"
+    "wrangler": "^4.172.1"
   },
   "pnpm": {
     "overrides": {
