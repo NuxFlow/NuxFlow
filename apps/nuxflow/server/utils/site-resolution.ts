@@ -5,6 +5,7 @@ import { useDb } from './db'
 import { createIsolateCache } from './isolate-cache'
 import { clearSiteInfoCache } from './site-info'
 import { isMemberPool } from './control-plane'
+import { isHostingPlatform } from './hosting-platform'
 import { getUserSiteRole, roleAtLeast, type Role } from './permissions'
 
 /**
@@ -119,7 +120,14 @@ export async function resolveSiteForHost(event: H3Event, host: string, path: str
           orderBy: (s, { desc, asc }) => [desc(s.isPrimary), asc(s.createdAt)],
           limit: 2,
         })
-        if (allSites.length === 1) {
+        const isPreviewHost = host === 'localhost' || host.endsWith('.workers.dev')
+        if (allSites.length === 1 && !isPreviewHost && await isHostingPlatform(db)) {
+          // A hosting platform expects many sites, so an address nobody owns — a customer's
+          // subdomain before its site exists, or after it's deleted — is "Site not found",
+          // never the operator's own site (and never a chance to self-heal its domain onto
+          // a customer address). QA BUG-049.
+          unknownHost = true
+        } else if (allSites.length === 1) {
           site = allSites[0]!
 
           // Self-Healing Domain Migration: If this is a public domain in production,
@@ -157,7 +165,7 @@ export async function resolveSiteForHost(event: H3Event, host: string, path: str
               console.error('[multi-site] Skipping domain self-heal — session check failed', err)
             }
           }
-        } else if (allSites.length > 1 && (host === 'localhost' || host.endsWith('.workers.dev'))) {
+        } else if (allSites.length > 1 && isPreviewHost) {
           // Local/Preview fallback: the primary site (see ordering above)
           site = allSites[0]!
         } else if (allSites.length > 1) {

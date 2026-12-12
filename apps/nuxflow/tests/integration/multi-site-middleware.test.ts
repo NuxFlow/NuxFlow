@@ -7,11 +7,12 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
-import { seedSite, seedUser, seedRole } from '../helpers/seed'
-import { sites } from '@nuxflow/db/schema'
+import { seedSite, seedUser, seedRole, seedSetting, seedContentType, seedContentItem } from '../helpers/seed'
+import { sites, siteSettings } from '@nuxflow/db/schema'
 import { eq } from 'drizzle-orm'
 import multiSiteMiddleware from '../../server/middleware/02.multi-site'
 import { clearSiteCache } from '../../server/utils/site-resolution'
+import { clearHostingPlatformCache } from '../../server/utils/hosting-platform'
 import setupStatusHandler from '../../server/api/v1/setup/status.get'
 
 vi.mock('../../server/utils/db', () => ({
@@ -161,6 +162,23 @@ describe('02.multi-site middleware', () => {
       const event = mkSiteEvent({ host: 'site-b.localhost', path })
       expect(await (multiSiteMiddleware as MiddlewareFn)(event)).toBeUndefined()
     }
+  })
+
+  it.each(['/invitation', '/manifest.webmanifest'])('keeps %s open during maintenance mode (QA BUG-003/004)', async (path) => {
+    const event = mkSiteEvent({ host: 'site-b.localhost', path })
+    const result = await (multiSiteMiddleware as MiddlewareFn)(event)
+    expect(result).toBeUndefined()
+  })
+
+  it('shows a shared preview link\'s own page during maintenance mode, and nothing else (QA BUG-008)', async () => {
+    const db = getCurrentTestDb()
+    const typeId = await seedContentType(db, SITE_B, { slug: 'page' })
+    const future = new Date(Date.now() + 3_600_000).toISOString()
+    await seedContentItem(db, SITE_B, typeId, { slug: 'launch-draft', status: 'draft', previewToken: 'tok-maint-preview', previewTokenExpiresAt: future })
+    const onPage = createMockEvent({ headers: { host: 'site-b.localhost' }, path: '/launch-draft', cookies: { __nuxflow_preview: 'tok-maint-preview' } }) as unknown as H3Event
+    expect(await (multiSiteMiddleware as MiddlewareFn)(onPage)).toBeUndefined()
+    const elsewhere = createMockEvent({ headers: { host: 'site-b.localhost' }, path: '/other-page', cookies: { __nuxflow_preview: 'tok-maint-preview' } }) as unknown as H3Event
+    expect(await (multiSiteMiddleware as MiddlewareFn)(elsewhere)).toContain('Down for maintenance')
   })
 
   it("shows the site's team the real site during maintenance mode", async () => {
@@ -326,6 +344,27 @@ describe('02.multi-site middleware', () => {
       // ...but the real domain must be left untouched.
       const row = await getCurrentTestDb().query.sites.findFirst({ where: eq(sites.id, SITE_A) })
       expect(row?.domain).toBe('site-a.localhost')
+    })
+
+    it('serves "Site not found" for an unknown host once the install is a hosting platform (QA BUG-049)', async () => {
+      const db = getCurrentTestDb()
+      await db.update(sites).set({ isPrimary: true }).where(eq(sites.id, SITE_A))
+      await seedSetting(db, SITE_A, 'platform.hosting_enabled', true)
+      clearHostingPlatformCache()
+      try {
+        const event = mkSiteEvent({ host: 'old-customer.sites.localhost', path: '/admin' }) as unknown as { context: Record<string, unknown> }
+        event.context._session = { user: { id: adminUserId } }
+        await (multiSiteMiddleware as MiddlewareFn)(event as unknown as H3Event)
+        expect(event.context.siteId ?? null).toBeNull()
+        const row = await db.query.sites.findFirst({ where: eq(sites.id, SITE_A) })
+        expect(row?.domain).toBe('site-a.localhost')
+      }
+      finally {
+        await db.delete(siteSettings).where(eq(siteSettings.key, 'platform.hosting_enabled'))
+        await db.update(sites).set({ isPrimary: false }).where(eq(sites.id, SITE_A))
+        clearHostingPlatformCache()
+        clearSiteCache()
+      }
     })
   })
 })

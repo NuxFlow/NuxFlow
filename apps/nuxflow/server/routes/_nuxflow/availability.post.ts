@@ -6,8 +6,7 @@ import { requireSiteId } from '../../utils/site-context'
 import { rateLimit } from '../../utils/rate-limit'
 import { addFeed, addOwnBlock, removeFeed, removeOwnBlock, syncItemFeeds } from '../../utils/availability'
 import { sendStayEnquiry } from '../../utils/stay-enquiry'
-import { verifyTurnstile } from '../../utils/turnstile'
-import { getClientIp } from '../../utils/client-ip'
+import { passesSiteTurnstile } from '../../utils/turnstile'
 import { STAY_LIMITS } from '@nuxflow/canvas/stays'
 import { isDemoMode } from '../../utils/demo-mode'
 import { forbidden, validationError } from '../../utils/response'
@@ -54,7 +53,7 @@ export default defineEventHandler(async (event) => {
     await rateLimit(event, { limit: 20, windowMs: 3_600_000, keyPrefix: 'stay-enquiry-hour' })
     if (body.website) return { sent: true }
     if (isDemoMode(event)) throw forbidden('Enquiries are switched off in the demo.')
-    if (!(await verifyTurnstile(body.turnstileToken ?? '', getClientIp(event) ?? undefined))) throw validationError('Spam check failed. Please try again.')
+    if (!(await passesSiteTurnstile(event, body.turnstileToken))) throw validationError('Spam check failed. Please try again.')
     return sendStayEnquiry(event, siteId, {
       path: body.path, block: body.block, arrive: body.arrive, leave: body.leave, guests: body.guests,
       name: body.name, email: body.email, phone: body.phone || undefined, message: body.message || undefined,

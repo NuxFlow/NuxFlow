@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm'
 import { classPasses } from '@nuxflow/db/schema'
 import { useDb } from '../../../utils/db'
 import { rateLimit } from '../../../utils/rate-limit'
-import { verifyTurnstile } from '../../../utils/turnstile'
+import { passesSiteTurnstile } from '../../../utils/turnstile'
 import { getClientIp } from '../../../utils/client-ip'
 import { requireSiteId } from '../../../utils/site-context'
 import { requirePlanFeature } from '../../../utils/hosting-plans'
@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
   if (body.website) return { url: null }
 
   const ip = getClientIp(event) ?? undefined
-  if (!(await verifyTurnstile(body.turnstileToken ?? '', ip))) validationError('Spam check failed')
+  if (!(await passesSiteTurnstile(event, body.turnstileToken))) validationError('Spam check failed')
 
   const pass = await useDb(event).query.classPasses.findFirst({
     where: and(eq(classPasses.id, body.passId), eq(classPasses.siteId, requireSiteId(event)), eq(classPasses.isActive, true)),

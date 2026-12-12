@@ -199,3 +199,25 @@ export function parseFlags(argv: readonly string[], allowed: readonly (keyof Rel
   }
   return flags
 }
+
+// ── Cron triggers ─────────────────────────────────────────────────────────────────────
+
+/**
+ * The `crons` list of a wrangler config (TOML `crons = [...]` or JSONC `"crons": [...]`),
+ * or null when it has none. Only the list's string items are read.
+ */
+export function parseCronList(configText: string): string[] | null {
+  const match = configText.match(/["']?crons["']?\s*[=:]\s*\[([^\]]*)\]/)
+  if (!match) return null
+  return [...match[1]!.matchAll(/"([^"]+)"|'([^']+)'/g)].map(m => (m[1] ?? m[2])!.trim())
+}
+
+/**
+ * Schedules from `required` (SCHEDULED_TASKS' keys) that the config doesn't declare.
+ * Cloudflare only fires declared schedules, so each one listed here is a group of tasks
+ * that would silently never run on that Worker (QA BUG-025).
+ */
+export function missingCronSchedules(configText: string, required: readonly string[]): string[] {
+  const declared = new Set((parseCronList(configText) ?? []).map(c => c.replace(/\s+/g, ' ')))
+  return required.filter(c => !declared.has(c.replace(/\s+/g, ' ')))
+}

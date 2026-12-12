@@ -1,8 +1,7 @@
 import { defineEventHandler, setHeader } from 'h3'
 import { z } from 'zod'
 import { rateLimit } from '../../../utils/rate-limit'
-import { verifyTurnstile } from '../../../utils/turnstile'
-import { getClientIp } from '../../../utils/client-ip'
+import { passesSiteTurnstile } from '../../../utils/turnstile'
 import { requireShopOn } from '../../../utils/shop'
 import { closeUnpaidCheckout, quoteBasket, startShopCheckout } from '../../../utils/shop-checkout'
 import { MAX_BASKET_LINES, MAX_LINE_QUANTITY } from '../../../../shared/lib/shop'
@@ -51,6 +50,6 @@ export default defineEventHandler(async (event) => {
   }
   // Each attempt keeps stock for half an hour, so these are what stop a bot emptying the shop.
   await rateLimit(event, { limit: 6, windowMs: 60_000, keyPrefix: 'shop-checkout' })
-  if (!(await verifyTurnstile(body.turnstileToken ?? '', getClientIp(event) ?? undefined))) validationError('Spam check failed')
+  if (!(await passesSiteTurnstile(event, body.turnstileToken))) validationError('Spam check failed')
   return startShopCheckout(event, { lines: body.lines, email: body.email || undefined, acceptedTerms: body.acceptedTerms, acceptedDownloadTerms: body.acceptedDownloadTerms, previous: body.previous, fulfilment: body.fulfilment, collectAt: body.collectAt, country: body.country, deliveryId: body.deliveryId })
 })

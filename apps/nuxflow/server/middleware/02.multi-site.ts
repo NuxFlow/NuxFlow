@@ -4,7 +4,8 @@ import { isAccountsHost } from '../utils/accounts-origin'
 import { hasSuperAdminRole, isSiteTeamMember } from '../utils/permissions'
 import { getSiteInfo } from '../utils/site-info'
 import { getPlatformSetting } from '../utils/control-plane'
-import { isSignInPath, statusPageHtml } from '../utils/status-page'
+import { isMaintenanceOpenPath, isSignInPath, statusPageHtml } from '../utils/status-page'
+import { previewPathForCookie } from '../utils/preview'
 import { resolveSiteForHost } from '../utils/site-resolution'
 
 async function statusBranding(event: Parameters<typeof useDb>[0]) {
@@ -129,7 +130,12 @@ export default defineEventHandler(async (event) => {
   // pages stay open, and the site's own team still sees the real site (to check their work
   // before switching it back on).
   if ((site?.status === 'maintenance' || moving) && !path.startsWith('/admin') && !path.startsWith('/api') && !path.startsWith('/_') && !isSignInPath(path)) {
-    if (site?.status === 'maintenance' && !moving && await isSiteTeamMember(event)) return
+    if (site?.status === 'maintenance' && !moving) {
+      if (isMaintenanceOpenPath(path)) return
+      if (await isSiteTeamMember(event)) return
+      // A shared preview link's own page (only with a valid cookie for this exact path).
+      if (site && await previewPathForCookie(event, useDb(event), site.id).catch(() => null) === path) return
+    }
     const info = site ? await getSiteInfo(event, site.id).catch(() => null) : null
     setResponseStatus(event, 503)
     setHeader(event, 'Retry-After', 3600)

@@ -5,7 +5,7 @@ import type { FormField } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { useDb } from '../../../utils/db'
-import { verifyTurnstile } from '../../../utils/turnstile'
+import { passesSiteTurnstile } from '../../../utils/turnstile'
 import { rateLimit } from '../../../utils/rate-limit'
 import { sendTemplatedEmail } from '../../../utils/email-template'
 import { resolveBooleanSetting } from '../../../utils/settings'
@@ -62,7 +62,7 @@ export default defineEventHandler(async (event) => {
   const body = await parseBody(event, bodySchema)
 
   const ip = getClientIp(event) ?? undefined
-  const valid = await verifyTurnstile(body.turnstileToken ?? '', ip)
+  const valid = await passesSiteTurnstile(event, body.turnstileToken)
   if (!valid) throw validationError('Spam check failed')
 
   const db = useDb(event)

@@ -9,9 +9,7 @@ import { rateLimit } from '../../utils/rate-limit'
 import { requireRole } from '../../utils/permissions'
 import { requireAiSdkModel } from '../../utils/ai-sdk'
 import { getSiteInfo } from '../../utils/site-info'
-import { resolveStringSetting } from '../../utils/settings'
-import { getTurnstileSecret, verifyTurnstile } from '../../utils/turnstile'
-import { getClientIp } from '../../utils/client-ip'
+import { passesSiteTurnstile } from '../../utils/turnstile'
 import { isDemoMode } from '../../utils/demo-mode'
 import { forbidden, httpError, notFound, validationError } from '../../utils/response'
 import {
@@ -169,8 +167,6 @@ export default defineEventHandler(async (event) => {
 })
 
 /** Turnstile on a conversation's first message (or a first-thing lead), when the site uses it. */
-async function checkTurnstile(event: Parameters<typeof getClientIp>[0], tokenValue: string | undefined): Promise<void> {
-  if (!getTurnstileSecret()) return
-  if (!(await resolveStringSetting(event, 'integrations.turnstile_site_key'))) return
-  if (!(await verifyTurnstile(tokenValue ?? '', getClientIp(event) ?? undefined))) validationError('Spam check failed. Please try again.', { code: 'turnstile' })
+async function checkTurnstile(event: Parameters<typeof passesSiteTurnstile>[0], tokenValue: string | undefined): Promise<void> {
+  if (!(await passesSiteTurnstile(event, tokenValue))) validationError('Spam check failed. Please try again.', { code: 'turnstile' })
 }

@@ -69,7 +69,7 @@ describe('buildSetupChecklist', () => {
     expect(keyOnly.detail).toContain('aren\'t actually verified')
     const secretOnly = status(buildSetupChecklist({ ...healthy, turnstileSiteKey: '' }), 'turnstile')
     expect(secretOnly.status).toBe('problem')
-    expect(secretOnly.detail).toContain('every form submission is rejected')
+    expect(secretOnly.detail).toContain('forms work but aren\'t checked for bots')
     expect(status(buildSetupChecklist({ ...healthy, turnstileSiteKey: '', hasTurnstileSecret: false }), 'turnstile').status).toBe('todo')
   })
 
