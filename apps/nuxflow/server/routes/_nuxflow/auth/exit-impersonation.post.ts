@@ -1,6 +1,6 @@
 import { defineEventHandler } from 'h3'
-import { destroySiteSession } from '../../../utils/site-auth'
-import { accountsUrl, isCentralAuth } from '../../../utils/accounts-origin'
+import { getPrimarySite } from '../../../utils/site-info'
+import { destroySiteSession, siteOriginForDomain } from '../../../utils/site-auth'
 import { isForeignOriginRequest } from '../../../utils/csrf'
 
 /** Ends an operator impersonation site session without touching the operator's global session. */
@@ -9,8 +9,10 @@ export default defineEventHandler(async (event) => {
   // tenant's, say) could sign a visitor out of this site with a cross-site form post.
   if (isForeignOriginRequest(event)) throw forbidden('Cross-origin request blocked')
   await destroySiteSession(event)
-  return {
-    ok: true,
-    redirectUrl: isCentralAuth() ? accountsUrl('/admin/super/sites') : '/admin/super/sites',
-  }
+  // Super Admin lives on the primary site, never on the accounts origin (which serves no
+  // admin pages). On the primary site itself a relative path is enough.
+  const primary = await getPrimarySite(event)
+  const here = event.context.siteId
+  const redirectUrl = primary && primary.id !== here ? `${siteOriginForDomain(primary.domain)}/admin/super/sites` : '/admin/super/sites'
+  return { ok: true, redirectUrl }
 })

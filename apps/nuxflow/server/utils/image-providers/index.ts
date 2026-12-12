@@ -33,12 +33,13 @@ export interface ImageProvider {
 const OPENAI_IMAGE_MODEL = 'gpt-image-1'
 const GOOGLE_IMAGE_MODEL = 'gemini-3.1-flash-image'
 // flux-1-schnell is Cloudflare's fast default; it has no quality setting, so `quality` is
-// ignored for Workers AI.
+// ignored for Workers AI. Its input schema takes no width/height either (sending them fails
+// with "5006: Additional or unevaluated properties '/height, /width' not allowed", QA BUG-029),
+// so it always makes a square image and `shape` is ignored too.
 const WORKERS_AI_IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell'
 
 const OPENAI_SIZES: Record<ImageShape, `${number}x${number}`> = { square: '1024x1024', landscape: '1536x1024', portrait: '1024x1536' }
 const ASPECT_RATIOS: Record<ImageShape, `${number}:${number}`> = { square: '1:1', landscape: '16:9', portrait: '9:16' }
-const WORKERS_AI_SIZES: Record<ImageShape, `${number}x${number}`> = { square: '1024x1024', landscape: '1024x576', portrait: '576x1024' }
 
 class AiSdkImageProvider implements ImageProvider {
   constructor(
@@ -103,9 +104,7 @@ export async function getImageProvider(event: H3Event, opts: { userId?: string }
       binding: ai,
       ...(gatewayId && { gateway: { id: gatewayId, ...(opts.userId && { metadata: { userId: opts.userId } }) } }),
     })
-    return new AiSdkImageProvider('workers-ai', 'platform', workersai.image(WORKERS_AI_IMAGE_MODEL), o => ({
-      size: WORKERS_AI_SIZES[o.shape ?? 'square'],
-    }))
+    return new AiSdkImageProvider('workers-ai', 'platform', workersai.image(WORKERS_AI_IMAGE_MODEL), () => ({}))
   }
 
   return null

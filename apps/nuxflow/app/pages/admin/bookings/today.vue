@@ -79,6 +79,8 @@ async function mark(entry: DayListEntry, person: DayListPerson, attendance: Atte
     if (original) {
       original.attendance = attendance
       original.attended = attendance === 'attended'
+      // useFetch's data is a shallowRef: tell the totals the list changed.
+      triggerRef(data)
     }
   }, { errorTitle: 'Couldn\'t update the list', key: `tick:${person.id}` })
 }

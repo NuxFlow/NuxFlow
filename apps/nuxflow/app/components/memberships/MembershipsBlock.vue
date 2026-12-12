@@ -74,12 +74,12 @@ const containerStyle = computed(() => {
       </div>
 
       <div v-if="signupsDisabled" class="flex items-center gap-3 rounded-xl border border-orange-200 dark:border-orange-800 bg-orange-50 dark:bg-orange-950/40 px-4 py-3 text-sm text-orange-800 dark:text-orange-300">
-        <span class="i-lucide-pause-circle w-4 h-4 shrink-0" />
+        <UIcon name="i-lucide-pause-circle" class="w-4 h-4 shrink-0" />
         {{ signupsDisabledMessage }}
       </div>
 
       <div v-if="!tiers.length" class="text-center py-16 opacity-50">
-        <span class="i-lucide-package-x w-12 h-12 mx-auto mb-4 block" />
+        <UIcon name="i-lucide-package-x" class="w-12 h-12 mx-auto mb-4 block" />
         <p>No membership plans are available at this time.</p>
       </div>
 
@@ -125,7 +125,7 @@ const containerStyle = computed(() => {
               :key="feat"
               class="flex items-start gap-2 text-sm text-gray-600 dark:text-gray-300"
             >
-              <span class="i-lucide-check w-4 h-4 text-primary-500 shrink-0 mt-0.5" />
+              <UIcon name="i-lucide-check" class="w-4 h-4 text-primary-500 shrink-0 mt-0.5" />
               {{ feat }}
             </li>
           </ul>

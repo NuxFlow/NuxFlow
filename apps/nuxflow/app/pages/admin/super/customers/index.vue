@@ -106,6 +106,14 @@ const filtered = computed<CustomerSubscriptionRow[]>(() => {
 })
 
 type Color = 'success' | 'warning' | 'error' | 'primary' | 'neutral'
+/** A cancelled subscription never renews; Stripe keeps the last period's end on it. */
+function periodEndLabel(row: { status: string; cancelAtPeriodEnd: boolean; currentPeriodEnd: string | null }): string {
+  if (row.status === 'canceled' || row.status === 'incomplete_expired') {
+    return row.currentPeriodEnd && new Date(row.currentPeriodEnd).getTime() > Date.now() ? 'Access until' : 'Ended'
+  }
+  return row.cancelAtPeriodEnd ? 'Ends' : 'Renews'
+}
+
 const statusColor: Record<string, Color> = {
   active: 'success',
   trialing: 'primary',
@@ -319,7 +327,7 @@ const columns = [
           <template #currentPeriodEnd-cell="{ row }">
             <div class="text-xs text-gray-500 leading-tight">
               <div v-if="row.original.currentPeriodEnd">
-                {{ row.original.cancelAtPeriodEnd ? 'Ends' : 'Renews' }} {{ formatLocalDate(row.original.currentPeriodEnd) }}
+                {{ periodEndLabel(row.original) }} {{ formatLocalDate(row.original.currentPeriodEnd) }}
               </div>
               <div class="text-gray-400">Started {{ formatLocalDate(row.original.createdAt) }}</div>
             </div>
