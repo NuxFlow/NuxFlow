@@ -137,7 +137,7 @@ function rowActions(row: MailingListSubscriber) {
         :loading="pending"
         :columns="columns"
         :data="data?.items ?? []"
-        :empty-state="{ icon: 'i-lucide-mail-plus', label: 'No one has signed up yet.' }"
+        :empty="search || status !== 'all' ? 'No subscribers match.' : 'No one has signed up yet.'"
       >
         <template #email-cell="{ row }">
           <div class="min-w-0">

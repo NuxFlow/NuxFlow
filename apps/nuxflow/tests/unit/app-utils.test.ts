@@ -117,6 +117,8 @@ describe('admin-nav', () => {
     expect(activeNavTo('/admin/content', 'post')).toBe('/admin/content?type=post')
     expect(activeNavTo('/admin/content/01ABC', 'post')).toBe('/admin/content?type=post')
     expect(activeNavTo('/admin/content/new', 'event')).toBe('/admin/content?type=event')
+    expect(activeNavTo('/admin/content/abc', 'product')).toBe('/admin/content?type=product')
+    expect(activeNavTo('/admin/content/abc', 'recipe')).toBe('/admin/content')
     expect(activeNavTo('/admin/content/01ABC', 'page')).toBe('/admin/content')
     expect(activeNavTo('/admin/content/generate', 'post')).toBe('/admin/content/generate')
   })

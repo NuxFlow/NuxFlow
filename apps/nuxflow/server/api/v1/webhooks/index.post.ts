@@ -14,6 +14,7 @@ import {
   readOutgoingWebhooks,
   toWebhookSummary,
   validateWebhookUrl,
+  webhookOwnHosts,
   writeOutgoingWebhooks,
   type StoredOutgoingWebhook,
 } from '../../../utils/outgoing-webhooks'
@@ -33,7 +34,7 @@ export default defineEventHandler(async (event): Promise<OutgoingWebhookCreateRe
   const siteId = requireSiteId(event)
   const body = await parseBody(event, bodySchema)
 
-  const urlProblem = validateWebhookUrl(body.url)
+  const urlProblem = validateWebhookUrl(body.url, webhookOwnHosts(event))
   if (urlProblem) throw validationError(urlProblem)
 
   const db = useDb(event)

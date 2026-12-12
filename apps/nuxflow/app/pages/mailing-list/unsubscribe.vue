@@ -11,6 +11,9 @@ const token = computed(() => (typeof route.query.token === 'string' ? route.quer
 
 const loading = ref(false)
 const error = ref('')
+// A link the server refused (not a network or rate-limit hiccup): the button can't help,
+// so it goes (QA GAP-014).
+const linkRefused = ref(false)
 const done = ref(false)
 
 async function unsubscribe() {
@@ -21,6 +24,8 @@ async function unsubscribe() {
     done.value = true
   }
   catch (e: unknown) {
+    const status = getErrorStatus(e)
+    linkRefused.value = status !== undefined && status >= 400 && status < 500 && status !== 429
     error.value = getErrorMessage(e, 'This unsubscribe link is not valid.')
   }
   finally {
@@ -44,8 +49,9 @@ async function unsubscribe() {
     <template v-else>
       <h1 class="text-2xl font-bold">Unsubscribe from this list?</h1>
       <p class="opacity-80">You'll stop getting emails from this site's mailing list.</p>
-      <UButton size="lg" color="error" :loading="loading" @click="unsubscribe">Unsubscribe</UButton>
+      <UButton v-if="!linkRefused" size="lg" color="error" :loading="loading" @click="unsubscribe">Unsubscribe</UButton>
       <p v-if="error" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ error }}</p>
+      <UButton v-if="linkRefused" to="/" variant="ghost">Back to the site</UButton>
     </template>
   </div>
 </template>

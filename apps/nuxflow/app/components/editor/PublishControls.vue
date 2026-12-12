@@ -23,6 +23,8 @@ const props = defineProps<{
   /** A live page's changes that aren't on the site yet (content-drafts.ts); null when none. */
   workingCopy?: { updatedAt: string; authorName: string | null } | null
   discarding?: boolean
+  /** Why the last save didn't go through, shown next to the buttons (QA GAP-004). */
+  error?: string
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: PublishModel]
@@ -182,6 +184,7 @@ function submitForReview() {
         <p v-else>This page is live. Your changes are saved as you go, but visitors only see them when you press Update.</p>
       </div>
 
+      <p v-if="error && !readonly" role="alert" class="text-xs text-red-600 dark:text-red-400" data-testid="publish-error">{{ error }}</p>
       <div v-if="!readonly" class="flex gap-2">
         <UButton variant="outline" class="flex-1" :loading="saving" @click="$emit('save')">
           {{ modelValue.status === 'draft' ? 'Save draft' : 'Save' }}

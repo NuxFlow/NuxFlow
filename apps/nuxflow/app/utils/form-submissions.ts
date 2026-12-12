@@ -60,10 +60,16 @@ export function submissionColumns(fields: InboxField[] | null | undefined, submi
     for (const key of Object.keys(s.data ?? {})) {
       if (seen.has(key)) continue
       seen.add(key)
-      cols.push({ key, label: key })
+      cols.push({ key, label: keyLabel(key) })
     }
   }
   return cols
+}
+
+/** A data key with no field to name it, as a label: "subject" → "Subject", "first_name" → "First name" (QA GAP-014). */
+export function keyLabel(key: string): string {
+  const words = key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase()
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : key
 }
 
 export function displayValue(value: unknown, choices?: Record<string, string>): string {

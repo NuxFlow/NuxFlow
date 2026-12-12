@@ -1,4 +1,5 @@
 import type { H3Event } from 'h3'
+import { getRequestURL } from 'h3'
 import { and, eq, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { siteSettings } from '@nuxflow/db/schema'
@@ -102,11 +103,22 @@ export async function writeOutgoingWebhooks(db: Db, siteId: string, list: Stored
   }
 }
 
-export function validateWebhookUrl(url: string): string | null {
+export function validateWebhookUrl(url: string, ownHosts: (string | null | undefined)[] = []): string | null {
   if (!isSafeUrl(url)) {
     return 'Webhook URL must be a public http(s) address (localhost and private IP ranges are blocked).'
   }
+  // The site's own address: the Worker calling itself never reaches a separate service,
+  // and other outbound checks refuse it too (QA GAP-022).
+  const host = new URL(url).hostname.toLowerCase().replace(/^www\./, '')
+  if (ownHosts.some(h => h && h.toLowerCase().replace(/^www\./, '') === host)) {
+    return "Webhook URL can't be this site's own address. Point it at the service that should receive the events."
+  }
   return null
+}
+
+/** The addresses a webhook may not point at: the one the request came in on and the site's own. */
+export function webhookOwnHosts(event: H3Event): string[] {
+  return [getRequestURL(event).hostname, event.context.siteDomain ?? ''].filter(Boolean)
 }
 
 /** Signs a webhook body using HMAC-SHA256 over `${timestamp}.${body}` (`t=...,v1=...`). */

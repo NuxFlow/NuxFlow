@@ -24,7 +24,7 @@ describe('submissionColumns', () => {
     expect(submissionColumns(fields, [sub({ email: 'a@b.co', date: '2027-06-01', oldField: 'x' })])).toEqual([
       { key: 'date', label: 'Wedding date' },
       { key: 'email', label: 'Email' },
-      { key: 'oldField', label: 'oldField' },
+      { key: 'oldField', label: 'Old field' },
     ])
   })
 

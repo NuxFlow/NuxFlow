@@ -148,12 +148,12 @@ async function copy(text: string) {
         </div>
         <div class="grid gap-4 sm:grid-cols-2">
           <UFormField label="Address" hint="Use * to catch everything not matched by another address">
-            <UInput v-model="form.localPart" placeholder="contact">
+            <UInput v-model="form.localPart" placeholder="contact" class="w-full" :ui="{ trailing: 'max-w-[60%] truncate' }">
               <template #trailing><span class="text-xs text-gray-400">@{{ data?.setup.siteDomain }}</span></template>
             </UInput>
           </UFormField>
-          <UFormField label="Label">
-            <UInput v-model="form.name" placeholder="Contact" />
+          <UFormField label="Label" hint="Shown in the Inbox">
+            <UInput v-model="form.name" placeholder="Contact" class="w-full" />
           </UFormField>
         </div>
         <UFormField label="Also forward to (optional)" hint="Must be a verified destination address in Cloudflare Email Routing">
@@ -162,7 +162,9 @@ async function copy(text: string) {
         <UCheckbox v-model="form.notify" label="Notify editors and admins when mail arrives (email + push, per their notification settings)" />
       </div>
       <template #footer>
-        <div class="flex justify-end">
+        <div class="flex items-center justify-end gap-3">
+          <!-- The button stayed grey with no reason given (QA GAP-014). -->
+          <span v-if="!form.localPart || !form.name" class="text-xs text-gray-500 mr-auto">Fill in the address and a label to add it.</span>
           <UButton :loading="creating" :disabled="!form.localPart || !form.name" icon="i-lucide-plus" @click="create">Add address</UButton>
         </div>
       </template>
@@ -178,7 +180,12 @@ async function copy(text: string) {
             <li>In the Cloudflare dashboard, open the domain → <strong>Email</strong> → <strong>Email Routing</strong> and enable it. Cloudflare adds the MX and SPF records.</li>
             <li>Under <strong>Routing rules</strong>, edit the <strong>Catch-all address</strong> rule: action <strong>Send to a Worker</strong>, destination <strong>this site's Worker</strong>, and enable it.</li>
           </ol>
-          <UAlert color="warning" variant="soft" icon="i-lucide-triangle-alert" description="Email Routing takes over the domain's incoming mail (its MX records). If the domain already receives mail through Google Workspace, Microsoft 365 or similar, don't enable it — use the forwarding address below instead." />
+          <UAlert
+            color="warning"
+            variant="soft"
+            icon="i-lucide-triangle-alert"
+            :description="`Email Routing takes over the domain's incoming mail (its MX records). If the domain already receives mail through Google Workspace, Microsoft 365 or similar, don't enable it — ${data.setup.platformDomain && data.setup.handle ? 'use the forwarding address below instead.' : 'this install has no forwarding address set up (NUXT_INBOUND_EMAIL_DOMAIN), so the Inbox can only receive mail for domains that use Email Routing.'}`"
+          />
         </div>
 
         <div v-if="data.setup.platformDomain && data.setup.handle" class="space-y-2">

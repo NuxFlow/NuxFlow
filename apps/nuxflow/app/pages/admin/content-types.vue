@@ -39,7 +39,11 @@ async function createType() {
   showNew.value = false
   await refresh()
   const created = types.value.find(t => t.id === res.id)
-  if (created) startEditing(created)
+  if (!created) return
+  startEditing(created)
+  // The new type's field editor opens at the bottom of the list, often below the fold (QA GAP-004).
+  await nextTick()
+  document.querySelector(`[data-type-editor="${created.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
 // ── Fields ──────────────────────────────────────────────────────────────────
@@ -202,7 +206,7 @@ async function deleteType(type: ContentTypeInfo) {
         </div>
       </div>
 
-      <div v-if="editingId === type.id" class="mt-4 space-y-3 border-t border-gray-100 dark:border-gray-800 pt-4">
+      <div v-if="editingId === type.id" :data-type-editor="type.id" class="mt-4 scroll-mt-20 space-y-3 border-t border-gray-100 dark:border-gray-800 pt-4">
         <div class="grid gap-3 sm:grid-cols-2">
           <UFormField label="Name (plural)">
             <UInput v-model="typeDraft.name" class="w-full" />
