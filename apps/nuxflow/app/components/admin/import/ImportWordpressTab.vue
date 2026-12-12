@@ -30,6 +30,8 @@ const wpResult = ref<{
   tags: number
   mediaUploaded: number
   mediaFailed: number
+  /** Each image that couldn't be copied, and why (QA GAP-019: only a count was shown). */
+  mediaFailures: { url: string; error: string }[]
   comments: number
   redirects: number
   menus: number
@@ -91,6 +93,7 @@ async function runWpImport() {
   wpResult.value = null
   wpProgress.value = { phase: 'reading', mediaDone: 0, mediaTotal: 0, mediaFailed: 0, contentDone: 0, contentTotal: 0 }
   const progress = wpProgress.value
+  const mediaFailures: { url: string; error: string }[] = []
 
   try {
     const parsed = parseWxr(await wpFile.value.text())
@@ -148,7 +151,10 @@ async function runWpImport() {
       )
       for (const r of res.results) {
         if ('localUrl' in r) urlMap.set(r.url, r.localUrl)
-        else progress.mediaFailed++
+        else {
+          progress.mediaFailed++
+          mediaFailures.push({ url: r.url, error: r.error })
+        }
       }
       progress.mediaDone += urls.length
     }
@@ -239,6 +245,7 @@ async function runWpImport() {
       tags: parsed.tags.size,
       mediaUploaded: imageUrls.length - progress.mediaFailed,
       mediaFailed: progress.mediaFailed,
+      mediaFailures,
       comments: commentsTotal,
       redirects: redirectsTotal,
       menus: menusTotal,
@@ -382,7 +389,17 @@ async function runWpImport() {
             <li v-if="wpResult.menus">Menus: {{ wpResult.menus }} menu{{ wpResult.menus === 1 ? '' : 's' }} created</li>
             <li v-if="wpResult.mediaUploaded || wpResult.mediaFailed">
               Media: {{ wpResult.mediaUploaded }} image{{ wpResult.mediaUploaded === 1 ? '' : 's' }} uploaded to your library
-              <span v-if="wpResult.mediaFailed" class="text-orange-500">, {{ wpResult.mediaFailed }} skipped (unavailable)</span>
+              <span v-if="wpResult.mediaFailed" class="text-orange-500">, {{ wpResult.mediaFailed }} couldn't be copied</span>
+            </li>
+            <li v-if="wpResult.mediaFailures.length" class="text-orange-500">
+              <details>
+                <summary class="cursor-pointer">Which images, and why</summary>
+                <p class="text-xs text-gray-500 mt-1">These posts still show the image from its old address. Upload it to Media and swap it in, or try the import again later.</p>
+                <ul class="mt-1 space-y-0.5 text-xs">
+                  <li v-for="f in wpResult.mediaFailures.slice(0, 50)" :key="f.url" class="break-all">{{ f.url }} — {{ f.error }}</li>
+                  <li v-if="wpResult.mediaFailures.length > 50">…and {{ wpResult.mediaFailures.length - 50 }} more</li>
+                </ul>
+              </details>
             </li>
           </ul>
         </template>

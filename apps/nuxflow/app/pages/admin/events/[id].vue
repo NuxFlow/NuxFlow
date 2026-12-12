@@ -95,7 +95,22 @@ const columns = [
 
 const { run, isRunning } = useAdminAction()
 
+const { confirm } = useConfirm()
+
 async function setStatus(row: AdminRsvp, status: 'confirmed' | 'waitlist' | 'cancelled') {
+  // Cancelling emails the person and may move money, so it asks first (QA GAP-016).
+  if (status === 'cancelled') {
+    const refund = row.paymentStatus === 'paid' && row.paymentMethod !== 'door'
+    const ok = await confirm({
+      title: refund ? `Cancel ${row.name}'s place and refund them?` : `Cancel ${row.name}'s place?`,
+      description: refund
+        ? 'They get their money back and an email saying their place is cancelled. The next person waiting is offered the place.'
+        : 'They get an email saying their place is cancelled. The next person waiting is offered the place.',
+      confirmLabel: refund ? 'Cancel and refund' : 'Cancel their place',
+      color: 'error',
+    })
+    if (!ok) return
+  }
   const url: string = `/api/v1/rsvps/${row.id}`
   await run(() => $fetch<Record<string, unknown>, string>(url, { method: 'PATCH', body: { status } }), {
     key: `row:${row.id}`,

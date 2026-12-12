@@ -49,6 +49,7 @@ const shown = computed(() => done.value ?? info.value)
   <div class="max-w-md mx-auto px-4 py-20 space-y-4 text-center">
     <h1 class="text-2xl font-bold">{{ action === 'cancel' ? (info?.status === 'requested' ? 'Withdraw your request' : 'Cancel your appointment') : 'Confirm your appointment' }}</h1>
     <p v-if="failed" class="text-red-600 dark:text-red-400" role="alert">{{ failed }}</p>
+    <NuxtLink v-if="failed" to="/" class="inline-block text-sm underline opacity-80">Back to the site</NuxtLink>
 
     <template v-if="shown">
       <p class="font-semibold">{{ shown.service }}</p>

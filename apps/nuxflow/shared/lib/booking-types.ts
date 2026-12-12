@@ -75,6 +75,8 @@ export interface CancelTerms {
 /** What the cancel and pay pages show before anything is pressed (describeRsvpLink()). */
 export interface RsvpLinkDetails extends RsvpLinkResult {
   seats: number
+  /** Pass sessions this booking used (and would get back), for "2 sessions go back". */
+  creditsSpent?: number
   terms: CancelTerms
   amount: number | null
   currency: string

@@ -98,6 +98,11 @@ export default defineEventHandler(async (event) => {
   const db = useDb(event)
   const siteId = requireSiteId(event)
   const body = await parseBody(event, bodySchema)
+  // Nothing it knows about: a body like {"media.x": true} (keys not under `settings`) was
+  // answered {success:true} and saved nothing (QA GAP-021).
+  if (Object.values(body).every(v => v === undefined)) {
+    throw validationError('Nothing to save. Send site settings as { "settings": { "key": value } }.')
+  }
   assertDemoAllowsSettings(event, body)
   // Logo, favicon and share image are media-library URLs, never the image itself.
   const imageProblem = inlineImageProblem(body)

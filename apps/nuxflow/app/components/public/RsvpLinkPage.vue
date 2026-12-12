@@ -23,7 +23,7 @@ const copy = computed(() => {
   const body = terms?.refund === 'card'
     ? 'You\'ll get your money back, and your place will go to someone else if the event is full.'
     : terms?.refund === 'pass'
-      ? 'The session goes back on your pass, and your place will go to someone else if the event is full.'
+      ? `${(details.value?.creditsSpent ?? 1) > 1 ? `The ${details.value!.creditsSpent} sessions go` : 'The session goes'} back on your pass, and your place will go to someone else if the event is full.`
       : terms?.passExpired
         ? 'The pass you used has expired or ended, so the session can\'t go back on it. Your place will go to someone else if the event is full.'
         : terms?.tooLate

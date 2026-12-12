@@ -13,6 +13,12 @@ const inlineChats = useInlineChatCount()
 const shown = computed(() => !!bot.value && inlineChats.value === 0 && chatbotShownOn(route.path, bot.value.excludePaths))
 
 const open = ref(false)
+const button = useTemplateRef<{ $el?: HTMLElement }>('button')
+// Closing (Escape, the panel's ×) puts focus back on the bubble, so keyboard users aren't
+// left at the top of the page (QA GAP-017).
+watch(open, (now, before) => {
+  if (before && !now) nextTick(() => button.value?.$el?.focus?.({ preventScroll: true }))
+})
 const panelId = useId()
 
 function onEscape(e: KeyboardEvent) {
@@ -28,6 +34,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onEscape))
   <div v-if="shown && bot" class="nuxflow-chat fixed bottom-4 right-4 flex flex-col items-end gap-3 print:hidden" :class="open ? 'z-[60]' : 'z-40'">
     <PublicChatPanel v-if="open" :id="panelId" role="dialog" :aria-label="bot.name" @close="open = false" />
     <UButton
+      ref="button"
       size="xl"
       class="nuxflow-chat-button rounded-full shadow-lg"
       :icon="open ? 'i-lucide-x' : 'i-lucide-message-circle'"

@@ -79,7 +79,10 @@ test.describe.serial('WordPress import', () => {
     await expect(page.getByText('Content: 3 imported')).toBeVisible()
     await expect(page.getByText('Taxonomy: 2 categories, 1 tags')).toBeVisible()
     // The private-address image is refused by the server's SSRF check, not fatal.
-    await expect(page.getByText('1 skipped (unavailable)')).toBeVisible()
+    await expect(page.getByText("1 couldn't be copied")).toBeVisible()
+    // …and the result says which image, and why.
+    await page.getByText('Which images, and why').click()
+    await expect(page.getByText('http://127.0.0.1/private.jpg — Not a public URL')).toBeVisible()
 
     const post = await request.get(`/api/public/pages/${POST_SLUG}`)
     expect(post.ok()).toBe(true)

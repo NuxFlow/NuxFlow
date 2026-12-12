@@ -366,8 +366,9 @@ async function deleteSite() {
               :aria-label="`Manage domains for ${row.original.name}`"
               @click="openDomains(row.original)"
             />
+            <!-- Not for a site still waiting for setup: it has no owner to sign in as (QA GAP-021). -->
             <UButton
-              v-if="!isCurrentSite(row.original)"
+              v-if="!isCurrentSite(row.original) && row.original.owner"
               variant="ghost"
               size="xs"
               icon="i-lucide-user-check"

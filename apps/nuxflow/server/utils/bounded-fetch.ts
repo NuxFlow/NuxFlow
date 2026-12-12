@@ -13,7 +13,12 @@ export interface FetchedBytes {
  * MCP `upload_media` tool, the WordPress media import, images read for AI.
  */
 export async function fetchBytesCapped(url: string, maxBytes: number, timeoutMs = 20_000): Promise<FetchedBytes> {
-  const res = await safeFetch(url, { signal: AbortSignal.timeout(timeoutMs) })
+  // Wikimedia, w3.org and some hosts' bot protection refuse a request with no User-Agent
+  // (QA GAP-019: images that curl downloads fine came back 403).
+  const res = await safeFetch(url, {
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { 'User-Agent': 'NuxFlow-Fetch/1.0 (+https://nuxflow.dev)', 'Accept': '*/*' },
+  })
   if (!res.ok || !res.body) {
     await res.body?.cancel().catch(() => {})
     throw new Error(`The file couldn't be downloaded (HTTP ${res.status}).`)

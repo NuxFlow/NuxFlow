@@ -115,6 +115,7 @@ function onKeydown(e: KeyboardEvent) {
             class="w-full"
             aria-label="Your question"
             data-testid="assistant-input"
+            autofocus
             @keydown="onKeydown"
           />
           <div class="flex items-center justify-between gap-2">
