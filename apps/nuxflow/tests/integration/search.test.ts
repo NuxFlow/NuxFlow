@@ -1,6 +1,6 @@
 /**
  * Integration tests for GET /api/v1/search and the keyword index behind it: the SQLite
- * triggers in migrations/0001_search.sql (title + excerpt, on every write) and the
+ * triggers in migrations/0000_initial_schema.sql (title + excerpt, on every write) and the
  * application code in server/utils/search.ts that writes each page's full body text.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
