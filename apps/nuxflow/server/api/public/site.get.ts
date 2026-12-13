@@ -2,7 +2,7 @@ import { defineEventHandler, setHeader } from 'h3'
 import { COOKIE_BANNER_KEY, parseCookieBannerSettings, publicCookieBanner } from '../../../shared/lib/cookie-banner'
 import type { H3Event } from 'h3'
 import { useReplicaDb } from '../../utils/db'
-import { sites, siteSettings, dynamicPlugins, taxonomies } from '@nuxflow/db/schema'
+import { sites, siteSettings, dynamicPlugins, media, taxonomies } from '@nuxflow/db/schema'
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { withEdgeCache } from '../../utils/edge-cache'
 import { parseShopConfig, SHOP_CONFIG_KEY, SHOP_ENABLED_KEY } from '../../utils/shop'
@@ -64,6 +64,13 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
     getSitePlan(db, siteId),
   ])
   if (!site) notFound()
+  // The default share image's library row gives its size and alt text (og:image:width/
+  // height/alt), so a social network can lay the card out before fetching the picture.
+  const ogImageRow = seo.ogImage
+    ? await db.select({ altText: media.altText, width: media.width, height: media.height }).from(media)
+        .where(and(eq(media.siteId, siteId), eq(media.url, seo.ogImage))).limit(1)
+        .then(r => r[0] ?? null)
+    : null
 
   const kvMap = Object.fromEntries(rows.map(r => [r.key, r.value]))
   const allowedFeatures = getPlanAllowedFeatures(plan)
@@ -153,6 +160,9 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
       title: seo.title,
       description: seo.description,
       ogImage: seo.ogImage ? absoluteUrl(seo.ogImage, canonicalBase) : '',
+      ogImageWidth: ogImageRow?.width ?? null,
+      ogImageHeight: ogImageRow?.height ?? null,
+      ogImageAlt: ogImageRow?.altText || null,
       twitterHandle: seo.twitterHandle,
       socialProfiles: seo.socialProfiles,
       verification: seo.verification,

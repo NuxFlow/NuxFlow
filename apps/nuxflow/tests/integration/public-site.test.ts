@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
-import { seedSite, seedSetting } from '../helpers/seed'
+import { seedMedia, seedSite, seedSetting } from '../helpers/seed'
 import handler from '../../server/api/public/site.get'
 
 vi.mock('../../server/utils/db', () => ({
@@ -74,6 +74,22 @@ describe('GET /api/public/site', () => {
     const event = createMockEvent({ siteId: logoSite }) as unknown as H3Event
     const result = await (handler as HandlerFn)(event) as SiteResponse
     expect(result.logoUrl).toBe('https://cdn.example.com/logo.svg')
+  })
+
+  it('describes the default share image from its library row (og:image width/height/alt)', async () => {
+    const shareSite = `site-share-${Date.now()}`
+    const db = getCurrentTestDb()
+    await seedSite(db, { id: shareSite, domain: `share-${Date.now()}.localhost`, name: 'Share Site' })
+    await seedSetting(db, shareSite, 'seo.og_image', 'https://cdn.example.com/share.png')
+    await seedMedia(db, shareSite, { url: 'https://cdn.example.com/share.png', width: 1200, height: 630, altText: 'Our shop front' })
+    // Another site's row for the same address is never used.
+    await seedMedia(db, SITE, { url: 'https://cdn.example.com/share.png', width: 1, height: 1, altText: 'Not ours' })
+
+    const result = await (handler as HandlerFn)(createMockEvent({ siteId: shareSite }) as unknown as H3Event) as { seo: Record<string, unknown> }
+    expect(result.seo).toMatchObject({ ogImage: 'https://cdn.example.com/share.png', ogImageWidth: 1200, ogImageHeight: 630, ogImageAlt: 'Our shop front' })
+
+    const plain = await (handler as HandlerFn)(mkEvent()) as { seo: Record<string, unknown> }
+    expect(plain.seo).toMatchObject({ ogImageWidth: null, ogImageHeight: null, ogImageAlt: null })
   })
 
   it('returns faviconUrl when appearance.favicon_url is set', async () => {

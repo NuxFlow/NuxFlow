@@ -226,6 +226,7 @@ In **Settings → General**, you can update:
 Every Page and Post has an **SEO & Access** panel in the editor sidebar where you can:
 - **SEO Title & Meta Description** — with live character-count progress bars (50–60 and 150–160 are the target ranges). **AI suggest** writes both from the page's saved content.
 - **Google & Social Share Previews** — see how your title, URL slug, description, and share image will appear in Google search results and on social cards before publishing.
+- **Social sharing** — optional **Share title**, **Share description** and **Share image** used only when the page is shared on social media (Facebook, LinkedIn, X, WhatsApp and the like). Left blank, they use the SEO title, meta description and featured image. See [Sharing links on social media](#sharing-links-on-social-media-open-graph).
 - **Schema.org Type Picker** — choose the structured data type for a page (such as `Article`, `BlogPosting`, `WebPage`, `HowTo`, `Service`, or `Product`) instead of relying only on the default.
 - **Focus Keyword** — enter the primary keyword for the page; NuxFlow checks whether it appears in both the title and description and shows a ✓/✗ indicator for each.
 - **Internal links** — **Find link ideas** lists published pages about the page's topic (its focus keyword, else its title) that it doesn't link to yet, with a button to copy each address, and pages that mention the topic but don't link here yet, with the words highlighted so you can add a link there. Same language only; it reads the saved page, so save first if you've just added links.
@@ -249,13 +250,38 @@ Choose **Password protected** under **Content Access** and set a **Page password
 Admins configure site-wide SEO in **Admin → SEO**. Editors can open the same page to manage **Redirects** and run the **Audit**.
 
 - **Global defaults** — the homepage title and default meta description (used by the homepage, the blog index, archives, and any page without its own description), the canonical URL prefix, a default share image picked from the media library, and a switch that hides the whole site from search engines. **AI suggest** writes a title and description from your site's published content.
-- **Automatic share images** (on by default, under Global defaults) — a page with no featured or share image of its own shares a picture of its title instead of the site's default image: your site name, the title and your address, in your accent colour, heading font and light or dark look. It changes by itself when the title changes. The homepage and archive pages keep the default share image. Turn it off to use the default image everywhere.
+- **Automatic share images** (on by default, under Global defaults) — a page with no featured or share image of its own shares a picture of its title instead of the site's default image: your logo (or your site name when there's no logo), the title, one line of description and your address, in your accent colour, heading font and light or dark look. The description line is the page's share description, else its meta description, else its excerpt. It changes by itself when the title or that description changes. The homepage and archive pages keep the default share image. Turn it off to use the default image everywhere.
 - **Social & verification** — your X (Twitter) handle (sent as `twitter:site`), links to your social profiles (published as schema.org `sameAs` so search engines and AI assistants connect them to your site), and verification codes for Google Search Console, Bing Webmaster Tools, Yandex, and Pinterest. You can paste either the code or the whole `<meta>` tag.
 - **AI & crawlers** — see below.
 - **Indexing** — hide whole content types (for example, events) or category/tag archives from search engines (all of them, or only those listing fewer than a number of posts you choose, so a tag used once doesn't become a thin page of its own), add custom `robots.txt` rules, turn on IndexNow, and handle duplicate hostnames.
 - **Redirects & 404 log** — see below.
 - **Audit** — lists every published page with missing, short, long, or duplicate titles and descriptions, focus-keyword gaps, missing share images, broken internal/menu links, links to other websites that no longer work, and noindexed pages, plus site-level gaps. Each row links straight to the editor. Links to other websites are checked in the background (a few an hour, each about once a week), starting from the first time you open the Audit, and one is only reported after failing twice in a row a day apart, so a site that was briefly down isn't flagged. Sites that turn away automated checks ("forbidden" or "too many requests") are treated as working.
 - **Bulk edit** — every published page of a content type in one table, with its search title, description and search-engine setting (index or no index) editable in place. Find a page by title or address, change as many as you like, and press **Save changes**. A page someone else changed while you were editing is left alone and says so. Editors and admins.
+
+### Sharing links on social media (Open Graph)
+
+When someone pastes a link to your site into Facebook, LinkedIn, X, WhatsApp, Slack, Discord or a messaging app, the app reads tags in the page's `<head>` to build the preview card. NuxFlow writes all of them for you — you never need to add Open Graph or Twitter card tags in **Custom code**, and tags added there would compete with NuxFlow's own.
+
+What each page sends:
+
+- **Title** (`og:title`, `twitter:title`) — the page's **Share title**, else its SEO title, else its title.
+- **Description** (`og:description`, `twitter:description`) — the **Share description**, else the meta description, else the excerpt, else the site's default description.
+- **Picture** (`og:image`, `twitter:image`, with `twitter:card` set to `summary_large_image`) — the first of these that exists:
+  1. the page's **Share image** (SEO panel),
+  2. its **featured image**,
+  3. its **automatic share image** (when switched on; not for the homepage),
+  4. the site's **default share image** (Admin → SEO → Global defaults).
+
+  For a featured image, the automatic image and the default image, the picture's width, height and alt text are sent too (`og:image:width`, `og:image:height`, `og:image:alt`), taken from **Media** — so fill in the alt text there.
+- **Site name** (`og:site_name`) — your site's name from **Admin → Settings → General**. Change it there; theme and starter bundles don't rename your site.
+- **Address and type** (`og:url`, `og:type`, `og:locale`) — the page's one public address; posts are `article` (with published and updated dates and the author), everything else `website`.
+- **X handle** (`twitter:site`) — from **Admin → SEO → Social & verification**.
+
+Tips:
+
+- Make share pictures **1200 × 630 pixels** (a 1.91:1 shape). Most apps crop other shapes to that, so keep text and faces away from the edges.
+- Set a **default share image** — the homepage uses it, and so does every page that has no picture of its own when automatic share images are off.
+- Social apps keep their own copy of a preview for days. After changing a picture, use the app's own tool to refresh it (for example Facebook's Sharing Debugger or LinkedIn's Post Inspector). Automatic share images get a new address whenever the title or description changes, so apps pick those up by themselves.
 
 > Hiding the site from search engines sends a `noindex` header on every page but keeps crawling allowed. A crawler that isn't allowed to fetch a page never sees its `noindex`, so a page that is already indexed could otherwise stay in search results.
 

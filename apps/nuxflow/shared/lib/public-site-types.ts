@@ -14,6 +14,10 @@ export interface PublicSiteSeo {
   description: string
   /** An absolute URL, or '' when none is set. */
   ogImage: string
+  /** The default share image's size and alt text from the media library; null when unknown. */
+  ogImageWidth: number | null
+  ogImageHeight: number | null
+  ogImageAlt: string | null
   twitterHandle: string
   socialProfiles: string[]
   verification: { google: string; bing: string; yandex: string; pinterest: string }
