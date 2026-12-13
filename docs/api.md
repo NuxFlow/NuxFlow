@@ -83,6 +83,8 @@ To notify Zapier, Make, n8n, or your own backend when something happens on your 
 
 Each webhook subscribes to one or more of the 13 site events (`content.published`, `content.updated`, `content.unpublished`, `form.submitted`, `comment.created`, `comment.approved`, `chat.lead`, `order.paid`, `booking.created`, `booking.cancelled`, `member.registered`, `mailing_list.subscribed`, `media.uploaded`). Deliveries send a `POST` request with a JSON payload and an `X-NuxFlow-Signature` HMAC-SHA256 header signed with the webhook's secret (shown once on creation). Use **Send test** to verify your receiver, and check each webhook's last status and error directly in the table.
 
+Each delivery carries an `X-NuxFlow-Delivery` id. If the receiver doesn't answer, times out, or replies with HTTP 429 or a 5xx error, the same delivery (same id, freshly signed timestamp) is sent once more about two seconds later, so a receiver should skip an id it has already handled. Other 4xx answers aren't retried. Each webhook's card lists its last 20 deliveries (time, event, HTTP status or error, and whether it was tried twice). The payloads themselves aren't kept, so a delivery can't be resent later.
+
 ## Calling from a browser on another domain
 
 All `/api/public/**` endpoints send `Access-Control-Allow-Origin: *` for read-only `GET`, `HEAD`, and `OPTIONS` requests (without credentials), so headless frontends, static sites, and embeds on another domain can fetch public content directly from the browser.
