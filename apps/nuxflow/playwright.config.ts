@@ -39,7 +39,10 @@ export default defineConfig({
         command: 'pnpm dev --var NUXT_BETTER_AUTH_SECRET:e2e-test-secret-exactly-32-chars!',
         url: E2E_BASE_URL,
         reuseExistingServer: false,
-        timeout: 120_000,
+        // `pnpm dev` builds the whole app before wrangler serves it: 70–115 s on CI runners
+        // in Dec 2026, so the old 120 s limit failed the job on a slow runner before any
+        // test ran. A real failure to start still shows up within 5 minutes.
+        timeout: 300_000,
         env: {
           NUXT_BETTER_AUTH_SECRET: 'e2e-test-secret-exactly-32-chars!',
         },
