@@ -72,7 +72,7 @@ test('Canvas shows a read-only page with nothing to add, select or drag', async 
   await expect(page.getByTestId('canvas-settings-panel')).toHaveCount(0)
 })
 
-test('Backspace on a sidebar control doesn\'t delete the selected Canvas block', async ({ page }) => {
+test('Backspace on a control outside the editor doesn\'t delete the selected Canvas block', async ({ page }) => {
   const id = await create(page, {
     type: 'canvas',
     blocks: [
@@ -87,7 +87,9 @@ test('Backspace on a sidebar control doesn\'t delete the selected Canvas block',
 
   await blocks.first().click()
   await expect(page.getByTestId('canvas-settings-panel')).toBeVisible()
-  await page.getByRole('combobox', { name: 'Status' }).focus()
+  // A control outside the editor (the sidebar folds away while a block is open, so the title).
+  await page.getByTestId('content-title').locator('input').focus()
+  await page.keyboard.press('End')
   await page.keyboard.press('Backspace')
   await expect(blocks).toHaveCount(2)
 

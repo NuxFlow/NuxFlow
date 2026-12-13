@@ -178,6 +178,32 @@ test.describe('Editor save bar', () => {
     await expect(page.getByTestId('editor-save-bar')).toHaveCount(0)
     await expect(page.getByRole('button', { name: 'Publish' })).toBeVisible()
   })
+  test('on a wide screen, the sidebar folds away while a block is open and the save bar takes its place', async ({ page }) => {
+    await openEditor(page, DESKTOP)
+    const frame = page.getByTestId('canvas-frame')
+    const before = (await frame.boundingBox())!.width
+    await selectBlock(blocksOf(page).first())
+    await expect(page.getByTestId('editor-sidebar')).toBeHidden()
+    await expect(page.getByTestId('editor-save-bar').getByRole('button', { name: 'Publish' })).toBeVisible()
+    expect((await frame.boundingBox())!.width).toBeGreaterThan(before)
+
+    await panelOf(page).getByRole('button', { name: 'Close panel' }).click()
+    await expect(page.getByTestId('editor-sidebar')).toBeVisible()
+    await expect(page.getByTestId('editor-save-bar')).toHaveCount(0)
+  })
+})
+
+test('deleting a block says so, and Undo brings it back', async ({ page }) => {
+  await openEditor(page, DESKTOP)
+  const count = await blocksOf(page).count()
+  await selectBlock(blocksOf(page).first())
+  await panelOf(page).getByRole('button', { name: /Delete/ }).click()
+  await expect(blocksOf(page)).toHaveCount(count - 1)
+  const notice = page.getByTestId('canvas-deleted-notice')
+  await expect(notice).toBeVisible()
+  await notice.getByRole('button', { name: 'Undo' }).click()
+  await expect(blocksOf(page)).toHaveCount(count)
+  await expect(notice).toHaveCount(0)
 })
 
 test.describe('Sticky bars leave no gap for the page to show through', () => {
@@ -226,4 +252,14 @@ test('the media library opens above the settings panel on a phone', async ({ pag
   await expect(dialog.getByRole('button', { name: 'Close' })).toBeInViewport()
   await dialog.getByRole('button', { name: 'Close' }).click()
   await expect(panelOf(page)).toBeVisible()
+})
+
+test('Ctrl+Z in a settings field nobody has typed in undoes the last block change', async ({ page }) => {
+  await openEditor(page, DESKTOP)
+  await selectBlock(blocksOf(page).first())
+  await panelOf(page).getByRole('button', { name: 'Duplicate' }).click()
+  const count = await blocksOf(page).count()
+  await panelOf(page).locator('input[type="text"], textarea').first().focus()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(blocksOf(page)).toHaveCount(count - 1)
 })
