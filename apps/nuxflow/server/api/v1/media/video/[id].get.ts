@@ -6,11 +6,19 @@ import { videoAssets } from '@nuxflow/db/schema'
 import { scopedById } from '../../../../utils/db-helpers'
 import { requireSiteId } from '../../../../utils/site-context'
 import { getStreamVideo, streamAccountFor, withAdminPlayback } from '../../../../utils/stream'
+import { findMediaUsage } from '../../../../utils/media-usage'
+import { parseQuery } from '../../../../utils/validate'
+import { z } from 'zod'
+
+// ?usage=1 adds the pages that show this video (asked before deleting it: QA GAP-012).
+// Off by default, since the page polls this while a video processes.
+const querySchema = z.object({ usage: z.enum(['1']).optional() })
 
 export default defineEventHandler(async (event) => {
   await requireRole(event, 'viewer')
   const siteId = requireSiteId(event)
   const id = getRouterParam(event, 'id')!
+  const { usage: wantUsage } = parseQuery(event, querySchema)
   const db = useDb(event)
 
   let asset = await getVideoAssetByIdOrThrow(db, siteId, id)
@@ -60,5 +68,9 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  return withAdminPlayback(event, siteId, asset)
+  const result = await withAdminPlayback(event, siteId, asset)
+  if (!wantUsage) return result
+  // Every embed form (Stream URL, iframe, Canvas/TipTap video) carries the Stream uid.
+  const usage = await findMediaUsage(db, siteId, { url: '', storageKey: asset.cloudflareStreamId })
+  return { ...result, usage }
 })

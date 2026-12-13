@@ -76,6 +76,26 @@ function updateField(i: number, key: 'alt' | 'caption', value: string) {
   }))
 }
 
+// The point a square tile crops around. Copied from the library when an image is added; set
+// here for images added before, or by address (QA GAP-012). Click the thumbnail to open it.
+const focalIndex = ref<number | null>(null)
+function setFocal(i: number, e: MouseEvent) {
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  if (!rect.width || !rect.height) return
+  const focalX = Math.round(Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100)))
+  const focalY = Math.round(Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100)))
+  update(parsedImages.value.map((img, idx) => (idx === i ? { ...img, focalX, focalY } : img)))
+}
+function clearFocal(i: number) {
+  update(parsedImages.value.map((img, idx) => {
+    if (idx !== i) return img
+    const next = { ...img }
+    delete next.focalX
+    delete next.focalY
+    return next
+  }))
+}
+
 const inputClass = 'w-full min-w-0 px-2 py-1 text-xs rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-primary-500'
 const iconBtnClass = 'shrink-0 p-0.5 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 disabled:opacity-30 disabled:hover:text-gray-400 transition-colors rounded'
 </script>
@@ -97,7 +117,8 @@ const iconBtnClass = 'shrink-0 p-0.5 text-gray-400 hover:text-gray-700 dark:hove
       @update:model-value="onDragged"
     >
       <template #item="{ element, index }">
-        <div class="flex items-start gap-2 p-2 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+        <div class="p-2 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+        <div class="flex items-start gap-2">
           <button
             type="button"
             class="field-images-handle shrink-0 self-center cursor-grab text-gray-300 hover:text-gray-500"
@@ -106,13 +127,23 @@ const iconBtnClass = 'shrink-0 p-0.5 text-gray-400 hover:text-gray-700 dark:hove
           >
             <UIcon name="i-lucide-grip-vertical" mode="svg" class="w-3.5 h-3.5 block" />
           </button>
-          <img
+          <button
             v-if="element.img.url"
-            :src="element.img.url"
-            alt=""
-            loading="lazy"
-            class="w-12 h-12 object-cover rounded shrink-0"
+            type="button"
+            class="shrink-0 rounded focus:outline-none focus:ring-2 focus:ring-primary-500"
+            :aria-label="`Set the focus point of image ${index + 1}`"
+            :aria-expanded="focalIndex === index"
+            title="Set the focus point (what stays in a square crop)"
+            @click="focalIndex = focalIndex === index ? null : index"
           >
+            <img
+              :src="element.img.url"
+              alt=""
+              loading="lazy"
+              class="w-12 h-12 object-cover rounded block"
+              :style="{ objectPosition: `${element.img.focalX ?? 50}% ${element.img.focalY ?? 50}%` }"
+            >
+          </button>
           <div v-else class="w-12 h-12 bg-gray-100 dark:bg-gray-800 rounded shrink-0 flex items-center justify-center">
             <UIcon name="i-lucide-image" mode="svg" class="w-4 h-4 text-gray-400" />
           </div>
@@ -163,6 +194,19 @@ const iconBtnClass = 'shrink-0 p-0.5 text-gray-400 hover:text-gray-700 dark:hove
               <UIcon name="i-lucide-trash-2" mode="svg" class="w-3.5 h-3.5 block" />
             </button>
           </div>
+        </div>
+        <div v-if="focalIndex === index && element.img.url" class="mt-2 space-y-1" data-testid="field-images-focal">
+          <p class="text-[11px] text-gray-500">Click the part of the photo that should stay in view when the gallery crops it square.</p>
+          <div class="relative cursor-crosshair select-none" @click="setFocal(index, $event)">
+            <img :src="element.img.url" alt="" class="w-full rounded block" draggable="false">
+            <span
+              v-if="element.img.focalX !== undefined"
+              class="pointer-events-none absolute w-4 h-4 -ml-2 -mt-2 rounded-full border-2 border-white bg-primary-500/70 shadow"
+              :style="{ left: `${element.img.focalX}%`, top: `${element.img.focalY ?? 50}%` }"
+            />
+          </div>
+          <button v-if="element.img.focalX !== undefined" type="button" class="text-[11px] text-primary-600 hover:underline" @click="clearFocal(index)">Use the middle</button>
+        </div>
         </div>
       </template>
     </draggable>

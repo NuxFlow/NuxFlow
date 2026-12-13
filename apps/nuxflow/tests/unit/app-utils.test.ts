@@ -351,3 +351,13 @@ describe('isSessionNotFresh', () => {
     expect(isSessionNotFresh(null)).toBe(false)
   })
 })
+
+describe('uploadErrorMessage', () => {
+  it('reads the message from an h3 error body', async () => {
+    const { uploadErrorMessage } = await import('../../app/utils/upload-progress')
+    expect(uploadErrorMessage({ message: 'Storage is full' })).toBe('Storage is full')
+    expect(uploadErrorMessage({ statusMessage: 'Too big' })).toBe('Too big')
+    expect(uploadErrorMessage(null)).toBeNull()
+    expect(uploadErrorMessage({ message: '' })).toBeNull()
+  })
+})
