@@ -54,10 +54,13 @@ function mediaDetails(item: NuxFlowBackup['media'][number]) {
   }
 }
 
+/** Kept low: a restore can create accounts and send a set-password email to each. */
+const RESTORES_PER_HOUR = 5
+
 export default defineEventHandler(async (event) => {
   // A restore can provision accounts and send set-password emails for every user it
   // names (up to MAX_BACKUP_USERS) — bound how often that can be repeated.
-  await rateLimit(event, { limit: 5, windowMs: 60 * 60_000, keyPrefix: 'restore' })
+  const quota = await rateLimit(event, { limit: RESTORES_PER_HOUR, windowMs: 60 * 60_000, keyPrefix: 'restore' })
   const { userId } = await requireRole(event, 'admin')
   const siteId = requireSiteId(event)
   const db = useDb(event)
@@ -71,7 +74,9 @@ export default defineEventHandler(async (event) => {
   assertContentLength(event, MAX_UPLOAD_BYTES + 1024 * 1024, 'Backup file exceeds 100 MB limit')
   const upload = await receiveUpload(event)
   try {
-    return await restoreFrom(event, { userId, siteId, db, query, what }, upload.source)
+    const outcome = await restoreFrom(event, { userId, siteId, db, query, what }, upload.source)
+    // So the Restore tab can say how many tries are left this hour (QA GAP-022).
+    return { ...outcome, restoresLeft: quota?.remaining ?? null }
   } finally {
     await upload.cleanup()
   }

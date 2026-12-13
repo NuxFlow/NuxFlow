@@ -124,6 +124,35 @@ describe('Outgoing webhooks API and dispatch', () => {
   })
 })
 
+describe('delivery log and retry (QA GAP-022)', () => {
+  it('retries a server error once with the same delivery id, not a 4xx, and lists recent deliveries', async () => {
+    const created = await (createHandler as Handler)(ev(adminId, {
+      body: { name: 'Retry hook', url: 'https://hooks.example.net/retry', events: ['order.paid'] },
+    })) as OutgoingWebhookCreateResponse
+
+    mockSafeFetch
+      .mockResolvedValueOnce(new Response('busy', { status: 503 }))
+      .mockResolvedValueOnce(new Response('ok', { status: 200 }))
+    await dispatchPluginHook(ev(adminId), SITE, 'order.paid', { orderId: 'ord-r' })
+    expect(mockSafeFetch).toHaveBeenCalledTimes(2)
+    const ids = mockSafeFetch.mock.calls.map(c => ((c[1] as RequestInit).headers as Record<string, string>)['x-nuxflow-delivery'])
+    expect(ids[0]).toBeTruthy()
+    expect(ids[1]).toBe(ids[0])
+
+    mockSafeFetch.mockResolvedValueOnce(new Response('bad', { status: 400 }))
+    await dispatchPluginHook(ev(adminId), SITE, 'order.paid', { orderId: 'ord-b' })
+    expect(mockSafeFetch).toHaveBeenCalledTimes(3)
+
+    const listed = await (listHandler as Handler)(ev(adminId)) as OutgoingWebhooksResponse
+    const hook = listed.webhooks.find(w => w.id === created.webhook.id)!
+    expect(hook.recent).toHaveLength(2)
+    expect(hook.recent[0]).toMatchObject({ event: 'order.paid', status: 400, attempts: 1 })
+    expect(hook.recent[1]).toMatchObject({ event: 'order.paid', status: 200, error: null, attempts: 2, deliveryId: ids[0] })
+
+    await (deleteHandler as Handler)(ev(adminId, { params: { id: created.webhook.id } }))
+  }, 15_000)
+})
+
 describe('validateWebhookUrl (QA GAP-022)', () => {
   it("refuses the site's own address, with or without www", async () => {
     const { validateWebhookUrl } = await import('../../server/utils/outgoing-webhooks')

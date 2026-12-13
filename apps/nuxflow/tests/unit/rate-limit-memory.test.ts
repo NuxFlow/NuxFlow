@@ -38,7 +38,7 @@ describe('rateLimit', () => {
   it('allows a request within the limit', async () => {
     mockGet.mockResolvedValueOnce({ count: 1, reset_at: farFutureResetAt() })
     await expect(rateLimit(mkEvent('10.0.0.1'), { limit: 5, windowMs: 60_000, keyPrefix: 'unit-a' }))
-      .resolves.toBeUndefined()
+      .resolves.toMatchObject({ remaining: expect.any(Number) })
   })
 
   it('with perVisitor off, one address going over the limit blocks every address', async () => {
@@ -59,7 +59,7 @@ describe('rateLimit', () => {
       mockGet.mockResolvedValueOnce({ count: 2, reset_at: farFutureResetAt() })
       await expect(rateLimit(mkEvent('10.0.0.8'), perAddress)).rejects.toMatchObject({ statusCode: 429 })
       mockGet.mockResolvedValueOnce({ count: 1, reset_at: farFutureResetAt() })
-      await expect(rateLimit(mkEvent('10.0.0.9'), perAddress)).resolves.toBeUndefined()
+      await expect(rateLimit(mkEvent('10.0.0.9'), perAddress)).resolves.toMatchObject({ remaining: expect.any(Number) })
     }
     finally {
       g.getHeader = stub
@@ -76,8 +76,9 @@ describe('rateLimit', () => {
       .mockResolvedValueOnce({ count: 2, reset_at: resetAt })
       .mockResolvedValueOnce({ count: 3, reset_at: resetAt })
 
+    // Each allowed request says how many are left (the Restore tab shows it, QA GAP-022).
     for (let i = 0; i < 3; i++) {
-      await expect(rateLimit(mkEvent(ip), opts)).resolves.toBeUndefined()
+      await expect(rateLimit(mkEvent(ip), opts)).resolves.toMatchObject({ remaining: 2 - i })
     }
 
     mockGet.mockResolvedValueOnce({ count: 4, reset_at: resetAt })
@@ -109,10 +110,10 @@ describe('rateLimit', () => {
   it('different keys (site/IP/prefix) are tracked independently', async () => {
     mockGet.mockResolvedValueOnce({ count: 1, reset_at: farFutureResetAt() })
     await expect(rateLimit(mkEvent('10.0.0.6'), { limit: 1, windowMs: 60_000, keyPrefix: 'unit-f' }))
-      .resolves.toBeUndefined()
+      .resolves.toMatchObject({ remaining: expect.any(Number) })
 
     mockGet.mockResolvedValueOnce({ count: 1, reset_at: farFutureResetAt() })
     await expect(rateLimit(mkEvent('10.0.0.7'), { limit: 1, windowMs: 60_000, keyPrefix: 'unit-f' }))
-      .resolves.toBeUndefined()
+      .resolves.toMatchObject({ remaining: expect.any(Number) })
   })
 })

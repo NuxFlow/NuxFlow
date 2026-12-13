@@ -42,8 +42,12 @@ const restoreResult = ref<{
     warnings?: string[]
   }
   media: { uploaded: number; skipped: number }
+  /** Restores still allowed this hour, after this one. */
+  restoresLeft?: number | null
 } | null>(null)
 const restoreError = ref('')
+// Matches the restore route's limit (server/api/v1/restore.post.ts).
+const RESTORES_PER_HOUR = 5
 
 const restoreWhatOptions = [
   { value: 'content', label: 'Content (pages, posts, products, holiday-let calendars)' },
@@ -142,7 +146,10 @@ async function runRestore() {
     restoreResult.value = await sendRestore(`/api/v1/restore?${params}`, restoreFile.value)
   } catch (e: unknown) {
     const hasMessage = Boolean((e as { data?: { message?: string } } | null)?.data?.message)
-    restoreError.value = !hasMessage && (getErrorStatus(e) ?? 0) >= 500
+    const retryAfter = Number((e as { data?: { data?: { retryAfter?: number } } } | null)?.data?.data?.retryAfter)
+    restoreError.value = getErrorStatus(e) === 429
+      ? `You've used this hour's ${RESTORES_PER_HOUR} restores (failed ones count too). Try again${retryAfter > 0 ? ` in about ${Math.max(1, Math.ceil(retryAfter / 60))} minute${Math.ceil(retryAfter / 60) === 1 ? '' : 's'}` : ' later'}.`
+      : !hasMessage && (getErrorStatus(e) ?? 0) >= 500
       ? 'The restore stopped on the server before it finished, so some of it may not have been restored. Try again; if it keeps failing, restore the backup.json from inside the .zip on its own.'
       : getErrorMessage(e, 'Restore failed. Check the file and try again.')
   } finally {
@@ -394,13 +401,16 @@ function sendRestore(url: string, file: File): Promise<typeof restoreResult.valu
             </li>
             <li v-if="restoreResult.media.uploaded">Media: {{ restoreResult.media.uploaded }} files uploaded<span v-if="restoreResult.media.skipped">, {{ restoreResult.media.skipped }} skipped</span></li>
           </ul>
+          <p v-if="restoreResult.restoresLeft != null" class="text-xs text-gray-500 mt-2" data-testid="restores-left">
+            {{ restoreResult.restoresLeft === 0 ? 'No more restores this hour.' : `${restoreResult.restoresLeft} more restore${restoreResult.restoresLeft === 1 ? '' : 's'} allowed this hour.` }}
+          </p>
         </template>
       </UAlert>
     </div>
 
     <template #footer>
       <div class="flex items-center justify-between">
-        <p class="text-xs text-gray-400">NuxFlow .zip (full) or .json (content only) backup files</p>
+        <p class="text-xs text-gray-400">NuxFlow .zip (full) or .json (content only) backup files. Up to {{ RESTORES_PER_HOUR }} restores an hour; a failed one counts.</p>
         <UButton
           color="warning"
           :loading="restoring"
