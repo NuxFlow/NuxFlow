@@ -470,7 +470,7 @@ onUnmounted(() => {
       leave-from-class="max-h-96 opacity-100"
       leave-to-class="max-h-0 opacity-0"
     >
-      <nav v-if="mobileOpen" id="site-mobile-menu" :aria-label="t('mainMenu')" :class="isCompact ? '' : 'lg:hidden'" class="border-t border-gray-200 dark:border-gray-700 px-4 py-3 space-y-1">
+      <nav v-if="mobileOpen" id="site-mobile-menu" :aria-label="t('mainMenu')" :class="isCompact ? '' : 'lg:hidden'" class="site-mobile-menu border-t border-gray-200 dark:border-gray-700 py-3 space-y-1">
         <template v-for="item in navItems" :key="item.id">
           <p
             v-if="item.type === 'heading'"
@@ -524,3 +524,16 @@ onUnmounted(() => {
     </Transition>
   </header>
 </template>
+
+<style scoped>
+/* The drawer's links line up with the header row (max-w-6xl, px-4 / sm:px-6) on any width:
+   with "Always use hamburger menu" on a desktop, they sat at the window's edge (QA GAP-013). */
+.site-mobile-menu {
+  padding-inline: max(1rem, calc((100% - 72rem) / 2 + 1rem));
+}
+@media (min-width: 640px) {
+  .site-mobile-menu {
+    padding-inline: max(1.5rem, calc((100% - 72rem) / 2 + 1.5rem));
+  }
+}
+</style>

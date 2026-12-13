@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { ADMIN_NAV, ADMIN_NAV_GROUPS, SUPER_ADMIN_NAV, activeNavTo, canAccessNavItem, findNavRule, groupNavItems, isNavItemEnabled, isOutsidePlan, isTeamRole, navGroupOf, roleAtLeast, type Role } from '../../app/utils/admin-nav'
+import { ADMIN_NAV, ADMIN_NAV_GROUPS, SUPER_ADMIN_NAV, activeNavTo, switchedOffFeature, canAccessNavItem, findNavRule, groupNavItems, isNavItemEnabled, isOutsidePlan, isTeamRole, navGroupOf, roleAtLeast, type Role } from '../../app/utils/admin-nav'
 import { DEFAULT_SITE_FEATURES, intersectSiteFeatures, parsePlanAllowedFeatures, parseSiteFeatures } from '../../shared/lib/site-features'
 import { safeNextPath } from '../../app/composables/useAccounts'
 import { evaluateArithmeticExpression } from '../../app/utils/safe-math'
@@ -131,6 +131,13 @@ describe('admin-nav', () => {
     for (const item of ADMIN_NAV.filter(i => i.highlights)) {
       expect(ADMIN_NAV.find(i => i.to === item.highlights && !i.hidden), item.label).toBeDefined()
     }
+  })
+
+  it('names the switched-off module of a page opened by address', () => {
+    expect(switchedOffFeature('/admin/calendar', { features: { events: false } })).toBe('events')
+    expect(switchedOffFeature('/admin/calendar', { features: { events: true } })).toBeNull()
+    expect(switchedOffFeature('/admin/calendar', { features: {} })).toBeNull()
+    expect(switchedOffFeature('/admin/media', { features: { events: false } })).toBeNull()
   })
 
   it('lights nothing rather than the Dashboard on a page outside the menu', () => {

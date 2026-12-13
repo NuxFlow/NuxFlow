@@ -383,5 +383,21 @@ const BTN_INACTIVE = 'bg-gray-100 dark:bg-gray-800 text-gray-500 hover:bg-gray-2
         </div>
       </div>
     </section>
+
+    <!-- What isn't here, and where it is (QA GAP-013) -->
+    <section class="px-4 py-4 border-t border-gray-200 dark:border-gray-800 space-y-2" data-testid="customizer-elsewhere">
+      <p class="text-xs font-medium text-gray-600 dark:text-gray-300">More ways to change the look</p>
+      <ul class="space-y-1.5 text-[11px] leading-snug text-gray-500 dark:text-gray-400">
+        <li>
+          <NuxtLink to="/admin/themes#layout-regions" class="text-primary-600 dark:text-primary-400 hover:underline">Themes → Layout regions</NuxtLink>: swap the header or footer for a plugin's own.
+        </li>
+        <li>
+          <NuxtLink to="/admin/settings?tab=appearance" class="text-primary-600 dark:text-primary-400 hover:underline">Settings → Appearance</NuxtLink>: logo, header options, and your own CSS or code in the page head.
+        </li>
+        <li>
+          <NuxtLink to="/admin/themes" class="text-primary-600 dark:text-primary-400 hover:underline">Themes</NuxtLink>: upload a whole theme's CSS. The choices here are added on top of it.
+        </li>
+      </ul>
+    </section>
   </aside>
 </template>

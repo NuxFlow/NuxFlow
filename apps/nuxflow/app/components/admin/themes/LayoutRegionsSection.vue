@@ -63,7 +63,7 @@ async function saveLayout() {
 </script>
 
 <template>
-  <UCard>
+  <UCard id="layout-regions" class="scroll-mt-20">
     <template #header>
       <p class="text-sm font-semibold text-gray-900 dark:text-white">Layout regions</p>
       <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
