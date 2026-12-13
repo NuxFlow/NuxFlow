@@ -62,3 +62,27 @@ export function gradeLabel(grade: number): string {
   const suffix = g === 1 ? 'st' : g === 2 ? 'nd' : g === 3 ? 'rd' : 'th'
   return `${g}${suffix} grade`
 }
+
+/**
+ * The visible text of an editor's HTML, for scoring and for the model. Tags go with a regex,
+ * not a parser — a readability score only needs the words. Entities aren't decoded (a stray
+ * `&amp;` doesn't change a score).
+ *
+ * Block elements end a sentence even without punctuation (headings, list items), or they'd
+ * merge into one long "sentence" and skew the Flesch score — but only add a full stop where
+ * the block doesn't already end with one: adding it after every paragraph made the model
+ * report double full stops that weren't in the text (QA GAP-017).
+ */
+export function readabilityText(html: string): string {
+  return html
+    .replace(/<\/(?:p|h[1-6]|li|blockquote|div|td|th)>/gi, '\uE000')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    // Empty blocks in a row are one break, and none at the very start.
+    .replace(/\uE000(?: ?\uE000)+/g, '\uE000')
+    .replace(/^ ?\uE000/, '')
+    .replace(/([.!?…:;]) ?\uE000/g, '$1 ')
+    .replace(/ ?\uE000/g, '. ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}

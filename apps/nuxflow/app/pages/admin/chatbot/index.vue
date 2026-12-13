@@ -47,7 +47,13 @@ const { data: status, refresh, error } = useFetch<ChatbotStatusResponse>('/_nuxf
       description="The chatbot needs AI to answer. Choose a provider in Settings → AI (Workers AI needs the [ai] binding in wrangler.toml)."
     />
 
-    <AdminSectionTabs v-if="status" v-model="active" :tabs="tabs">
+    <!-- The status call can take a few seconds (it counts what the bot has learned): say so
+         rather than show an empty page (QA GAP-017). -->
+    <div v-if="!status && !error" class="flex items-center gap-2 py-10 text-sm text-muted" data-testid="chatbot-loading">
+      <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
+      Loading the chatbot settings…
+    </div>
+    <AdminSectionTabs v-else-if="status" v-model="active" :tabs="tabs">
       <AdminChatbotSettings v-if="active === 'settings'" :status="status" @saved="refresh()" />
       <AdminChatbotKnowledge v-else-if="active === 'knowledge'" :status="status" @changed="refresh()" />
       <AdminChatbotTryIt v-else-if="active === 'try'" :status="status" />
