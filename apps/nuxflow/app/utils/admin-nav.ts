@@ -166,6 +166,8 @@ export function activeNavTo(path: string, contentType?: unknown): string | undef
   // Everything under /admin matches the Dashboard's rule, but only /admin itself is the dashboard.
   if (rule.to === '/admin' && path !== '/admin') return undefined
   if (rule.to === '/admin/content') {
+    // The editor before its item has loaded: the type isn't known, so no link rather than a guess.
+    if (path !== '/admin/content' && contentType == null) return undefined
     if (contentType === 'post') return POSTS_TO
     if (contentType === 'event') return EVENTS_TO
     if (contentType === 'product') return PRODUCTS_TO

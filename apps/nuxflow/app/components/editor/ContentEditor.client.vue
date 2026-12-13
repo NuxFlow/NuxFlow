@@ -842,10 +842,11 @@ const { tools } = useTipTapToolbar(editor, {
       </div>
     </Teleport>
 
-    <!-- Floating AI toolbar — appears above text selections -->
+    <!-- Floating AI toolbar — appears above text selections. Not while the link bar is open:
+         it sat on top of the toolbar and the link box (QA GAP-004). -->
     <Teleport to="body">
       <div
-        v-if="aiBar.showAiSelectionBar.value && aiBar.aiSelectionText.value"
+        v-if="aiBar.showAiSelectionBar.value && aiBar.aiSelectionText.value && !linkPanel.showLinkPanel.value"
         class="ai-selection-bar"
         :style="aiBar.aiBarStyle.value"
         @mousedown.prevent

@@ -123,6 +123,12 @@ describe('admin-nav', () => {
     expect(activeNavTo('/admin/content/generate', 'post')).toBe('/admin/content/generate')
   })
 
+  it('lights nothing in the editor until it knows the type', () => {
+    expect(activeNavTo('/admin/content/01ABC')).toBeUndefined()
+    expect(activeNavTo('/admin/content/01ABC', null)).toBeUndefined()
+    expect(activeNavTo('/admin/content')).toBe('/admin/content')
+  })
+
   it('lights the parent link on a page that is not in the menu', () => {
     // An event's attendee list sits under Bookings, which is in the menu itself.
     expect(activeNavTo('/admin/events/01ABC')).toBe('/admin/events')
