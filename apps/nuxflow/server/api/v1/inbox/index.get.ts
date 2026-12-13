@@ -104,6 +104,18 @@ export default defineEventHandler(async (event) => {
   if (search) conditions.push(search)
 
   const where = and(...conditions)
+  // One row per conversation (QA GAP-014: "Test one" and "Re: Test one" were two rows): the
+  // newest message of each thread among those matching, by a window over the filtered set.
+  const thread = sql`coalesce(${emailMessages.threadId}, ${emailMessages.id})`
+  const ranked = db.select({
+    id: emailMessages.id,
+    rn: sql<number>`row_number() over (partition by ${thread} order by ${emailMessages.createdAt} desc, ${emailMessages.id} desc)`.as('rn'),
+  })
+    .from(emailMessages)
+    .leftJoin(mailboxes, eq(mailboxes.id, emailMessages.mailboxId))
+    .where(where)
+    .as('ranked')
+  const newestOnly = and(eq(emailMessages.siteId, siteId), eq(ranked.rn, 1))
   const [rows, [total], unread] = await Promise.all([
     db.select({
       id: emailMessages.id,
@@ -123,23 +135,26 @@ export default defineEventHandler(async (event) => {
       assignedToName: users.name,
       hasNotes: sql<boolean>`${emailMessages.notes} is not null and length(trim(${emailMessages.notes})) > 0`,
       attachmentCount: sql<number>`coalesce(json_array_length(${emailMessages.attachments}), 0)`,
+      // Every message in the conversation, both directions, for the list's count.
+      threadCount: sql<number>`(select count(*) from email_messages t where t.site_id = ${emailMessages.siteId} and t.thread_id = ${emailMessages.threadId})`,
       createdAt: emailMessages.createdAt,
     })
       .from(emailMessages)
+      .innerJoin(ranked, eq(ranked.id, emailMessages.id))
       .leftJoin(mailboxes, eq(mailboxes.id, emailMessages.mailboxId))
       .leftJoin(users, eq(users.id, emailMessages.assignedToUserId))
-      .where(where)
+      .where(newestOnly)
       .orderBy(desc(emailMessages.createdAt))
       .limit(limit)
       .offset(offset),
     db.select({ n: sql<number>`count(*)` }).from(emailMessages)
-      .leftJoin(mailboxes, eq(mailboxes.id, emailMessages.mailboxId))
-      .where(where),
+      .innerJoin(ranked, eq(ranked.id, emailMessages.id))
+      .where(newestOnly),
     countUnreadInbox(db, siteId),
   ])
 
   return {
-    messages: rows.map(r => ({ ...r, hasNotes: Boolean(r.hasNotes) })),
+    messages: rows.map(r => ({ ...r, hasNotes: Boolean(r.hasNotes), threadCount: Math.max(1, Number(r.threadCount) || 1) })),
     total: total?.n ?? 0,
     unread,
     page,

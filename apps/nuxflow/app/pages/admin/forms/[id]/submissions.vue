@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   displayValue,
+  isThumbnailable,
   replyAddress,
   signatureImageUrl,
   submissionColumns,
@@ -30,10 +31,20 @@ const PAGE_SIZE = 100
 const listUrl: string = `/api/v1/forms/${id}/submissions`
 
 const filter = ref<Filter>('inbox')
+// Find by any answer (QA GAP-014). Debounced so typing doesn't send a request per key.
+const search = ref('')
+const searchQuery = ref('')
+let searchTimer: ReturnType<typeof setTimeout> | undefined
+watch(search, (v) => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => { searchQuery.value = v }, 300)
+})
+onBeforeUnmount(() => clearTimeout(searchTimer))
+const listQuery = computed(() => ({ status: filter.value, limit: PAGE_SIZE, ...(searchQuery.value.trim() ? { q: searchQuery.value.trim() } : {}) }))
 // `deep: true` — Nuxt 4's useFetch data is shallow by default, and opening a message
 // updates its status (and the tab counts) in place.
 const { data, refresh, error } = await useFetch<FormSubmissionsResponse>(listUrl, {
-  query: computed(() => ({ status: filter.value, limit: PAGE_SIZE })),
+  query: listQuery,
   deep: true,
 })
 
@@ -44,7 +55,7 @@ const counts = computed(() => data.value?.counts ?? { new: 0, read: 0, archived:
 const columns = computed(() => submissionColumns(form.value?.fields, submissions.value))
 const isBuiltInContact = computed(() => form.value?.slug === 'contact')
 
-watch(filter, () => {
+watch([filter, searchQuery], () => {
   extra.value = []
   selectedId.value = null
 })
@@ -60,7 +71,7 @@ const filters = computed<Array<{ value: Filter; label: string; count?: number }>
 const loadingMore = computed(() => isRunning('more'))
 async function loadMore() {
   const page = Math.floor(submissions.value.length / PAGE_SIZE) + 1
-  const res = await run(() => $fetch<FormSubmissionsResponse>(listUrl, { query: { status: filter.value, limit: PAGE_SIZE, page } }), { errorTitle: "Couldn't load more submissions", key: 'more' })
+  const res = await run(() => $fetch<FormSubmissionsResponse>(listUrl, { query: { ...listQuery.value, page } }), { errorTitle: "Couldn't load more submissions", key: 'more' })
   if (res) extra.value = [...extra.value, ...res.submissions]
 }
 
@@ -125,12 +136,12 @@ async function downloadCsv() {
   await run(async () => {
     const all: InboxSubmission[] = []
     for (let page = 1; page < 1000; page++) {
-      const res = await $fetch<FormSubmissionsResponse>(listUrl, { query: { status: filter.value, limit: 500, page } })
+      const res = await $fetch<FormSubmissionsResponse>(listUrl, { query: { ...listQuery.value, limit: 500, page } })
       all.push(...res.submissions)
       if (all.length >= res.total || !res.submissions.length) break
     }
     if (!all.length) return
-    downloadText(`${form.value?.name ?? 'submissions'}.csv`, submissionsToCsv(submissionColumns(form.value?.fields, all), all), CSV_MIME)
+    downloadText(`${form.value?.name ?? 'submissions'}.csv`, submissionsToCsv(submissionColumns(form.value?.fields, all), all, { origin: window.location.origin }), CSV_MIME)
   }, { errorTitle: "Couldn't export submissions", key: 'export' })
 }
 
@@ -159,6 +170,8 @@ async function downloadCsv() {
 
     <p v-if="error" class="text-sm text-red-500">{{ getErrorMessage(error, 'Could not load submissions') }}</p>
 
+    <div class="flex flex-wrap items-center gap-2">
+    <UInput v-model="search" icon="i-lucide-search" placeholder="Find in answers…" size="sm" class="w-64" aria-label="Find submissions" data-testid="submissions-search" />
     <div class="flex flex-wrap gap-1" role="tablist" aria-label="Filter submissions">
       <UButton
         v-for="f in filters"
@@ -174,10 +187,11 @@ async function downloadCsv() {
         <UBadge v-if="f.count" size="xs" variant="soft" :color="f.value === 'new' ? 'warning' : 'neutral'">{{ f.count }}</UBadge>
       </UButton>
     </div>
+    </div>
 
     <div v-if="!submissions.length" class="text-center py-16 text-gray-400">
       <UIcon name="i-lucide-inbox" class="w-10 h-10 mx-auto mb-2 opacity-50" />
-      <p>{{ filter === 'inbox' ? 'No submissions yet' : 'Nothing here' }}</p>
+      <p>{{ searchQuery.trim() ? `No submissions match “${searchQuery.trim()}”` : filter === 'inbox' ? 'No submissions yet' : 'Nothing here' }}</p>
     </div>
 
     <div v-else class="grid grid-cols-1 lg:grid-cols-5 gap-4 items-start">
@@ -234,6 +248,18 @@ async function downloadCsv() {
                 >
               </dd>
               <dd v-else-if="submissionFiles(selected.id, col.key, selected.data[col.key]).length" class="text-sm space-y-1">
+                <!-- Photos as thumbnails, each opening the file (QA GAP-014) -->
+                <div v-if="submissionFiles(selected.id, col.key, selected.data[col.key]).some(isThumbnailable)" class="flex flex-wrap gap-2 pb-1">
+                  <a
+                    v-for="file in submissionFiles(selected.id, col.key, selected.data[col.key]).filter(isThumbnailable)"
+                    :key="`thumb:${file.url}`"
+                    :href="file.url"
+                    :title="file.name"
+                    class="block"
+                  >
+                    <img :src="file.url" :alt="file.name" loading="lazy" class="h-24 w-24 object-cover rounded border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
+                  </a>
+                </div>
                 <a
                   v-for="file in submissionFiles(selected.id, col.key, selected.data[col.key])"
                   :key="file.url"

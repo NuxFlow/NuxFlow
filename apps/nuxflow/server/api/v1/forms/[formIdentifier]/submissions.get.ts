@@ -24,6 +24,8 @@ const STATUS_FILTERS = {
 
 const querySchema = z.object({
   status: z.enum(['all', 'inbox', 'new', 'read', 'archived', 'spam']).default('all'),
+  // Find by any answer (QA GAP-014): a case-blind substring of the stored answers.
+  q: z.string().trim().max(200).optional(),
 })
 
 export default defineEventHandler(async (event) => {
@@ -32,13 +34,14 @@ export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
   const formIdentifier = getRouterParam(event, 'formIdentifier')!
   const query = getQuery(event)
-  const { status } = parseQuery(event, querySchema)
+  const { status, q } = parseQuery(event, querySchema)
 
   const form = await getFormByIdOrThrow(db, siteId, formIdentifier, 'Form not found', { id: true, name: true, slug: true, fields: true })
 
   const base = and(eq(formSubmissions.formId, form.id), eq(formSubmissions.siteId, siteId))
   const statuses = STATUS_FILTERS[status]
-  const where = statuses ? and(base, inArray(formSubmissions.status, [...statuses])) : base
+  const filtered = statuses ? and(base, inArray(formSubmissions.status, [...statuses])) : base
+  const where = q ? and(filtered, sql`instr(lower(CAST(${formSubmissions.data} AS TEXT)), lower(${q})) > 0`) : filtered
 
   const { page, perPage, limit, offset } = parsePagination(query)
   const { items: submissions, total } = await paginate(

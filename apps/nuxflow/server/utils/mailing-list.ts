@@ -1,6 +1,6 @@
 import { getRequestURL } from 'h3'
 import type { H3Event } from 'h3'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, inArray, sql } from 'drizzle-orm'
 import { ulid } from 'ulid'
 import { mailingListSubscribers } from '@nuxflow/db/schema'
 import { useDb } from './db'
@@ -13,6 +13,8 @@ import { queuePluginHook } from './plugin-hooks'
 import { parseSignupSettings, signupReward, type SignupReward, type SignupSettings } from '../../shared/lib/signup-prompt'
 import { requireSiteId } from './site-context'
 import { getClientIp } from './client-ip'
+import { IN_LIST_CHUNK } from './db-helpers'
+import { chunk } from '../../shared/lib/array'
 
 /**
  * The site's mailing list (`mailing_list_subscribers`): signups from the popup and the
@@ -382,3 +384,79 @@ export async function subscriberCounts(event: H3Event, siteId: string): Promise<
   return counts
 }
 
+
+// ── Adding people by hand (QA GAP-014) ──────────────────────────────────────
+// An admin adds one address, or imports a list from an old provider. Only addresses not
+// on the list yet are added: someone who unsubscribed (or is waiting to confirm) is never
+// put back by hand — that stays the person's own choice. The admin confirms these people
+// agreed to hear from the site; that statement and who made it are kept as the consent
+// record. No email is sent (no confirm link, no welcome reward) — they're already on board.
+
+export const MAX_MANUAL_SUBSCRIBERS = 1000
+/** Rows per INSERT: 9 bound columns each, under D1's 100-parameter cap. */
+const MANUAL_INSERT_ROWS = 10
+/** Brevo copies made right away; more wait for the next change to each row. */
+const MANUAL_SYNC_LIMIT = 200
+
+export interface ManualSubscriber { email: string; name?: string | null }
+export interface ManualAddResult { added: number; alreadyListed: number; invalid: number }
+
+const PLAIN_EMAIL_RE = /^[^\s@<>"]+@[^\s@<>".]+(?:\.[^\s@<>".]+)+$/
+
+export async function addSubscribersByHand(event: H3Event, people: ManualSubscriber[], opts: { source: 'admin' | 'import'; addedBy: string }): Promise<ManualAddResult & { ids: string[] }> {
+  const db = useDb(event)
+  const siteId = requireSiteId(event)
+  const now = new Date().toISOString()
+  const consentText = `Added by ${opts.addedBy} on ${now.slice(0, 10)}, who confirmed these people agreed to get emails from this site.`
+
+  // De-duplicate within the list itself, and set aside what isn't an address.
+  const wanted = new Map<string, string | null>()
+  let invalid = 0
+  for (const p of people.slice(0, MAX_MANUAL_SUBSCRIBERS)) {
+    const email = normalizeEmail(p.email ?? '')
+    if (!email || email.length > 254 || !PLAIN_EMAIL_RE.test(email)) {
+      invalid++
+      continue
+    }
+    if (!wanted.has(email)) wanted.set(email, p.name?.trim().slice(0, 100) || null)
+  }
+
+  const emails = [...wanted.keys()]
+  const existing = new Set<string>()
+  for (const part of chunk(emails, IN_LIST_CHUNK)) {
+    const rows = await db.select({ email: mailingListSubscribers.email }).from(mailingListSubscribers)
+      .where(and(eq(mailingListSubscribers.siteId, siteId), inArray(mailingListSubscribers.email, part)))
+    for (const r of rows) existing.add(r.email)
+  }
+
+  const rows = emails.filter(e => !existing.has(e)).map(email => ({
+    id: ulid(),
+    siteId,
+    email,
+    name: wanted.get(email) ?? null,
+    status: 'subscribed' as const,
+    source: opts.source,
+    consentText,
+    confirmedAt: now,
+    updatedAt: now,
+  }))
+  // At most 100 statements for the largest list, well under D1's 1,000 a request.
+  for (const part of chunk(rows, MANUAL_INSERT_ROWS)) {
+    await db.insert(mailingListSubscribers).values(part).onConflictDoNothing()
+  }
+
+  const settings = await getSignupSettings(event)
+  if (settings.brevoListId && rows.length) {
+    const listId = settings.brevoListId
+    const toSync = rows.slice(0, MANUAL_SYNC_LIMIT).map(r => r.id)
+    waitUntil(event, (async () => {
+      for (const id of toSync) {
+        await syncSubscriberToBrevo(event, listId, siteId, id).catch((err) => {
+          console.error('[mailing-list] Brevo sync failed:', err)
+        })
+      }
+    })())
+  }
+
+  return { added: rows.length, alreadyListed: existing.size, invalid, ids: rows.map(r => r.id) }
+}

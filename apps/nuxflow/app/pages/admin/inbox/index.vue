@@ -290,6 +290,7 @@ const totalPages = computed(() => Math.max(1, Math.ceil(data.value.total / data.
               </div>
               <p class="text-sm truncate mt-0.5" :class="m.status === 'new' && m.direction === 'inbound' ? 'font-medium text-gray-900 dark:text-white' : 'text-gray-600 dark:text-gray-400'">
                 {{ m.subject || '(no subject)' }}
+                <span v-if="(m.threadCount ?? 1) > 1" class="ml-1 text-xs font-normal text-gray-400" :title="`${m.threadCount} messages in this conversation`" data-testid="inbox-thread-count">({{ m.threadCount }})</span>
               </p>
               <p class="text-xs text-gray-400 truncate mt-0.5">{{ m.aiSummary || m.snippet }}</p>
               <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
