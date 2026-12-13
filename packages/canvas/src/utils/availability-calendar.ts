@@ -9,6 +9,7 @@ export interface CalendarDay {
   day: number
   booked: boolean
   past: boolean
+  today: boolean
 }
 
 export interface CalendarMonth {
@@ -30,13 +31,17 @@ export function isNightBooked(date: string, booked: Array<{ start: string; end: 
   return booked.some(r => r.start <= date && date < r.end)
 }
 
+/** How many months ahead the calendar can show: the server keeps booked nights ~18 months ahead. */
+export const AVAILABILITY_MONTHS_AHEAD = 18
+
 /**
- * `count` months starting with the month `today` is in. `weekStart` 1 = Monday, 0 = Sunday.
+ * `count` months starting `startOffset` months after the month `today` is in.
+ * `weekStart` 1 = Monday, 0 = Sunday.
  */
-export function availabilityMonths(today: string, count: number, booked: Array<{ start: string; end: string }>, weekStart: 0 | 1 = 1): CalendarMonth[] {
+export function availabilityMonths(today: string, count: number, booked: Array<{ start: string; end: string }>, weekStart: 0 | 1 = 1, startOffset = 0): CalendarMonth[] {
   const [y, m] = today.split('-').map(Number) as [number, number]
   const months: CalendarMonth[] = []
-  for (let i = 0; i < Math.max(1, Math.min(24, count)); i++) {
+  for (let i = startOffset; i < startOffset + Math.max(1, Math.min(24, count)); i++) {
     const first = new Date(Date.UTC(y, m - 1 + i, 1))
     const year = first.getUTCFullYear()
     const month = first.getUTCMonth()
@@ -45,7 +50,7 @@ export function availabilityMonths(today: string, count: number, booked: Array<{
     const days: CalendarDay[] = []
     for (let d = 1; d <= daysIn; d++) {
       const date = `${year}-${pad(month + 1)}-${pad(d)}`
-      days.push({ date, day: d, booked: isNightBooked(date, booked), past: date < today })
+      days.push({ date, day: d, booked: isNightBooked(date, booked), past: date < today, today: date === today })
     }
     months.push({ key: `${year}-${pad(month + 1)}`, year, month, offset, days })
   }

@@ -85,6 +85,12 @@ describe('availability calendar months', () => {
   it('rolls over the year', () => {
     expect(availabilityMonths('2026-11-02', 3, []).map(m => m.key)).toEqual(['2026-11', '2026-12', '2027-01'])
   })
+
+  it('starts later months on when asked, and marks today', () => {
+    expect(availabilityMonths('2026-11-02', 2, [], 1, 3).map(m => m.key)).toEqual(['2027-02', '2027-03'])
+    const [nov] = availabilityMonths('2026-11-02', 1, [])
+    expect(nov!.days.filter(d => d.today).map(d => d.date)).toEqual(['2026-11-02'])
+  })
 })
 
 describe('normalizeFeedUrl', () => {

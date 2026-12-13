@@ -276,6 +276,8 @@ export interface AdminAppointment {
   price: number | null
   currency: string | null
   paymentStatus: 'paid' | 'refunded' | null
+  /** Marked from this list or Today's bookings, confirmed appointments only. */
+  attendance: Attendance
 }
 
 export interface AdminAppointmentList {

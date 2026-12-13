@@ -815,6 +815,7 @@ export async function listAppointments(event: H3Event, scope: 'upcoming' | 'past
       price: r.price,
       currency: r.currency,
       paymentStatus: r.paymentStatus,
+      attendance: r.attendance ?? null,
     })),
   }
 }

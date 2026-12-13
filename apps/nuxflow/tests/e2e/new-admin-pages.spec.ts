@@ -147,20 +147,16 @@ test.describe.serial('Bookings and today\'s list', () => {
     await expect(page).toHaveURL(new RegExp(`/admin/events/${eventId}`))
   })
 
-  test('Today\'s bookings lists that day\'s people and ticks them off', async ({ page }) => {
+  // The workshop is days away, so nobody can be ticked off yet (ticking on the day itself is
+  // covered by tests/integration/bookings-today.test.ts).
+  test('Today\'s bookings lists that day\'s people, and waits for the day before ticking', async ({ page }) => {
     await gotoHydrated(page, `/admin/bookings/today?date=${day}`)
     await expect(page.getByRole('heading', { name: 'Today\'s bookings' })).toBeVisible()
     const entry = page.getByTestId('day-list-entry').filter({ hasText: TITLE })
     await expect(entry).toBeVisible({ timeout: 15_000 })
     await expect(entry).toContainText('2 booked')
-    await expect(page.getByTestId('day-list-totals')).toHaveText(/0 of \d+ arrived/)
-
-    const tick = entry.getByRole('checkbox', { name: 'Ada Arrival has arrived' })
-    await tick.click()
-    await expect(tick).toHaveAttribute('aria-checked', 'true')
-    await page.reload()
-    await expect(page.getByTestId('day-list-entry').filter({ hasText: TITLE }).getByRole('checkbox', { name: 'Ada Arrival has arrived' }))
-      .toHaveAttribute('aria-checked', 'true', { timeout: 15_000 })
+    await expect(page.getByTestId('day-list-ahead')).toBeVisible()
+    await expect(entry.getByRole('checkbox', { name: 'Ada Arrival has arrived' })).toBeDisabled()
 
     await page.getByTestId('day-list-search').fill('nobody-matches-this')
     await expect(page.getByText('Nobody on this day matches that.')).toBeVisible()

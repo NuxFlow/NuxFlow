@@ -156,6 +156,14 @@ describe('availability', () => {
     expect((await publicNights()).booked).toHaveLength(rows.length)
   })
 
+  it('counts stays to come, with back-to-back events joined like the public calendar', async () => {
+    remote = { status: 200, body: ics(stay(d(3), d(5)), stay(d(5), d(7)), stay(d(12), d(14)), stay(d(-9), d(-6))) }
+    const res = await post({ action: 'add-feed', url: 'https://www.vrbo.example/cal.ics', label: 'Vrbo' }) as { feed: { ok: boolean; eventCount: number } }
+    expect(res.feed).toMatchObject({ ok: true, eventCount: 2 })
+    const feed = (await panel()).feeds.find(f => f.eventCount === 2)!
+    await post({ action: 'remove-feed', id: feed.id })
+  })
+
   it('starts the calendar on the site’s own today, not UTC’s', async () => {
     // UTC+14: a different date from UTC for ten hours of every day.
     await getCurrentTestDb().update(sites).set({ timezone: 'Pacific/Kiritimati' }).where(eq(sites.id, SITE))
