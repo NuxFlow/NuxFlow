@@ -341,6 +341,16 @@ async function seedSubmissions(formId: string, statuses: Array<'new' | 'read' | 
 }
 
 describe('submissions inbox', () => {
+  it('finds submissions by any answer, ignoring case', async () => {
+    const { id } = await seedForm()
+    const [first] = await seedSubmissions(id, ['new', 'read'])
+    await getCurrentTestDb().update(formSubmissions).set({ data: { fullName: 'Sam Boiler', email: 'sam@example.com' } }).where(eq(formSubmissions.id, first!))
+    type Res = { submissions: Array<{ id: string }>; total: number }
+    const res = await (submissionsHandler as Handler)(editorEvent({ params: { formIdentifier: id }, query: { q: 'boiler' } })) as Res
+    expect(res.submissions.map(s => s.id)).toEqual([first])
+    expect(res.total).toBe(1)
+  })
+
   it('filters by status and returns per-status counts', async () => {
     const { id } = await seedForm()
     await seedSubmissions(id, ['new', 'new', 'read', 'spam', 'archived'])

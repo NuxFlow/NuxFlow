@@ -39,6 +39,7 @@ const { default: getSettings } = await import('../../server/api/v1/mailing-list/
 const { default: putSettings } = await import('../../server/api/v1/mailing-list/settings.put')
 const { default: deleteRoute } = await import('../../server/api/v1/mailing-list/[id]/index.delete')
 const { default: patchRoute } = await import('../../server/api/v1/mailing-list/[id]/index.patch')
+const { default: addRoute } = await import('../../server/api/v1/mailing-list/index.post')
 const { default: resendRoute } = await import('../../server/api/v1/mailing-list/[id]/resend.post')
 const { default: siteRoute } = await import('../../server/api/public/site.get')
 const { subscriberToken, syncSubscriberToBrevo } = await import('../../server/utils/mailing-list')
@@ -377,5 +378,34 @@ describe('csvCell', () => {
     expect(csvCell('a"b')).toBe('"a""b"')
     expect(csvCell('+1 555')).toBe('"\'+1 555"')
     expect(csvCell(null)).toBe('""')
+  })
+})
+
+describe('adding people by hand', () => {
+  const people = (emails: string[]) => emails.map(email => ({ email }))
+
+  it('is admin only and needs the consent box', async () => {
+    await expect((addRoute as Handler)(adminEvent(SITE, { userId: editorId, body: { subscribers: people(['x@example.com']), consent: true, source: 'admin' } })))
+      .rejects.toMatchObject({ statusCode: 403 })
+    await expect((addRoute as Handler)(adminEvent(SITE, { body: { subscribers: people(['x@example.com']), consent: false, source: 'admin' } })))
+      .rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it('adds new addresses only, sends nothing and records who confirmed consent', async () => {
+    const db = getCurrentTestDb()
+    await db.insert(mailingListSubscribers).values({ id: 'ml-hand-old', siteId: SITE, email: 'gone@example.com', status: 'unsubscribed', source: 'popup' })
+    const res = await (addRoute as Handler)(adminEvent(SITE, {
+      body: {
+        subscribers: [{ email: 'New.One@Example.com', name: 'New One' }, { email: 'new.one@example.com' }, { email: 'gone@example.com' }, { email: 'not-an-email' }],
+        consent: true,
+        source: 'import',
+      },
+    })) as { added: number; alreadyListed: number; invalid: number }
+    expect(res).toMatchObject({ added: 1, alreadyListed: 1, invalid: 1 })
+    const row = await rowFor(SITE, 'new.one@example.com')
+    expect(row).toMatchObject({ status: 'subscribed', source: 'import', name: 'New One' })
+    expect(row?.consentText).toContain('Admin')
+    expect((await rowFor(SITE, 'gone@example.com'))?.status).toBe('unsubscribed')
+    expect(mockSend).not.toHaveBeenCalled()
   })
 })

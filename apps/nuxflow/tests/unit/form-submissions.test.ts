@@ -3,6 +3,7 @@ import {
   displayValue,
   replyAddress,
   signatureImageUrl,
+  isThumbnailable,
   submissionColumns,
   submissionFiles,
   submissionPreview,
@@ -88,6 +89,13 @@ describe('uploaded files', () => {
   it('links each file to the staff-only download route', () => {
     const [link] = submissionFiles('01SUB', 'your photos', [file])
     expect(link.url).toBe('/_nuxflow/form-file/01SUB?field=your%20photos&n=0')
+  })
+
+  it('puts download links in the CSV when the site address is given', () => {
+    const csv = submissionsToCsv([{ key: 'sig', label: 'Signature' }], [{ id: '01SUB', createdAt: 'x', status: 'new', data: { sig: [file] } }], { origin: 'https://acme.test/' })
+    expect(csv).toContain('https://acme.test/_nuxflow/form-file/01SUB?field=sig&n=0')
+    expect(isThumbnailable(file)).toBe(true)
+    expect(isThumbnailable({ type: 'image/heic' })).toBe(false)
   })
 
   it('treats ordinary values as having no files', () => {

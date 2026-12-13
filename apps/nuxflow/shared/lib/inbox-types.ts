@@ -34,6 +34,8 @@ export interface InboxMessage {
   assignedToName: string | null
   hasNotes: boolean
   attachmentCount: number
+  /** Messages in this conversation, both directions (the list shows one row per conversation). */
+  threadCount?: number
   createdAt: string
 }
 

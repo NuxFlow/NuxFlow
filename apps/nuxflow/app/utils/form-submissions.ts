@@ -14,6 +14,12 @@ export function signatureImageUrl(submissionId: string, key: string, value: unkn
   return file && file.type === 'image/png' && file.name === SIGNATURE_FILE_NAME ? file.url : null
 }
 
+/** Picture types every browser shows: HEIC photos are files to download, not thumbnails. */
+const THUMBNAIL_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif'])
+export function isThumbnailable(file: { type?: string }): boolean {
+  return THUMBNAIL_TYPES.has((file.type ?? '').toLowerCase())
+}
+
 /** Files sent in one field, each with its staff-only download link. */
 export function submissionFiles(submissionId: string, key: string, value: unknown): Array<StoredFormFile & { url: string }> {
   return storedFormFiles(value).map((file, n) => ({
@@ -114,9 +120,19 @@ export function submissionPreview(columns: SubmissionColumn[], sub: InboxSubmiss
  * csvCell() (RFC 4180 quoting + spreadsheet-formula neutralising). This used JSON.stringify,
  * whose `\"` escapes broke every row with a quote or line break in an answer.
  */
-export function submissionsToCsv(columns: SubmissionColumn[], submissions: InboxSubmission[]): string {
+export function submissionsToCsv(columns: SubmissionColumn[], submissions: InboxSubmission[], opts: { origin?: string } = {}): string {
   return toCsv([
     ['Submitted at', 'Status', ...columns.map(c => c.label)],
-    ...submissions.map(s => [s.createdAt, s.status, ...columns.map(c => displayValue(s.data?.[c.key], c.choices))]),
+    ...submissions.map(s => [s.createdAt, s.status, ...columns.map(c => csvValue(s, c, opts.origin))]),
   ])
+}
+
+/** A cell: files (uploads, a drawn signature) as their download links when the site's address
+ * is known, so the sheet leads to them — not just "signature.png" (QA GAP-014). Staff-only
+ * links: they need a sign-in on this site. */
+function csvValue(sub: InboxSubmission, col: SubmissionColumn, origin: string | undefined): string {
+  const value = sub.data?.[col.key]
+  const files = origin ? submissionFiles(sub.id, col.key, value) : []
+  if (files.length) return files.map(f => `${origin!.replace(/\/$/, '')}${f.url}`).join('\n')
+  return displayValue(value, col.choices)
 }

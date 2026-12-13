@@ -146,6 +146,17 @@ describe('inbox routes', () => {
     expect(searched.messages).toHaveLength(1)
   })
 
+  it('lists one row per conversation: its newest message, with the count', async () => {
+    const first = await seedInbound({ subject: 'Test one', createdAt: '2026-12-10 07:00:00' })
+    const second = await seedInbound({ threadId: first, subject: 'Re: Test one', createdAt: '2026-12-10 08:00:00' })
+    await seedInbound({ subject: 'Other', createdAt: '2026-12-10 06:00:00' })
+    const res = await (listInbox as Handler)(ev(editorId)) as { messages: { id: string; subject: string; threadCount: number }[]; total: number }
+    expect(res.messages.map(m => m.subject)).toEqual(['Re: Test one', 'Other'])
+    expect(res.messages[0]).toMatchObject({ id: second, threadCount: 2 })
+    expect(res.messages[1]!.threadCount).toBe(1)
+    expect(res.total).toBe(2)
+  })
+
   it('opening a message marks it read and returns its thread without storage keys', async () => {
     const id = await seedInbound({ attachments: [{ filename: 'a.pdf', contentType: 'application/pdf', size: 3, key: '_private/secret-key' }] })
     const res = await (getMessage as Handler)(ev(editorId, { params: { id } })) as { message: { status: string }; thread: { attachments: Record<string, unknown>[] }[] }

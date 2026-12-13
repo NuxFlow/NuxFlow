@@ -116,7 +116,9 @@ function rememberSubscribed() {
         <label :for="`${uid}-website`">Website</label>
         <input :id="`${uid}-website`" v-model="website" type="text" name="website" tabindex="-1" autocomplete="off">
       </div>
-      <NuxtTurnstile v-if="turnstileSiteKey" ref="turnstileWidget" v-model="turnstileToken" :site-key="turnstileSiteKey" />
+      <!-- In the popup the spam check only shows when Cloudflare needs the visitor to do
+           something: its box made the phone bar 37% of the screen (QA GAP-014). -->
+      <NuxtTurnstile v-if="turnstileSiteKey" ref="turnstileWidget" v-model="turnstileToken" :site-key="turnstileSiteKey" :options="source === 'popup' ? { appearance: 'interaction-only' } : {}" />
       <p v-if="errorMessage" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ errorMessage }}</p>
       <p v-if="settings.consentText || site?.cookieBanner?.policyUrl" class="text-xs opacity-70">
         {{ settings.consentText }}
