@@ -56,6 +56,7 @@ apps/nuxflow/tests/e2e/.auth/
 apps/nuxflow/wrangler.toml
 apps/nuxflow/wrangler.demo.toml
 apps/nuxflow/wrangler.cloud.toml
+apps/nuxflow/wrangler.e2e.toml
 # Release rings (scripts/release/) — names the operator's own deployments
 apps/nuxflow/release-targets.json
 # Member pools' wrangler configs (pnpm pool:create)
