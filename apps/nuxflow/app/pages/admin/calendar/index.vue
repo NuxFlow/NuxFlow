@@ -32,6 +32,8 @@ const timeZone = computed(() => data.value?.timeZone ?? 'UTC')
 const todayStr = computed(() => todayIn(timeZone.value))
 
 onMounted(() => {
+  // A phone has no room for seven columns of titles (QA GAP-016): start on the agenda.
+  if (window.matchMedia('(max-width: 639px)').matches) view.value = 'agenda'
   try {
     const stored = localStorage.getItem(WEEK_START_KEY)
     if (stored === '0' || stored === '1') weekStart.value = Number(stored) as 0 | 1
@@ -286,8 +288,8 @@ async function onDrop(day: string) {
                     @dragstart="onDragStart($event, item)"
                     @dragend="onDragEnd"
                   >
-                    <UIcon v-if="isEvent(item)" name="i-lucide-calendar-check" class="w-3 h-3 shrink-0" />
-                    <UIcon v-else-if="isAppointment(item)" name="i-lucide-user-round" class="w-3 h-3 shrink-0" />
+                    <UIcon v-if="isEvent(item)" name="i-lucide-calendar-check" class="hidden sm:inline w-3 h-3 shrink-0" />
+                    <UIcon v-else-if="isAppointment(item)" name="i-lucide-user-round" class="hidden sm:inline w-3 h-3 shrink-0" />
                     <span class="truncate">{{ item.title }}</span>
                   </NuxtLink>
                 </div>
