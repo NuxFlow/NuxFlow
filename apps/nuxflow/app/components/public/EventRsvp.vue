@@ -19,6 +19,13 @@ const { data: site } = usePublicSite()
 
 const route = useRoute()
 const { user } = useUserSession()
+// Signed in, the form starts with the account's details; staff booking for someone else
+// (or testing) need a quick way to start from empty (QA GAP-016).
+const showClearDetails = computed(() => Boolean(user.value?.email) && email.value === user.value?.email)
+function clearDetails() {
+  name.value = ''
+  email.value = ''
+}
 const state = ref<FormState | null>(null)
 const name = ref('')
 const email = ref('')
@@ -188,6 +195,9 @@ function passLabel(sessions: number): string {
       <UFormField v-if="state.dates" label="Date" :name="`${uid}-date`" required>
         <USelect v-model="date" :items="dateOptions" class="w-full" />
       </UFormField>
+      <p v-if="showClearDetails" class="text-xs text-gray-500 dark:text-gray-400">
+        Booking for someone else? <button type="button" class="underline hover:no-underline" data-testid="booking-clear-details" @click="clearDetails">Clear my details</button>
+      </p>
       <div class="grid sm:grid-cols-2 gap-3">
         <UFormField label="Your name" :name="`${uid}-name`" required>
           <UInput v-model="name" required maxlength="100" autocomplete="name" class="w-full" />

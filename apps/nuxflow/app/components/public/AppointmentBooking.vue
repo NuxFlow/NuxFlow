@@ -15,6 +15,13 @@ type FreeTimes = AppointmentFreeTimes & { intake: PublicIntakeForm | null }
 
 const { data: site } = usePublicSite()
 const { user } = useUserSession()
+// Signed in, the form starts with the account's details; staff booking for someone else
+// (or testing) need a quick way to start from empty (QA GAP-016).
+const showClearDetails = computed(() => Boolean(user.value?.email) && email.value === user.value?.email)
+function clearDetails() {
+  name.value = ''
+  email.value = ''
+}
 const uid = useId()
 
 const free = ref<FreeTimes | null>(null)
@@ -273,6 +280,9 @@ async function submit() {
         <p v-if="errorMessage && !chosenTime" class="text-sm text-red-600 dark:text-red-400" role="alert">{{ errorMessage }}</p>
         <form v-if="chosenTime" class="canvas-appointment-form space-y-3" @submit.prevent="submit">
           <p class="font-semibold">Your details</p>
+          <p v-if="showClearDetails" class="text-xs text-gray-500 dark:text-gray-400">
+            Booking for someone else? <button type="button" class="underline hover:no-underline" data-testid="booking-clear-details" @click="clearDetails">Clear my details</button>
+          </p>
           <div class="grid gap-3 sm:grid-cols-2">
             <UFormField label="Your name" :name="`${uid}-name`" required>
               <UInput v-model="name" required maxlength="100" autocomplete="name" class="w-full" />
