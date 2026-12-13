@@ -72,8 +72,46 @@ export async function releaseMigrationLock(db: ReturnType<typeof useDb>): Promis
   await db.run(sql`DELETE FROM _nuxflow_migration_lock WHERE id = 1`).catch(() => {})
 }
 
-const MIGRATION_WAIT_POLL_ATTEMPTS = 15
+const MIGRATION_WAIT_POLL_ATTEMPTS = 50
 const MIGRATION_WAIT_POLL_DELAY_MS = 400
+const MIGRATION_BATCH_SIZE = 50
+
+function isAlreadyAppliedError(err: unknown): boolean {
+  const errMsg = String(err).toLowerCase()
+  const causeMsg = err instanceof Error && err.cause ? String(err.cause).toLowerCase() : ''
+  return (
+    errMsg.includes('already exists') ||
+    errMsg.includes('duplicate column') ||
+    causeMsg.includes('already exists') ||
+    causeMsg.includes('duplicate column')
+  )
+}
+
+async function runMigrationStatements(
+  d1: ReturnType<typeof getD1>,
+  db: ReturnType<typeof useDb>,
+  statements: string[],
+): Promise<void> {
+  // Batch statements per D1 round trip so a fresh schema (260+ statements) finishes in <1s
+  // instead of timing out a cold-start HTTP request. Falls back to per-statement execution
+  // only when a chunk hits an already-applied object from an interrupted prior run.
+  for (let i = 0; i < statements.length; i += MIGRATION_BATCH_SIZE) {
+    const chunk = statements.slice(i, i + MIGRATION_BATCH_SIZE)
+    try {
+      await d1.batch(chunk.map(s => d1.prepare(s)))
+    } catch (batchErr) {
+      if (!isAlreadyAppliedError(batchErr)) throw batchErr
+      for (const stmt of chunk) {
+        try {
+          await db.run(sql.raw(stmt))
+        } catch (err) {
+          if (isAlreadyAppliedError(err)) continue
+          throw err
+        }
+      }
+    }
+  }
+}
 
 // Polls until every file in `expectedKeys` shows up in `_nuxflow_migrations`, i.e. the
 // isolate that holds the lock has actually finished. Returns false (not an error) on
@@ -179,22 +217,8 @@ async function applyMigrations(event: H3Event) {
       if (applied.has(key)) continue
       const content = await storage.getItem<string>(key)
       if (!content) continue
-      for (const stmt of content.split('--> statement-breakpoint').map(s => s.trim()).filter(Boolean)) {
-        try {
-          await db.run(sql.raw(stmt))
-        } catch (err) {
-          // Skip statements that were already applied (partial retry after prior failure).
-          const errMsg = String(err).toLowerCase()
-          const causeMsg = err instanceof Error && err.cause ? String(err.cause).toLowerCase() : ''
-          if (
-            errMsg.includes('already exists') ||
-            errMsg.includes('duplicate column') ||
-            causeMsg.includes('already exists') ||
-            causeMsg.includes('duplicate column')
-          ) continue
-          throw err
-        }
-      }
+      const statements = content.split('--> statement-breakpoint').map(s => s.trim()).filter(Boolean)
+      await runMigrationStatements(d1, db, statements)
       await db.run(sql`INSERT INTO _nuxflow_migrations (filename) VALUES (${key})`)
       count++
     }
