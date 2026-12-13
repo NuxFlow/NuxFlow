@@ -165,6 +165,8 @@ function newProductForm(): ProductForm {
 // Product prices are in the shop's currency. A new product reads it from Admin → Shop.
 const shopCurrency = ref('GBP')
 
+// A saved item that hasn't arrived yet (fetched in the browser only, see above).
+const loadingItem = computed(() => !isNew.value && !item.value && !loadError.value)
 const activeTypeSlug = computed(() => {
   if (isNew.value) return (route.query.type as string) || 'page'
   return item.value?.typeSlug ?? 'page'
@@ -222,8 +224,11 @@ const hasProofingGallery = computed(() => !isNew.value && JSON.stringify(form.co
 // Tell the sidebar, once mounted: it has already rendered by the time this page's data arrives
 // on the server, so setting it earlier would make the server and browser HTML disagree.
 const editingType = useEditingContentType()
-onMounted(() => { editingType.value = activeTypeSlug.value })
-watch(activeTypeSlug, (slug) => { if (import.meta.client) editingType.value = slug })
+// Nothing until the item has loaded: its type isn't known yet, and "All content" lit for a
+// moment before Posts was the wrong link (QA GAP-004).
+const knownTypeSlug = computed(() => (loadingItem.value ? null : activeTypeSlug.value))
+onMounted(() => { editingType.value = knownTypeSlug.value })
+watch(knownTypeSlug, (slug) => { if (import.meta.client) editingType.value = slug })
 onBeforeUnmount(() => { editingType.value = null })
 
 // All-day events are plain dates in the form (YYYY-MM-DD), timed ones the site's wall
@@ -1116,6 +1121,29 @@ onUnmounted(() => {
       ]"
       data-testid="backup-offer"
     />
+    <!--
+      Until the item arrives, a placeholder rather than the empty form: an empty form read as
+      "All changes saved" on a blank "Edit page" (QA GAP-004).
+    -->
+    <div v-if="loadingItem" class="space-y-4" aria-busy="true" data-testid="editor-loading">
+      <span class="sr-only">Loading…</span>
+      <div class="flex items-center justify-between gap-3">
+        <USkeleton class="h-8 w-48" />
+        <USkeleton class="h-8 w-64" />
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 space-y-3">
+          <USkeleton class="h-12 w-full" />
+          <USkeleton class="h-8 w-2/3" />
+          <USkeleton class="h-96 w-full" />
+        </div>
+        <div class="space-y-3">
+          <USkeleton class="h-48 w-full" />
+          <USkeleton class="h-32 w-full" />
+        </div>
+      </div>
+    </div>
+    <template v-else>
     <!-- Top bar -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <div class="flex items-center gap-3">
@@ -1553,6 +1581,7 @@ onUnmounted(() => {
         </UButton>
       </div>
     </div>
+    </template>
 
     <!-- Image picker modal -->
     <UModal v-model:open="showImagePicker" title="Select featured image">
