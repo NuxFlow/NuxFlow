@@ -69,6 +69,8 @@ async function runImport(page: Page) {
     mimeType: 'application/xml',
     buffer: Buffer.from(WXR, 'utf8'),
   })
+  // What's in the file shows before anything is imported.
+  await expect(page.getByTestId('wp-import-preview')).toContainText('nothing has been imported yet')
   await page.getByRole('button', { name: 'Import', exact: true }).click()
   await expect(page.getByText('Import complete')).toBeVisible({ timeout: 60_000 })
 }

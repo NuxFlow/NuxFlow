@@ -246,9 +246,12 @@ export default defineEventHandler(async (event) => {
     // to turn a tier-only page's translation into any-member access.
     settings: source.settings,
     content: translatedContent,
-    seoTitle: translations['__seoTitle__'] ?? null,
-    seoDescription: translations['__seoDescription__'] ?? null,
-    excerpt: translations['__excerpt__'] ?? null,
+    // By hand, the draft starts with the original's words to translate over, like its title
+    // and content (QA GAP-019: a blank excerpt and search description meant "no search
+    // description" warnings on publish).
+    seoTitle: translations['__seoTitle__'] ?? (manual ? source.seoTitle : null),
+    seoDescription: translations['__seoDescription__'] ?? (manual ? source.seoDescription : null),
+    excerpt: translations['__excerpt__'] ?? (manual ? source.excerpt : null),
     // The same picture and comments setting as the original.
     ogImage: source.ogImage,
     allowComments: source.allowComments,

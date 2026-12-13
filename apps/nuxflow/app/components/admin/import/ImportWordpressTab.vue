@@ -8,6 +8,8 @@ import {
   categoryParentLinks,
   collectImageUrls,
   resolveWordPressItemSlugs,
+  summarizeWordPressExport,
+  type WordPressExportSummary,
 } from '#shared/lib/wordpress-import'
 import { chunk } from '#shared/lib/array'
 
@@ -47,12 +49,43 @@ const wpProgress = ref<{
   contentTotal: number
 } | null>(null)
 
-function onWpFile(e: Event) {
+// Read and summarised as soon as a file is chosen, so the person sees what's in it before
+// anything is imported (QA GAP-019). The import then uses the same parsed copy.
+const NOT_AN_EXPORT = 'No posts, pages, categories, tags, or menus were found. Check this is a WordPress export file (Tools → Export).'
+const parsedExport = shallowRef<ReturnType<typeof parseWxr> | null>(null)
+const wpSummary = ref<WordPressExportSummary | null>(null)
+const wpReading = ref(false)
+const TYPE_LABELS: Record<string, [string, string]> = { post: ['post', 'posts'], page: ['page', 'pages'] }
+function typeLabel(type: string, count: number): string {
+  const [one, many] = TYPE_LABELS[type] ?? [`“${type}” item`, `“${type}” items`]
+  return `${count} ${count === 1 ? one : many}`
+}
+
+async function onWpFile(e: Event) {
   const input = e.target as HTMLInputElement
   wpFile.value = input.files?.[0] ?? null
   wpResult.value = null
   wpError.value = ''
   wpProgress.value = null
+  parsedExport.value = null
+  wpSummary.value = null
+  if (!wpFile.value) return
+  wpReading.value = true
+  try {
+    const parsed = parseWxr(await wpFile.value.text())
+    if (parsed.items.length === 0 && parsed.categories.size === 0 && parsed.tags.size === 0 && parsed.menus.length === 0) {
+      wpError.value = NOT_AN_EXPORT
+      return
+    }
+    parsedExport.value = parsed
+    wpSummary.value = summarizeWordPressExport(parsed)
+  }
+  catch {
+    wpError.value = 'This file couldn\'t be read. Check it\'s the .xml file from WordPress → Tools → Export.'
+  }
+  finally {
+    wpReading.value = false
+  }
 }
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
@@ -101,9 +134,9 @@ async function runWpImport() {
   const mediaFailures: { url: string; error: string }[] = []
 
   try {
-    const parsed = parseWxr(await wpFile.value.text())
+    const parsed = parsedExport.value ?? parseWxr(await wpFile.value.text())
     if (parsed.items.length === 0 && parsed.categories.size === 0 && parsed.tags.size === 0 && parsed.menus.length === 0) {
-      throw new Error('No posts, pages, categories, tags, or menus were found. Check this is a WordPress export file (Tools → Export).')
+      throw new Error(NOT_AN_EXPORT)
     }
     const importId = crypto.randomUUID()
     const imageUrls = collectImageUrls(parsed)
@@ -316,6 +349,27 @@ async function runWpImport() {
         </div>
       </UFormField>
 
+      <p v-if="wpReading" class="text-sm text-gray-500 flex items-center gap-1.5">
+        <UIcon name="i-lucide-loader-circle" class="w-3.5 h-3.5 animate-spin" /> Reading the export…
+      </p>
+      <div v-else-if="wpSummary && !wpProgress && !wpResult" class="rounded-xl border border-gray-200 dark:border-gray-700 p-4 space-y-2 text-sm" data-testid="wp-import-preview">
+        <p class="font-medium text-gray-900 dark:text-white">In this file — nothing has been imported yet</p>
+        <ul class="space-y-0.5 text-gray-700 dark:text-gray-300">
+          <li v-if="wpSummary.types.length">
+            {{ wpSummary.types.map(t => typeLabel(t.type, t.count)).join(', ') }}
+            <span class="text-gray-500">({{ wpSummary.published }} published<template v-if="wpSummary.drafts">, {{ wpSummary.drafts }} draft{{ wpSummary.drafts === 1 ? '' : 's' }}</template><template v-if="wpSummary.scheduled">, {{ wpSummary.scheduled }} scheduled</template>)</span>
+          </li>
+          <li v-if="wpSummary.categories || wpSummary.tags">{{ wpSummary.categories }} categor{{ wpSummary.categories === 1 ? 'y' : 'ies' }}, {{ wpSummary.tags }} tag{{ wpSummary.tags === 1 ? '' : 's' }}</li>
+          <li v-if="wpSummary.images">{{ wpSummary.images }} image{{ wpSummary.images === 1 ? '' : 's' }} to copy into your media library</li>
+          <li v-if="wpSummary.comments">{{ wpSummary.comments }} comment{{ wpSummary.comments === 1 ? '' : 's' }}</li>
+          <li v-if="wpSummary.menus">{{ wpSummary.menus }} menu{{ wpSummary.menus === 1 ? '' : 's' }}</li>
+        </ul>
+        <p v-if="wpSummary.sampleTitles.length" class="text-xs text-gray-500">
+          Starts with: {{ wpSummary.sampleTitles.join(' · ') }}
+        </p>
+        <p class="text-xs text-gray-500">Pages whose address this site already uses are skipped, never overwritten.</p>
+      </div>
+
       <div class="flex flex-wrap gap-4 text-sm">
         <label class="flex items-center gap-2 cursor-pointer">
           <input v-model="createRedirects" type="checkbox" class="rounded accent-primary-600">
@@ -418,7 +472,7 @@ async function runWpImport() {
         <p class="text-xs text-gray-400">Duplicate slugs are skipped automatically</p>
         <UButton
           :loading="wpImporting"
-          :disabled="!wpFile"
+          :disabled="!wpFile || wpReading || (!parsedExport && Boolean(wpError))"
           icon="i-lucide-upload"
           @click="runWpImport"
         >

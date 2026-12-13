@@ -254,3 +254,52 @@ export function batchItems<T extends Pick<WpItem, 'content'>>(items: T[], maxIte
   if (current.length > 0) batches.push(current)
   return batches
 }
+
+export interface WordPressExportSummary {
+  /** Items by WordPress post type (`post`, `page`, custom types), most first. */
+  types: Array<{ type: string; count: number }>
+  published: number
+  drafts: number
+  scheduled: number
+  categories: number
+  tags: number
+  images: number
+  /** Approved and pending only — spam and trash are never imported. */
+  comments: number
+  menus: number
+  authors: number
+  /** The first few titles, to check it's the right site's export. */
+  sampleTitles: string[]
+}
+
+/**
+ * What an export holds, shown before anything is imported (QA GAP-019: there was no
+ * preview, so the first sign of a wrong file was a half-finished import).
+ */
+export function summarizeWordPressExport(parsed: ParsedWxr, sample = 8): WordPressExportSummary {
+  const byType = new Map<string, number>()
+  let published = 0
+  let drafts = 0
+  let scheduled = 0
+  let comments = 0
+  for (const item of parsed.items) {
+    byType.set(item.postType, (byType.get(item.postType) ?? 0) + 1)
+    if (item.status === 'published') published++
+    else if (item.status === 'scheduled') scheduled++
+    else drafts++
+    comments += item.comments.filter(c => c.status === 'approved' || c.status === 'pending').length
+  }
+  return {
+    types: [...byType].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count || a.type.localeCompare(b.type)),
+    published,
+    drafts,
+    scheduled,
+    categories: parsed.categories.size,
+    tags: parsed.tags.size,
+    images: collectImageUrls(parsed).length,
+    comments,
+    menus: parsed.menus.length,
+    authors: parsed.authors.size,
+    sampleTitles: parsed.items.slice(0, sample).map(i => i.title || '(untitled)'),
+  }
+}

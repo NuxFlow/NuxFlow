@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { parseWxr, replaceKnownUrls, wpDateToIso } from '../../shared/lib/wxr-parser'
+import { summarizeWordPressExport } from '../../shared/lib/wordpress-import'
 
 const SAMPLE_WXR = `<?xml version="1.0" encoding="UTF-8" ?>
 <rss version="2.0" xmlns:wp="http://wordpress.org/export/1.2/">
@@ -178,5 +179,15 @@ describe('replaceKnownUrls', () => {
   it('points a resized variant with a query string at the imported file', () => {
     expect(replaceKnownUrls('<img src="https://old.example/wp-content/uploads/a.jpg?w=300&h=200">', urlMap))
       .toBe('<img src="/_nuxflow/media/site/a.jpg?w=300&h=200">')
+  })
+})
+
+describe('summarizeWordPressExport', () => {
+  it('counts what the file holds before anything is imported', () => {
+    const summary = summarizeWordPressExport(parseWxr(SAMPLE_WXR))
+    expect(summary.types).toEqual([{ type: 'page', count: 1 }, { type: 'post', count: 1 }])
+    expect(summary).toMatchObject({ published: 1, drafts: 1, scheduled: 0 })
+    expect(summary.images).toBeGreaterThanOrEqual(1)
+    expect(summary.sampleTitles).toContain('Hello & Welcome')
   })
 })
