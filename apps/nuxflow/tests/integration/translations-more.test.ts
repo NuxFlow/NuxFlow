@@ -58,7 +58,7 @@ beforeAll(async () => {
   editorId = await seedUser(db, { email: 'ed@tm.test', name: 'Ed' })
   await seedRole(db, editorId, SITE, 'editor')
   pageType = await seedContentType(db, SITE, { slug: 'page', name: 'Pages', singularName: 'Page' })
-  aboutId = await seedContentItem(db, SITE, pageType, { slug: 'about', title: 'About', status: 'published', visibility: 'public', locale: 'en' })
+  aboutId = await seedContentItem(db, SITE, pageType, { slug: 'about', title: 'About', status: 'published', visibility: 'public', locale: 'en', excerpt: 'Who we are', seoDescription: 'All about the bakery' })
   aboutEsId = await seedContentItem(db, SITE, pageType, { slug: 'about-es', title: 'Sobre', status: 'published', visibility: 'public', locale: 'es', sourceItemId: aboutId })
   const item = (contentId: string) => ({ id: ulid(), label: 'About', type: 'page', contentId, slug: 'about', target: '_self', children: [] })
   await db.insert(menus).values({ id: ulid(), siteId: SITE, name: 'Main', location: 'header', items: [item(aboutId)] })
@@ -90,7 +90,8 @@ describe('translating by hand', () => {
     const first = await (translateHandler as Handler)(ev({ body: { contentItemId: aboutId, targetLocale: 'fr', manual: true } })) as { id: string; updated: boolean }
     expect(mockModel).not.toHaveBeenCalled()
     const draft = await db.query.contentItems.findFirst({ where: and(eq(contentItems.id, first.id), eq(contentItems.siteId, SITE)) })
-    expect(draft).toMatchObject({ locale: 'fr', sourceItemId: aboutId, status: 'draft', title: 'About', slug: 'about-fr' })
+    // The original's words to translate over, excerpt and search description included.
+    expect(draft).toMatchObject({ locale: 'fr', sourceItemId: aboutId, status: 'draft', title: 'About', slug: 'about-fr', excerpt: 'Who we are', seoDescription: 'All about the bakery' })
     const audit = await db.query.auditLogs.findFirst({ where: and(eq(auditLogs.resourceId, first.id), eq(auditLogs.siteId, SITE)) })
     expect(audit?.action).toBe('create')
 
