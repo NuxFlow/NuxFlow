@@ -153,6 +153,21 @@ const shareImage = computed(() => absolutize(page.value?.socialImage || page.val
 const shareImageIsFeatured = computed(() => Boolean(page.value?.ogImage) && !page.value?.socialImage)
 // The automatic picture's size is known, so say it (social networks lay the card out sooner).
 const shareImageIsAuto = computed(() => !page.value?.socialImage && !page.value?.ogImage && Boolean(page.value?.autoShareImage))
+// Nothing of the page's own: the site's default share image, whose library row the site
+// payload describes.
+const shareImageIsSiteDefault = computed(() => !page.value?.socialImage && !page.value?.ogImage && !page.value?.autoShareImage && Boolean(siteSeo.value?.ogImage))
+const shareImageAlt = computed(() => {
+  if (shareImageIsFeatured.value) return page.value?.ogImageAlt || undefined
+  if (shareImageIsAuto.value) return page.value?.title
+  if (shareImageIsSiteDefault.value) return siteSeo.value?.ogImageAlt || undefined
+  return undefined
+})
+const shareImageSize = computed((): { width?: number, height?: number } => {
+  if (shareImageIsFeatured.value) return { width: page.value?.ogImageWidth || undefined, height: page.value?.ogImageHeight || undefined }
+  if (shareImageIsAuto.value) return { width: SHARE_IMAGE_WIDTH, height: SHARE_IMAGE_HEIGHT }
+  if (shareImageIsSiteDefault.value) return { width: siteSeo.value?.ogImageWidth || undefined, height: siteSeo.value?.ogImageHeight || undefined }
+  return {}
+})
 const isArticle = computed(() => page.value?.type?.slug === 'post')
 
 useSeoMeta({
@@ -162,11 +177,11 @@ useSeoMeta({
   ogTitle: socialTitle,
   ogDescription: socialDesc,
   ogImage: shareImage,
-  // Alt text and size only describe the featured image — not a separate social image or the
-  // site default, whose details aren't known here.
-  ogImageAlt: computed(() => (shareImageIsFeatured.value ? page.value?.ogImageAlt || undefined : shareImageIsAuto.value ? page.value?.title : undefined)),
-  ogImageWidth: computed(() => (shareImageIsFeatured.value ? page.value?.ogImageWidth || undefined : shareImageIsAuto.value ? SHARE_IMAGE_WIDTH : undefined)),
-  ogImageHeight: computed(() => (shareImageIsFeatured.value ? page.value?.ogImageHeight || undefined : shareImageIsAuto.value ? SHARE_IMAGE_HEIGHT : undefined)),
+  // Alt text and size describe the featured image, the automatic picture or the site default —
+  // not a separate social image, whose details aren't known here.
+  ogImageAlt: shareImageAlt,
+  ogImageWidth: computed(() => shareImageSize.value.width),
+  ogImageHeight: computed(() => shareImageSize.value.height),
   ogType: computed(() => (isArticle.value ? 'article' : 'website')),
   ogUrl: pageUrl,
   ogSiteName: siteName,
@@ -178,7 +193,7 @@ useSeoMeta({
   twitterTitle: socialTitle,
   twitterDescription: socialDesc,
   twitterImage: shareImage,
-  twitterImageAlt: computed(() => (shareImageIsFeatured.value ? page.value?.ogImageAlt || undefined : undefined)),
+  twitterImageAlt: computed(() => (shareImageIsAuto.value ? undefined : shareImageAlt.value)),
 })
 
 useHead({

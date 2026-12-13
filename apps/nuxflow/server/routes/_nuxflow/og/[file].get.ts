@@ -7,7 +7,7 @@ import { getEdgeCache } from '../../../utils/edge-cache'
 import { absoluteUrl } from '../../../utils/media-url'
 import { notFound, httpError } from '../../../utils/response'
 import { getSeoSettings } from '../../../utils/seo'
-import { loadShareImageFonts, loadShareImageLook } from '../../../utils/share-image'
+import { loadShareImageFonts, loadShareImageLogo, loadShareImageLook } from '../../../utils/share-image'
 import { renderShareImagePng } from '../../../utils/share-image-render'
 import { requireSiteId } from '../../../utils/site-context'
 import { parseQuery } from '../../../utils/validate'
@@ -35,12 +35,22 @@ export default defineEventHandler(async (event) => {
   }
 
   const db = useReplicaDb(event)
-  const look = await loadShareImageLook(db, siteId, itemId, v)
-  if (!look) throw notFound('No share image here')
+  const source = await loadShareImageLook(db, siteId, itemId, v)
+  if (!source) throw notFound('No share image here')
+  const { logoUrl, ...look } = source
+  const logo = logoUrl ? await loadShareImageLogo(event, siteId, logoUrl, getRequestURL(event).origin) : null
 
   let png: Uint8Array
   try {
-    png = await renderShareImagePng(shareImageLayout(look), await loadShareImageFonts(look))
+    const fonts = await loadShareImageFonts(look)
+    try {
+      png = await renderShareImagePng(shareImageLayout({ ...look, logo }), fonts)
+    } catch (err) {
+      // A logo satori can't draw (an unusual SVG, say) mustn't cost the page its picture.
+      if (!logo) throw err
+      console.warn('[share-image] drawing without the logo', itemId, err)
+      png = await renderShareImagePng(shareImageLayout(look), fonts)
+    }
   } catch (err) {
     console.error('[share-image] could not draw', itemId, err)
     // The site's default share image is better than none; don't let anything keep this answer.

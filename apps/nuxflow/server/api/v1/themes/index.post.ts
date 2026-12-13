@@ -18,6 +18,7 @@ import { validateZipArchive } from '../../../utils/zip-validate'
 import { isHttpError } from '../../../utils/errors'
 import { purgeAllPublicPages } from '../../../utils/edge-cache'
 import { requireSiteId } from '../../../utils/site-context'
+import { extractImageDimensions } from '../../../utils/image-dimensions'
 
 const MAX_ZIP_BYTES = 50 * 1024 * 1024 // 50 MB
 const IMAGE_EXT = /\.(?:jpg|jpeg|png|webp|gif|svg|avif|ico)$/i
@@ -169,7 +170,9 @@ export default defineEventHandler(async (event) => {
             // Rewrite all occurrences of the relative path in demo.json
             demoJson = demoJson.replaceAll(zipPath, url)
 
-            // Add to media library so it's visible/manageable
+            // Add to media library so it's visible/manageable — with its size, which share
+            // tags (og:image:width/height) and layout-shift-free <img>s read from the row.
+            const dims = extractImageDimensions(new Uint8Array(imageData).buffer, mimeType)
             await db.insert(media).values({
               id: ulid(),
               siteId,
@@ -178,6 +181,8 @@ export default defineEventHandler(async (event) => {
               originalName: filename,
               mimeType,
               size: imageData.byteLength,
+              width: dims?.width ?? null,
+              height: dims?.height ?? null,
               url,
               storageProvider: provider.name as 'cloudflare' | 'r2',
               storageKey,

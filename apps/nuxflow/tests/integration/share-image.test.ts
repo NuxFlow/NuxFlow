@@ -9,7 +9,7 @@ import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
 import { seedContentItem, seedContentType, seedSetting, seedSite } from '../helpers/seed'
-import { shareImagePath, shareImageVersion } from '../../shared/lib/share-image'
+import { shareImagePath, shareImageVersion, type ShareImageNode } from '../../shared/lib/share-image'
 
 vi.mock('../../server/utils/db', () => ({
   useDb: () => getCurrentTestDb(),
@@ -28,11 +28,35 @@ const { loadShareImageLook, loadGoogleFont } = await import('../../server/utils/
 
 const SITE = 'site-share-image'
 const OFF = 'site-share-image-off'
+const LOGO = 'site-share-image-logo'
+const LOGO_URL = `/_nuxflow/media/${LOGO}/logo.png`
+
+/** The first 24 bytes of a PNG of this size — all extractImageDimensions() reads. */
+function pngHeader(width: number, height: number): Uint8Array {
+  const b = new Uint8Array(24)
+  b.set([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52])
+  new DataView(b.buffer).setUint32(16, width)
+  new DataView(b.buffer).setUint32(20, height)
+  return b
+}
+const bucket = {
+  get: vi.fn(async (key: string) => key === `${LOGO}/logo.png`
+    ? { size: 24, arrayBuffer: async () => pngHeader(300, 100).buffer }
+    : null),
+}
+function hasImage(node: ShareImageNode | string): boolean {
+  if (typeof node === 'string') return false
+  if (node.type === 'img') return true
+  const kids = node.props.children
+  return kids !== undefined && (Array.isArray(kids) ? kids : [kids]).some(hasImage)
+}
 const db = () => getCurrentTestDb()
 const ids: Record<string, string> = {}
 
 function og(siteId: string, id: string, v: string) {
-  return createMockEvent({ siteId, params: { file: `${id}.png` }, query: { v } }) as unknown as H3Event
+  const event = createMockEvent({ siteId, params: { file: `${id}.png` }, query: { v } }) as unknown as H3Event
+  ;(event.context as Record<string, unknown>).cloudflare = { env: { MEDIA_BUCKET: bucket } }
+  return event
 }
 
 beforeAll(async () => {
@@ -49,13 +73,26 @@ beforeAll(async () => {
   ids.draft = await seedContentItem(db(), SITE, t, { title: 'Draft', status: 'draft' })
   ids.members = await seedContentItem(db(), SITE, t, { title: 'Members', visibility: 'members' })
   ids.off = await seedContentItem(db(), OFF, t2, { title: 'Off' })
+  await seedSite(db(), { id: LOGO, domain: 'share-logo.localhost', name: 'Logo Bakery' })
+  await seedSetting(db(), LOGO, 'appearance.logo_url', LOGO_URL)
+  const t3 = await seedContentType(db(), LOGO)
+  ids.described = await seedContentItem(db(), LOGO, t3, {
+    title: 'Seeded loaves',
+    excerpt: 'An excerpt that loses to the SEO description.',
+    seoDescription: 'Four seeds,  one long   proof.',
+  })
+  ids.social = await seedContentItem(db(), LOGO, t3, {
+    title: 'Social',
+    seoDescription: 'Not this one.',
+    settings: { socialDescription: 'The share description wins.' },
+  })
 })
 afterAll(teardownTestDb)
 
 describe('the share image route', () => {
   it('draws a published public page at its current version, in the site look', async () => {
     const look = await loadShareImageLook(db(), SITE, ids.live!, shareImageVersion('Rye bread'))
-    expect(look).toEqual({ title: 'Rye bread', siteName: 'Share Bakery', host: 'share.localhost', accent: '#123456', dark: true, font: 'Lora' })
+    expect(look).toEqual({ title: 'Rye bread', description: '', siteName: 'Share Bakery', host: 'share.localhost', accent: '#123456', dark: true, font: 'Lora', logoUrl: null })
     const res = await (ogHandler as (e: H3Event) => Promise<Response>)(og(SITE, ids.live!, shareImageVersion('Rye bread')))
     expect(res.headers.get('content-type')).toBe('image/png')
     expect(res.headers.get('cache-control')).toContain('immutable')
@@ -88,6 +125,38 @@ describe('the share image route', () => {
     expect(data?.byteLength).toBe(3)
     expect(calls[0]).toContain('family=Lora:wght@700&text=Rye')
     expect(await loadGoogleFont('Lora', 700, 'x', (async () => new Response('nope', { status: 400 })) as unknown as typeof fetch)).toBeNull()
+  })
+
+  it('puts the page description under the title, and its version in the address', async () => {
+    const v = shareImageVersion('Seeded loaves', 'Four seeds, one long proof.')
+    const look = await loadShareImageLook(db(), LOGO, ids.described!, v)
+    expect(look).toMatchObject({ description: 'Four seeds, one long proof.', logoUrl: LOGO_URL })
+    // The title-only address is out of date once a description exists.
+    expect(await loadShareImageLook(db(), LOGO, ids.described!, shareImageVersion('Seeded loaves'))).toBeNull()
+    const social = await loadShareImageLook(db(), LOGO, ids.social!, shareImageVersion('Social', 'The share description wins.'))
+    expect(social?.description).toBe('The share description wins.')
+  })
+
+  it('draws the site logo from its own storage, and draws without it when the logo fails', async () => {
+    const v = shareImageVersion('Seeded loaves', 'Four seeds, one long proof.')
+    render.mockClear()
+    await (ogHandler as (e: H3Event) => Promise<Response>)(og(LOGO, ids.described!, v))
+    const drawn = (render.mock.calls[0] as unknown as [ShareImageNode])[0]
+    expect(hasImage(drawn)).toBe(true)
+
+    render.mockClear()
+    render.mockRejectedValueOnce(new Error('satori could not read it'))
+    const res = await (ogHandler as (e: H3Event) => Promise<Response>)(og(LOGO, ids.described!, v))
+    expect(res.headers.get('content-type')).toBe('image/png')
+    expect(render).toHaveBeenCalledTimes(2)
+    expect(hasImage((render.mock.calls[1] as unknown as [ShareImageNode])[0])).toBe(false)
+  })
+
+  it('never reads another site\'s file as the logo', async () => {
+    const { loadShareImageLogo } = await import('../../server/utils/share-image')
+    const event = og(LOGO, ids.described!, 'x')
+    expect(await loadShareImageLogo(event, LOGO, `/_nuxflow/media/${SITE}/logo.png`, 'https://share-logo.localhost')).toBeNull()
+    expect(await loadShareImageLogo(event, LOGO, LOGO_URL, 'https://share-logo.localhost')).toMatchObject({ width: 300, height: 100 })
   })
 
   it('builds the same address the page API hands out', () => {

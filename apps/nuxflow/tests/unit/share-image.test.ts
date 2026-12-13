@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { fallbackFontsFor, shareImageLayout, shareImagePath, shareImageVersion, titleFontSize, type ShareImageNode } from '../../shared/lib/share-image'
+import { fallbackFontsFor, logoDrawSize, shareImageDescription, shareImageLayout, shareImagePath, shareImageVersion, titleFontSize, type ShareImageNode } from '../../shared/lib/share-image'
 import { buildSeoAudit, type AuditItemInput } from '../../server/utils/seo-audit'
 import { parseSeoSettings } from '../../server/utils/seo'
 
@@ -42,6 +42,29 @@ describe('automatic share images (SEO audit C3)', () => {
     const long = texts(shareImageLayout({ ...look, title: 'word '.repeat(80) }))[1]!
     expect([...long].length).toBeLessThanOrEqual(160)
     expect(long.endsWith('…')).toBe(true)
+  })
+
+  it('adds a description line under the title, and gives it its own address', () => {
+    expect(texts(shareImageLayout({ ...look, description: 'Slow-proved loaves.' }))).toEqual(['Bakery', 'Ten things about sourdough', 'Slow-proved loaves.', 'bakery.example'])
+    expect(shareImageVersion('A', 'one')).not.toBe(shareImageVersion('A', 'two'))
+    expect(shareImageVersion('A', '')).toBe(shareImageVersion('A'))
+    expect(shareImagePath('01ABC', 'A', 'one')).toBe(`/_nuxflow/og/01ABC.png?v=${shareImageVersion('A', 'one')}`)
+  })
+
+  it('picks the share description, then SEO description, then excerpt, as one short line', () => {
+    expect(shareImageDescription({ socialDescription: ' Share ', seoDescription: 'Seo', excerpt: 'Ex' })).toBe('Share')
+    expect(shareImageDescription({ socialDescription: 42, seoDescription: '', excerpt: 'Two\n  lines' })).toBe('Two lines')
+    expect(shareImageDescription({})).toBe('')
+    const long = shareImageDescription({ excerpt: 'word '.repeat(60) })
+    expect([...long].length).toBeLessThanOrEqual(140)
+    expect(long.endsWith('…')).toBe(true)
+  })
+
+  it('shows the logo instead of the site name, at a fixed height and a capped width', () => {
+    const node = shareImageLayout({ ...look, logo: { src: 'data:image/png;base64,AA==', width: 300, height: 100 } })
+    expect(texts(node)).not.toContain('Bakery')
+    expect(logoDrawSize(300, 100)).toEqual({ width: 192, height: 64 })
+    expect(logoDrawSize(2000, 100)!.width).toBeLessThanOrEqual(560)
   })
 
   it('adds fonts for the scripts a title uses', () => {

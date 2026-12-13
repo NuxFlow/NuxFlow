@@ -19,7 +19,7 @@ test('a page without an image shares a drawn picture of its title', async ({ pag
   const stamp = Date.now()
   const slug = `share-image-${stamp}`
   const res = await page.request.post('/api/v1/content', {
-    data: { title: `Ten things about sourdough ${stamp}`, slug, typeSlug: 'post', status: 'published', content: { type: 'doc', content: [] } },
+    data: { title: `Ten things about sourdough ${stamp}`, slug, typeSlug: 'post', status: 'published', excerpt: 'Slow-proved loaves, a hungry starter and a very hot oven.', content: { type: 'doc', content: [] } },
   })
   expect(res.ok()).toBeTruthy()
   contentId = (await res.json()).id as string
