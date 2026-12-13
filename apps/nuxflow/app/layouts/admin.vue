@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { SITE_FEATURE_DEFINITIONS } from '#shared/lib/site-features'
 const sidebarOpen = ref(false)
 const sidebarCollapsed = ref(false)
 
@@ -25,6 +26,11 @@ const adminAccess = useAdminAccessState()
 // Close mobile drawer on navigation
 watch(() => route.path, () => { sidebarOpen.value = false })
 
+// A page of a module switched off in Features, opened by address (QA GAP-013).
+const offFeatureLabel = computed(() => {
+  const key = switchedOffFeature(route.path, adminAccess.value)
+  return key ? (SITE_FEATURE_DEFINITIONS.find(f => f.key === key)?.label ?? null) : null
+})
 const isSuperAdminRoute = computed(() => route.path === '/admin/super' || route.path.startsWith('/admin/super/'))
 const { data: publicSite } = useNuxtData<{ name?: string; maintenanceMode?: boolean }>('nuxflow-public-site')
 const siteName = computed(() => publicSite.value?.name || '')
@@ -184,6 +190,17 @@ async function exitImpersonation() {
           icon="i-lucide-flask-conical"
           title="You're in the live demo"
           description="Everything resets at 3 AM UTC. AI, plugins, API keys, account changes, custom HTML and email are switched off here."
+        />
+        <UAlert
+          v-if="offFeatureLabel"
+          class="mb-4"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-toggle-left"
+          :title="`${offFeatureLabel} is switched off`"
+          :description="roleAtLeast(adminAccess?.role, 'admin') ? 'This page still works, but it is hidden from the menu and its parts are off on the public site. Turn it back on in Features.' : 'This page still works, but it is hidden from the menu and its parts are off on the public site. An admin can turn it back on in Features.'"
+          :actions="roleAtLeast(adminAccess?.role, 'admin') ? [{ label: 'Open Features', to: '/admin/features', color: 'warning', variant: 'outline' }] : []"
+          data-testid="feature-off-notice"
         />
         <UCard v-if="adminAccess?.requiresTwoFactorSetup" class="max-w-lg mx-auto mt-8" data-testid="staff-2fa-gate">
           <template #header>

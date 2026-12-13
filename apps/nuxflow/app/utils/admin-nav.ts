@@ -212,6 +212,17 @@ export function isNavItemEnabled(item: AdminNavItem, access: { features?: Partia
   return access?.features?.[item.feature] !== false
 }
 
+/**
+ * The switched-off module a page belongs to, when it's opened by address: Features only hides
+ * the links, so the page still works but looked as if nothing was off (QA GAP-013).
+ */
+export function switchedOffFeature(path: string, access: { features?: Partial<SiteFeatures> } | null | undefined): SiteFeatureKey | null {
+  const rule = findNavRule(path)
+  if (!rule || isNavItemEnabled(rule, access)) return null
+  if (rule.feature) return rule.feature
+  return rule.anyFeature?.find(f => access?.features?.[f] === false) ?? null
+}
+
 // Longest-prefix match so a more specific rule (e.g. /admin/super/database) wins over a
 // broader one that happens to share a prefix.
 export function findNavRule(path: string): AdminNavItem | undefined {
