@@ -231,27 +231,47 @@ async function runBulkAltText() {
 // One file failing (too big, storage full) no longer stops the rest: each is tried, and the
 // ones that didn't go are named. Files over the 20 MB limit are refused before uploading.
 const MAX_UPLOAD_MB = 20
+// Each file in the upload under way, with how far it has gone (QA GAP-012: a big file showed
+// only a spinner on the button). Cleared when the next upload starts.
+interface UploadRow { key: string; name: string; size: number; state: 'waiting' | 'sending' | 'processing' | 'done' | 'failed'; fraction: number; error?: string }
+const uploadRows = ref<UploadRow[]>([])
+const uploadSummary = computed(() => {
+  const rows = uploadRows.value
+  const finished = rows.filter(r => r.state === 'done' || r.state === 'failed').length
+  return { finished, total: rows.length }
+})
+function setRow(key: string, patch: Partial<UploadRow>) {
+  uploadRows.value = uploadRows.value.map(r => (r.key === key ? { ...r, ...patch } : r))
+}
 async function uploadFiles(fileList: File[]) {
+  uploadRows.value = fileList.map((f, i) => ({ key: `${i}:${f.name}`, name: f.name, size: f.size, state: 'waiting', fraction: 0 }))
   await run(async () => {
     const failed: string[] = []
     let done = 0
-    for (const file of fileList) {
+    for (const [i, file] of fileList.entries()) {
+      const key = `${i}:${file.name}`
       if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
         failed.push(`${file.name} (over ${MAX_UPLOAD_MB} MB)`)
+        setRow(key, { state: 'failed', error: `Over ${MAX_UPLOAD_MB} MB` })
         continue
       }
       try {
+        setRow(key, { state: 'sending' })
         const fd = new FormData()
         await appendFileWithVariants(fd, file)
-        const result = await $fetch<{ id: string }>('/api/v1/media/upload', { method: 'POST', body: fd })
+        const result = await postFormWithProgress<{ id: string }>('/api/v1/media/upload', fd, (fraction) => {
+          setRow(key, fraction >= 1 ? { state: 'processing', fraction: 1 } : { fraction })
+        })
         if (selectedFolderId.value !== undefined && selectedFolderId.value !== null) {
           const url: string = `/api/v1/media/${result.id}`
           await $fetch<Record<string, unknown>>(url, { method: 'PATCH', body: { folderId: selectedFolderId.value } })
         }
         done++
+        setRow(key, { state: 'done', fraction: 1 })
       }
       catch (err) {
         failed.push(`${file.name} (${getErrorMessage(err, 'failed')})`)
+        setRow(key, { state: 'failed', error: getErrorMessage(err, 'Failed') })
       }
     }
     await refresh()
@@ -636,6 +656,25 @@ async function copyUrl(url: string) {
           <UIcon name="i-lucide-upload-cloud" class="w-7 h-7 text-gray-300 mx-auto mb-1" />
           <p class="text-sm text-gray-400">Drop files here or <span class="text-primary-500">browse</span></p>
           <p class="text-xs text-gray-300 mt-0.5">Max 20 MB per file</p>
+        </div>
+
+        <!-- The upload under way (or just finished), a bar per file -->
+        <div v-if="uploadRows.length" class="rounded-xl border border-gray-200 dark:border-gray-800 p-3 space-y-2" data-testid="upload-progress" aria-live="polite">
+          <div class="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+            <span>{{ uploading ? 'Uploading…' : 'Finished' }} {{ uploadSummary.finished }} of {{ uploadSummary.total }} done</span>
+            <UButton v-if="!uploading" size="xs" variant="ghost" color="neutral" label="Hide" @click="uploadRows = []" />
+          </div>
+          <ul class="space-y-1.5 max-h-48 overflow-y-auto">
+            <li v-for="row in uploadRows" :key="row.key" class="text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span class="truncate" :title="row.name">{{ row.name }}</span>
+                <span class="shrink-0 tabular-nums" :class="row.state === 'failed' ? 'text-red-500' : 'text-gray-500 dark:text-gray-400'">
+                  {{ row.state === 'waiting' ? 'Waiting' : row.state === 'sending' ? `${Math.round(row.fraction * 100)}% of ${formatBytes(row.size)}` : row.state === 'processing' ? 'Saving…' : row.state === 'done' ? 'Done' : row.error }}
+                </span>
+              </div>
+              <UProgress v-if="row.state === 'sending' || row.state === 'processing'" :model-value="row.state === 'processing' ? null : Math.round(row.fraction * 100)" size="xs" class="mt-1" />
+            </li>
+          </ul>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">

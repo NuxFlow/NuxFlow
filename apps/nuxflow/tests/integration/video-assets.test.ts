@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vites
 import type { H3Event } from 'h3'
 import { initTestDb, teardownTestDb, getCurrentTestDb } from '../helpers/db'
 import { createMockEvent } from '../helpers/event'
-import { seedSite, seedUser, seedRole, seedVideoAsset } from '../helpers/seed'
+import { seedSite, seedUser, seedRole, seedVideoAsset, seedContentType, seedContentItem } from '../helpers/seed'
 import { auditLogs, videoAssets } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import listHandler from '../../server/api/v1/media/video/index.get'
@@ -46,14 +46,16 @@ function mkEvent(overrides: {
   params?: Record<string, string>
   body?: unknown
   noSession?: boolean
+  query?: Record<string, string>
 } = {}) {
-  const { userId = editorUserId, params = {}, body, noSession = false } = overrides
+  const { userId = editorUserId, params = {}, body, noSession = false, query } = overrides
   const user = noSession ? null : { id: userId, name: 'Test User', email: 'test@video.test' }
   return createMockEvent({
     siteId: SITE,
     session: user ? { user } : null,
     params,
     body,
+    query,
   }) as unknown as H3Event
 }
 
@@ -246,6 +248,19 @@ describe('GET /api/v1/media/video/:id', () => {
     expect(result.id).toBe(videoId)
     expect(result.title).toBe('Detail Test')
     expect(result.status).toBe('ready')
+  })
+
+  it('names the pages that show the video only when asked (?usage=1)', async () => {
+    const db = getCurrentTestDb()
+    const typeId = await seedContentType(db, SITE, { slug: `usage-page-${Date.now()}` })
+    await seedContentItem(db, SITE, typeId, {
+      title: 'Watch our film',
+      content: { type: 'canvas', blocks: [{ id: 'v', type: 'canvas-video', props: { url: 'https://customer-x.cloudflarestream.com/aabbccdd1234567890abcdef12345678/watch' } }] },
+    })
+    const plain = await (getHandler as HandlerFn)(mkEvent({ params: { id: videoId } })) as Record<string, unknown>
+    expect(plain.usage).toBeUndefined()
+    const withUsage = await (getHandler as HandlerFn)(mkEvent({ params: { id: videoId }, query: { usage: '1' } })) as { usage: { items: { title: string }[] } }
+    expect(withUsage.usage.items.map(i => i.title)).toContain('Watch our film')
   })
 
   it('syncs status from Cloudflare when video is still processing', async () => {

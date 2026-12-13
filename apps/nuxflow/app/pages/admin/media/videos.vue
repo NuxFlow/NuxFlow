@@ -127,10 +127,21 @@ async function saveDetail() {
 
 async function deleteVideo() {
   if (!selectedVideo.value) return
+  // Pages showing it would show visitors a black "Video not found" box (QA GAP-012).
+  let usedOn: string[] = []
+  try {
+    const url: string = `/api/v1/media/video/${selectedVideo.value.id}?usage=1`
+    const res = await $fetch<{ usage?: { items: { title: string }[] } }>(url)
+    usedOn = (res.usage?.items ?? []).map(i => i.title || 'Untitled')
+  }
+  catch { /* the check is a courtesy; the confirm below still asks */ }
+  const where = usedOn.length
+    ? ` It's shown on ${usedOn.length === 1 ? 'this page' : `these ${usedOn.length} pages`}: ${usedOn.slice(0, 5).join(', ')}${usedOn.length > 5 ? '…' : ''}. Visitors there will see "Video not found" until you take it out.`
+    : ''
   const ok = await useConfirm().confirm({
     title: `Delete "${selectedVideo.value.title}"?`,
-    description: 'This will delete the video permanently from Cloudflare Stream and NuxFlow.',
-    confirmLabel: 'Delete',
+    description: `This will delete the video permanently from Cloudflare Stream and NuxFlow.${where}`,
+    confirmLabel: usedOn.length ? 'Delete anyway' : 'Delete',
   })
   if (!ok) return
   const id = selectedVideo.value.id
