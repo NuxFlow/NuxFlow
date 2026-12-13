@@ -163,9 +163,11 @@ describe('POST /api/accounts/hosting/sites/:id/transfer (customer)', () => {
     expect(sub?.ownerUserId).toBe(strangerId)
   })
 
-  it('refuses a pre-registered account here too', async () => {
-    await expect((customerTransfer as Handler)(customerEvent(strangerId, 'sam@xfer.test', HOSTED, { newOwnerEmail: 'squat@xfer.test' })))
-      .rejects.toMatchObject({ statusCode: 409 })
+  it('refuses a pre-registered, unknown or suspended address with one answer, so it never says which accounts exist', async () => {
+    const answers = await Promise.all(['squat@xfer.test', 'nobody@xfer.test', 'banned@xfer.test'].map(email =>
+      (customerTransfer as Handler)(customerEvent(strangerId, 'sam@xfer.test', HOSTED, { newOwnerEmail: email })).catch((e: { statusCode: number; message: string; data?: { code?: string } }) => e)))
+    for (const a of answers) expect(a).toMatchObject({ statusCode: 409, data: { code: 'owner_not_ready' } })
+    expect(new Set(answers.map(a => (a as { message: string }).message)).size).toBe(1)
   })
 
   it("404s for someone who doesn't own the site's subscription", async () => {

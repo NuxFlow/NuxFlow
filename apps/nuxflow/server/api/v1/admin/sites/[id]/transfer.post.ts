@@ -23,5 +23,7 @@ export default defineEventHandler(async (event) => {
     newOwnerEmail: body.newOwnerEmail,
     actorUserId: userId,
     removePreviousOwner: body.removePreviousOwner,
+    // The operator can already look accounts up; tell them exactly what's wrong.
+    explainRefusal: true,
   })
 })
