@@ -2,7 +2,8 @@
 // Admin → Appointments: one-to-one bookings made through Book an Appointment blocks
 // (server/utils/appointments.ts). Read and changed through /_nuxflow/appointments (not /api;
 // see that route). Cancelling here always refunds what was paid and emails the customer.
-import type { AdminAppointment, AdminAppointmentList } from '#shared/lib/booking-types'
+import type { AdminAppointment, AdminAppointmentList, Attendance } from '#shared/lib/booking-types'
+import { addDays, parseStoredDate, todayIn, zonedToUtc } from '@nuxflow/canvas/events'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useSeoMeta({ title: 'Appointments' })
@@ -186,6 +187,24 @@ async function cancel(a: AdminAppointment) {
   if (res) await refresh()
 }
 
+// Came / didn't come (QA GAP-018: only Today's bookings had it). Confirmed appointments only,
+// and only from their day on — the server refuses earlier ones too.
+function canMarkAttendance(a: AdminAppointment): boolean {
+  if (a.status !== 'confirmed' || !data.value) return false
+  const tomorrow = zonedToUtc(`${addDays(todayIn(data.value.timeZone), 1)}T00:00`, data.value.timeZone)
+  const start = parseStoredDate(a.startsAt)
+  return Boolean(tomorrow && start && start.getTime() < Date.parse(tomorrow))
+}
+
+async function markAttendance(a: AdminAppointment, attendance: Attendance) {
+  const next = a.attendance === attendance ? null : attendance
+  const res = await run(() => $fetch<{ attendance: Attendance }>('/_nuxflow/bookings-today', {
+    method: 'POST',
+    body: { action: 'attendance', kind: 'appointment', id: a.id, attendance: next },
+  }), { errorTitle: 'Couldn\'t save that', key: `attend:${a.id}` })
+  if (res) a.attendance = res.attendance
+}
+
 async function erase(a: AdminAppointment) {
   const ok = await confirm({
     title: `Erase ${a.name}'s appointment?`,
@@ -288,6 +307,32 @@ async function erase(a: AdminAppointment) {
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <UBadge :color="STATUS[a.status].color" variant="soft" size="sm">{{ STATUS[a.status].label }}</UBadge>
+          <template v-if="canMarkAttendance(a)">
+            <UButton
+              size="xs"
+              :variant="a.attendance === 'attended' ? 'soft' : 'ghost'"
+              :color="a.attendance === 'attended' ? 'success' : 'neutral'"
+              icon="i-lucide-user-check"
+              :aria-pressed="a.attendance === 'attended'"
+              :disabled="isRunning(`attend:${a.id}`)"
+              :data-testid="`appointment-came-${a.id}`"
+              @click="markAttendance(a, 'attended')"
+            >
+              Came
+            </UButton>
+            <UButton
+              size="xs"
+              :variant="a.attendance === 'no_show' ? 'soft' : 'ghost'"
+              :color="a.attendance === 'no_show' ? 'error' : 'neutral'"
+              icon="i-lucide-user-x"
+              :aria-pressed="a.attendance === 'no_show'"
+              :disabled="isRunning(`attend:${a.id}`)"
+              :data-testid="`appointment-no-show-${a.id}`"
+              @click="markAttendance(a, 'no_show')"
+            >
+              {{ a.attendance === 'no_show' ? 'Didn\'t come' : 'No-show' }}
+            </UButton>
+          </template>
           <UButton v-if="a.status === 'pending' && scope === 'upcoming'" size="xs" variant="soft" color="success" icon="i-lucide-check" :loading="isRunning(`confirm:${a.id}`)" @click="confirmBooking(a)">Confirm</UButton>
           <template v-if="a.status === 'requested' && scope === 'upcoming'">
             <UButton size="xs" color="success" icon="i-lucide-check" :loading="isRunning(`confirm:${a.id}`)" @click="confirmBooking(a)">Approve</UButton>

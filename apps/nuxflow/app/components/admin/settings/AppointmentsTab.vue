@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { MAX_REMINDER_HOURS } from '#shared/lib/booking-reminders'
 import type { SiteSettingsResponse } from '#shared/lib/site-settings-types'
+import { parseBusinessInfo } from '@nuxflow/canvas/business'
 import { FOLLOW_UP_MAX_HOURS, FOLLOW_UP_MESSAGE_MAX, WEEKDAYS, emptyWeek, parseAppointmentSettings, type BlockedTime, type DayOff, type TimeRange, type Weekday } from '#shared/lib/appointments'
 
 // Settings → Appointments: when one-to-one appointments can be booked (Appointment block,
@@ -39,6 +40,19 @@ watch(() => data.value?.settings[KEY], (value) => {
   secondReminderHours.value = s.secondReminderHours
   Object.assign(followUp, s.followUp)
 }, { immediate: true })
+
+// Switching to own hours with none set yet starts from the Business opening hours, not a
+// week of closed days (QA GAP-018). Slots that run past midnight are left out — an
+// appointment day ends at midnight.
+function onOpeningHoursSwitch(on: boolean) {
+  if (on || WEEKDAYS.some(d => days[d].open)) return
+  const info = parseBusinessInfo(data.value?.settings['business.profile'])
+  if (!info) return
+  for (const d of WEEKDAYS) {
+    const slots = info.hours[d].filter(r => r.close > r.open || r.close === '24:00').map(r => ({ open: r.open, close: r.close === '24:00' ? '23:59' : r.close }))
+    if (slots.length) days[d] = { open: true, slots }
+  }
+}
 
 function copyToWeekdays() {
   for (const d of ['tue', 'wed', 'thu', 'fri'] as const) days[d] = { open: days.mon.open, slots: days.mon.slots.map(r => ({ ...r })) }
@@ -91,7 +105,7 @@ async function save() {
         <p class="mt-1 text-xs text-gray-500">For the Book an Appointment block. Each block sets its own length, price and notice; these are the hours they share, in your site's time zone. Two appointments never overlap.</p>
       </template>
       <div class="flex items-center gap-3">
-        <USwitch v-model="useOpeningHours" aria-label="Use my opening hours" />
+        <USwitch v-model="useOpeningHours" aria-label="Use my opening hours" @update:model-value="onOpeningHoursSwitch" />
         <span class="text-sm">Use my opening hours (Settings → Business), including holiday hours</span>
       </div>
 

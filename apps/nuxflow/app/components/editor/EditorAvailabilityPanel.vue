@@ -28,7 +28,7 @@ function post<T extends object>(body: Record<string, unknown>) {
 
 async function addFeed() {
   const res = await run(() => post<{ feed: { ok: boolean; error: string | null; eventCount: number } }>({ action: 'add-feed', url: feedUrl.value, label: feedLabel.value }), {
-    successTitle: r => (r.feed.ok ? `Calendar added: ${r.feed.eventCount} ${r.feed.eventCount === 1 ? 'booking' : 'bookings'} found` : undefined),
+    successTitle: r => (r.feed.ok ? `Calendar added: ${r.feed.eventCount} ${r.feed.eventCount === 1 ? 'stay' : 'stays'} to come` : undefined),
     errorTitle: 'Couldn\'t add the calendar',
     key: 'add-feed',
   })
@@ -122,8 +122,8 @@ function rangeText(b: AvailabilityOwnBlock): string {
               <div class="min-w-0">
                 <p class="text-sm font-medium truncate">{{ feedName(f) }}</p>
                 <p class="text-xs text-gray-500">
-                  {{ f.eventCount }} {{ f.eventCount === 1 ? 'booking' : 'bookings' }} ·
-                  {{ f.lastSyncedAt ? `synced ${formatLocalDateTime(f.lastSyncedAt)}` : 'not synced yet' }}
+                  {{ f.eventCount }} {{ f.eventCount === 1 ? 'stay' : 'stays' }} to come<template v-if="f.lastError"> (from the last good sync)</template> ·
+                  {{ !f.lastSyncedAt ? 'not synced yet' : f.lastError ? `sync failed ${formatLocalDateTime(f.lastSyncedAt)}` : `synced ${formatLocalDateTime(f.lastSyncedAt)}` }}
                 </p>
                 <p v-if="f.lastError" class="text-xs text-red-600">{{ f.lastError }}</p>
               </div>

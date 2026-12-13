@@ -256,6 +256,10 @@ export async function syncFeed(db: Db, feed: typeof availabilityFeeds.$inferSele
     const from = addIsoDays(todayUtc(), -1)
     const to = addIsoDays(todayUtc(), DAYS_AHEAD)
     const ranges = parseIcalRanges(text).filter(r => r.end > from && r.start <= to)
+    // What the panel calls bookings: stays still to come, with touching and overlapping
+    // events joined — as the public calendar shows them. A raw event count said "3 bookings"
+    // where guests saw 2 stays (QA GAP-018).
+    const stays = mergeRanges(ranges.filter(r => r.end > todayUtc())).length
     const rows = ranges.map(r => ({
       id: ulid(),
       siteId: feed.siteId,
@@ -270,10 +274,10 @@ export async function syncFeed(db: Db, feed: typeof availabilityFeeds.$inferSele
     const statements: BatchItem<'sqlite'>[] = [
       db.delete(availabilityBlocks).where(and(eq(availabilityBlocks.siteId, feed.siteId), eq(availabilityBlocks.feedId, feed.id))),
       ...chunk(rows, 10).map(part => db.insert(availabilityBlocks).values(part)),
-      db.update(availabilityFeeds).set({ lastSyncedAt: now, lastError: null, eventCount: rows.length }).where(scope),
+      db.update(availabilityFeeds).set({ lastSyncedAt: now, lastError: null, eventCount: stays }).where(scope),
     ]
     await db.batch(statements as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]])
-    return { id: feed.id, label: feed.label, ok: true, eventCount: rows.length, error: null }
+    return { id: feed.id, label: feed.label, ok: true, eventCount: stays, error: null }
   }
   catch (err) {
     const error = (err instanceof Error ? err.message : String(err)).slice(0, 300)

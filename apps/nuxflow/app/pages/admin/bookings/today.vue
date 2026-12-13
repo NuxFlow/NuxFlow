@@ -3,7 +3,7 @@
 // order, to use as a door list. Ticking someone off records that they came
 // (server/utils/bookings-today.ts). Editor+, like the attendee and appointment lists.
 import type { Attendance, DayList, DayListEntry, DayListPerson } from '#shared/lib/booking-types'
-import { addDays } from '@nuxflow/canvas/events'
+import { addDays, todayIn } from '@nuxflow/canvas/events'
 
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Today\'s bookings' })
@@ -35,6 +35,9 @@ const dayTitle = computed(() => {
   if (!d) return ''
   return new Date(`${d}T12:00:00Z`).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
 })
+
+// A day still to come is a list to look at, not to tick: nobody can have come yet (QA GAP-018).
+const dayIsAhead = computed(() => Boolean(data.value && data.value.date > todayIn(data.value.timeZone)))
 
 function matches(p: DayListPerson): boolean {
   const q = search.value.trim().toLowerCase()
@@ -127,6 +130,7 @@ function print() {
         <p class="font-medium text-highlighted">{{ dayTitle }}</p>
         <p class="text-sm text-muted" data-testid="day-list-totals">{{ totals.arrived }} of {{ totals.people }} arrived</p>
       </div>
+      <p v-if="dayIsAhead" class="text-sm text-muted" data-testid="day-list-ahead">This day hasn't come yet. You can mark who came from the day itself.</p>
       <UAlert v-if="data.truncated" color="warning" variant="soft" icon="i-lucide-triangle-alert" description="This is a very busy day: only the first 500 bookings of each kind are shown." />
 
       <UCard v-if="!entries.length">
@@ -152,7 +156,7 @@ function print() {
           <li v-for="person in entry.people" :key="person.id" class="flex flex-wrap items-center gap-3 px-4 py-2.5">
             <UCheckbox
               :model-value="person.attended"
-              :disabled="isRunning(`tick:${person.id}`)"
+              :disabled="dayIsAhead || isRunning(`tick:${person.id}`)"
               :aria-label="`${person.name} has arrived`"
               @update:model-value="toggle(entry, person)"
             />
@@ -171,7 +175,7 @@ function print() {
               icon="i-lucide-user-x"
               class="print:hidden"
               :aria-pressed="person.attendance === 'no_show'"
-              :disabled="isRunning(`tick:${person.id}`)"
+              :disabled="dayIsAhead || isRunning(`tick:${person.id}`)"
               :data-testid="`no-show-${person.id}`"
               @click="toggleNoShow(entry, person)"
             >

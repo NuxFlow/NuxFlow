@@ -1,13 +1,13 @@
 import type { H3Event } from 'h3'
 import { and, asc, eq, gte, lt } from 'drizzle-orm'
 import { appointments, eventRsvps } from '@nuxflow/db/schema'
-import { addDays, eventDayRange, formatEventWhen, todayIn, zonedToUtc } from '@nuxflow/canvas/events'
+import { addDays, eventDayRange, formatEventWhen, parseStoredDate, todayIn, zonedToUtc } from '@nuxflow/canvas/events'
 import { useDb } from './db'
 import { requireSiteId } from './site-context'
 import { getSiteInfo } from './site-info'
 import { getRsvpEvent, slotForRow, type RsvpEvent } from './event-rsvp'
 import { placeFor } from './appointments'
-import { notFound } from './response'
+import { notFound, validationError } from './response'
 import type { Attendance, DayList, DayListEntry } from '../../shared/lib/booking-types'
 
 // Admin → Today's bookings: one day's confirmed event bookings and appointments together, as
@@ -138,6 +138,20 @@ export async function listBookingsForDay(event: H3Event, requested?: string): Pr
 export async function setAttendance(event: H3Event, kind: 'event' | 'appointment', id: string, attendance: Attendance): Promise<{ attended: boolean; attendance: Attendance }> {
   const db = useDb(event)
   const siteId = requireSiteId(event)
+  // Who came can only be said once the day has come (QA GAP-018: future bookings could be
+  // marked). Clearing a mark is always allowed. A booking with no time (an old RSVP to an
+  // undated event) is let through.
+  if (attendance) {
+    const row = kind === 'event'
+      ? await db.query.eventRsvps.findFirst({ where: and(eq(eventRsvps.id, id), eq(eventRsvps.siteId, siteId), eq(eventRsvps.status, 'confirmed')), columns: { startsAt: true } })
+      : await db.query.appointments.findFirst({ where: and(eq(appointments.id, id), eq(appointments.siteId, siteId), eq(appointments.status, 'confirmed')), columns: { startsAt: true } })
+    if (row?.startsAt) {
+      const site = await getSiteInfo(event, siteId)
+      if (!attendanceDayHasCome(row.startsAt, site?.timezone || 'UTC')) {
+        throw validationError('You can mark who came from the day of the booking onwards.')
+      }
+    }
+  }
   const values = { attendance, attendanceAt: attendance ? new Date().toISOString() : null }
   const done = kind === 'event'
     ? await db.update(eventRsvps).set(values)
@@ -148,4 +162,11 @@ export async function setAttendance(event: H3Event, kind: 'event' | 'appointment
         .returning({ id: appointments.id })
   if (!done.length) notFound('That booking was not found, or isn\'t confirmed.')
   return { attended: attendance === 'attended', attendance }
+}
+
+/** True once the booking's day (in the site's time zone) is today or past. */
+export function attendanceDayHasCome(startsAt: string, timeZone: string, now: Date = new Date()): boolean {
+  const tomorrow = zonedToUtc(`${addDays(todayIn(timeZone, now), 1)}T00:00`, timeZone)
+  const start = parseStoredDate(startsAt)
+  return !tomorrow || !start || start.getTime() < Date.parse(tomorrow)
 }

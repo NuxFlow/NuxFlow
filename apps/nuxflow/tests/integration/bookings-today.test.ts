@@ -146,6 +146,10 @@ describe('the day list', () => {
 })
 
 describe('ticking people off', () => {
+  // The bookings are on 15 July 2027 (New York): it's that afternoon now.
+  beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2027-07-15T20:00:00.000Z')) })
+  afterAll(() => { vi.useRealTimers() })
+
   const tick = (body: Record<string, unknown>, opts: { userId?: string; site?: string; foreign?: boolean } = {}) =>
     (postRoute as Handler)(ev({ userId: opts.userId ?? editorId, site: opts.site, foreign: opts.foreign, body: { action: 'attendance', ...body } }))
 
@@ -173,6 +177,17 @@ describe('ticking people off', () => {
     await tick({ kind: 'event', id: samId, attendance: null })
     expect(await db().query.eventRsvps.findFirst({ where: eq(eventRsvps.id, samId) })).toMatchObject({ attendance: null, attendanceAt: null })
     await expect(tick({ kind: 'event', id: samId })).rejects.toMatchObject({ statusCode: 422 })
+  })
+
+  it('refuses a booking whose day hasn\'t come yet, but lets a mark be cleared', async () => {
+    const tom = (await db().query.eventRsvps.findFirst({ where: eq(eventRsvps.name, 'Tom') }))!
+    await expect(tick({ kind: 'event', id: tom.id, attended: true })).rejects.toMatchObject({ statusCode: 422 })
+    const next = (await db().query.appointments.findFirst({ where: eq(appointments.name, 'Next') }))!
+    await expect(tick({ kind: 'appointment', id: next.id, attendance: 'no_show' })).rejects.toMatchObject({ statusCode: 422 })
+    expect(await tick({ kind: 'event', id: tom.id, attendance: null })).toEqual({ attended: false, attendance: null })
+    // Late show: 22:00 on the 15th in New York (already the 16th in UTC) counts as today.
+    const lee = (await db().query.eventRsvps.findFirst({ where: eq(eventRsvps.name, 'Lee') }))!
+    expect(await tick({ kind: 'event', id: lee.id, attended: true })).toEqual({ attended: true, attendance: 'attended' })
   })
 
   it('refuses another site\'s booking, a cancelled one, another site\'s page and authors', async () => {

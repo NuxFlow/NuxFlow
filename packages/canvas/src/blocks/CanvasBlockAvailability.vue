@@ -2,7 +2,7 @@
 import { computed, inject, onMounted, ref } from 'vue'
 import type { SpacingValue } from '../types'
 import { spacingToCss } from '../utils/spacing'
-import { availabilityMonths } from '../utils/availability-calendar'
+import { AVAILABILITY_MONTHS_AHEAD, availabilityMonths, isNightBooked } from '../utils/availability-calendar'
 import { useCanvasHost, type CanvasAvailability } from '../host'
 import { canvasApiKey } from '../editor/canvasApi'
 import { blockIdKey } from '../utils/block-context'
@@ -72,7 +72,14 @@ onMounted(async () => {
 
 const monthCount = computed(() => Math.max(1, Math.min(12, Number(props.months) || 6)))
 const firstDay = computed<0 | 1>(() => (props.weekStart === 'sunday' ? 0 : 1))
-const grid = computed(() => data.value ? availabilityMonths(data.value.today, monthCount.value, data.value.booked, firstDay.value) : [])
+// Earlier/later months (QA GAP-018: a fixed grid of N months). Never before this month,
+// never past what the server keeps booked nights for.
+const monthStart = ref(0)
+const lastStart = computed(() => Math.max(0, AVAILABILITY_MONTHS_AHEAD - monthCount.value))
+const grid = computed(() => data.value ? availabilityMonths(data.value.today, monthCount.value, data.value.booked, firstDay.value, monthStart.value) : [])
+function moveMonths(step: number) {
+  monthStart.value = Math.max(0, Math.min(lastStart.value, monthStart.value + step * monthCount.value))
+}
 
 const locale = typeof navigator !== 'undefined' ? navigator.language : 'en-GB'
 const monthName = (year: number, month: number) => new Date(Date.UTC(year, month, 1)).toLocaleDateString(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' })
@@ -96,19 +103,16 @@ const canPick = computed(() => stay.value.enabled && !inEditor && !failed.value 
 const arrive = ref('')
 const leave = ref('')
 const pickError = ref('')
+const pickNote = ref('')
 const sent = ref(false)
 
-/** Booked nights as a set of dates, for quick checks while picking. */
-const bookedNights = computed(() => {
-  const set = new Set<string>()
-  for (const m of grid.value) for (const d of m.days) if (d.booked) set.add(d.date)
-  return set
-})
-const isFreeNight = (date: string) => Boolean(data.value) && date >= data.value!.today && !bookedNights.value.has(date)
+// Checked against every booked night, not just the months on screen: a stay can start on one
+// page of months and end on the next.
+const isFreeNight = (date: string) => Boolean(data.value) && date >= data.value!.today && !isNightBooked(date, data.value!.booked)
 /** Every night from arrival up to (not including) `date` is free. */
 function freeUntil(date: string): boolean {
-  if (!arrive.value || date <= arrive.value) return false
-  return grid.value.every(m => m.days.every(d => d.date < arrive.value || d.date >= date || !d.booked))
+  if (!arrive.value || date <= arrive.value || !data.value) return false
+  return !data.value.booked.some(r => r.start < date && r.end > arrive.value)
 }
 
 function canClick(date: string): boolean {
@@ -120,6 +124,7 @@ function canClick(date: string): boolean {
 function pick(date: string) {
   if (!canClick(date)) return
   pickError.value = ''
+  pickNote.value = ''
   if (arrive.value && !leave.value && freeUntil(date)) {
     const problem = stayProblem(arrive.value, date, data.value!.today, stay.value, data.value!.booked)
     if (problem) {
@@ -129,6 +134,11 @@ function pick(date: string) {
     leave.value = date
     return
   }
+  // A leave day past booked nights can't end this stay, so it starts a new one — and says so,
+  // rather than silently changing the arrival (QA GAP-018).
+  if (arrive.value && !leave.value && date > arrive.value) {
+    pickNote.value = `There are booked nights before ${shortDate(date)}, so that's your new arrival day.`
+  }
   arrive.value = date
   leave.value = ''
 }
@@ -137,6 +147,7 @@ function clearPick() {
   arrive.value = ''
   leave.value = ''
   pickError.value = ''
+  pickNote.value = ''
 }
 
 const inStay = (date: string) => Boolean(arrive.value) && (date === arrive.value || (Boolean(leave.value) && date > arrive.value && date <= leave.value))
@@ -149,8 +160,8 @@ const pickHint = computed(() => {
   return ''
 })
 
-function dayState(d: { date: string; booked: boolean; past: boolean }): string {
-  return `${dayLabel(d.date)}: ${d.past ? 'past' : d.booked ? 'booked' : 'available'}${inStay(d.date) ? (d.date === arrive.value ? ', your arrival' : d.date === leave.value ? ', your departure' : ', selected') : ''}`
+function dayState(d: { date: string; booked: boolean; past: boolean; today: boolean }): string {
+  return `${dayLabel(d.date)}${d.today ? ' (today)' : ''}: ${d.past ? 'past' : d.booked ? 'booked' : 'available'}${inStay(d.date) ? (d.date === arrive.value ? ', your arrival' : d.date === leave.value ? ', your departure' : ', selected') : ''}`
 }
 </script>
 
@@ -165,6 +176,10 @@ function dayState(d: { date: string; booked: boolean; past: boolean }): string {
       </p>
       <p v-if="failed" class="text-center text-sm opacity-60">The calendar couldn't be loaded. Please get in touch to check dates.</p>
 
+      <div v-if="grid.length && lastStart > 0" class="canvas-availability-nav mb-4 flex items-center justify-between gap-2 text-sm">
+        <button type="button" class="rounded px-2 py-1 underline-offset-2 hover:underline disabled:opacity-30 disabled:no-underline" :disabled="monthStart === 0" data-testid="availability-earlier" @click="moveMonths(-1)">‹ Earlier</button>
+        <button type="button" class="rounded px-2 py-1 underline-offset-2 hover:underline disabled:opacity-30 disabled:no-underline" :disabled="monthStart >= lastStart" data-testid="availability-later" @click="moveMonths(1)">Later ›</button>
+      </div>
       <div v-if="grid.length" class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         <div v-for="m in grid" :key="m.key" class="canvas-availability-month">
           <h3 class="mb-2 text-center font-semibold">{{ monthName(m.year, m.month) }}</h3>
@@ -180,11 +195,13 @@ function dayState(d: { date: string; booked: boolean; past: boolean }): string {
               :class="[
                 inStay(d.date) ? 'bg-primary-500 font-semibold text-white' : d.past ? 'opacity-30' : d.booked ? 'bg-gray-300/70 line-through opacity-70 dark:bg-gray-600/70' : 'bg-emerald-500/10',
                 canClick(d.date) ? 'cursor-pointer hover:ring-2 hover:ring-current/40 focus-visible:ring-2 focus-visible:ring-current/60 focus-visible:outline-none' : '',
+                d.today ? 'font-bold ring-2 ring-inset ring-current/60' : '',
               ]"
               :style="d.booked && !d.past && !inStay(d.date) ? bookedStyle : undefined"
               :data-date="d.date"
               :data-booked="d.booked ? '' : undefined"
               :data-past="d.past ? '' : undefined"
+              :data-today="d.today ? '' : undefined"
               :data-selected="inStay(d.date) ? '' : undefined"
               :aria-label="dayState(d)"
               :aria-pressed="canClick(d.date) ? inStay(d.date) : undefined"
@@ -197,6 +214,7 @@ function dayState(d: { date: string; booked: boolean; past: boolean }): string {
       <p v-if="grid.length" class="canvas-availability-legend mt-6 flex flex-wrap items-center justify-center gap-4 text-sm opacity-80">
         <span class="inline-flex items-center gap-2"><span class="inline-block h-4 w-4 rounded bg-emerald-500/10 ring-1 ring-current/20" aria-hidden="true" />Available</span>
         <span class="inline-flex items-center gap-2"><span class="inline-block h-4 w-4 rounded bg-gray-300/70 dark:bg-gray-600/70" :style="bookedStyle" aria-hidden="true" />Booked</span>
+        <span class="inline-flex items-center gap-2"><span class="inline-block h-4 w-4 rounded ring-2 ring-inset ring-current/60" aria-hidden="true" />Today</span>
       </p>
 
       <p v-if="inEditor && stay.enabled" class="mt-4 text-center text-sm opacity-60">
@@ -204,6 +222,7 @@ function dayState(d: { date: string; booked: boolean; past: boolean }): string {
       </p>
       <div v-if="canPick && !sent && !(arrive && leave)" class="canvas-availability-pick mt-6 text-center text-sm" aria-live="polite">
         <p>{{ pickHint }}</p>
+        <p v-if="pickNote" class="mt-1 opacity-80" data-testid="availability-pick-note">{{ pickNote }}</p>
         <p v-if="pickError" class="mt-1 text-red-600 dark:text-red-400" role="alert">{{ pickError }}</p>
         <button v-if="arrive" type="button" class="mt-1 underline opacity-80" @click="clearPick">Start again</button>
       </div>
