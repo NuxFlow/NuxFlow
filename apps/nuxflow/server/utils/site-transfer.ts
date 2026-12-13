@@ -17,7 +17,15 @@ export interface TransferOwnershipInput {
   newOwnerEmail: string
   actorUserId: string
   removePreviousOwner?: boolean
+  /**
+   * Say why an address can't take the site (no account, suspended, unconfirmed). Only for
+   * the operator: a customer gets one neutral answer, or the form would tell them whether
+   * any email has an account here (QA GAP-021).
+   */
+  explainRefusal?: boolean
 }
+
+const NEUTRAL_REFUSAL = 'That address can\'t take over this site yet. The new owner needs an account with that email address, with the address confirmed — ask them to sign up (or confirm their email from their Account page), then try again.'
 
 export async function transferSiteOwnership(event: H3Event, input: TransferOwnershipInput) {
   const db = useDb(event)
@@ -38,18 +46,18 @@ export async function transferSiteOwnership(event: H3Event, input: TransferOwner
     .where(eq(users.email, email))
     .limit(1)
 
-  if (!newOwner) throw notFound('No user account found with that email address. They must create an account first.')
-  if (newOwner.banned) throw badRequest('Cannot transfer ownership to a suspended user account.')
+  function refuse(status: number, message: string, code?: string): never {
+    if (!input.explainRefusal) throw httpError({ status: 409, message: NEUTRAL_REFUSAL, data: { code: 'owner_not_ready' } })
+    throw httpError({ status, message, ...(code ? { data: { code } } : {}) })
+  }
+  if (!newOwner) refuse(404, 'No user account found with that email address. They must create an account first.')
+  if (newOwner.banned) refuse(400, 'Cannot transfer ownership to a suspended user account.')
   // Same rule as invites (user-provisioning.ts): an account nobody has shown owns its
   // mailbox may have been pre-registered by someone else, so it never gets a site handed
   // to it. Invites record a pending invitation instead; a transfer also moves the billing,
   // so it simply waits until the address is confirmed.
   if (await isUnclaimedAccount(db, newOwner.id, newOwner.emailVerified)) {
-    throw httpError({
-      status: 409,
-      message: 'That account hasn\'t confirmed its email address yet. Ask them to confirm it (Account page → Resend verification email), then try again.',
-      data: { code: 'owner_email_unverified' },
-    })
+    refuse(409, 'That account hasn\'t confirmed its email address yet. Ask them to confirm it (Account page → Resend verification email), then try again.', 'owner_email_unverified')
   }
 
   const site = await findSite(primaryEvent, input.siteId)

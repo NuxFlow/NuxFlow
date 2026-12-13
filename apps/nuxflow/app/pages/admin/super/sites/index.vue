@@ -409,10 +409,10 @@ async function deleteSite() {
       <template #body>
         <div class="space-y-4">
           <UFormField label="Site name" required>
-            <UInput v-model="editForm.name" />
+            <UInput v-model="editForm.name" class="w-full" />
           </UFormField>
           <UFormField label="Domain" required>
-            <UInput v-model="editForm.domain" />
+            <UInput v-model="editForm.domain" class="w-full" />
           </UFormField>
           <UFormField label="Default language">
             <SiteLanguageSelect v-model="editForm.locale" />
@@ -423,6 +423,7 @@ async function deleteSite() {
           <UFormField label="Status">
             <USelect
               v-model="editForm.status"
+              class="w-full"
               :items="[
                 { label: 'Active', value: 'active' },
                 { label: 'Maintenance', value: 'maintenance' },
