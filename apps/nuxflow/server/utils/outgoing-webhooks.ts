@@ -13,11 +13,15 @@ import { withTimeout } from './timeout'
 import { errorMessage } from './errors'
 import { isPluginHookEvent, type PluginHookEvent } from '../../shared/lib/plugin-permissions'
 import { planIncludes } from './hosting-plans'
-import type { OutgoingWebhookSummary, OutgoingWebhookTestResult } from '../../shared/lib/webhook-types'
+import type { OutgoingWebhookSummary, OutgoingWebhookTestResult, WebhookDeliveryRecord } from '../../shared/lib/webhook-types'
 
 export const OUTGOING_WEBHOOKS_SETTING_KEY = 'webhooks.outgoing'
 export const MAX_OUTGOING_WEBHOOKS = 20
 const DELIVERY_TIMEOUT_MS = 10_000
+/** Deliveries listed per webhook (QA GAP-022: only the last one was shown). */
+export const RECENT_DELIVERIES = 20
+/** A failed delivery is tried once more after this long — inside waitUntil's 30 s. */
+const RETRY_DELAY_MS = 2_000
 
 export interface StoredOutgoingWebhook {
   id: string
@@ -31,6 +35,7 @@ export interface StoredOutgoingWebhook {
   lastDeliveryAt: string | null
   lastStatus: number | null
   lastError: string | null
+  recent?: WebhookDeliveryRecord[]
 }
 
 /** Generates a random `whsec_<48 hex chars>` signing secret. */
@@ -62,6 +67,24 @@ export function toWebhookSummary(w: StoredOutgoingWebhook): OutgoingWebhookSumma
     lastDeliveryAt: w.lastDeliveryAt ?? null,
     lastStatus: w.lastStatus ?? null,
     lastError: w.lastError ?? null,
+    recent: w.recent ?? [],
+  }
+}
+
+function cleanRecent(value: unknown): WebhookDeliveryRecord[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((r): r is WebhookDeliveryRecord => Boolean(r) && typeof r.at === 'string' && typeof r.event === 'string')
+    .slice(0, RECENT_DELIVERIES)
+}
+
+/** The webhook with this delivery as its latest, and in its recent list. */
+export function withDelivery(w: StoredOutgoingWebhook, record: WebhookDeliveryRecord): StoredOutgoingWebhook {
+  return {
+    ...w,
+    lastDeliveryAt: record.at,
+    lastStatus: record.status,
+    lastError: record.error,
+    recent: [record, ...(w.recent ?? [])].slice(0, RECENT_DELIVERIES),
   }
 }
 
@@ -79,6 +102,7 @@ export async function readOutgoingWebhooks(db: Db, siteId: string): Promise<Stor
     lastDeliveryAt: w.lastDeliveryAt ?? null,
     lastStatus: w.lastStatus ?? null,
     lastError: w.lastError ?? null,
+    recent: cleanRecent(w.recent),
   }))
 }
 
@@ -132,9 +156,9 @@ async function deliverOne(
   eventName: string,
   siteId: string,
   data: Record<string, unknown>,
+  deliveryId: string = ulid(),
+  occurredAt: string = new Date().toISOString(),
 ): Promise<OutgoingWebhookTestResult> {
-  const deliveryId = ulid()
-  const occurredAt = new Date().toISOString()
   const timestamp = Math.floor(Date.now() / 1000)
   const body = JSON.stringify({ id: deliveryId, event: eventName, siteId, occurredAt, data })
   const secret = await decryptWebhookSecret(webhook.secretEncrypted)
@@ -168,23 +192,42 @@ async function deliverOne(
   }
 }
 
+/** Worth trying again: no answer, a timeout, rate limiting or a server error. */
+function isRetryable(result: OutgoingWebhookTestResult): boolean {
+  return !result.ok && (result.status === null || result.status === 429 || result.status >= 500)
+}
+
+/**
+ * Delivers, and on a failure worth retrying sends the same delivery (same id, timestamp
+ * re-signed) once more after a short wait. Payloads aren't kept, so this is the only retry.
+ */
+async function deliverWithRetry(webhook: StoredOutgoingWebhook, eventName: string, siteId: string, data: Record<string, unknown>, wait = RETRY_DELAY_MS): Promise<{ result: OutgoingWebhookTestResult; record: WebhookDeliveryRecord }> {
+  const deliveryId = ulid()
+  const occurredAt = new Date().toISOString()
+  let result = await deliverOne(webhook, eventName, siteId, data, deliveryId, occurredAt)
+  let attempts = 1
+  if (isRetryable(result)) {
+    await new Promise(resolve => setTimeout(resolve, wait))
+    result = await deliverOne(webhook, eventName, siteId, data, deliveryId, occurredAt)
+    attempts = 2
+  }
+  return { result, record: { at: new Date().toISOString(), event: eventName, deliveryId, status: result.status, error: result.error, attempts } }
+}
+
 /** Sends a synchronous `webhook.test` ping and updates last-delivery status on the webhook. */
 export async function sendTestWebhook(db: Db, siteId: string, webhookId: string): Promise<OutgoingWebhookTestResult | null> {
   const all = await readOutgoingWebhooks(db, siteId)
   const idx = all.findIndex(w => w.id === webhookId)
   if (idx === -1) return null
   const target = all[idx]!
+  // No retry for a test: the person is waiting for the answer.
+  const deliveryId = ulid()
   const result = await deliverOne(target, 'webhook.test', siteId, {
     message: 'Test ping from NuxFlow',
     webhookId: target.id,
     webhookName: target.name,
-  })
-  all[idx] = {
-    ...target,
-    lastDeliveryAt: new Date().toISOString(),
-    lastStatus: result.status,
-    lastError: result.error,
-  }
+  }, deliveryId)
+  all[idx] = withDelivery(target, { at: new Date().toISOString(), event: 'webhook.test', deliveryId, status: result.status, error: result.error, attempts: 1 })
   await writeOutgoingWebhooks(db, siteId, all)
   return result
 }
@@ -207,21 +250,21 @@ export async function dispatchOutgoingWebhooks(
 
   const payload = await getData()
   const outcomes = await Promise.all(targets.map(async (w) => {
-    const res = await deliverOne(w, hook, siteId, payload)
-    if (!res.ok) {
-      console.error(`[outgoing-webhooks] ${hook} → ${w.id} (${w.url}) failed:`, res.error)
+    const { result, record } = await deliverWithRetry(w, hook, siteId, payload)
+    if (!result.ok) {
+      console.error(`[outgoing-webhooks] ${hook} → ${w.id} (${w.url}) failed after ${record.attempts} tries:`, result.error)
     }
-    return { id: w.id, result: res }
+    return { id: w.id, record }
   }))
 
-  // Best-effort update of last delivery status.
+  // Best-effort record of the deliveries. Read again first: the list read above is up to
+  // ~20 s old by now, and an admin may have edited a webhook meanwhile.
   try {
-    const now = new Date().toISOString()
-    const byId = new Map(outcomes.map(o => [o.id, o.result]))
-    const updated = all.map((w) => {
+    const byId = new Map(outcomes.map(o => [o.id, o.record]))
+    const fresh = await readOutgoingWebhooks(db, siteId)
+    const updated = fresh.map((w) => {
       const r = byId.get(w.id)
-      if (!r) return w
-      return { ...w, lastDeliveryAt: now, lastStatus: r.status, lastError: r.error }
+      return r ? withDelivery(w, r) : w
     })
     await writeOutgoingWebhooks(db, siteId, updated)
   }

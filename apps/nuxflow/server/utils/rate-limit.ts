@@ -39,7 +39,15 @@ function rememberBlocked(key: string, resetMs: number, now: number) {
   blockedUntil.set(key, resetMs)
 }
 
-export async function rateLimit(event: H3Event, opts: RateLimitOptions): Promise<void> {
+export interface RateLimitState {
+  /** Requests still allowed in this window, after this one. */
+  remaining: number
+  /** When the window starts again (ISO). */
+  resetAt: string
+}
+
+/** Counts this request against the limit; throws 429 when over it, else says what's left. */
+export async function rateLimit(event: H3Event, opts: RateLimitOptions): Promise<RateLimitState> {
   const visitor = opts.perVisitor === false ? 'everyone' : getClientIp(event) ?? 'unknown'
   const siteId = event.context.siteId ?? 'global'
   const key = `${opts.keyPrefix ?? 'rl'}:${siteId}:${visitor}`
@@ -81,5 +89,6 @@ export async function rateLimit(event: H3Event, opts: RateLimitOptions): Promise
     const retryAfter = Math.ceil((resetMs - now) / 1000)
     throw httpError({ status: 429, message: 'Too many requests', data: { retryAfter } })
   }
+  return { remaining: Math.max(0, opts.limit - count), resetAt: new Date(windowResetAt).toISOString() }
 }
 

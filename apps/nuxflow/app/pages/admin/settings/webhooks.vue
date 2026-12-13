@@ -256,6 +256,23 @@ async function copySecret() {
             <UButton variant="ghost" color="error" size="xs" icon="i-lucide-trash-2" :aria-label="`Delete ${w.name}`" @click="deleteWebhook(w)" />
           </div>
         </div>
+        <details v-if="w.recent.length" class="mt-3 text-xs" data-testid="webhook-recent">
+          <summary class="cursor-pointer text-gray-500 hover:text-gray-700 dark:hover:text-gray-300">
+            Recent deliveries ({{ w.recent.length }})
+          </summary>
+          <ul class="mt-2 divide-y divide-gray-100 dark:divide-gray-800">
+            <li v-for="r in w.recent" :key="`${r.deliveryId}-${r.at}`" class="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5">
+              <span class="text-gray-400 tabular-nums">{{ formatLocalDateTime(r.at) }}</span>
+              <span class="font-mono">{{ r.event }}</span>
+              <span v-if="r.status !== null" :class="r.status >= 200 && r.status < 300 ? 'text-green-600 dark:text-green-400' : 'text-red-500'">HTTP {{ r.status }}</span>
+              <span v-else class="text-red-500">{{ r.error || 'No answer' }}</span>
+              <span v-if="r.attempts > 1" class="text-gray-400">tried twice</span>
+            </li>
+          </ul>
+          <p class="mt-1 text-gray-400">
+            A delivery that gets no answer or a server error is sent once more a couple of seconds later, with the same X-NuxFlow-Delivery id. What was sent isn't kept.
+          </p>
+        </details>
       </UCard>
     </div>
 

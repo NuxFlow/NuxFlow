@@ -31,7 +31,7 @@ import type { NuxFlowBackup } from '../../server/utils/backup'
 // calls useDb() as a bare Nitro auto-import, unavailable here — mocked like the other
 // rate-limited routes' tests.
 vi.mock('../../server/utils/rate-limit', () => ({
-  rateLimit: vi.fn().mockResolvedValue(undefined),
+  rateLimit: vi.fn().mockResolvedValue({ remaining: 3, resetAt: '2030-01-01T00:00:00.000Z' }),
 }))
 
 vi.mock('../../server/utils/db', () => ({
@@ -300,11 +300,14 @@ describe('POST /api/v1/restore (real HTTP handler)', () => {
       success: boolean
       result: { content: { created: number } }
       media: { uploaded: number; skipped: number }
+      restoresLeft: number | null
     }
 
     expect(result.success).toBe(true)
     expect(result.result.content.created).toBe(1)
     expect(result.media).toEqual({ uploaded: 0, skipped: 0 })
+    // Tells the Restore tab how many tries are left this hour (QA GAP-022).
+    expect(result.restoresLeft).toBe(3)
 
     const db = getCurrentTestDb()
     const item = await db.query.contentItems.findFirst({
