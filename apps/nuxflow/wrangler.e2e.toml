@@ -1,0 +1,179 @@
+name = "nuxflow"
+main = ".output/server/index.mjs"
+compatibility_date = "2026-04-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Once a custom domain is attached (see [[routes]] / custom_domain), turn these off so
+# the site stops also being served at <name>.<account>.workers.dev and per-version
+# preview URLs — otherwise search engines can find a second copy of every page there.
+# (NuxFlow already sends `X-Robots-Tag: noindex` on any hostname other than the site's
+# own domain, and can 301 them to it — Admin → SEO → Indexing — but not serving the
+# duplicate at all is cleaner.) Leave both on until the custom domain works, or you'll
+# lock yourself out of the admin.
+# workers_dev = false
+# preview_urls = false
+
+[build]
+command = "pnpm run build"
+
+[assets]
+directory = ".output/public"
+
+# Raises this Worker's CPU-time ceiling from the Paid-plan default (30s) to the platform
+# max. The whole-instance D1 export (server/utils/d1-export.ts) and the WordPress import
+# route both do heavy string work (escaping/hex-encoding large SQL/HTML payloads) over
+# real production data sizes — CLAUDE.md documents this feature already tripping five
+# separate other platform ceilings (isolate memory, D1 query limits, etc.), so budget
+# CPU time generously too rather than wait for a sixth failure mode in production.
+[limits]
+cpu_ms = 300000
+
+[vars]
+# Non-secret settings only. Anything secret (NUXT_BETTER_AUTH_SECRET, API keys, access
+# keys) must NOT go here — this file is plain text. Store secrets on Cloudflare with
+#   wrangler secret put NUXT_BETTER_AUTH_SECRET
+# or in the dashboard (Workers & Pages → nuxflow → Settings → Variables and Secrets).
+# Locally, `wrangler dev` reads them from apps/nuxflow/.env instead.
+# All names below are install-wide fallbacks read via Nuxt runtimeConfig — the NUXT_
+# prefix is required for Nuxt to pick them up. Cloudflare Images and the R2 public URL are
+# also configurable per-site in Settings → Media, which takes priority over these.
+#
+# Central sign-in domain — REQUIRED before hosting a second site on this Worker.
+# Passwords, passkeys and account settings are then only ever handled on this origin,
+# never on a site's own domain (where that site's admins can add their own scripts).
+# Route it to this Worker using a Route (not Custom Domain, since several Custom
+# Domains under one parent zone cause intermittent 403s):
+#   [[routes]]
+#   pattern = "accounts.example.com/*"
+#   zone_name = "example.com"
+# Then add its OAuth callback (https://accounts.example.com/api/auth/callback/google,
+# …/github) to your Google/GitHub OAuth apps. See "Hosting several sites" in
+# docs/installation.md.
+# NUXT_PUBLIC_ACCOUNTS_URL = "https://accounts.example.com"
+#
+# Payment and email-provider keys set here are used by the main (first-installed) site
+# only — every other site must enter its own in Settings, so tenants never take payments
+# into, or send mail through, the operator's accounts.
+# NUXT_CLOUDFLARE_ACCOUNT_ID =
+#
+# AI provider: workers-ai | openai | anthropic | gemini | deepseek | ollama — also
+# configurable per-site in Settings → AI, which takes priority over these. workers-ai is
+# the zero-config default (see the [ai] binding below) and needs no key.
+# Store provider API keys in Admin → Settings → AI or via `wrangler secret put`.
+# NUXT_AI_PROVIDER =
+# NUXT_OLLAMA_URL =
+# NUXT_OLLAMA_MODEL =
+
+[triggers]
+crons = ["* * * * *", "*/5 * * * *", "0 * * * *", "15 * * * *", "30 * * * *", "45 * * * *", "0 2 * * *", "0 3 * * *", "30 3 * * *", "0 4 * * *"]
+
+# Workers Logs — included at no extra cost on both Free and Paid plans (no separate
+# observability add-on required), so there's no reason to leave this off. Several
+# production-only D1/Workers failures documented in CLAUDE.md (see server/utils/d1-export.ts
+# and d1-stats.ts) were only diagnosable via an ad-hoc `wrangler tail` session; this makes
+# request logs (including uncaught exceptions and console output) queryable after the fact
+# in the dashboard instead of only during a live tail. head_sampling_rate = 0.1 logs 10%
+# of requests by default — raise it to 1 if you want every request logged.
+[observability]
+enabled = true
+head_sampling_rate = 0.1
+
+# Dynamic plugin KV store — run to create:
+#   wrangler kv namespace create PLUGIN_KV
+# then paste the returned id below and in the preview_id field.
+[[kv_namespaces]]
+binding = "PLUGIN_KV"
+id = "your-kv-namespace-id"
+preview_id = "your-kv-preview-namespace-id"
+
+# Dynamic Workers loader — spawns isolated Worker instances from code stored in KV.
+# Requires compatibility_date >= 2026-03-02.
+[[worker_loaders]]
+binding = "LOADER"
+
+# Cloudflare R2 bucket — media storage (images, video, audio, PDFs). Create it once with:
+#   wrangler r2 bucket create nuxflow-media
+# That's all it takes: with this binding present, uploads go to R2 and are served through
+# this Worker at /_nuxflow/media/... — no public bucket access or settings required.
+# Optional speed-up: enable public access on the bucket (a custom domain, or its r2.dev
+# subdomain) and set that URL in Settings → Media → Cloudflare R2 (or NUXT_R2_PUBLIC_URL)
+# so browsers fetch media straight from R2 instead of through the Worker.
+# Required for images and files: without this binding (and without Cloudflare Images set
+# up in Settings → Media), every upload is refused — NuxFlow never stores files in the
+# database. wrangler dev simulates R2 locally, so no real bucket is needed for dev.
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "nuxflow-media"
+
+# Cloudflare Analytics Engine (optional — included in the Workers Paid plan).
+# Visitor analytics for every site (Admin → Analytics): cookie-free page views, top pages,
+# countries, referrers. Uncomment and deploy to start recording; the dataset is created on
+# the first write. To show the numbers, add an API token with Account Analytics Read and
+# your account ID in Super Admin → Platform → Visitor analytics. If you change the dataset
+# name, set NUXT_ANALYTICS_DATASET to match.
+# [[analytics_engine_datasets]]
+# binding = "AE"
+# dataset = "nuxflow_analytics"
+
+# Cloudflare D1 database — the only supported production database.
+# Create with: wrangler d1 create nuxflow
+# Then paste the returned database_id below.
+# Migrations run automatically on the first request after deployment.
+[[d1_databases]]
+binding = "DB"
+database_name = "nuxflow"
+database_id = "your-d1-database-id"
+
+# Cloudflare Email Sending — native transactional email, no third-party account or API
+# key needed (this is the recommended email provider; select "Cloudflare Email" in
+# Settings → Email). Requires each sending domain to be onboarded once:
+#   wrangler email sending enable <your-domain>
+# Add "remote = true" if you want local dev sends to actually go out via the real
+# service instead of failing with a binding-not-found error.
+[[send_email]]
+name = "EMAIL"
+
+# Receiving email (Admin → Inbox, post-by-email) needs NO binding here: Nitro already
+# exports the Worker's email() handler. Per receiving domain, enable Email Routing in the
+# Cloudflare dashboard and point its catch-all rule at this Worker ("Send to a Worker").
+# Addresses themselves are created in NuxFlow (Admin → Inbox → Addresses). docs/email.md
+
+# Workers AI — zero-config AI provider (text generation, image generation via Flux,
+# vision/alt-text, embeddings, transcription, text-to-speech). Unlike every binding above,
+# this needs no external resource created and no id to paste in. Included on the Workers
+# Paid plan already required by this project (see CLAUDE.md), with a 10,000-neurons/day
+# free allocation before any billing kicks in. Selected automatically as the default AI
+# provider when no ai.provider setting has been saved — see server/utils/ai-sdk.ts.
+#
+# Commented out by default, unlike every "just works locally" binding above — Workers AI
+# has NO local simulation at all (confirmed via Cloudflare's own docs: "There is no
+# current local simulation for Workers AI"), so merely *declaring* this binding makes
+# `wrangler dev` try to open a remote-bindings proxy session to the real Cloudflare edge
+# the moment the dev server starts, before any request is even made. That proxy requires
+# real authentication — an interactive `wrangler login` locally, or
+# CLOUDFLARE_API_TOKEN/CLOUDFLARE_ACCESS_CLIENT_ID+SECRET in a non-interactive environment
+# like CI — and with neither present, `wrangler dev` fails outright at startup with
+# "Failed to start the remote proxy session", not a graceful missing-binding fallback the
+# way EMAIL/KV/D1/R2 above degrade. This is exactly what broke this project's own E2E CI
+# job (`cp wrangler.toml.example wrangler.toml` copies whatever's active here verbatim)
+# the one time this was left uncommented — don't repeat that.
+#
+# Uncomment before your first real deploy (`wrangler deploy` — a live Worker binds to the
+# real Workers AI service natively, no remote-proxy step involved, none of the above
+# applies). To exercise Workers AI-backed AI features against `wrangler dev` locally,
+# uncomment this AND run `wrangler login` once first; until then, BYOK providers
+# (Settings → AI) are the practical way to test AI features against local dev.
+# [ai]
+# binding = "AI"
+
+# Vectorize (optional) — semantic search and "related content" suggestions, as a
+# supplement to (not a replacement for) the built-in FTS5 keyword search. Unlike the [ai]
+# binding above, this needs a real index created first. Its dimensions pick the embedding
+# model (server/utils/embeddings.ts): 1024 = @cf/baai/bge-m3, every language; 768 = the
+# older English-only @cf/baai/bge-base-en-v1.5, still supported for existing indexes.
+#   wrangler vectorize create nuxflow-content --dimensions=1024 --metric=cosine
+# Then uncomment below. Dimensions/metric are immutable after creation — to switch, create
+# a new index and change index_name; the search-index-rebuild task re-embeds every page.
+# [[vectorize]]
+# binding = "VECTORIZE"
+# index_name = "nuxflow-content"

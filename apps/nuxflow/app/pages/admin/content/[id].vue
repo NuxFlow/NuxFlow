@@ -1052,6 +1052,11 @@ let narrowQuery: MediaQueryList | undefined
 function onNarrowChange() {
   isNarrowScreen.value = narrowQuery?.matches ?? false
 }
+// While a Canvas block's settings are open on a wide screen, the sidebar folds away and the
+// save bar below takes its buttons: beside both the settings panel and the sidebar, the page
+// preview was squeezed to a third of the screen (QA GAP-010).
+const canvasSettingsOpen = ref(false)
+const roomForCanvas = computed(() => canvasSettingsOpen.value && editorMode.value === 'canvas' && !isNarrowScreen.value)
 onMounted(() => {
   narrowQuery = window.matchMedia('(max-width: 1023.98px)')
   onNarrowChange()
@@ -1235,7 +1240,7 @@ onUnmounted(() => {
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       <!-- Main editor column -->
-      <div class="lg:col-span-2 min-w-0 space-y-3">
+      <div class="min-w-0 space-y-3" :class="roomForCanvas ? 'lg:col-span-3' : 'lg:col-span-2'">
         <!-- The test id is on a wrapper: extra attributes on this UInput upset hydration. -->
         <div data-testid="content-title">
           <UInput
@@ -1276,12 +1281,13 @@ onUnmounted(() => {
             @ai-review="onAiReview"
             @ai-kept="onAiKept"
             @save="canEdit && !saving && save()"
+            @settings-open="(open: boolean) => { canvasSettingsOpen = open }"
           />
         </div>
       </div>
 
       <!-- Sidebar -->
-      <div class="min-w-0 space-y-4">
+      <div v-show="!roomForCanvas" class="min-w-0 space-y-4" data-testid="editor-sidebar">
         <EditorPublishControls
           :model-value="{ status: form.status, scheduledAt: form.scheduledAt, unpublishAt: form.unpublishAt, publishedAt: form.publishedAt, authorId: form.authorId }"
           :authors="item?.authors"
@@ -1532,10 +1538,11 @@ onUnmounted(() => {
     <!--
       Below lg the Publish card sits under the whole editor, a long scroll away on a Canvas
       page. Rendered only when narrow (not just hidden), so wide screens have one set of
-      these buttons and one save status. The negative offsets cancel <main>'s padding.
+      these buttons and one save status. Also while a Canvas block's settings are open, when
+      the sidebar folds away to give the page room (roomForCanvas). The negative offsets cancel <main>'s padding.
     -->
     <div
-      v-if="isNarrowScreen && canEdit"
+      v-if="(isNarrowScreen || roomForCanvas) && canEdit"
       class="sticky -bottom-4 md:-bottom-6 z-20 -mx-4 -mb-4 md:-mx-6 md:-mb-6 flex items-center justify-between gap-3 px-4 py-2 bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800"
       data-testid="editor-save-bar"
     >

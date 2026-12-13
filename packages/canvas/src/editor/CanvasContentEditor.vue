@@ -34,6 +34,8 @@ const emit = defineEmits<{
   'ai-kept': [info: { kind: 'generate' | 'edit'; instruction: string; summary: string }]
   /** Ctrl/Cmd+S pressed while focus is inside the Canvas preview frame. */
   'save': []
+  /** A block's settings panel opened (true) or closed (false), so the host can make room. */
+  'settings-open': [open: boolean]
 }>()
 
 const initial = isCanvasContent(props.modelValue) ? props.modelValue : emptyCanvas()
@@ -62,6 +64,8 @@ const {
   recordDiscrete,
   flushPendingProps,
 } = useCanvas(initial)
+
+watch(() => Boolean(selectedBlock.value && selectedDefinition.value), open => emit('settings-open', open), { immediate: true })
 
 // Exposed so the host page (e.g. the admin content editor) can flush any
 // in-flight debounced field edit before it reads the v-model value to save —
@@ -188,13 +192,31 @@ function onRootDragStart() {
   recordDiscrete()
 }
 
+// ── Deleting a block ─────────────────────────────────────────────────────────
+// No "are you sure?": a notice with Undo instead, so deleting stays one click but a slip
+// is easy to see and take back (QA GAP-010).
+const deletedNotice = ref(false)
+let deletedNoticeTimer: ReturnType<typeof setTimeout> | undefined
+function removeBlockWithUndo(id: string) {
+  removeBlock(id)
+  deletedNotice.value = true
+  clearTimeout(deletedNoticeTimer)
+  deletedNoticeTimer = setTimeout(() => { deletedNotice.value = false }, 8000)
+}
+function undoDelete() {
+  deletedNotice.value = false
+  clearTimeout(deletedNoticeTimer)
+  undo()
+}
+onBeforeUnmount(() => clearTimeout(deletedNoticeTimer))
+
 // ── Provide the mutation API for CanvasBlock.vue at every recursion depth ───
 
 const api: CanvasApi = {
   selectedId,
   selectBlock,
   addBlock,
-  removeBlock,
+  removeBlock: removeBlockWithUndo,
   updateBlockProp,
   duplicateBlock,
   moveBlock,
@@ -254,6 +276,29 @@ function isTextEditingTarget(el: EventTarget | null): boolean {
   return node.tagName === 'INPUT' || node.tagName === 'TEXTAREA' || node.tagName === 'SELECT' || node.isContentEditable === true
 }
 
+// What each settings field held when it got focus, to tell whether anything was typed since.
+const valueOnFocus = new WeakMap<EventTarget, string>()
+function fieldValue(el: EventTarget | null): string | null {
+  const node = el as Partial<HTMLInputElement> | null
+  if (!node || typeof node.tagName !== 'string') return null
+  if (node.tagName === 'INPUT' || node.tagName === 'TEXTAREA') return String(node.value ?? '')
+  if (node.isContentEditable) return String(node.textContent ?? '')
+  return null
+}
+function onFocusIn(e: FocusEvent) {
+  const value = fieldValue(e.target)
+  if (e.target && value !== null) valueOnFocus.set(e.target, value)
+}
+function isUntouchedField(el: EventTarget | null): boolean {
+  if (!el || !settingsPanelHas(el)) return false
+  const before = valueOnFocus.get(el)
+  return before !== undefined && before === fieldValue(el)
+}
+function settingsPanelHas(el: EventTarget): boolean {
+  const node = el as Partial<HTMLElement>
+  return typeof node.closest === 'function' && Boolean(node.closest('[data-testid="canvas-settings-panel"]'))
+}
+
 function hasTextSelection(e: KeyboardEvent): boolean {
   const win = e.view ?? window
   return Boolean(win.getSelection?.()?.toString())
@@ -298,6 +343,15 @@ function onKeydown(e: KeyboardEvent) {
     return
   }
 
+  // Ctrl/Cmd+Z in a settings field nobody has typed in yet: the field has nothing of its own
+  // to undo, so take back the last block change. Clicking a block can leave focus in its
+  // first field, and Ctrl+Z then looked like it did nothing (QA GAP-010).
+  if (mod && key === 'z' && !e.shiftKey && isUntouchedField(e.target)) {
+    e.preventDefault()
+    undo()
+    return
+  }
+
   if (isTextEditingTarget(e.target)) return
 
   if (mod) {
@@ -330,7 +384,7 @@ function onKeydown(e: KeyboardEvent) {
 
   if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId.value && inEditor) {
     e.preventDefault()
-    removeBlock(selectedId.value)
+    removeBlockWithUndo(selectedId.value)
   }
   else if (e.altKey && e.key === 'ArrowUp' && selectedId.value) {
     e.preventDefault()
@@ -544,7 +598,7 @@ function onRootUpdate(list: CanvasBlockData[]) {
 </script>
 
 <template>
-  <div ref="editorRoot" class="flex flex-col h-full min-h-[500px]">
+  <div ref="editorRoot" class="flex flex-col h-full min-h-[500px]" @focusin="onFocusIn">
     <!-- Persistent toolbar -->
     <!--
       z-30: above the blocks' own z-20 action bars as they scroll beneath it. The negative top
@@ -703,6 +757,16 @@ function onRootUpdate(list: CanvasBlockData[]) {
       </div>
     </div>
 
+    <div
+      v-if="deletedNotice"
+      class="sticky top-8 z-30 flex items-center justify-center gap-3 px-4 py-2 border-b border-gray-200 dark:border-gray-800 bg-gray-900 text-white text-xs"
+      role="status"
+      data-testid="canvas-deleted-notice"
+    >
+      <span>Block deleted.</span>
+      <button type="button" class="font-semibold underline underline-offset-2 hover:text-primary-300" @click="undoDelete">Undo</button>
+    </div>
+
     <!-- Editor body -->
     <div class="relative flex flex-1 overflow-clip">
       <!--
@@ -788,7 +852,7 @@ function onRootUpdate(list: CanvasBlockData[]) {
         :move-targets="getMoveTargets(selectedBlock.id)"
         @update:prop="(key, val) => updateBlockProp(selectedBlock!.id, key, val)"
         @close="selectBlock(null)"
-        @remove="removeBlock(selectedBlock!.id)"
+        @remove="removeBlockWithUndo(selectedBlock!.id)"
         @duplicate="duplicateBlock(selectedBlock!.id)"
         @move-up="moveBlock(selectedBlock!.id, 'up')"
         @move-down="moveBlock(selectedBlock!.id, 'down')"
