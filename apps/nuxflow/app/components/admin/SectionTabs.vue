@@ -38,7 +38,8 @@ const groupedTabs = computed(() => {
 <template>
   <div class="flex flex-col md:flex-row gap-6 items-start">
     <!-- Responsive navigation: horizontal scrollable bar on mobile, vertical sidebar on md+ -->
-    <nav class="w-full md:w-52 shrink-0 flex md:flex-col gap-1 overflow-x-auto pb-1 md:pb-0">
+    <!-- Stays in view on md+ while a long section scrolls (QA GAP-017). -->
+    <nav class="w-full md:w-52 shrink-0 flex md:flex-col gap-1 overflow-x-auto pb-1 md:pb-0 md:sticky md:top-4 md:max-h-[calc(100dvh-6rem)] md:overflow-y-auto">
       <template v-for="(section, idx) in groupedTabs" :key="section.label ?? idx">
         <p
           v-if="section.label"

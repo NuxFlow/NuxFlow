@@ -21,7 +21,9 @@ import { blocksOfType, type StoredBlock } from '@nuxflow/canvas/tree'
  */
 
 /** Events listed, at most. */
-const EVENTS = 8
+// Enough for a busy week (QA GAP-017: "What's on next week?" saw only the next 8 of 13 and
+// answered as if that was all). The heading says when the list may stop short.
+const EVENTS = 30
 /** How far ahead repeating events' dates are looked for. */
 const SERIES_DAYS = 60
 /** Free days and times per service. */
@@ -90,7 +92,10 @@ export async function upcomingEvents(db: Db, siteId: string, site: LiveSite, now
     if (r.eventRsvpEnabled) bits.push('book on its page')
     return `- ${bits.join(', ')} (page /${r.slug})`
   })
-  return `UPCOMING EVENTS (soonest first)\n${lines.join('\n')}`
+  const heading = all.length >= EVENTS
+    ? `UPCOMING EVENTS (only the next ${EVENTS}, soonest first: there are more after the last one, so say the list isn't complete and point to the events page for later dates)`
+    : `UPCOMING EVENTS (all of them, soonest first; repeating events are listed for the next ${SERIES_DAYS} days)`
+  return `${heading}\n${lines.join('\n')}`
 }
 
 /** Price and live stock for the products among the pages found. */

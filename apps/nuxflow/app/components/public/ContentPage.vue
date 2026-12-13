@@ -270,10 +270,17 @@ const listenAudioUrl = ref<string | null>(null)
 const listenLoading = ref(false)
 const listenError = ref(false)
 
+// The audio is made in one go and a long article takes half a minute (QA GAP-017: only a
+// spinner on the button), so count the seconds where the visitor can see them.
+const listenSeconds = ref(0)
+let listenTimer: ReturnType<typeof setInterval> | undefined
+
 async function listenToArticle() {
   if (listenAudioUrl.value || listenLoading.value || !page.value) return
   listenLoading.value = true
   listenError.value = false
+  listenSeconds.value = 0
+  listenTimer = setInterval(() => { listenSeconds.value++ }, 1000)
   try {
     const res = await fetch(`/api/public/listen/${page.value.slug}`, { method: 'POST' })
     if (!res.ok) throw new Error(`Request failed (${res.status})`)
@@ -283,10 +290,12 @@ async function listenToArticle() {
     listenError.value = true
   } finally {
     listenLoading.value = false
+    clearInterval(listenTimer)
   }
 }
 
 onBeforeUnmount(() => {
+  clearInterval(listenTimer)
   if (listenAudioUrl.value) URL.revokeObjectURL(listenAudioUrl.value)
 })
 
@@ -431,6 +440,9 @@ onMounted(async () => {
           >
             {{ t('listen') }}
           </UButton>
+          <p v-if="listenLoading" class="text-xs text-gray-500 dark:text-gray-400 mt-1" role="status" data-testid="listen-progress">
+            Making the audio — a long article can take up to half a minute. {{ listenSeconds }}s
+          </p>
           <p v-if="listenError" class="text-xs text-red-500 mt-1">Couldn't generate audio for this article.</p>
         </div>
 

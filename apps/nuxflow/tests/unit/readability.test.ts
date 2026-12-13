@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { countSyllables, fleschScores, gradeLabel, isLikelyEnglish } from '../../server/utils/readability'
+import { countSyllables, fleschScores, gradeLabel, isLikelyEnglish, readabilityText } from '../../server/utils/readability'
 
 describe('countSyllables', () => {
   it.each([
@@ -50,5 +50,16 @@ describe('isLikelyEnglish', () => {
 describe('gradeLabel', () => {
   it.each([[1, '1st grade'], [2.4, '2nd grade'], [3, '3rd grade'], [8.2, '8th grade'], [13.5, 'College'], [17, 'Graduate']])('%d → %s', (grade, label) => {
     expect(gradeLabel(grade)).toBe(label)
+  })
+})
+
+describe('readabilityText', () => {
+  it('ends a block with a full stop only when it has none (no false double stops)', () => {
+    expect(readabilityText('<h2>Our story</h2><p>We bake bread.</p><p>Come and see us!</p><ul><li>Rye</li><li>Spelt</li></ul>'))
+      .toBe('Our story. We bake bread. Come and see us! Rye. Spelt.')
+  })
+
+  it('skips empty blocks and keeps an author\'s own ellipsis', () => {
+    expect(readabilityText('<p></p><p>Wait for it...</p><p></p><p>Done</p>')).toBe('Wait for it... Done.')
   })
 })

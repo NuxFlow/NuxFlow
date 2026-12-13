@@ -518,7 +518,8 @@ describe('live details', () => {
     await seedContentItem(db(), SITE, eventType, { title: 'Last week', slug: 'last-week', eventStartAt: new Date(Date.now() - 7 * 86_400_000).toISOString() })
 
     await readStream(await (chatRoute as Handler)(ev({ body: { action: 'message', token: TOKEN, message: 'What is on?' } })))
-    expect(lastModelPrompt).toContain('UPCOMING EVENTS')
+    // A short list is the whole list, and the heading says so (QA GAP-017).
+    expect(lastModelPrompt).toContain('UPCOMING EVENTS (all of them')
     expect(lastModelPrompt).toContain('Quiz night')
     expect(lastModelPrompt).toContain('at The Rose')
     expect(lastModelPrompt).not.toContain('Last week')
