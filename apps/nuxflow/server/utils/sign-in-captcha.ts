@@ -17,8 +17,8 @@ import { httpError } from './response'
  * reaches the hash at all.
  *
  * Sign-in is one place for the whole deployment (the accounts origin, or the single site),
- * so this is configured on the primary site: its `integrations.turnstile_site_key`, the
- * deployment's CLOUDFLARE_TURNSTILE_SECRET_KEY, and the `auth.turnstile_sign_in` switch
+ * so this is configured on the primary site: its `integrations.turnstile_site_key` and
+ * secret (getTurnstileSecret(), env backup allowed), and the `auth.turnstile_sign_in` switch
  * (Settings → Integrations there). All three are required — the switch exists because
  * a widget whose allowed hostnames don't include the sign-in hostname would otherwise
  * lock everyone out of password sign-in the moment a site key was saved. If that happens
@@ -28,17 +28,15 @@ import { httpError } from './response'
  * widget) — both from this one function so the two can't disagree.
  */
 export async function getSignInCaptcha(event: H3Event): Promise<{ siteKey: string; secretKey: string } | null> {
-  const secretKey = getTurnstileSecret()
-  if (!secretKey) return null
-
   const primary = await getPrimarySite(event)
   if (!primary) return null
   const siteEvent = eventForSite(event, primary.id)
-  const [enabled, siteKey] = await Promise.all([
+  const [enabled, siteKey, secretKey] = await Promise.all([
     resolveBooleanSetting(siteEvent, 'auth.turnstile_sign_in'),
     resolveStringSetting(siteEvent, 'integrations.turnstile_site_key'),
+    getTurnstileSecret(siteEvent),
   ])
-  if (!enabled || !siteKey) return null
+  if (!enabled || !siteKey || !secretKey) return null
   return { siteKey, secretKey }
 }
 
@@ -50,9 +48,10 @@ export async function getSignInCaptcha(event: H3Event): Promise<{ siteKey: strin
  * like sign-in's.
  */
 export async function assertRegistrationCaptcha(event: H3Event): Promise<void> {
-  if (!(await getSignInCaptcha(event))) return
+  const captcha = await getSignInCaptcha(event)
+  if (!captcha) return
   const token = getHeader(event, 'x-captcha-response') ?? ''
-  if (!token || !(await verifyTurnstile(token, getClientIp(event) ?? undefined))) {
+  if (!token || !(await verifyTurnstile(captcha.secretKey, token, getClientIp(event) ?? undefined))) {
     throw httpError({ status: 403, message: "The security check didn't go through. Please try again.", data: { code: 'captcha' } })
   }
 }

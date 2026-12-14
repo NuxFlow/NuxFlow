@@ -25,8 +25,11 @@ const signInHost = computed(() => new URL(callbackOrigin.value).hostname)
       <UFormField label="Site key" hint="Public key shown to visitors">
         <UInput v-model="integrations.turnstileSiteKey" placeholder="0x4AAA…" />
       </UFormField>
+      <UFormField label="Secret key" hint="Kept encrypted, never shown again">
+        <UInput v-model="integrations.turnstileSecretKey" type="password" autocomplete="off" placeholder="0x4AAA…" />
+      </UFormField>
       <p class="text-xs text-gray-400">
-        Secret key must be set via <code class="bg-gray-100 dark:bg-gray-800 px-1 rounded">CLOUDFLARE_TURNSTILE_SECRET_KEY</code> environment variable.
+        Both keys come from the same widget (Cloudflare dashboard → Turnstile). Forms are checked only when both are set. Add {{ domain || 'this site\'s domain' }} to the widget's hostnames.
       </p>
       <div v-if="isPrimary" class="space-y-2 border-t border-gray-100 dark:border-gray-800 pt-4">
         <USwitch

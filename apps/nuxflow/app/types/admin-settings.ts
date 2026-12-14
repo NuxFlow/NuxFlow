@@ -53,6 +53,8 @@ export interface EmailState {
 
 export interface IntegrationsState {
   turnstileSiteKey: string
+  /** Masked when saved; sent back unchanged it keeps the stored value. */
+  turnstileSecretKey: string
 }
 
 export interface SocialState {

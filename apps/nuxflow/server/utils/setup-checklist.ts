@@ -192,8 +192,8 @@ export function buildSetupChecklist(i: ChecklistInputs): ChecklistItem[] {
       id: 'turnstile', tier: 'recommended', status: 'problem',
       title: 'Bot protection is half set up',
       detail: hasSiteKey
-        ? 'The Turnstile site key is saved, but the CLOUDFLARE_TURNSTILE_SECRET_KEY secret isn\'t set, so visitors see the check but submissions aren\'t actually verified. Add the secret with `wrangler secret put CLOUDFLARE_TURNSTILE_SECRET_KEY`.'
-        : 'The CLOUDFLARE_TURNSTILE_SECRET_KEY secret is set, but no site key is saved, so forms work but aren\'t checked for bots. Paste the site key in Settings → Integrations to turn the check on.',
+        ? 'The Turnstile site key is saved, but not its secret key, so visitors see the check but submissions aren\'t actually verified. Paste the secret key from the same widget in Settings → Integrations.'
+        : 'A Turnstile secret key is set, but no site key is saved, so forms work but aren\'t checked for bots. Paste the site key from the same widget in Settings → Integrations to turn the check on.',
       fixUrl: '/admin/settings?tab=Integrations', fixLabel: 'Integrations', docsAnchor: 'spam-protection-turnstile',
     })
   } else if (!hasSiteKey) {
@@ -300,11 +300,12 @@ export async function gatherSetupChecklistInputs(event: H3Event, userId: string)
   const db = useDb(event)
   const siteId = requireSiteId(event)
 
-  const [provider, emailProvider, aiProviderSetting, turnstileSiteKey, seo, aiModel, site, formRows, lastEmail, passkeyRows, lastBackup, siteCountRow] = await Promise.all([
+  const [provider, emailProvider, aiProviderSetting, turnstileSiteKey, turnstileSecret, seo, aiModel, site, formRows, lastEmail, passkeyRows, lastBackup, siteCountRow] = await Promise.all([
     findMediaProvider(event),
     loadEmailConfig(event).then(c => c.emailProvider),
     resolveStringSetting(event, 'ai.provider', 'aiProvider'),
     resolveStringSetting(event, 'integrations.turnstile_site_key'),
+    getTurnstileSecret(event),
     getSeoSettings(db, siteId),
     getAiSdkModel(event, 'fast').catch(() => null),
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { domain: true } }),
@@ -335,7 +336,7 @@ export async function gatherSetupChecklistInputs(event: H3Event, userId: string)
     aiAvailable: Boolean(aiModel),
     aiProvider: (aiProviderSetting as string) || 'workers-ai',
     turnstileSiteKey: (turnstileSiteKey as string) || '',
-    hasTurnstileSecret: Boolean(getTurnstileSecret()),
+    hasTurnstileSecret: Boolean(turnstileSecret),
     formCount: formRows[0]?.n ?? 0,
     userPasskeyCount: passkeyRows[0]?.n ?? 0,
     lastBackupAt: lastBackup?.createdAt ?? null,

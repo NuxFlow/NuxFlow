@@ -57,6 +57,8 @@ export const SENSITIVE_SETTING_KEYS = new Set([
   'push.vapid_private_key',
   // Google Places API key, for the Google Reviews block (server/utils/google-reviews.ts).
   'integrations.google_places_key',
+  // Cloudflare Turnstile secret, paired with the site's own integrations.turnstile_site_key (turnstile.ts).
+  'integrations.turnstile_secret_key',
   'cloudflare.stream_token',
   'cloudflare.images_token',
   // SMS provider credentials — added proactively ahead of SMS feature implementation
@@ -141,6 +143,8 @@ export const HOSTING_PLATFORM_ONLY_ENV_KEYS: ReadonlySet<string> = new Set([
   'cloudflare.stream_token',
   'cloudflare.images_token',
   'cloudflare.images_delivery_url',
+  // The env Turnstile secret pairs with the operator's widget; a customer's site key needs its own.
+  'integrations.turnstile_secret_key',
 ])
 
 /** Is the env-var fallback for `key` withheld from a site (see the two key sets above)? */

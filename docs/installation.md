@@ -505,16 +505,17 @@ Powers the "You might be looking for" fallback on the public Search page and the
 Turnstile protects public forms from bots without showing a CAPTCHA challenge to real users.
 
 1. Go to **Cloudflare Dashboard → Turnstile → Add Site** and add your domain.
-2. Paste the **site key** into **Admin → Settings → Integrations → Cloudflare Turnstile** and save.
-3. Add the **secret key** as a Worker secret (from `apps/nuxflow`):
+2. Paste the widget's **site key** and **secret key** into **Admin → Settings → Integrations → Cloudflare Turnstile** and save. The secret is stored encrypted and never shown again.
+
+Both keys must come from the same widget. Forms are only checked when a site has both: with just one, visitors aren't checked (the dashboard's setup checklist points this out).
+
+Each site has its own pair, so a site can use its own Cloudflare account's widget. If you'd rather keep one secret for the whole installation, set it as a Worker secret instead (from `apps/nuxflow`) and leave the field in Settings empty:
 
 ```bash
-wrangler secret put CLOUDFLARE_TURNSTILE_SECRET_KEY
+wrangler secret put NUXT_TURNSTILE_SECRET_KEY
 ```
 
-Set **both** keys or neither:
-- With only the site key, visitors see the Turnstile widget, but submissions are never actually verified.
-- With only the secret, the widget isn't shown, so every contact-form and form submission is rejected.
+Settings → Integrations takes priority over the Worker secret. The older name `CLOUDFLARE_TURNSTILE_SECRET_KEY` still works. With the hosting platform switched on, customer sites don't get the Worker secret: it only works with your widget's site key, so each customer enters their own pair.
 
 #### Turnstile on sign-in (optional)
 
@@ -527,7 +528,13 @@ It's off by default. To turn it on:
 
 It applies to every site on your installation, and to creating an account (public registration), which happens on the same domain as signing in. Passkey and Google/GitHub sign-in are not affected.
 
-> **Do step 1 first.** If the sign-in hostname isn't on the widget's list, nobody can sign in with a password. To recover, sign in with a passkey and turn the switch off. Without a passkey, remove the secret with `wrangler secret delete CLOUDFLARE_TURNSTILE_SECRET_KEY`, which turns the check off straight away.
+> **Do step 1 first.** If the sign-in hostname isn't on the widget's list, nobody can sign in with a password. To recover, sign in with a passkey and turn the switch off. Without a passkey, turn the switch off in the database (from `apps/nuxflow`; settings are cached, so it can take up to an hour to apply):
+
+```bash
+wrangler d1 execute <your database> --remote --command "DELETE FROM site_settings WHERE key = 'auth.turnstile_sign_in'"
+```
+
+If your secret is a Worker secret rather than saved in Settings, `wrangler secret delete NUXT_TURNSTILE_SECRET_KEY` (or the older `CLOUDFLARE_TURNSTILE_SECRET_KEY`) turns the check off straight away.
 
 ### Rate Limiting (Cloudflare WAF)
 

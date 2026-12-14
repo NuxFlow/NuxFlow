@@ -7,6 +7,7 @@ import { and, eq } from 'drizzle-orm'
 import { SENSITIVE_SETTING_KEYS, SECRET_MASK, isEnvFallbackWithheld, isOllamaAvailable } from '../../../utils/settings'
 import { getSitePlan, monthlyUsage, planIncludes } from '../../../utils/hosting-plans'
 import { requireSiteId } from '../../../utils/site-context'
+import { TURNSTILE_SECRET_SETTING, envTurnstileSecret } from '../../../utils/turnstile'
 import { defaultFromAddresses, loadEmailConfig } from '../../../utils/email'
 import type { SiteSettingsResponse } from '../../../../shared/lib/site-settings-types'
 
@@ -65,6 +66,11 @@ export default defineEventHandler(async (event) => {
     if (!settings[key] && rc[rcKey]) {
       settings[key] = SECRET_MASK
     }
+  }
+
+  // The Turnstile secret's env backup has two names (turnstile.ts), so it isn't in envMap.
+  if (!settings[TURNSTILE_SECRET_SETTING] && envTurnstileSecret() && !(await isEnvFallbackWithheld(db, TURNSTILE_SECRET_SETTING, site.isPrimary))) {
+    settings[TURNSTILE_SECRET_SETTING] = SECRET_MASK
   }
 
   // Expose non-sensitive cloudflare env vars so the UI can show them as placeholders

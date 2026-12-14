@@ -51,13 +51,14 @@ export default defineEventHandler(async (event) => {
       return chatInsights(db, siteId)
     default: {
       const settings = await getChatbotSettings(event)
-      const [planIncluded, model, index, siteKey] = await Promise.all([
+      const [planIncluded, model, index, siteKey, turnstileSecret] = await Promise.all([
         chatbotIncluded(db, siteId),
         getAiSdkModel(event, 'fast', { trigger: 'chat' }),
         chatIndexStatus(event, db, siteId, settings),
         resolveStringSetting(event, 'integrations.turnstile_site_key'),
+        getTurnstileSecret(event),
       ])
-      return { settings, planIncluded, aiAvailable: !!model, index, turnstile: !!siteKey && !!getTurnstileSecret() } satisfies ChatbotStatusResponse
+      return { settings, planIncluded, aiAvailable: !!model, index, turnstile: !!siteKey && !!turnstileSecret } satisfies ChatbotStatusResponse
     }
   }
 })
