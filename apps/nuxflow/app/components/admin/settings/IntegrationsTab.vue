@@ -7,6 +7,8 @@ const props = defineProps<{
   domain: string
   /** Social login is one OAuth app for the whole deployment, configured on the primary site. */
   isPrimary: boolean
+  /** The hosting platform's Turnstile covers this site (`active`), or would but for its own domain. */
+  hostTurnstile: 'active' | 'own-domain' | null
   saving: boolean
   onSave: () => Promise<void>
 }>()
@@ -22,6 +24,20 @@ const signInHost = computed(() => new URL(callbackOrigin.value).hostname)
   <UCard>
     <template #header><p class="text-sm font-semibold text-gray-900 dark:text-white">Cloudflare Turnstile</p></template>
     <div class="space-y-4">
+      <UAlert
+        v-if="hostTurnstile === 'active'"
+        color="success"
+        variant="soft"
+        icon="i-lucide-shield-check"
+        description="Your hosting already protects your forms from bots. You don't need to do anything here. Only add your own keys if you have your own Cloudflare Turnstile widget."
+      />
+      <UAlert
+        v-else-if="hostTurnstile === 'own-domain'"
+        color="neutral"
+        variant="soft"
+        icon="i-lucide-info"
+        description="Your hosting's bot check doesn't cover your own domain. Your forms are still protected by a hidden spam trap and a rate limit. To add Turnstile too, create a free widget in your own Cloudflare account and paste both keys below."
+      />
       <UFormField label="Site key" hint="Public key shown to visitors">
         <UInput v-model="integrations.turnstileSiteKey" placeholder="0x4AAA…" />
       </UFormField>

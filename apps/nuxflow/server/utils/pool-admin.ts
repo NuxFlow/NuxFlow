@@ -10,6 +10,7 @@ import { getPoolId, isMemberPool, POOL_PLATFORM_SETTINGS, storePlatformSettings 
 import { isServedCopy } from './move-state'
 import { clearAiDailyCapCache, platformAiCreditsToday } from './ai-allowance'
 import { clearAnalyticsCache } from './analytics'
+import { clearPlatformTurnstileCache } from './turnstile'
 import type { PoolSite, PoolStatus } from '../../shared/lib/pool-types'
 
 /**
@@ -105,6 +106,7 @@ export async function receivePlatformSettings(db: Db, payload: PushedSettings): 
     .onConflictDoUpdate({ target: platformSettings.key, set: { updatedAt: sql`(datetime('now'))` } })
   clearAiDailyCapCache()
   clearAnalyticsCache()
+  clearPlatformTurnstileCache()
   return { stored: Object.values(known).filter(v => v !== null && v !== '').length }
 }
 

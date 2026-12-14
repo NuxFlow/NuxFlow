@@ -13,7 +13,8 @@ import { loadEmailConfig } from './email'
 import { getAccountsOrigin } from './accounts-origin'
 import { isPrimarySite } from './site-info'
 import { requireSiteId } from './site-context'
-import { getTurnstileSecret } from './turnstile'
+import { getSiteTurnstile } from './turnstile'
+import { isHostingPlatform } from './hosting-platform'
 import type { ChecklistItem } from '../../shared/lib/site-admin-types'
 import { parseStoredDate } from '@nuxflow/canvas/events'
 
@@ -41,6 +42,10 @@ export interface ChecklistInputs {
   aiProvider: string
   turnstileSiteKey: string
   hasTurnstileSecret: boolean
+  /** The hosting platform's Turnstile covers this site's forms (turnstile.ts). */
+  turnstileFromHost?: boolean
+  /** A customer site on a hosting platform: no Cloudflare account to make Turnstile keys with. */
+  hostedCustomer?: boolean
   formCount: number
   userPasskeyCount: number
   lastBackupAt: string | null
@@ -187,7 +192,12 @@ export function buildSetupChecklist(i: ChecklistInputs): ChecklistItem[] {
       })
 
   const hasSiteKey = Boolean(i.turnstileSiteKey)
-  if (hasSiteKey !== i.hasTurnstileSecret) {
+  if (i.turnstileFromHost) {
+    items.push({ id: 'turnstile', tier: 'recommended', status: 'done', title: 'Forms protected from bots', detail: 'Your hosting provides the Turnstile bot check.' })
+  } else if (i.hostedCustomer && !hasSiteKey && !i.hasTurnstileSecret) {
+    // Nothing to ask of a hosted customer: their host's check doesn't reach their own domain,
+    // and they have no Cloudflare account. The honeypot, rate limit and AI spam check still apply.
+  } else if (hasSiteKey !== i.hasTurnstileSecret) {
     items.push({
       id: 'turnstile', tier: 'recommended', status: 'problem',
       title: 'Bot protection is half set up',
@@ -300,12 +310,12 @@ export async function gatherSetupChecklistInputs(event: H3Event, userId: string)
   const db = useDb(event)
   const siteId = requireSiteId(event)
 
-  const [provider, emailProvider, aiProviderSetting, turnstileSiteKey, turnstileSecret, seo, aiModel, site, formRows, lastEmail, passkeyRows, lastBackup, siteCountRow] = await Promise.all([
+  const [provider, emailProvider, aiProviderSetting, turnstile, hostingOn, seo, aiModel, site, formRows, lastEmail, passkeyRows, lastBackup, siteCountRow] = await Promise.all([
     findMediaProvider(event),
     loadEmailConfig(event).then(c => c.emailProvider),
     resolveStringSetting(event, 'ai.provider', 'aiProvider'),
-    resolveStringSetting(event, 'integrations.turnstile_site_key'),
-    getTurnstileSecret(event),
+    getSiteTurnstile(event),
+    isHostingPlatform(db),
     getSeoSettings(db, siteId),
     getAiSdkModel(event, 'fast').catch(() => null),
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { domain: true } }),
@@ -335,8 +345,10 @@ export async function gatherSetupChecklistInputs(event: H3Event, userId: string)
     seo,
     aiAvailable: Boolean(aiModel),
     aiProvider: (aiProviderSetting as string) || 'workers-ai',
-    turnstileSiteKey: (turnstileSiteKey as string) || '',
-    hasTurnstileSecret: Boolean(turnstileSecret),
+    turnstileSiteKey: turnstile?.siteKey ?? '',
+    hasTurnstileSecret: Boolean(turnstile?.secret),
+    turnstileFromHost: turnstile?.fromPlatform === true,
+    hostedCustomer: hostingOn && !primary,
     formCount: formRows[0]?.n ?? 0,
     userPasskeyCount: passkeyRows[0]?.n ?? 0,
     lastBackupAt: lastBackup?.createdAt ?? null,

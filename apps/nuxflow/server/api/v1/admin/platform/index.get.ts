@@ -12,6 +12,7 @@ import { getAiDailyCap, platformAiCreditsToday } from '../../../../utils/ai-allo
 import { ANALYTICS_TOKEN_KEY } from '../../../../utils/analytics'
 import { getAnalyticsEngine } from '../../../../utils/cf-env'
 import { getPlatformSetting, getPoolId, requireControlPlane } from '../../../../utils/control-plane'
+import { PLATFORM_TURNSTILE_GRACE_MS, PLATFORM_TURNSTILE_SECRET_KEY, PLATFORM_TURNSTILE_SITE_KEY, PLATFORM_TURNSTILE_UPDATED_KEY } from '../../../../utils/turnstile'
 
 /** Super Admin → Platform: the hosting switch, and what selling sites still needs. */
 export default defineEventHandler(async (event) => {
@@ -20,7 +21,7 @@ export default defineEventHandler(async (event) => {
   const primary = await getPrimarySite(event)
   const primaryEvent = primary ? eventForSite(event, primary.id) : null
   const db = useDb(event)
-  const [hostingEnabled, signupsOpen, stripeKey, webhookSecret, cfZoneId, cfToken, target, aiDailyCap, aiCreditsToday, analyticsToken, accountId] = await Promise.all([
+  const [hostingEnabled, signupsOpen, stripeKey, webhookSecret, cfZoneId, cfToken, target, aiDailyCap, aiCreditsToday, analyticsToken, accountId, turnstileSiteKey, turnstileSecret, turnstileUpdated] = await Promise.all([
     isHostingPlatform(db),
     hostingSignupsOpen(db),
     primaryEvent ? resolveStringSetting(primaryEvent, 'payments.stripe_secret_key', 'stripeSecretKey') : '',
@@ -32,7 +33,11 @@ export default defineEventHandler(async (event) => {
     platformAiCreditsToday(db, primary?.id ?? null),
     getPlatformSetting(db, ANALYTICS_TOKEN_KEY),
     getPlatformSetting(db, 'cloudflare.account_id'),
+    getPlatformSetting(db, PLATFORM_TURNSTILE_SITE_KEY),
+    getPlatformSetting(db, PLATFORM_TURNSTILE_SECRET_KEY),
+    getPlatformSetting(db, PLATFORM_TURNSTILE_UPDATED_KEY),
   ])
+  const turnstileActiveFrom = turnstileUpdated ? new Date(Date.parse(turnstileUpdated) + PLATFORM_TURNSTILE_GRACE_MS).toISOString() : null
   const central = isCentralAuth()
   const config = useRuntimeConfig()
   return {
@@ -64,6 +69,13 @@ export default defineEventHandler(async (event) => {
       zoneId: cfZoneId ? String(cfZoneId) : null,
       tokenSet: !!cfToken,
       target: target || null,
+    },
+    // Bot protection for customer sites on the sites domain (turnstile.ts). `activeFrom`:
+    // when form checks start after the last change (cached pages need time to refresh).
+    turnstile: {
+      siteKey: turnstileSiteKey,
+      secretSet: !!turnstileSecret,
+      activeFrom: turnstileSiteKey && turnstileSecret ? turnstileActiveFrom : null,
     },
     // Platform-wide daily brake on AI the platform pays for (ai-allowance.ts).
     ai: { dailyCap: aiDailyCap, creditsToday: aiCreditsToday },

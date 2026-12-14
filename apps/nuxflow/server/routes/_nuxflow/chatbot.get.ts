@@ -4,8 +4,7 @@ import { useDb } from '../../utils/db'
 import { requireRole } from '../../utils/permissions'
 import { requireSiteId } from '../../utils/site-context'
 import { getAiSdkModel } from '../../utils/ai-sdk'
-import { resolveStringSetting } from '../../utils/settings'
-import { getTurnstileSecret } from '../../utils/turnstile'
+import { getSiteTurnstile } from '../../utils/turnstile'
 import { chatbotIncluded, getChatbotSettings } from '../../utils/chatbot'
 import { chatIndexStatus } from '../../utils/chatbot-index'
 import { chatInsights, exportConversationsCsv, getTranscript, listConversations, listKnowledge } from '../../utils/chatbot-admin'
@@ -51,14 +50,13 @@ export default defineEventHandler(async (event) => {
       return chatInsights(db, siteId)
     default: {
       const settings = await getChatbotSettings(event)
-      const [planIncluded, model, index, siteKey, turnstileSecret] = await Promise.all([
+      const [planIncluded, model, index, turnstile] = await Promise.all([
         chatbotIncluded(db, siteId),
         getAiSdkModel(event, 'fast', { trigger: 'chat' }),
         chatIndexStatus(event, db, siteId, settings),
-        resolveStringSetting(event, 'integrations.turnstile_site_key'),
-        getTurnstileSecret(event),
+        getSiteTurnstile(event),
       ])
-      return { settings, planIncluded, aiAvailable: !!model, index, turnstile: !!siteKey && !!turnstileSecret } satisfies ChatbotStatusResponse
+      return { settings, planIncluded, aiAvailable: !!model, index, turnstile: !!turnstile?.secret } satisfies ChatbotStatusResponse
     }
   }
 })

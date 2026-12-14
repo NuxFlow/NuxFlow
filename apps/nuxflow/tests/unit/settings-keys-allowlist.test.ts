@@ -42,6 +42,8 @@ const PUBLIC_KEY_SHAPED_EXCEPTIONS = new Set([
   // is in fact served straight to visitors by server/api/public/site.get.ts. The real
   // secret is integrations.turnstile_secret_key, which is in SENSITIVE_SETTING_KEYS.
   'integrations.turnstile_site_key',
+  // The platform's Turnstile site key for customer sites — public for the same reason.
+  'platform.turnstile_site_key',
   // Notification *type* names (server/utils/notify.ts's NOTIFICATION_TYPES), not setting
   // keys — they only share the dotted shape the literal scan above looks for.
   'security.api_key_created',

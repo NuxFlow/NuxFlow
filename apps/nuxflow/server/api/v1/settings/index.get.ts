@@ -7,7 +7,7 @@ import { and, eq } from 'drizzle-orm'
 import { SENSITIVE_SETTING_KEYS, SECRET_MASK, isEnvFallbackWithheld, isOllamaAvailable } from '../../../utils/settings'
 import { getSitePlan, monthlyUsage, planIncludes } from '../../../utils/hosting-plans'
 import { requireSiteId } from '../../../utils/site-context'
-import { TURNSTILE_SECRET_SETTING, envTurnstileSecret } from '../../../utils/turnstile'
+import { TURNSTILE_SECRET_SETTING, envTurnstileSecret, hostTurnstileStatus } from '../../../utils/turnstile'
 import { defaultFromAddresses, loadEmailConfig } from '../../../utils/email'
 import type { SiteSettingsResponse } from '../../../../shared/lib/site-settings-types'
 
@@ -121,5 +121,7 @@ export default defineEventHandler(async (event) => {
       fromAddress: await defaultFromAddresses(event, siteId, site.domain),
     },
     aiUsage: { monthCalls, monthCredits, monthVisitorCredits, monthChatCredits },
+    // Whether the hosting platform's Turnstile covers this site (Settings → Integrations).
+    hostTurnstile: await hostTurnstileStatus(event),
   } satisfies SiteSettingsResponse
 })

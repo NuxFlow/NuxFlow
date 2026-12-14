@@ -24,6 +24,7 @@ import type { PublicSite } from '../../../shared/lib/public-site-types'
 import { parseColorMode } from '../../../shared/lib/theme-customizer'
 import { CHATBOT_SETTING_KEY, parseChatbotSettings, publicChatbotSettings } from '../../../shared/lib/chatbot'
 import { parseSiteTranslations, SITE_TRANSLATIONS_KEY } from '../../../shared/lib/site-translations'
+import { getSiteTurnstile } from '../../utils/turnstile'
 
 const FRONTEND_KEYS = [
   'site.tagline', 'blog.title', 'blog.posts_per_page', 'site.date_format', 'site.week_starts_on',
@@ -32,7 +33,7 @@ const FRONTEND_KEYS = [
   'frontend.show_listen', 'frontend.show_share_buttons', 'frontend.logo_size',
   'auth.allow_public_registration', 'appearance.favicon_url', 'appearance.logo_url',
   'appearance.logo_dark_url', 'appearance.logo_alt', 'appearance.footer_text',
-  'appearance.show_footer_social', 'integrations.turnstile_site_key', 'push.vapid_public_key',
+  'appearance.show_footer_social', 'push.vapid_public_key',
   'layout.header_block', 'layout.footer_block', 'media.enable_image_transformations',
   SIGNUP_SETTING_KEY, SHOP_ENABLED_KEY, SHOP_CONFIG_KEY, BUSINESS_SETTING_KEY,
   PODCAST_SETTING_KEY, CHATBOT_SETTING_KEY, COOKIE_BANNER_KEY, SITE_TRANSLATIONS_KEY,
@@ -121,7 +122,8 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
     footerText: (typeof kvMap['appearance.footer_text'] === 'string' && kvMap['appearance.footer_text'].trim()) ? kvMap['appearance.footer_text'].trim() : null,
     showFooterSocial: (kvMap['appearance.show_footer_social'] as boolean | undefined) !== false,
     canonicalBase,
-    turnstileSiteKey: (kvMap['integrations.turnstile_site_key'] as string | undefined) || null,
+    // The site's own key, or the platform's for a customer site on the sites domain.
+    turnstileSiteKey: (await getSiteTurnstile(event))?.siteKey ?? null,
     vapidPublicKey: (typeof kvMap['push.vapid_public_key'] === 'string' && kvMap['push.vapid_public_key'].trim()) ? kvMap['push.vapid_public_key'].trim() : null,
     // Block id (from the block registry — see useBlockRegistry.ts) that a
     // dynamic plugin registered to own this layout region, e.g. 'my-theme/header'.

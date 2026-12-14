@@ -515,7 +515,7 @@ Each site has its own pair, so a site can use its own Cloudflare account's widge
 wrangler secret put NUXT_TURNSTILE_SECRET_KEY
 ```
 
-Settings → Integrations takes priority over the Worker secret. The older name `CLOUDFLARE_TURNSTILE_SECRET_KEY` still works. With the hosting platform switched on, customer sites don't get the Worker secret: it only works with your widget's site key, so each customer enters their own pair.
+Settings → Integrations takes priority over the Worker secret. The older name `CLOUDFLARE_TURNSTILE_SECRET_KEY` still works. With the hosting platform switched on, customer sites don't get the Worker secret (it only works with your widget's site key). They're protected by the platform's own widget instead. See [Bot protection for customer sites](./hosting-platform.md#bot-protection-for-customer-sites).
 
 #### Turnstile on sign-in (optional)
 

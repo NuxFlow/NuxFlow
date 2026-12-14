@@ -12,10 +12,24 @@ vi.mock('../../server/utils/settings', () => ({
 }))
 vi.mock('nitropack/runtime', () => ({ useRuntimeConfig: () => ({ turnstileSecretKey: state.envSecret }) }))
 vi.mock('../../server/utils/db', () => ({ useDb: () => ({}) }))
-vi.mock('../../server/utils/site-info', () => ({ isPrimarySite: vi.fn(async () => false) }))
+vi.mock('../../server/utils/site-info', () => ({ isPrimarySite: vi.fn(async () => false), getSiteInfo: vi.fn(async () => null) }))
+vi.mock('../../server/utils/hosting-platform', () => ({ isHostingPlatform: vi.fn(async () => false) }))
+vi.mock('../../server/utils/hosting-billing', () => ({ hostingSitesDomain: () => '' }))
+vi.mock('../../server/utils/control-plane', () => ({ getPlatformSetting: vi.fn(async () => null) }))
+vi.mock('../../server/utils/page-cache', () => ({ PAGE_CACHE_TTL_SECONDS: 3600 }))
 vi.mock('../../server/utils/client-ip', () => ({ getClientIp: () => '1.2.3.4' }))
 
-const { verifyTurnstile, passesSiteTurnstile, getTurnstileSecret } = await import('../../server/utils/turnstile')
+const { verifyTurnstile, passesSiteTurnstile, getTurnstileSecret, onSitesDomain } = await import('../../server/utils/turnstile')
+
+describe('onSitesDomain', () => {
+  it('covers the sites domain and its subdomains only', () => {
+    expect(onSitesDomain('nuxflow.site', 'nuxflow.site')).toBe(true)
+    expect(onSitesDomain('Bakery.nuxflow.site', 'nuxflow.site')).toBe(true)
+    expect(onSitesDomain('bakery.co.uk', 'nuxflow.site')).toBe(false)
+    expect(onSitesDomain('evilnuxflow.site', 'nuxflow.site')).toBe(false)
+    expect(onSitesDomain('bakery.nuxflow.site', '')).toBe(false)
+  })
+})
 
 describe('verifyTurnstile', () => {
   afterEach(() => {

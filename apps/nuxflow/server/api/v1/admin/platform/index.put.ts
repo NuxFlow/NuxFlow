@@ -29,6 +29,12 @@ import { pushSettingsToPools } from '../../../../utils/pools'
 import { waitUntil } from '../../../../utils/cf-env'
 import { AI_DAILY_CAP_SETTING_KEY, clearAiDailyCapCache } from '../../../../utils/ai-allowance'
 import { ANALYTICS_TOKEN_KEY, clearAnalyticsCache } from '../../../../utils/analytics'
+import {
+  clearPlatformTurnstileCache,
+  PLATFORM_TURNSTILE_SECRET_KEY,
+  PLATFORM_TURNSTILE_SITE_KEY,
+  PLATFORM_TURNSTILE_UPDATED_KEY,
+} from '../../../../utils/turnstile'
 
 const bodySchema = z.object({
   hostingEnabled: z.boolean().optional(),
@@ -61,6 +67,9 @@ const bodySchema = z.object({
   analyticsApiToken: z.string().trim().max(200).optional(),
   /** The Cloudflare account the Worker runs in (also used by Stream/Images); '' removes it. */
   cloudflareAccountId: z.string().trim().regex(/^(?:[a-f0-9]{32})?$/i, 'An account ID is 32 letters and numbers (Cloudflare dashboard → Account home → the ⋯ menu next to your account → Copy account ID).').optional(),
+  /** Turnstile for customer sites on the sites domain (turnstile.ts); '' removes. */
+  turnstileSiteKey: z.string().trim().max(200).optional(),
+  turnstileSecretKey: z.string().trim().max(200).optional(),
 })
 
 /**
@@ -126,9 +135,17 @@ export default defineEventHandler(async (event) => {
   if (body.analyticsApiToken !== undefined) await saveSetting(primaryEvent, ANALYTICS_TOKEN_KEY, body.analyticsApiToken || null)
   if (body.cloudflareAccountId !== undefined) await saveSetting(primaryEvent, 'cloudflare.account_id', body.cloudflareAccountId.toLowerCase() || null)
   if (body.analyticsApiToken !== undefined || body.cloudflareAccountId !== undefined) clearAnalyticsCache()
+  const turnstileChanged = body.turnstileSiteKey !== undefined || body.turnstileSecretKey !== undefined
+  if (turnstileChanged) {
+    if (body.turnstileSiteKey !== undefined) await saveSetting(primaryEvent, PLATFORM_TURNSTILE_SITE_KEY, body.turnstileSiteKey || null)
+    if (body.turnstileSecretKey !== undefined) await saveSetting(primaryEvent, PLATFORM_TURNSTILE_SECRET_KEY, body.turnstileSecretKey || null)
+    // Starts the grace period: cached customer pages show the new key before it's required.
+    await saveSetting(primaryEvent, PLATFORM_TURNSTILE_UPDATED_KEY, new Date().toISOString())
+    clearPlatformTurnstileCache()
+  }
   // Member pools keep their own copy of these (control-plane.ts) — send it on. In the
   // background: an unreachable pool mustn't fail the save, and Super Admin → Pools can resend.
-  if (body.aiDailyCreditCap !== undefined || body.analyticsApiToken !== undefined || body.cloudflareAccountId !== undefined) {
+  if (body.aiDailyCreditCap !== undefined || body.analyticsApiToken !== undefined || body.cloudflareAccountId !== undefined || turnstileChanged) {
     waitUntil(event, pushSettingsToPools(event))
   }
   await writeAuditLog(event, userId, {
@@ -148,6 +165,8 @@ export default defineEventHandler(async (event) => {
       aiDailyCreditCap: body.aiDailyCreditCap,
       analyticsApiToken: body.analyticsApiToken === undefined ? undefined : (body.analyticsApiToken ? 'set' : 'removed'),
       cloudflareAccountId: body.cloudflareAccountId,
+      turnstileSiteKey: body.turnstileSiteKey,
+      turnstileSecretKey: body.turnstileSecretKey === undefined ? undefined : (body.turnstileSecretKey ? 'set' : 'removed'),
     },
   })
   return { hostingEnabled: body.hostingEnabled }
