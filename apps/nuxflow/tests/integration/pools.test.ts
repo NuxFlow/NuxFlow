@@ -164,7 +164,7 @@ describe('Super Admin → Pools', () => {
     expect(a.received).toEqual([{
       protocol: POOL_PROTOCOL,
       // The cap from the primary site; the account id from the deployment's variable.
-      settings: { 'platform.ai_daily_credit_cap': '250', 'analytics.cf_api_token': null, 'cloudflare.account_id': 'a'.repeat(32), 'cloudflare.stream_token': null, 'platform.support_email': null, 'platform.support_url': null },
+      settings: { 'platform.ai_daily_credit_cap': '250', 'analytics.cf_api_token': null, 'cloudflare.account_id': 'a'.repeat(32), 'cloudflare.stream_token': null, 'platform.support_email': null, 'platform.support_url': null, 'platform.turnstile_site_key': null, 'platform.turnstile_secret_key': null, 'platform.turnstile_updated_at': null },
     }])
     expect(b.received).toHaveLength(1)
     // The hosting plans go with them, so a newly connected pool has everything (pool-sites.ts).
@@ -177,6 +177,18 @@ describe('Super Admin → Pools', () => {
     await (platformPut as Handler)(event)
     await Promise.all(waits)
     expect(pool.received).toEqual([expect.objectContaining({ settings: expect.objectContaining({ 'platform.ai_daily_credit_cap': '300' }) })])
+  })
+
+  it('sends the platform Turnstile pair on when it is saved', async () => {
+    const pool = fakePool({ poolId: 'a' })
+    const { event, waits } = operatorEvent({ POOL_A: pool.stub }, { method: 'PUT', body: { turnstileSiteKey: '0x4AAA-platform', turnstileSecretKey: 'platform-secret' } })
+    await (platformPut as Handler)(event)
+    await Promise.all(waits)
+    expect(pool.received).toEqual([expect.objectContaining({ settings: expect.objectContaining({
+      'platform.turnstile_site_key': '0x4AAA-platform',
+      'platform.turnstile_secret_key': 'platform-secret',
+      'platform.turnstile_updated_at': expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+    }) })])
   })
 
   it('is only for a super admin', async () => {

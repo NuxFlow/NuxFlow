@@ -54,6 +54,7 @@ export function requireControlPlane(_event: H3Event): void {
  * that pool sites must read goes through getPlatformSetting() and is listed here.
  */
 export type PlatformSettingKey = 'platform.ai_daily_credit_cap' | 'analytics.cf_api_token' | 'cloudflare.account_id' | 'cloudflare.stream_token' | 'platform.support_email' | 'platform.support_url'
+  | 'platform.turnstile_site_key' | 'platform.turnstile_secret_key' | 'platform.turnstile_updated_at'
 
 export const POOL_PLATFORM_SETTINGS: Record<PlatformSettingKey, { sensitive: boolean; envKey?: string }> = {
   'platform.ai_daily_credit_cap': { sensitive: false },
@@ -64,6 +65,10 @@ export const POOL_PLATFORM_SETTINGS: Record<PlatformSettingKey, { sensitive: boo
   'cloudflare.stream_token': { sensitive: true, envKey: 'cloudflareStreamToken' },
   'platform.support_email': { sensitive: false },
   'platform.support_url': { sensitive: false },
+  // Bot protection for customer sites on the sites domain (turnstile.ts).
+  'platform.turnstile_site_key': { sensitive: false },
+  'platform.turnstile_secret_key': { sensitive: true },
+  'platform.turnstile_updated_at': { sensitive: false },
 }
 
 function isPlatformSettingKey(key: string): key is PlatformSettingKey {

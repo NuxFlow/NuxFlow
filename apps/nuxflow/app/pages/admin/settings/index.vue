@@ -128,7 +128,7 @@ const email = reactive<EmailState>({
   zeptoApiKey: '',
 })
 
-const integrations = reactive<IntegrationsState>({ turnstileSiteKey: '' })
+const integrations = reactive<IntegrationsState>({ turnstileSiteKey: '', turnstileSecretKey: '' })
 
 // Per-site Google/GitHub OAuth app credentials — falls back to the
 // NUXT_GOOGLE_CLIENT_ID etc. env vars when no per-site override is saved.
@@ -231,6 +231,7 @@ watch(data, (d) => {
   email.brevoApiKey = (s['email.brevo_api_key'] as string) ?? ''
   email.zeptoApiKey = (s['email.zepto_api_key'] as string) ?? ''
   integrations.turnstileSiteKey = (s['integrations.turnstile_site_key'] as string) ?? ''
+  integrations.turnstileSecretKey = (s['integrations.turnstile_secret_key'] as string) ?? ''
   social.googleClientId = (s['auth.google_client_id'] as string) ?? ''
   social.googleClientSecret = (s['auth.google_client_secret'] as string) ?? ''
   social.githubClientId = (s['auth.github_client_id'] as string) ?? ''
@@ -317,6 +318,7 @@ function buildSaveBody() {
     'email.brevo_api_key': email.brevoApiKey,
     'email.zepto_api_key': email.zeptoApiKey,
     'integrations.turnstile_site_key': integrations.turnstileSiteKey,
+    'integrations.turnstile_secret_key': integrations.turnstileSecretKey,
     'frontend.show_header': appearance.showHeader,
     'frontend.show_search': appearance.showSearch,
     'frontend.show_sticky_header': appearance.showStickyHeader,
@@ -453,7 +455,7 @@ async function save() {
       <AdminSettingsPaymentsTab v-if="active === 'Payments'" v-model:payments="payments" :domain="general.domain" :saving="saving" :on-save="save" />
       <AdminSettingsBookingCheckoutCard v-if="active === 'Payments'" class="mt-6" />
       <AdminSettingsMediaTab v-if="active === 'Media'" v-model:cloudflare="cloudflare" v-model:r2="r2" :saving="saving" :on-save="save" :image-transformations-available="data?.imageTransformationsAvailable !== false" />
-      <AdminSettingsIntegrationsTab v-if="active === 'Integrations'" v-model:integrations="integrations" v-model:social="social" :domain="general.domain" :is-primary="isPrimarySite" :saving="saving" :on-save="save" />
+      <AdminSettingsIntegrationsTab v-if="active === 'Integrations'" v-model:integrations="integrations" v-model:social="social" :domain="general.domain" :is-primary="isPrimarySite" :host-turnstile="data?.hostTurnstile ?? null" :saving="saving" :on-save="save" />
       <AdminSettingsAiTab v-if="active === 'AI Settings'" v-model:ai="ai" v-model:cloudflare="cloudflare" :ollama-available="data?.ollamaAvailable !== false" :hosted-ai="data?.hostedAi ?? null" :ai-usage="data?.aiUsage ?? null" />
       <AdminSettingsPushTab v-if="active === 'Push'" v-model:push="push" :saving="saving" :on-save="save" />
       <AdminSettingsSecurityTab v-if="active === 'Security'" v-model:security="security" />

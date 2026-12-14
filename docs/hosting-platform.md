@@ -58,6 +58,21 @@ With hosting platform mode enabled, customers can sign up, pay, and receive a si
 
 ---
 
+## Bot protection for customer sites
+
+Customers have no Cloudflare account, so they can't make Turnstile keys of their own. Instead you provide one widget for all of them, under **Super Admin → Platform → Bot protection for customer sites**:
+
+1. In the Cloudflare dashboard, go to **Turnstile → Add widget**, add your sites domain (e.g. `example-sites.com`) as the hostname, and choose **Managed**. Turnstile counts a hostname's subdomains in, so this one widget covers every customer site.
+2. Paste the widget's site key and secret key on the Platform page and save. Pools receive them with your other platform settings.
+
+Customer sites then show the check on their forms (contact, forms, bookings, mailing list, shop, chat) with nothing for the customer to set up. The check starts being enforced an hour after you save, so pages cached before the change, which have no widget yet, don't get their forms refused.
+
+- A site that has moved to its **own domain** isn't covered: the widget doesn't load on hostnames outside its list. Its forms keep the hidden spam trap and rate limit, and its Settings → Integrations says so.
+- A customer who does have their own Turnstile widget can enter its keys in **Settings → Integrations**, and those are used instead.
+- Your Worker's `NUXT_TURNSTILE_SECRET_KEY` is never given to customer sites. Your main site uses its own Settings → Integrations keys.
+
+---
+
 ## Customers' own domains
 
 Every customer starts on a subdomain (`cafe.example-sites.com`) and can connect their own domain (`www.cafe.co.uk`) from **My hosting → Addresses**:

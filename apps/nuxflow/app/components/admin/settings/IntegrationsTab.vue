@@ -7,6 +7,8 @@ const props = defineProps<{
   domain: string
   /** Social login is one OAuth app for the whole deployment, configured on the primary site. */
   isPrimary: boolean
+  /** The hosting platform's Turnstile covers this site (`active`), or would but for its own domain. */
+  hostTurnstile: 'active' | 'own-domain' | null
   saving: boolean
   onSave: () => Promise<void>
 }>()
@@ -14,6 +16,8 @@ const props = defineProps<{
 // OAuth callbacks land on the accounts origin under central sign-in; otherwise on this site.
 const { accountsOrigin } = useAccounts()
 const callbackOrigin = computed(() => accountsOrigin ?? `https://${props.domain || 'yourdomain.com'}`)
+// Step-by-step: a free Cloudflare account and widget for a site on its own domain.
+const OWN_DOMAIN_GUIDE = 'https://github.com/NuxFlow/NuxFlow/blob/main/docs/user-guide.md#turning-it-on-for-your-own-domain'
 // Where the sign-in form (and so the Turnstile widget) is shown.
 const signInHost = computed(() => new URL(callbackOrigin.value).hostname)
 </script>
@@ -22,11 +26,29 @@ const signInHost = computed(() => new URL(callbackOrigin.value).hostname)
   <UCard>
     <template #header><p class="text-sm font-semibold text-gray-900 dark:text-white">Cloudflare Turnstile</p></template>
     <div class="space-y-4">
+      <UAlert
+        v-if="hostTurnstile === 'active'"
+        color="success"
+        variant="soft"
+        icon="i-lucide-shield-check"
+        description="Your hosting already protects your forms from bots. You don't need to do anything here. Only add your own keys if you have your own Cloudflare Turnstile widget."
+      />
+      <UAlert
+        v-else-if="hostTurnstile === 'own-domain'"
+        color="neutral"
+        variant="soft"
+        icon="i-lucide-info"
+        :actions="[{ label: 'How to set it up', to: OWN_DOMAIN_GUIDE, target: '_blank', variant: 'link', trailingIcon: 'i-lucide-external-link' }]"
+        description="Your hosting's bot check doesn't cover your own domain. Your forms are still protected by a hidden spam trap and a rate limit. To add Turnstile too, create a free widget in your own Cloudflare account and paste both keys below."
+      />
       <UFormField label="Site key" hint="Public key shown to visitors">
         <UInput v-model="integrations.turnstileSiteKey" placeholder="0x4AAA…" />
       </UFormField>
+      <UFormField label="Secret key" hint="Kept encrypted, never shown again">
+        <UInput v-model="integrations.turnstileSecretKey" type="password" autocomplete="off" placeholder="0x4AAA…" />
+      </UFormField>
       <p class="text-xs text-gray-400">
-        Secret key must be set via <code class="bg-gray-100 dark:bg-gray-800 px-1 rounded">CLOUDFLARE_TURNSTILE_SECRET_KEY</code> environment variable.
+        Both keys come from the same widget (Cloudflare dashboard → Turnstile). Forms are checked only when both are set. Add {{ domain || 'this site\'s domain' }} to the widget's hostnames.
       </p>
       <div v-if="isPrimary" class="space-y-2 border-t border-gray-100 dark:border-gray-800 pt-4">
         <USwitch

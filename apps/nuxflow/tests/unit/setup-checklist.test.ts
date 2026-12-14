@@ -73,6 +73,16 @@ describe('buildSetupChecklist', () => {
     expect(status(buildSetupChecklist({ ...healthy, turnstileSiteKey: '', hasTurnstileSecret: false }), 'turnstile').status).toBe('todo')
   })
 
+  it('counts the hosting platform\'s Turnstile as done, and asks nothing of a hosted customer without it', () => {
+    const fromHost = status(buildSetupChecklist({ ...healthy, turnstileFromHost: true, hostedCustomer: true }), 'turnstile')
+    expect(fromHost.status).toBe('done')
+    expect(fromHost.detail).toContain('Your hosting')
+    const items = buildSetupChecklist({ ...healthy, turnstileSiteKey: '', hasTurnstileSecret: false, hostedCustomer: true })
+    expect(items.find(i => i.id === 'turnstile')).toBeUndefined()
+    // A hosted customer who added only one half still hears about it.
+    expect(status(buildSetupChecklist({ ...healthy, hasTurnstileSecret: false, hostedCustomer: true }), 'turnstile').status).toBe('problem')
+  })
+
   it('asks for a backup when there is none or it is over 30 days old', () => {
     expect(status(buildSetupChecklist({ ...healthy, lastBackupAt: null }), 'backup').status).toBe('todo')
     const stale = status(buildSetupChecklist({ ...healthy, lastBackupAt: '2026-07-01 00:00:00' }), 'backup')

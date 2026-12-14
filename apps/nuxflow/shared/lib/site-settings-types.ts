@@ -39,4 +39,9 @@ export interface SiteSettingsResponse {
     monthVisitorCredits: number
     monthChatCredits: number
   }
+  /**
+   * A customer site on a hosting platform: `active` = the platform's Turnstile protects its
+   * forms, `own-domain` = it would, but not on the site's own domain. Null otherwise.
+   */
+  hostTurnstile: 'active' | 'own-domain' | null
 }

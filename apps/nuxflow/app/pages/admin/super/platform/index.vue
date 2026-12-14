@@ -18,6 +18,7 @@ interface PlatformState {
   webhookUrl: string | null
   signUpUrl: string | null
   customDomains: { zoneId: string | null; tokenSet: boolean; target: string | null }
+  turnstile: { siteKey: string | null; secretSet: boolean; activeFrom: string | null }
   ai: { dailyCap: number | null; creditsToday: number }
   analytics: { recording: boolean; dataset: string; tokenSet: boolean; accountId: string | null }
 }
@@ -55,7 +56,7 @@ async function save(body: Record<string, unknown>, message: string): Promise<boo
 
 // A saved secret can only be replaced from its box, so each one also gets a Remove button.
 const { confirm } = useConfirm()
-type SecretField = 'stripeWebhookSecret' | 'cfApiToken' | 'analyticsApiToken'
+type SecretField = 'stripeWebhookSecret' | 'cfApiToken' | 'analyticsApiToken' | 'turnstileSecretKey'
 async function removeSecret(field: SecretField, what: string, consequence: string) {
   const ok = await confirm({ title: `Remove the saved ${what}?`, description: consequence, confirmLabel: 'Remove', color: 'error' })
   if (ok) await save({ [field]: '' }, `${what[0]!.toUpperCase()}${what.slice(1)} removed`)
@@ -157,6 +158,23 @@ const aiCapInvalid = computed(() => aiCap.value.trim() !== '' && !/^\d+$/.test(a
 async function saveAiCap() {
   const v = aiCap.value.trim()
   await save({ aiDailyCreditCap: v === '' ? null : Number(v) }, v === '' ? 'Daily AI cap removed' : 'Daily AI cap saved')
+}
+
+// Bot protection (Turnstile) for customer sites on the sites domain.
+const turnstile = reactive({ siteKey: '', secret: '' })
+watch(() => data.value?.turnstile.siteKey, (k) => {
+  turnstile.siteKey = k ?? ''
+}, { immediate: true })
+const turnstileStatus = computed<{ label: string; color: 'success' | 'warning' | 'neutral' }>(() => {
+  const t = data.value?.turnstile
+  if (!t?.siteKey || !t.secretSet) return { label: 'Off', color: 'neutral' }
+  if (t.activeFrom && Date.parse(t.activeFrom) > Date.now()) return { label: `Checks start ${formatLocalDateTime(t.activeFrom)}`, color: 'warning' }
+  return { label: 'On', color: 'success' }
+})
+async function saveTurnstile() {
+  const body: Record<string, string> = { turnstileSiteKey: turnstile.siteKey.trim() }
+  if (turnstile.secret.trim()) body.turnstileSecretKey = turnstile.secret.trim()
+  if (await save(body, 'Bot protection settings saved')) turnstile.secret = ''
 }
 
 // Visitor analytics (Admin → Analytics on every site).
@@ -447,6 +465,46 @@ async function copy(text: string) {
               @click="removeSecret('cfApiToken', 'Cloudflare token', 'Customers can’t add or check their own domains until you add a token again. Domains already live keep working.')"
             >
               Remove token
+            </UButton>
+          </div>
+        </div>
+      </UCard>
+      <UCard v-if="data.hostingEnabled && data.sitesDomain">
+        <template #header>
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="font-semibold text-gray-900 dark:text-white">Bot protection for customer sites</h2>
+            <UBadge :color="turnstileStatus.color" variant="subtle">{{ turnstileStatus.label }}</UBadge>
+          </div>
+        </template>
+        <div class="space-y-4 text-sm">
+          <p class="text-gray-500">
+            Protects every customer site's forms with Cloudflare Turnstile, with nothing for customers to set up. One widget covers every site on
+            <strong>{{ data.sitesDomain }}</strong>, because Turnstile includes a hostname's subdomains. Sites on their own domain aren't covered.
+            A customer who saves their own keys in Settings → Integrations uses those instead.
+          </p>
+          <ol class="list-decimal pl-5 space-y-2 text-gray-600 dark:text-gray-300">
+            <li>Cloudflare dashboard → <strong>Turnstile → Add widget</strong>. Add the hostname <code>{{ data.sitesDomain }}</code>, choose <strong>Managed</strong>, and create it.</li>
+            <li>Paste its site key and secret key below.</li>
+          </ol>
+          <p class="text-gray-500">Checks start an hour after you save, once customers' cached pages show the widget. Until then their forms aren't refused.</p>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <UFormField label="Site key">
+              <UInput v-model="turnstile.siteKey" placeholder="0x4AAA…" class="w-full" autocomplete="off" />
+            </UFormField>
+            <UFormField label="Secret key">
+              <UInput v-model="turnstile.secret" type="password" :placeholder="data.turnstile.secretSet ? 'Saved — paste a new one to replace it' : 'Paste the secret key'" class="w-full" autocomplete="off" />
+            </UFormField>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <UButton :loading="saving" @click="saveTurnstile">Save</UButton>
+            <UButton
+              v-if="data.turnstile.secretSet"
+              variant="ghost"
+              color="error"
+              :loading="saving"
+              @click="removeSecret('turnstileSecretKey', 'Turnstile secret key', 'Customer sites stop checking their forms with Turnstile until you add a secret key again.')"
+            >
+              Remove secret key
             </UButton>
           </div>
         </div>

@@ -12,6 +12,7 @@ import { parseSignupSettings } from '../../shared/lib/signup-prompt'
 import { SHOP_ENABLED_KEY } from './shop'
 import { settingToBoolean } from './settings'
 import { getAnalyticsEngine } from './cf-env'
+import { getSiteTurnstile } from './turnstile'
 import type { TipTapNode } from '../../shared/lib/render-tiptap'
 
 const h = (level: number, text: string): TipTapNode => ({
@@ -84,7 +85,7 @@ export async function generateSitePrivacyPolicy(event: H3Event, siteId: string):
   )
   const hasShop = settingToBoolean(map[SHOP_ENABLED_KEY])
   const hasPayments = Boolean(map['payments.stripe_secret_key']) || hasShop || activeTiers.length > 0
-  const hasTurnstile = Boolean(map['integrations.turnstile_site_key'])
+  const hasTurnstile = Boolean(map['integrations.turnstile_site_key']) || (await getSiteTurnstile(event))?.fromPlatform === true
   const hasAE = getAnalyticsEngine(event) !== null
 
   const collectedBullets: string[] = [

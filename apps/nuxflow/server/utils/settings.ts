@@ -57,6 +57,10 @@ export const SENSITIVE_SETTING_KEYS = new Set([
   'push.vapid_private_key',
   // Google Places API key, for the Google Reviews block (server/utils/google-reviews.ts).
   'integrations.google_places_key',
+  // Cloudflare Turnstile secret, paired with the site's own integrations.turnstile_site_key (turnstile.ts).
+  'integrations.turnstile_secret_key',
+  // The platform's Turnstile secret for customer sites (turnstile.ts), Super Admin → Platform.
+  'platform.turnstile_secret_key',
   'cloudflare.stream_token',
   'cloudflare.images_token',
   // SMS provider credentials — added proactively ahead of SMS feature implementation
@@ -141,6 +145,8 @@ export const HOSTING_PLATFORM_ONLY_ENV_KEYS: ReadonlySet<string> = new Set([
   'cloudflare.stream_token',
   'cloudflare.images_token',
   'cloudflare.images_delivery_url',
+  // The env Turnstile secret pairs with the operator's widget; a customer's site key needs its own.
+  'integrations.turnstile_secret_key',
 ])
 
 /** Is the env-var fallback for `key` withheld from a site (see the two key sets above)? */
@@ -192,6 +198,10 @@ export const SERVER_MANAGED_SETTING_KEYS: ReadonlySet<string> = new Set([
   'hosting.custom_domain_target',
   // Visitor analytics API token (analytics.ts), set on Super Admin → Platform.
   'analytics.cf_api_token',
+  // Turnstile the platform provides for customer sites (turnstile.ts) — super admin only.
+  'platform.turnstile_site_key',
+  'platform.turnstile_secret_key',
+  'platform.turnstile_updated_at',
   // Which starter site was installed last and the settings it wrote (starters/apply.ts).
   'starters.applied',
   // The shop switch (shop.ts): only through Admin → Shop, which checks the plan includes it,

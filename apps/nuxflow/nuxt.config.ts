@@ -137,6 +137,8 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     betterAuthSecret: '',
+    // NUXT_TURNSTILE_SECRET_KEY — backup for Settings → Integrations (server/utils/turnstile.ts).
+    turnstileSecretKey: '',
     googleClientId: '',
     googleClientSecret: '',
     githubClientId: '',
@@ -211,7 +213,6 @@ export default defineNuxtConfig({
       // hosts more than one site; a single-site install may leave it empty and sign in
       // on its own domain. See docs/installation.md.
       accountsUrl: '',
-      cloudflareImagesDeliveryUrl: '',
     },
   },
 

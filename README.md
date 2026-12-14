@@ -375,7 +375,7 @@ Unlike traditional CMS platforms built for legacy VPS servers or complex AWS inf
 
 ## Environment Variables
 
-Variables use the `NUXT_` prefix (Turnstile's secret is the one exception). Locally they go in `apps/nuxflow/.env`; in production, set secrets with `wrangler secret put <NAME>` and non-secret values under `[vars]` in `wrangler.toml`. `.env` is never deployed. Most provider keys can instead be entered per site in the admin Settings, which takes priority.
+Variables use the `NUXT_` prefix. Locally they go in `apps/nuxflow/.env`; in production, set secrets with `wrangler secret put <NAME>` and non-secret values under `[vars]` in `wrangler.toml`. `.env` is never deployed. Most provider keys can instead be entered per site in the admin Settings, which takes priority.
 
 | Variable | Required | Description |
 |---|---|---|
@@ -389,8 +389,7 @@ Variables use the `NUXT_` prefix (Turnstile's secret is the one exception). Loca
 | `NUXT_CLOUDFLARE_ACCOUNT_ID` | | Cloudflare account ID |
 | `NUXT_CLOUDFLARE_IMAGES_DELIVERY_URL` | | Image delivery base URL |
 | `NUXT_CLOUDFLARE_STREAM_TOKEN` | | Cloudflare Stream API token |
-| `NUXT_PUBLIC_CLOUDFLARE_IMAGES_DELIVERY_URL` | | Same value, exposed to the client |
-| `CLOUDFLARE_TURNSTILE_SECRET_KEY` | | Turnstile secret key. The site key goes in Settings → Integrations; set both or neither |
+| `NUXT_TURNSTILE_SECRET_KEY` | | Backup Turnstile secret for sites that don't save their own in Settings → Integrations (the older name `CLOUDFLARE_TURNSTILE_SECRET_KEY` still works). Not used by customer sites while hosting is on |
 | `NUXT_PUBLIC_ACCOUNTS_URL` | | Central sign-in domain — required before a second site can be created (see the Installation Guide) |
 | `NUXT_STRIPE_SECRET_KEY` | | Payments — Stripe secret key |
 | `NUXT_STRIPE_WEBHOOK_SECRET` | | Payments — Stripe webhook signing secret |

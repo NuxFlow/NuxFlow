@@ -346,7 +346,8 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  if (body.auth && socialAllowed) {
+  const touchedTurnstile = body.settings && ['integrations.turnstile_site_key', 'integrations.turnstile_secret_key'].some(k => k in body.settings!)
+  if ((body.auth && socialAllowed) || touchedTurnstile) {
     // The Better Auth instance caches socialProviders (and the sign-in Turnstile check)
     // for 5 minutes — bust it so a change is live immediately, not after a wait.
     clearBetterAuthCache()
