@@ -618,6 +618,30 @@ Public prose pages and posts show a **Listen to this article** button that gener
 ### Automatic Spam Filtering
 Form and contact submissions pass Cloudflare Turnstile's bot check when it's set up, and comments a rate limit; NuxFlow also runs a background AI content check on anything that gets through, auto-flagging genuine spam or abuse as **Spam** so it doesn't clutter your moderation queue. This happens automatically in the background — nothing to configure, and it never delays or blocks a legitimate submission from being saved.
 
+### Bot protection (Turnstile)
+
+Cloudflare Turnstile checks that whoever fills in a form on your site is a person. Most visitors never see a puzzle. It covers your contact form and other forms, bookings, the mailing-list signup, the shop checkout and the first message in the chat bubble.
+
+**Settings → Integrations → Cloudflare Turnstile** shows whether it's on:
+
+- **"Your hosting already protects your forms from bots"**: your hosting provides the check. There's nothing to do.
+- **"Your hosting's bot check doesn't cover your own domain"**: your site has moved to its own domain (like `www.bobsbakery.com`), which your hosting's check can't reach. Your forms still have a hidden spam trap and a rate limit. To add Turnstile too, follow the steps below.
+- **No message**: enter a site key and secret key below to turn it on.
+
+#### Turning it on for your own domain
+
+You need a free Cloudflare account. Your domain doesn't have to use Cloudflare for anything else, and this takes about five minutes.
+
+1. Sign up at [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up), or sign in if you already have an account.
+2. In the menu, open **Turnstile** (under **Protect & Connect** or **Application security**, depending on your dashboard) and click **Add widget**.
+3. Give it a name, such as your site's name.
+4. Under **Hostnames**, add your domain without `www.` or `https://`, for example `bobsbakery.com`. That also covers `www.bobsbakery.com`. Check the spelling carefully: if it doesn't match your site's address, the check can't load and nobody can send your forms.
+5. For **Widget mode**, choose **Managed**, then click **Create**.
+6. Cloudflare shows a **Site key** and a **Secret key**. Copy each one into the matching box in **Settings → Integrations → Cloudflare Turnstile** on your site, and click **Save changes**.
+7. Open your contact form in a private browser window and send a test message. A small Cloudflare box appears near the Send button, and the message arrives under **Forms → Submissions**.
+
+**If something goes wrong** (forms say "Spam check failed" when a person sends them), empty both boxes in Settings → Integrations and save. That turns the check off at once while you look at the hostname in Cloudflare. If you change your site's domain later, add the new domain to the widget's hostnames too.
+
 ### Chatbot
 **Audience → Chatbot** (admins) puts a chat bubble in the corner of your site that answers visitors' questions. It answers from:
 - your published, public pages and posts (you can limit it to some content types),
