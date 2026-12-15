@@ -18,6 +18,7 @@ NuxFlow's built-in visitor statistics use Cloudflare Analytics Engine and set **
 | `__Host-nuxflow_auth_state` | Short-lived CSRF/state cookie during sign-in handoff. | Strictly Necessary | 10 minutes |
 | `nf_unlock_<itemId>` | Signed proof that a visitor unlocked a password-protected page. | Strictly Necessary | 30 days |
 | `__nuxflow_preview` / `__nuxflow_theme_preview` | Admin-only draft/theme preview cookies. | Strictly Necessary | Short-lived |
+| `nuxflow-admin-primary` / `nuxflow-admin-neutral` | Admin accent and surface colours. Only set for someone who picks a colour in the admin, never for site visitors. | Functional | 365 days |
 | `nuxt-color-mode` | Remembers light/dark theme preference. | Functional / Necessary | Persistent |
 
 ### Browser `localStorage` & `sessionStorage` Keys
