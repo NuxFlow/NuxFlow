@@ -84,6 +84,9 @@ const IGNORED_COOKIE_RES: RegExp[] = [
   // dismissal, which only matters to a signed-in visitor — who has a session cookie anyway.
   /^nuxflow_consent$/,
   /^nuxflow_push_dismissed$/,
+  // The admin's own colours (useAdminTheme()), read only under /admin, which is never cached.
+  // Older versions gave them to every visitor for a year, which turned caching off for them.
+  /^nuxflow-admin-(?:primary|neutral)$/,
   // The sign-in handoff's state: only the callback route reads it, and that's never cached.
   /^(?:__Host-)?nuxflow_auth_state$/,
   // Left in returning visitors' browsers by older versions; nothing reads them any more.

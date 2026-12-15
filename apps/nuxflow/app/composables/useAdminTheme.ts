@@ -34,20 +34,18 @@ const COOKIE_OPTS = {
  * Per-user Admin appearance preferences (accent color + neutral surface tone).
  * Persisted in SSR-readable cookies so the first server render matches the client
  * with zero theme flash. Completely independent of the public site's theme.
+ *
+ * The cookies have no `default`: useCookie() writes a default out as a real cookie, and the
+ * admin-theme plugin runs on every page, so every public visitor used to be given both. They
+ * exist only once someone picks a colour here; Reset removes them again.
  */
 export function useAdminTheme() {
   const appConfig = useAppConfig()
-  const primaryCookie = useCookie<string>('nuxflow-admin-primary', {
-    ...COOKIE_OPTS,
-    default: () => DEFAULT_ADMIN_PRIMARY,
-  })
-  const neutralCookie = useCookie<string>('nuxflow-admin-neutral', {
-    ...COOKIE_OPTS,
-    default: () => DEFAULT_ADMIN_NEUTRAL,
-  })
+  const primaryCookie = useCookie<string | null>('nuxflow-admin-primary', COOKIE_OPTS)
+  const neutralCookie = useCookie<string | null>('nuxflow-admin-neutral', COOKIE_OPTS)
 
   const primary = computed<AdminPrimaryColor>({
-    get: () => (VALID_PRIMARIES.has(primaryCookie.value) ? (primaryCookie.value as AdminPrimaryColor) : DEFAULT_ADMIN_PRIMARY),
+    get: () => (VALID_PRIMARIES.has(primaryCookie.value ?? '') ? (primaryCookie.value as AdminPrimaryColor) : DEFAULT_ADMIN_PRIMARY),
     set: (val) => {
       if (!VALID_PRIMARIES.has(val)) return
       primaryCookie.value = val
@@ -56,7 +54,7 @@ export function useAdminTheme() {
   })
 
   const neutral = computed<AdminNeutralColor>({
-    get: () => (VALID_NEUTRALS.has(neutralCookie.value) ? (neutralCookie.value as AdminNeutralColor) : DEFAULT_ADMIN_NEUTRAL),
+    get: () => (VALID_NEUTRALS.has(neutralCookie.value ?? '') ? (neutralCookie.value as AdminNeutralColor) : DEFAULT_ADMIN_NEUTRAL),
     set: (val) => {
       if (!VALID_NEUTRALS.has(val)) return
       neutralCookie.value = val
@@ -70,8 +68,9 @@ export function useAdminTheme() {
   }
 
   function reset() {
-    primary.value = DEFAULT_ADMIN_PRIMARY
-    neutral.value = DEFAULT_ADMIN_NEUTRAL
+    primaryCookie.value = null
+    neutralCookie.value = null
+    apply()
   }
 
   return {
