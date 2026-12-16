@@ -15,6 +15,8 @@ export interface SiteBillingSummary {
   cancelAtPeriodEnd: boolean
   pastDueSince: string | null
   pausedForNonPayment: boolean
+  /** The customer asked for EU storage, whether or not the site is there yet. */
+  wantsEu: boolean
 }
 
 /** A site in the list: this Worker's own, or a member pool's. */

@@ -21,8 +21,10 @@ import { sendTemplatedEmail } from './email-template'
 import { clearSiteCache } from './site-resolution'
 import { domainTaken } from './site-admin'
 import { changeSite, findSite, placeSiteInPool } from './pool-sites'
-import { pickAvailablePool, poolAdminStub } from './pools'
+import { dataLocations, pickAvailablePool, poolAdminStub } from './pools'
+import { cachedDataLocations, pickEuPlace } from './eu-storage'
 import { httpError } from './response'
+import { locationOf, type DataJurisdiction } from '../../shared/lib/data-location'
 import type { CustomerHostedSite, PublicHostingPlan, SubdomainCheck } from '../../shared/lib/hosting-types'
 
 /**
@@ -239,6 +241,7 @@ export async function listPublicPlans(db: Db): Promise<PublicHostingPlan[]> {
           : [...SITE_FEATURE_KEYS]
         return {
           imageTransformations: p.allowImageTransformations === true,
+          euStorage: p.allowEuStorage === true,
           chatbot: allowed ? allowed.chatbot : true,
           shop: allowed ? allowed.shop : true,
           modules,
@@ -260,6 +263,8 @@ export interface HostingCheckoutRequest {
   /** The terms the customer agreed to, kept on the Stripe checkout as a record. */
   terms?: { url: string; acceptedAt: string }
   promoCode?: string
+  /** 'eu' = only ever store the site in the EU. */
+  dataLocation?: DataJurisdiction | null
 }
 
 /** Records the sign-up and returns the Stripe Checkout URL to send the customer to. */
@@ -273,6 +278,16 @@ export async function startHostingCheckout(ctx: HostingContext, req: HostingChec
   const plan = await db.query.hostingPlans.findFirst({ where: and(eq(hostingPlans.id, req.planId), eq(hostingPlans.isPublic, true)) })
   const priceId = req.interval === 'month' ? plan?.stripePriceMonthlyId : plan?.stripePriceYearlyId
   if (!plan || !priceId) throw validationError("That plan isn't available. Please choose another.")
+
+  // Checked before anyone pays: an EU site is never created anywhere else (provisionHostedSite()).
+  if (req.dataLocation === 'eu') {
+    if (!plan.allowEuStorage) throw validationError("That plan doesn't include EU data storage. Please choose another plan, or standard storage.")
+    const place = await pickEuPlace(primaryEvent, plan.defaultPoolId)
+    if (!place?.hasRoom) {
+      await tellOperator(ctx, 'EU sign-up turned away', `${req.user.email} wanted EU data storage on the ${plan.name} plan, but no EU pool has room or can be reached. Nothing was charged. See Super Admin → Pools.`, '/admin/super/pools')
+      throw conflict("EU data storage isn't available right now, so we haven't charged you. Please try again later, or choose standard storage.", { code: 'eu_unavailable' })
+    }
+  }
 
   const subdomain = normalizeSubdomain(req.subdomain)
   const check = await checkSubdomain(db, subdomain, req.user.id)
@@ -302,6 +317,7 @@ export async function startHostingCheckout(ctx: HostingContext, req: HostingChec
     requestedSubdomain: subdomain,
     requestedSiteName: req.siteName,
     template: req.template,
+    dataLocation: req.dataLocation ?? null,
     stripeCustomerId: customer.id,
   })
 
@@ -309,7 +325,7 @@ export async function startHostingCheckout(ctx: HostingContext, req: HostingChec
     customerId: customer.id,
     priceId,
     successUrl: `${accountsUrl('/account/hosting')}?${new URLSearchParams({ welcome: id })}`,
-    cancelUrl: `${accountsUrl('/account/hosting/new')}?${new URLSearchParams({ plan: plan.id, interval: req.interval })}`,
+    cancelUrl: `${accountsUrl('/account/hosting/new')}?${new URLSearchParams({ plan: plan.id, interval: req.interval, ...(req.dataLocation ? { data: req.dataLocation } : {}) })}`,
     // `nuxflowHosting` keeps the membership webhook's hands off these (and vice versa);
     // `siteId` is the primary site, the account these payments belong to.
     metadata: {
@@ -317,6 +333,7 @@ export async function startHostingCheckout(ctx: HostingContext, req: HostingChec
       hostingSubscriptionId: id,
       siteId: primary.id,
       ownerUserId: req.user.id,
+      ...(req.dataLocation ? { dataLocation: req.dataLocation } : {}),
       ...(req.terms ? { termsUrl: req.terms.url.slice(0, 500), termsAcceptedAt: req.terms.acceptedAt } : {}),
     },
     trialDays: plan.trialDays > 0 ? plan.trialDays : undefined,
@@ -571,11 +588,10 @@ export async function provisionHostedSite(ctx: HostingContext, row: HostingSubsc
   // The plan's default pool (pool-sites.ts), when it's connected and not draining/full;
   // otherwise another available pool or here. A paying customer always gets a site.
   const plan = row.planId ? await db.query.hostingPlans.findFirst({ where: eq(hostingPlans.id, row.planId), columns: { defaultPoolId: true } }) : null
-  const picked = await pickAvailablePool(ctx.primaryEvent, plan?.defaultPoolId ?? null)
-  if (picked.reason) {
-    await tellOperator(ctx, 'Pool fallback during sign-up', picked.reason)
-  }
-  const poolId = picked.poolId
+  // One who chose EU storage only ever gets a place in the EU.
+  const poolId = row.dataLocation === 'eu'
+    ? await euPoolFor(ctx, row, plan?.defaultPoolId ?? null)
+    : await ordinaryPoolFor(ctx, plan?.defaultPoolId ?? null)
   if (poolId && poolAdminStub(ctx.primaryEvent, poolId)) {
     await placeSiteInPool(ctx.primaryEvent, {
       poolId,
@@ -596,6 +612,7 @@ export async function provisionHostedSite(ctx: HostingContext, row: HostingSubsc
       heading: 'Your new site is ready',
       paragraphs: [
         `${row.requestedSiteName} is live at ${domain}.`,
+        ...(row.dataLocation === 'eu' ? ['Its database and files are stored in the EU, as you asked.'] : []),
         'Open the admin to choose a design, add your pages, or let the AI draft a first version for you.',
         'Billing, invoices and your plan are under My hosting in your account, any time.',
       ],
@@ -604,6 +621,31 @@ export async function provisionHostedSite(ctx: HostingContext, row: HostingSubsc
   }
   await tellOperator(ctx, `New site: ${row.requestedSiteName}`, `${owner?.email ?? 'A customer'} signed up and ${domain} was created.`, `https://${domain}`)
   return { ...row, hostedSiteId: siteId }
+}
+
+/** The pool for an ordinary sign-up, or null for this control plane. Tells the operator when it isn't the plan's own. */
+async function ordinaryPoolFor(ctx: HostingContext, preferredPoolId: string | null): Promise<string | null> {
+  const picked = await pickAvailablePool(ctx.primaryEvent, preferredPoolId)
+  if (picked.reason) await tellOperator(ctx, 'Pool fallback during sign-up', picked.reason)
+  return picked.poolId
+}
+
+/**
+ * The EU pool for a customer who has paid for EU storage, or null for a control plane that
+ * is itself in the EU. One that filled up since checkout still takes them. With nothing in
+ * the EU to reach, this throws rather than put the site elsewhere: Stripe sends the webhook
+ * again for days, and each time tries again.
+ */
+async function euPoolFor(ctx: HostingContext, row: HostingSubscription, preferredPoolId: string | null): Promise<string | null> {
+  const place = await pickEuPlace(ctx.primaryEvent, preferredPoolId)
+  if (!place) {
+    await tellOperator(ctx, `Waiting for an EU pool: ${row.requestedSiteName}`, 'A customer has paid for a site stored in the EU, but no EU pool can be reached, so it hasn\'t been created. It\'s tried again each time Stripe resends the payment. Check Super Admin → Pools.', '/admin/super/pools')
+    throw httpError({ status: 503, message: 'No EU pool can be reached, so the site wasn\'t created.' })
+  }
+  if (!place.hasRoom) {
+    await tellOperator(ctx, 'EU pool over its limit', `${row.requestedSiteName} was put in "${place.poolId}", which is full or draining: no other EU pool has room, and the customer had already paid.`, '/admin/super/pools')
+  }
+  return place.poolId
 }
 
 /** A hosting sign-up's site on this control plane: the site, its starter content, the owner as admin. */
@@ -803,7 +845,7 @@ export async function listCustomerHosting(db: Db, userId: string, event?: H3Even
   const rows = await db.select({
     sub: hostingSubscriptions,
     site: { id: sites.id, name: sites.name, domain: sites.domain, status: sites.status },
-    plan: { id: hostingPlans.id, name: hostingPlans.name },
+    plan: { id: hostingPlans.id, name: hostingPlans.name, allowEuStorage: hostingPlans.allowEuStorage },
   })
     .from(hostingSubscriptions)
     .leftJoin(sites, eq(sites.id, hostingSubscriptions.hostedSiteId))
@@ -812,21 +854,29 @@ export async function listCustomerHosting(db: Db, userId: string, event?: H3Even
     .orderBy(sql`${hostingSubscriptions.createdAt} desc`)
   // A site in a member pool isn't in this database: ask its pool (pool-sites.ts).
   const inPools = new Map<string, { id: string; name: string; domain: string; status: string }>()
+  const poolOf = new Map<string, string | null>()
   if (event) {
     for (const { sub, site } of rows) {
       if (!sub.hostedSiteId || site?.id) continue
       const found = await findSite(event, sub.hostedSiteId).catch(() => null)
+      if (found) poolOf.set(sub.hostedSiteId, found.poolId)
       if (found) inPools.set(sub.hostedSiteId, { id: found.id, name: found.name, domain: found.domain, status: found.status })
     }
   }
   const retentionDays = await hostingEndedRetentionDays(db)
+  const locations = event && rows.some(r => r.sub.hostedSiteId) ? await cachedDataLocations(event) : null
   return rows.map(({ sub, site, plan }) => ({
     id: sub.id,
     status: sub.status,
     interval: sub.interval,
-    plan: plan?.id ? plan : null,
+    plan: plan?.id ? { id: plan.id, name: plan.name } : null,
     site: site?.id ? site : (sub.hostedSiteId && inPools.get(sub.hostedSiteId)) || null,
     requestedSiteName: sub.requestedSiteName,
+    storedIn: site?.id
+      ? locationOf(locations, null)
+      : sub.hostedSiteId && poolOf.has(sub.hostedSiteId) ? locationOf(locations, poolOf.get(sub.hostedSiteId)) : undefined,
+    euRequested: sub.dataLocation === 'eu',
+    euAllowed: plan?.allowEuStorage === true,
     currentPeriodEnd: sub.currentPeriodEnd,
     cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
     pastDueSince: sub.pastDueSince,
@@ -841,6 +891,33 @@ export async function listCustomerHosting(db: Db, userId: string, event?: H3Even
       ? computeScheduledDeletionAt(sub, retentionDays)
       : null,
   }))
+}
+
+/**
+ * My hosting → "Request EU storage": notes that the customer wants it and tells the
+ * operator, who makes the move (Super Admin → Sites → Move), since the site is in
+ * maintenance while it's copied. Asking twice changes nothing.
+ */
+export async function requestEuStorage(ctx: HostingContext, req: { subscriptionId: string; user: { id: string; email: string } }): Promise<{ requested: true }> {
+  const { db } = ctx
+  const row = await db.query.hostingSubscriptions.findFirst({
+    where: and(eq(hostingSubscriptions.id, req.subscriptionId), eq(hostingSubscriptions.ownerUserId, req.user.id)),
+  })
+  const site = row?.hostedSiteId ? await findSite(ctx.primaryEvent, row.hostedSiteId) : null
+  if (!row || !site) throw notFound('Site not found.')
+  if (ENDED_STATUSES.has(row.status)) throw conflict('Restart your plan first.')
+  const plan = await db.query.hostingPlans.findFirst({ where: eq(hostingPlans.id, row.planId), columns: { allowEuStorage: true } })
+  if (!plan?.allowEuStorage) throw forbidden("Your plan doesn't include EU data storage.", { code: 'plan_feature' })
+  if (locationOf(await dataLocations(ctx.primaryEvent), site.poolId) === 'eu') throw conflict('This site is already stored in the EU.')
+
+  const [first] = await db.update(hostingSubscriptions)
+    .set({ dataLocation: 'eu', updatedAt: sql`(datetime('now'))` })
+    .where(and(eq(hostingSubscriptions.id, row.id), isNull(hostingSubscriptions.dataLocation)))
+    .returning({ id: hostingSubscriptions.id })
+  if (first) {
+    await tellOperator(ctx, `EU storage requested: ${site.name}`, `${req.user.email} asked for ${site.domain} to be stored in the EU. Agree a time with them (visitors see the maintenance page while it moves), then use Move in Super Admin → Sites and pick a place marked (EU).`)
+  }
+  return { requested: true }
 }
 
 /**

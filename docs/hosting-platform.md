@@ -151,6 +151,19 @@ Leave any box blank for unlimited. Monthly limits reset on the 1st of each month
 ### 3. Cloudflare add-ons
 
 - **Image resizing (Cloudflare Image Transformations):** Lets the site enable on-the-fly image resizing in **Settings → Media** (billed to your Cloudflare zone: 5,000 unique transformations/month free, then \$0.50 per 1,000). Off by default on every plan.
+- **EU data storage:** Lets customers on the plan have their site's database and files stored in the EU. Off by default on every plan. See below.
+
+#### Offering EU data storage
+
+You need somewhere in the EU to put the sites first: create an EU pool (`pnpm pool:create <name> --from wrangler.cloud.toml --jurisdiction eu`, see [pools](./pools.md#what-an-eu-pool-covers)) and connect it. Then tick **EU data storage** on the plans that include it.
+
+- **At sign-up**, customers on those plans choose where their site's data is stored: **Standard** or **In the EU**. An EU choice only ever uses a place marked **EU** in Super Admin → Pools, even if the plan's own pool is somewhere else.
+- **If no EU place has room**, the choice is shown as not available. If the last one fills up while someone is signing up, they're stopped before they pay and you're told. If no EU pool can be reached after they've paid, the site waits: it's tried again each time Stripe resends the payment, and you're told.
+- **Existing customers** on those plans see **Request EU data storage** in **My hosting**. It doesn't move anything. You get a notification, and the site is marked **Wants EU** in Super Admin → Sites. Agree a time with the customer, then use [Move](./pools.md) and pick a place marked **(EU)**.
+- **My hosting** shows "Database and files stored in the EU" for sites that are.
+- **Changing plan doesn't move a site.** One that moves to a plan without EU data storage stays where it is.
+
+Describe it to customers as "stored in the EU", not "only processed in the EU". It covers the site's database and files. It doesn't cover sign-in accounts and billing (unless your main install is in the EU too), AI tools, email or Stripe.
 
 ### 4. Threshold notifications & owner visibility
 

@@ -317,6 +317,16 @@ async function deleteSite() {
               class="size-3.5 text-amber-500 shrink-0"
               :title="row.original.operatorNotes"
             />
+            <UBadge
+              v-if="row.original.billing?.wantsEu && location(row.original.poolId) === null"
+              color="warning"
+              variant="subtle"
+              size="sm"
+              class="whitespace-nowrap"
+              title="The customer asked for EU data storage. Move the site to a place marked (EU)."
+            >
+              Wants EU
+            </UBadge>
           </div>
         </template>
         <template #poolId-cell="{ row }">

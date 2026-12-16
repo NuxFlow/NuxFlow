@@ -72,6 +72,7 @@ function features(plan: PublicHostingPlan): string[] {
   if (f?.modules?.includes('mailing_list')) out.push('Mailing list')
   if (f?.modules?.includes('developer')) out.push('API keys, webhooks & custom types')
   if (f?.imageTransformations) out.push('Automatic image resizing')
+  if (f?.euStorage) out.push('EU data storage, if you want it')
   if (f?.modules?.includes('plugins') && l.maxPlugins !== 0) {
     out.push(l.maxPlugins == null ? 'Plugins' : `Up to ${l.maxPlugins} ${l.maxPlugins === 1 ? 'plugin' : 'plugins'}`)
   }
@@ -99,6 +100,24 @@ function subdomainFor(name: string): string {
 watch(siteName, (name) => {
   if (!subdomainTouched.value) subdomain.value = subdomainFor(name)
 })
+
+// Where the site's data is kept, on a plan that offers the choice. The EU is only ever
+// sent when the chosen plan includes it; checkout refuses it if no EU place has room.
+const dataLocation = ref<'standard' | 'eu'>(route.query.data === 'eu' ? 'eu' : 'standard')
+const euAvailable = computed(() => data.value.euStorageAvailable === true)
+const offersEu = computed(() => selected.value?.features.euStorage === true)
+const wantsEu = computed(() => dataLocation.value === 'eu')
+const storageOptions = computed(() => [
+  { value: 'standard', label: 'Standard', description: 'Stored wherever is best. No fixed region.' },
+  {
+    value: 'eu',
+    label: 'In the EU',
+    description: euAvailable.value
+      ? 'Your site\'s database and files are stored in the EU. Your account and billing details, and anything you send to AI tools or by email, aren\'t covered.'
+      : 'Not available right now. Please check back soon.',
+    disabled: !euAvailable.value,
+  },
+])
 
 const availability = ref<SubdomainCheck | null>(null)
 const checking = ref(false)
@@ -144,6 +163,7 @@ const signInLink = computed(() => {
   if (planId.value) back.set('plan', planId.value)
   if (siteName.value) back.set('name', siteName.value)
   if (subdomain.value) back.set('sub', subdomain.value)
+  if (wantsEu.value) back.set('data', 'eu')
   return `/login?${new URLSearchParams({ next: `/account/hosting/new?${back}` })}`
 })
 
@@ -210,7 +230,9 @@ function promoSummary(p: NonNullable<typeof appliedPromo.value>): string {
 // The operator's terms, when they've set a link (Super Admin → Platform → Customer sign-up).
 const termsUrl = computed(() => data.value?.termsUrl ?? null)
 const acceptTerms = ref(false)
-const canPay = computed(() => loggedIn.value && !!selected.value && priceFor(selected.value) != null && siteName.value.trim().length > 0 && availability.value?.available === true && (!termsUrl.value || acceptTerms.value))
+const canPay = computed(() => loggedIn.value && !!selected.value && priceFor(selected.value) != null && siteName.value.trim().length > 0 && availability.value?.available === true && (!termsUrl.value || acceptTerms.value)
+  // Never quietly sell standard storage to someone who chose the EU.
+  && (!wantsEu.value || (offersEu.value && euAvailable.value)))
 
 async function continueToPayment() {
   if (!selected.value) return
@@ -226,6 +248,7 @@ async function continueToPayment() {
         siteName: siteName.value,
         template: template.value,
         acceptTerms: acceptTerms.value,
+        ...(wantsEu.value ? { dataLocation: 'eu' } : {}),
         ...(appliedPromo.value ? { promoCode: appliedPromo.value.code } : {}),
       },
     })
@@ -318,6 +341,17 @@ async function continueToPayment() {
               <p v-else-if="availability" class="text-xs text-red-600 dark:text-red-400 mt-1">{{ availability.reason }}</p>
               <p class="text-xs text-gray-400 mt-1">Want your own domain, like cornercafe.co.uk? You can connect one later.</p>
             </UFormField>
+            <UFormField v-if="offersEu" label="Store my site's data">
+              <URadioGroup v-model="dataLocation" :items="storageOptions" />
+            </UFormField>
+            <UAlert
+              v-if="wantsEu && selected && !(offersEu && euAvailable)"
+              color="warning"
+              variant="soft"
+              icon="i-lucide-map-pin"
+              :description="offersEu ? 'EU data storage isn\'t available right now. Choose standard storage, or come back later.' : `You chose EU data storage, but the ${selected.name} plan doesn't include it.`"
+              :actions="[{ label: 'Use standard storage', color: 'neutral', variant: 'outline', onClick: () => { dataLocation = 'standard' } }]"
+            />
             <div>
               <p class="text-sm font-medium text-gray-900 dark:text-white mb-2">Start with</p>
               <div class="max-h-[32rem] overflow-y-auto pr-1">

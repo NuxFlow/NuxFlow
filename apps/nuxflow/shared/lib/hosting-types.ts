@@ -2,6 +2,7 @@
 // their own domains): /api/accounts/hosting/** (server/utils/hosting-billing.ts,
 // hosting-domains.ts). Import-free.
 
+import type { DataJurisdiction } from './data-location'
 import type { SiteFeatureKey, SiteFeatures } from './site-features'
 
 /** A plan on sale (listPublicPlans()). A price is null when it can't be bought that way. */
@@ -34,6 +35,8 @@ export interface PublicHostingPlan {
   }
   features: {
     imageTransformations: boolean
+    /** The customer may choose to have their data stored in the EU. */
+    euStorage: boolean
     chatbot: boolean
     shop: boolean
     modules: SiteFeatureKey[]
@@ -53,6 +56,8 @@ export interface HostingSignupInfo {
   termsUrl: string | null
   /** False while Platform → "Customers' own domains" isn't set up, so plans don't promise them. */
   customDomains?: boolean
+  /** Somewhere in the EU has room for a new site right now. */
+  euStorageAvailable?: boolean
 }
 
 /** GET /api/accounts/hosting/subdomain: is this address free? */
@@ -73,6 +78,12 @@ export interface CustomerHostedSite {
   /** Null until the site has been created. */
   site: { id: string; name: string; domain: string; status: string } | null
   requestedSiteName: string
+  /** Where the site's data is stored: 'eu', null for no fixed region, left out when not known. */
+  storedIn?: DataJurisdiction | null
+  /** They've asked for EU storage (at sign-up or here). */
+  euRequested: boolean
+  /** Their plan lets them ask for it. */
+  euAllowed: boolean
   currentPeriodEnd: string | null
   cancelAtPeriodEnd: boolean
   pastDueSince: string | null

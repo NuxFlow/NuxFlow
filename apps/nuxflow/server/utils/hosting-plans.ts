@@ -98,7 +98,7 @@ export function getPlanAllowedFeatures(plan: HostingPlan | null): SiteFeatures |
 export async function planIncludes(db: Db, siteId: string, key: PlanFeatureKey): Promise<boolean> {
   const plan = await getSitePlan(db, siteId)
   if (!plan) return true
-  if (key === 'imageTransformations') return plan[planFeature(key).column] === true
+  if (key === 'imageTransformations' || key === 'euStorage') return plan[planFeature(key).column] === true
   const allowed = getPlanAllowedFeatures(plan)
   return allowed === null ? true : allowed[key] === true
 }

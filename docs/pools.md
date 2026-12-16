@@ -64,7 +64,8 @@ Places whose data is stored in the EU have an **EU** tag in Super Admin: Pools, 
 Database, Usage, Customers, and the lists where you choose a place (New site, Plans, Move).
 The tag comes from `NUXT_DATA_JURISDICTION = "eu"` in the Worker's config, which the scripts
 write when they create the resources. It only reports where the data is: adding it by hand
-moves nothing. Give a pool a new name if one that isn't in the EU already uses it;
+moves nothing. To let hosting customers choose the EU themselves, see
+[Offering EU data storage](./hosting-platform.md#offering-eu-data-storage). Give a pool a new name if one that isn't in the EU already uses it;
 `pool:create` refuses to reuse a database or KV namespace stored somewhere else.
 
 It then prints two snippets:

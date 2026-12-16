@@ -2,6 +2,7 @@ import { defineEventHandler } from 'h3'
 import { isAccountsHost, isCentralAuth } from '../../../utils/accounts-origin'
 import { hostingSignupOptions, hostingSignupsOpen, isHostingPlatform } from '../../../utils/hosting-platform'
 import { hostingSitesDomain, listPublicPlans } from '../../../utils/hosting-billing'
+import { euStorageAvailable } from '../../../utils/eu-storage'
 import { useDb } from '../../../utils/db'
 import { customDomainTarget, saasConfig } from '../../../utils/hosting-domains'
 import { eventForSite, getPrimarySite } from '../../../utils/site-info'
@@ -22,5 +23,8 @@ export default defineEventHandler(async (event): Promise<HostingSignupInfo> => {
   const primary = await getPrimarySite(event)
   const primaryEvent = primary ? eventForSite(event, primary.id) : null
   const customDomains = primaryEvent ? !!(await saasConfig(primaryEvent)) && !!(await customDomainTarget(primaryEvent)) : false
-  return { enabled: true as const, signupsOpen, sitesDomain: hostingSitesDomain(), plans: signupsOpen ? await listPublicPlans(db) : [], termsUrl, customDomains }
+  const plans = signupsOpen ? await listPublicPlans(db) : []
+  // Asks every pool, so only when a plan on sale offers it.
+  const euAvailable = plans.some(p => p.features.euStorage) && !!primaryEvent && await euStorageAvailable(primaryEvent)
+  return { enabled: true as const, signupsOpen, sitesDomain: hostingSitesDomain(), plans, termsUrl, customDomains, euStorageAvailable: euAvailable }
 })
