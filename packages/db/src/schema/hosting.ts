@@ -59,6 +59,8 @@ export const hostingPlans = sqliteTable('hosting_plans', {
   maxVideoMinutesWatchedPerMonth: integer('max_video_minutes_watched_per_month').default(0),
   // Infrastructure / Cloudflare add-ons (shared/lib/hosting-plan-limits.ts, PLAN_FEATURES). Off by default.
   allowImageTransformations: integer('allow_image_transformations', { mode: 'boolean' }).notNull().default(false),
+  /** Customers may ask for their site to be stored in the EU (apps/nuxflow/server/utils/eu-storage.ts). */
+  allowEuStorage: integer('allow_eu_storage', { mode: 'boolean' }).notNull().default(false),
   // CMS module entitlements (shared/lib/site-features.ts, SITE_FEATURE_KEYS). Null = all modules allowed.
   allowedFeatures: text('allowed_features', { mode: 'json' }).$type<Record<string, boolean> | null>(),
   // Selling the plan (the hosting-platform sign-up, apps/nuxflow/server/utils/hosting-billing.ts).
@@ -104,6 +106,8 @@ export const hostingSubscriptions = sqliteTable('hosting_subscriptions', {
   requestedSiteName: text('requested_site_name').notNull(),
   template: text('template').notNull().default('landing'),
   hostedSiteId: text('hosted_site_id'),
+  /** 'eu' when the customer asked for EU storage, at sign-up or later. What they asked for, not where the site is now. */
+  dataLocation: text('data_location', { enum: ['eu'] }),
   stripeCustomerId: text('stripe_customer_id'),
   stripeSubscriptionId: text('stripe_subscription_id').unique(),
   stripeCheckoutSessionId: text('stripe_checkout_session_id').unique(),

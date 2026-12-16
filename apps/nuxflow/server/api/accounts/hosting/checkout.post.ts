@@ -19,6 +19,8 @@ const bodySchema = z.object({
   acceptTerms: z.boolean().optional(),
   /** Optional Stripe Promotion Code. */
   promoCode: z.string().trim().max(64).optional(),
+  /** Store the site's data in the EU (plans that include it). Left out = standard. */
+  dataLocation: z.enum(['eu']).optional(),
 })
 
 /** Starts a hosting sign-up and returns the Stripe Checkout page to send the customer to. */

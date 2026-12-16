@@ -46,6 +46,7 @@ export function planLimit(key: PlanLimitKey) {
  */
 export const PLAN_FEATURES = [
   { key: 'imageTransformations', column: 'allowImageTransformations', label: 'Image resizing (Cloudflare Image Transformations)', hint: 'Lets the site resize and convert images on the fly. Billed to your Cloudflare zone: 5,000 unique transformations a month free, then $0.50 per 1,000.' },
+  { key: 'euStorage', column: 'allowEuStorage', label: 'EU data storage', hint: 'Customers can choose to have their site’s database and files stored in the EU. Needs a pool in the EU (marked EU in Super Admin → Pools): sign-up only offers it while one has room. Moving to a plan without this doesn’t move the site.' },
 ] as const
 
 export type PlanFeatureKey = typeof PLAN_FEATURES[number]['key'] | SiteFeatureKey

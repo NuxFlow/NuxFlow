@@ -88,6 +88,28 @@ async function openBilling(id: string) {
   else opening.value = null
 }
 
+// ── EU storage ────────────────────────────────────────────────────────────────
+const { run: runEu, isRunning: isRunningEu } = useAdminAction()
+const euTarget = ref<CustomerHostedSite | null>(null)
+
+/** Offered when the plan includes it and the site is known to be somewhere else. */
+function canRequestEu(s: CustomerHostedSite): boolean {
+  return !!s.site && s.euAllowed && !s.euRequested && s.storedIn === null && !s.paused
+}
+
+async function requestEu() {
+  if (!euTarget.value) return
+  const id = euTarget.value.id
+  const res = await runEu(() => $fetch<{ requested: boolean }>('/api/accounts/hosting/eu-storage', { method: 'POST', body: { id } }), {
+    successTitle: 'EU storage requested',
+    errorTitle: "Couldn't request EU storage",
+    key: 'eu',
+  })
+  if (!res) return
+  euTarget.value = null
+  await refresh()
+}
+
 // ── Restart modal ─────────────────────────────────────────────────────────────
 const restartTarget = ref<CustomerHostedSite | null>(null)
 const restartPlanId = ref('')
@@ -268,6 +290,11 @@ async function confirmDeleteSite() {
               </UBadge>
             </p>
             <p v-if="statusOf(s).note" class="text-xs text-gray-500">{{ statusOf(s).note }}</p>
+            <p v-if="s.site && s.storedIn === 'eu'" class="text-xs text-gray-500 flex items-center gap-1">
+              <UIcon name="i-lucide-map-pin" class="size-3.5 shrink-0" /> Database and files stored in the EU
+            </p>
+            <p v-else-if="s.site && s.euRequested" class="text-xs text-gray-500">EU data storage requested. We'll agree a time with you before we move your site.</p>
+            <UButton v-else-if="canRequestEu(s)" variant="link" size="xs" icon="i-lucide-map-pin" class="px-0" @click="euTarget = s">Request EU data storage</UButton>
             <p v-if="s.scheduledDeletionAt" class="text-xs text-red-600 dark:text-red-400">
               Scheduled for automatic deletion on {{ formatDate(s.scheduledDeletionAt) }}. Download a backup or restart your plan before then.
             </p>
@@ -289,6 +316,20 @@ async function confirmDeleteSite() {
         Billing opens Stripe, where you can update your card, download invoices, change plan or cancel.
         You can always take your site with you: Admin → Administration → Import & backup.
       </p>
+
+      <UModal :open="!!euTarget" title="Store this site in the EU" @update:open="(v: boolean) => { if (!v) euTarget = null }">
+        <template #body>
+          <div class="space-y-3 text-sm text-gray-600 dark:text-gray-300">
+            <p>We'll move <strong>{{ euTarget?.site?.name }}</strong> so its database and files are stored in the EU. Your plan includes this, so it costs nothing extra.</p>
+            <p>The move usually takes a few minutes. Visitors see a "back soon" page during it, so we'll agree a time with you first.</p>
+            <p>Your account and billing details, and anything you send to AI tools or by email, aren't covered.</p>
+          </div>
+        </template>
+        <template #footer>
+          <UButton variant="ghost" @click="euTarget = null">Cancel</UButton>
+          <UButton :loading="isRunningEu('eu')" @click="requestEu">Request it</UButton>
+        </template>
+      </UModal>
 
       <UModal :open="!!restartTarget" title="Restart hosting plan" @update:open="(v: boolean) => { if (!v) restartTarget = null }">
         <template #body>

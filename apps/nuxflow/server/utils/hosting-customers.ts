@@ -112,6 +112,7 @@ export async function attachSiteOwnersAndBilling(db: Db, siteList: SiteListing[]
           cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
           pastDueSince: sub.pastDueSince,
           pausedForNonPayment: sub.pausedForNonPayment,
+          wantsEu: sub.dataLocation === 'eu',
         },
       })
     }
