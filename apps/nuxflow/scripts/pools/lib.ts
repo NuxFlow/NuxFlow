@@ -3,6 +3,7 @@
 // for some of its sites (server/utils/control-plane.ts); its wrangler config is the
 // control plane's own config with its own name, D1 and KV, no routes, and NUXT_POOL_ID.
 import { POOL_ID_RE, poolBindingName } from '../../shared/lib/pool-id'
+import type { DataJurisdiction } from '../../shared/lib/data-location'
 
 export interface PoolNames {
   worker: string
@@ -29,7 +30,7 @@ export function poolNames(poolId: string): PoolNames {
 
 type Config = Record<string, unknown>
 
-export type Jurisdiction = 'eu'
+export type Jurisdiction = DataJurisdiction
 
 /** A pool's own R2 bucket instead of the control plane's shared one. */
 export interface OwnBucket {
@@ -48,7 +49,7 @@ const BUCKET_RE = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/
  * and the pool's id. Taken away: routes (traffic reaches a pool only through the
  * platform's router) and the workers.dev / preview addresses.
  */
-export function buildPoolConfig(base: Config, input: { poolId: string; databaseId: string; kvId: string; bucket?: OwnBucket }): Config {
+export function buildPoolConfig(base: Config, input: { poolId: string; databaseId: string; kvId: string; bucket?: OwnBucket; jurisdiction?: Jurisdiction | null }): Config {
   const names = poolNames(input.poolId)
   const config = structuredClone(base)
 
@@ -58,6 +59,13 @@ export function buildPoolConfig(base: Config, input: { poolId: string; databaseI
   }
   delete vars.NUXT_PUBLIC_SITE_URL // the control plane's own address; a pool has none
   vars.NUXT_POOL_ID = input.poolId
+  // What the pool reports about itself (Super Admin shows an EU tag). Never inherited: an
+  // EU control plane's pool is only in the EU when its own resources were created there.
+  delete vars.NUXT_DATA_JURISDICTION
+  if (input.jurisdiction) {
+    if (input.bucket?.jurisdiction !== input.jurisdiction) throw new Error('A pool kept in the EU needs its own bucket in the EU.')
+    vars.NUXT_DATA_JURISDICTION = input.jurisdiction
+  }
   // A public address for the shared bucket would hand out links to files that aren't in
   // the pool's own; without one, NuxFlow serves files itself (/_nuxflow/media/…).
   if (input.bucket) delete vars.NUXT_R2_PUBLIC_URL
@@ -144,6 +152,27 @@ export function findKvId(listJson: string, title: string): string | null {
   const list = parseList(listJson, 'wrangler kv namespace list')
   const match = list.find(ns => ns.title === title)
   return typeof match?.id === 'string' ? match.id : null
+}
+
+/**
+ * Why an existing D1 database or KV namespace can't be reused, or null when it can. Where
+ * it stores data was fixed when it was created, so a pool asked to be in the EU must never
+ * quietly take over one that isn't (or the other way round: it wouldn't be tagged EU).
+ */
+export function jurisdictionProblem(listJson: string, field: 'name' | 'title', name: string, wanted: Jurisdiction | null): string | null {
+  const found = parseList(listJson, 'the wrangler listing').find(row => row[field] === name)
+  if (!found) return null
+  const actual = typeof found.jurisdiction === 'string' && found.jurisdiction ? found.jurisdiction : null
+  if (actual === wanted) return null
+  return wanted
+    ? `"${name}" already exists but isn't stored in the ${wanted.toUpperCase()}, and that can't be changed after it's made. Use another name, or delete it first if nothing needs it.`
+    : `"${name}" already exists and is stored in the ${actual!.toUpperCase()}. Add --jurisdiction ${actual} to use it, or pick another name.`
+}
+
+/** The jurisdiction an existing config says its resources are in. */
+export function configJurisdiction(config: Config): string | null {
+  const value = (config.vars as Config | undefined)?.NUXT_DATA_JURISDICTION
+  return typeof value === 'string' && value ? value : null
 }
 
 /** Whether `wrangler r2 bucket list` (labelled `name:` lines) lists a bucket. */

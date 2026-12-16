@@ -6,9 +6,10 @@ import { useDb, type Db } from './db'
 import { getPrimarySite } from './site-info'
 import { findSite, pushPlansToPools } from './pool-sites'
 import { syncSiteDirectory } from './site-directory'
-import { poolAdminStub } from './pools'
+import { dataLocations, poolAdminStub } from './pools'
 import { CATCH_UP_TABLES, moveStore, moveTables, type FileCursor, type KvCursor, type MoveStore } from './site-move'
 import { poolBindingName } from '../../shared/lib/pool-id'
+import { locationOf, type DataLocations } from '../../shared/lib/data-location'
 import type { SiteMoveStep } from '../../shared/lib/super-admin-types'
 
 /**
@@ -128,8 +129,16 @@ async function filesNeedCopying(source: MoveStore, target: MoveStore): Promise<b
   }
 }
 
+/**
+ * Whether a move could take a site's data out of the EU. A side that didn't say where it
+ * is counts against the move: better one extra question than a broken promise.
+ */
+export function leavesEu(locations: DataLocations, fromPool: string | null, toPool: string | null): boolean {
+  return locationOf(locations, fromPool) !== null && locationOf(locations, toPool) !== 'eu'
+}
+
 /** Starts moving a site: checks both sides, then locks it. */
-export async function startSiteMove(event: H3Event, input: { siteId: string; toPool: string | null }, actorUserId: string): Promise<SiteMove> {
+export async function startSiteMove(event: H3Event, input: { siteId: string; toPool: string | null; leaveEu?: boolean }, actorUserId: string): Promise<SiteMove> {
   const db = useDb(event)
   const site = await findSite(event, input.siteId)
   if (!site) throw notFound('Site not found')
@@ -139,6 +148,9 @@ export async function startSiteMove(event: H3Event, input: { siteId: string; toP
   if (toPool && !poolAdminStub(event, toPool)) throw validationError(`There's no pool "${toPool}" connected to this control panel.`)
   const primary = await getPrimarySite(event)
   if (primary?.id === site.id) throw conflict('The platform\'s own main site can\'t be moved.')
+  if (!input.leaveEu && leavesEu(await dataLocations(event), fromPool, toPool)) {
+    throw conflict('This site\'s data is stored in the EU, and the destination\'s isn\'t. Confirm that it may leave the EU to move it.', { code: 'leaves_eu' })
+  }
 
   const source = moveStore(event, fromPool)
   const target = moveStore(event, toPool)

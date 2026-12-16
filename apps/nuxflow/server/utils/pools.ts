@@ -4,7 +4,7 @@ import { and, count, eq, isNull, sql } from 'drizzle-orm'
 import { hostingPlans, siteSettings, sites } from '@nuxflow/db/schema'
 import { useDb, type Db } from './db'
 import { saveSetting } from './settings'
-import { getPlatformSetting, POOL_PLATFORM_SETTINGS, type PlatformSettingKey } from './control-plane'
+import { getDataJurisdiction, getPlatformSetting, POOL_PLATFORM_SETTINGS, type PlatformSettingKey } from './control-plane'
 import { POOL_PROTOCOL, assertCompatibleProtocol, type PoolSite, type PoolStatus, type PushedSettings } from './pool-admin'
 import { errorMessage } from './errors'
 import { poolBindingName } from '../../shared/lib/pool-id'
@@ -23,6 +23,7 @@ import type { DomainOp, DomainOpResult, PendingDomain } from './hosting-domains'
 import type { MoveOp } from './site-move'
 import { withTimeout } from './timeout'
 import { getCfEnv } from './cf-env'
+import { parseDataJurisdiction, type DataLocations } from '../../shared/lib/data-location'
 import type { ControlPlaneSummary, PoolCapacityRule, PoolPushResult, PoolReport } from '../../shared/lib/pool-types'
 
 /**
@@ -138,7 +139,25 @@ export async function controlPlaneSummary(db: Db): Promise<ControlPlaneSummary> 
     siteCount: row?.n ?? 0,
     customerSites: customers?.n ?? 0,
     plansWithoutPool: plans?.n ?? 0,
+    jurisdiction: getDataJurisdiction(),
   }
+}
+
+/**
+ * Where this Worker and every pool store their data. A pool that can't be reached is left
+ * out, so nobody reads "not in the EU" into a pool that only timed out.
+ */
+export async function dataLocations(event: H3Event): Promise<DataLocations> {
+  const pools: DataLocations['pools'] = {}
+  await Promise.all(poolBindings(event).map(async ({ binding, stub }) => {
+    try {
+      const status = await callPool(stub.status(), binding)
+      if (status.poolId) pools[status.poolId] = parseDataJurisdiction(status.jurisdiction)
+    } catch (err) {
+      console.error(`[pools] Asking ${binding} where its data is stored failed:`, errorMessage(err, 'no answer'))
+    }
+  }))
+  return { controlPlane: getDataJurisdiction(), pools }
 }
 
 /** Every platform setting as the control plane has it, for sending to pools. */

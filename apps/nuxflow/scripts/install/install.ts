@@ -10,6 +10,7 @@
 //   --name <name>      the Worker's name (default nuxflow); the database, KV namespace
 //                      and bucket are named after it
 //   --location <hint>  where D1 keeps the data: weur, eeur, apac, oc, wnam, enam
+//   --jurisdiction eu  store the database, KV and files in the EU (can't be changed later)
 //   --dry-run          show what would happen; create nothing
 //   --yes              don't ask questions (uses the defaults)
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -17,17 +18,18 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { parseTOML } from 'confbox'
 import { APP_DIR, confirm, fail, heading, runMain, wranglerCapture, wranglerLive, wranglerTee } from '../release/shell'
-import { findD1Id, findKvId, hasBucket, hasSecret, isWorkerMissing } from '../pools/lib'
+import { configJurisdiction, findD1Id, findKvId, hasBucket, hasSecret, isWorkerMissing, jurisdictionProblem, type Jurisdiction } from '../pools/lib'
 import {
   configProblems, fillConfig, installNames, looksLikeFreePlan, nameProblem, needsResources, parseInstallFlags, parseWhoami, workersDevUrl,
   type CloudflareAccount, type InstallNames,
 } from './lib'
 
-const HELP = `pnpm nuxflow:install [--name nuxflow] [--location weur] [--dry-run] [--yes]
+const HELP = `pnpm nuxflow:install [--name nuxflow] [--location weur | --jurisdiction eu] [--dry-run] [--yes]
 
 Installs NuxFlow on your own Cloudflare account (Workers Paid plan needed): creates the
 database, the KV namespace and the file storage bucket, fills in apps/nuxflow/wrangler.toml,
 creates the sign-in secret, deploys, and prints the link to the setup wizard.
+--jurisdiction eu stores the database, KV and files in the EU; it can't be changed later.
 Safe to run again: anything that already exists is reused. See docs/installation.md.`
 
 const CONFIG = 'wrangler.toml'
@@ -87,16 +89,22 @@ function logIn(): CloudflareAccount[] {
   return who.accounts
 }
 
-function existingD1(names: InstallNames): string | null {
-  return findD1Id(wranglerOut(['d1', 'list', '--json'], 'Listing D1 databases'), names.database)
+function existingD1(names: InstallNames, jurisdiction: Jurisdiction | null): string | null {
+  const list = wranglerOut(['d1', 'list', '--json'], 'Listing D1 databases')
+  const problem = jurisdictionProblem(list, 'name', names.database, jurisdiction)
+  if (problem) fail(`The D1 database ${problem}`)
+  return findD1Id(list, names.database)
 }
 
-function existingKv(names: InstallNames): string | null {
-  return findKvId(wranglerOut(['kv', 'namespace', 'list'], 'Listing KV namespaces'), names.kv)
+function existingKv(names: InstallNames, jurisdiction: Jurisdiction | null): string | null {
+  const list = wranglerOut(['kv', 'namespace', 'list'], 'Listing KV namespaces')
+  const problem = jurisdictionProblem(list, 'title', names.kv, jurisdiction)
+  if (problem) fail(`The KV namespace ${problem}`)
+  return findKvId(list, names.kv)
 }
 
-function existingBucket(names: InstallNames): boolean {
-  const res = wranglerCapture(['r2', 'bucket', 'list'])
+function existingBucket(names: InstallNames, inJurisdiction: string[]): boolean {
+  const res = wranglerCapture(['r2', 'bucket', 'list', ...inJurisdiction])
   // R2 has to be switched on once in the dashboard before any bucket can be listed or made.
   if (!res.ok) fail(`Listing R2 buckets failed. If this is a new account, open Cloudflare dashboard → R2 Object Storage once and accept the terms, then run this again.\n${res.err || res.out}`)
   return hasBucket(res.out, names.bucket)
@@ -120,6 +128,11 @@ runMain(async () => {
   const text = readFileSync(join(APP_DIR, hasConfig ? CONFIG : EXAMPLE), 'utf8')
   const parsed = parseTOML(text) as Record<string, unknown>
   const fresh = needsResources(text)
+  if (!fresh && flags.jurisdiction && configJurisdiction(parsed) !== flags.jurisdiction) {
+    fail(`apps/nuxflow/${CONFIG} is already set up, and its data isn't stored in the ${flags.jurisdiction.toUpperCase()}. That's decided when the database is made: move that file away to start a new install.`)
+  }
+  const inJurisdiction = flags.jurisdiction ? ['--jurisdiction', flags.jurisdiction] : []
+  const storedIn = flags.jurisdiction ? `, stored in the ${flags.jurisdiction.toUpperCase()}` : ''
   const configName = typeof parsed.name === 'string' ? parsed.name : 'nuxflow'
 
   // A filled-in wrangler.toml is already this install: never rename or re-point it.
@@ -155,9 +168,9 @@ runMain(async () => {
   let kvId: string | null = null
   let bucketExists = false
   if (fresh) {
-    d1Id = existingD1(names)
-    kvId = existingKv(names)
-    bucketExists = existingBucket(names)
+    d1Id = existingD1(names, flags.jurisdiction)
+    kvId = existingKv(names, flags.jurisdiction)
+    bucketExists = existingBucket(names, inJurisdiction)
   }
 
   // Does the Worker exist yet, and does it have its sign-in secret? The secret also
@@ -172,9 +185,9 @@ runMain(async () => {
   console.log(`Account:   ${accountName}`)
   console.log(`Worker:    ${names.worker}${workerMissing ? ' (new)' : ' (ALREADY EXISTS: this deploys the code you have here over it; its data is kept)'}`)
   if (fresh) {
-    console.log(`Database:  D1 "${names.database}"${d1Id ? ' (already exists: it will be reused)' : flags.location ? ` (new, location ${flags.location})` : ' (new)'}`)
-    console.log(`KV:        "${names.kv}"${kvId ? ' (already exists: it will be reused)' : ' (new)'}`)
-    console.log(`Files:     R2 bucket "${names.bucket}"${bucketExists ? ' (already exists: it will be reused)' : ' (new)'}`)
+    console.log(`Database:  D1 "${names.database}"${d1Id ? ' (already exists: it will be reused)' : flags.location ? ` (new, location ${flags.location})` : ` (new${storedIn})`}`)
+    console.log(`KV:        "${names.kv}"${kvId ? ' (already exists: it will be reused)' : ` (new${storedIn})`}`)
+    console.log(`Files:     R2 bucket "${names.bucket}"${bucketExists ? ' (already exists: it will be reused)' : ` (new${storedIn})`}`)
     console.log(`Also on:   Workers AI and visitor analytics (nothing to create; both are in the Paid plan)`)
     console.log(`Config:    apps/nuxflow/${CONFIG} (${hasConfig ? 'filled in' : `made from ${EXAMPLE}`}; its comments are kept)`)
   } else {
@@ -192,31 +205,31 @@ runMain(async () => {
     if (d1Id) {
       console.log(`Reusing ${names.database}`)
     } else {
-      if (!wranglerLive(['d1', 'create', names.database, ...(flags.location ? ['--location', flags.location] : [])])) {
+      if (!wranglerLive(['d1', 'create', names.database, ...(flags.location ? ['--location', flags.location] : inJurisdiction)])) {
         fail('Creating the database failed (see above). Run pnpm nuxflow:install again once it\'s fixed; nothing is created twice.')
       }
-      d1Id = existingD1(names) ?? fail(`Created ${names.database}, but can't find it in wrangler d1 list.`)
+      d1Id = existingD1(names, flags.jurisdiction) ?? fail(`Created ${names.database}, but can't find it in wrangler d1 list.`)
     }
 
     heading('KV namespace')
     if (kvId) {
       console.log(`Reusing ${names.kv}`)
     } else {
-      if (!wranglerLive(['kv', 'namespace', 'create', names.kv])) fail('Creating the KV namespace failed (see above). Run pnpm nuxflow:install again once it\'s fixed.')
-      kvId = existingKv(names) ?? fail(`Created ${names.kv}, but can't find it in wrangler kv namespace list.`)
+      if (!wranglerLive(['kv', 'namespace', 'create', names.kv, ...inJurisdiction])) fail('Creating the KV namespace failed (see above). Run pnpm nuxflow:install again once it\'s fixed.')
+      kvId = findKvId(wranglerOut(['kv', 'namespace', 'list'], 'Listing KV namespaces'), names.kv) ?? fail(`Created ${names.kv}, but can't find it in wrangler kv namespace list.`)
     }
 
     heading('R2 bucket')
     if (bucketExists) console.log(`Reusing ${names.bucket}`)
-    else if (!wranglerLive(['r2', 'bucket', 'create', names.bucket])) fail('Creating the bucket failed (see above). Run pnpm nuxflow:install again once it\'s fixed.')
+    else if (!wranglerLive(['r2', 'bucket', 'create', names.bucket, ...inJurisdiction])) fail('Creating the bucket failed (see above). Run pnpm nuxflow:install again once it\'s fixed.')
 
     let filled: string
     try {
-      filled = fillConfig(text, { names, databaseId: d1Id, kvId, accountId: newAccountId })
+      filled = fillConfig(text, { names, databaseId: d1Id, kvId, accountId: newAccountId, jurisdiction: flags.jurisdiction })
     } catch (err) {
       fail((err as Error).message)
     }
-    const problems = configProblems(parseTOML(filled) as Record<string, unknown>, { names, databaseId: d1Id, kvId })
+    const problems = configProblems(parseTOML(filled) as Record<string, unknown>, { names, databaseId: d1Id, kvId, jurisdiction: flags.jurisdiction })
     if (problems.length) fail(`The new wrangler.toml didn't come out right, so it wasn't saved: ${problems.join('; ')}.`)
     writeFileSync(configPath, filled)
     console.log(`\nWrote apps/nuxflow/${CONFIG}`)

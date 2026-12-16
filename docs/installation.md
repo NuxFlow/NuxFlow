@@ -129,11 +129,19 @@ This does Steps 1 to 6 for you:
 5. Creates the sign-in secret (only if the Worker doesn't have one, so it never replaces yours) and deploys.
 6. Prints `https://<your-worker>.<your-subdomain>.workers.dev/setup`. Open it straight away and finish [Step 7](#step-7-run-the-setup-wizard).
 
-Options: `--name <name>` skips the question, `--location weur` (or `eeur`, `apac`, `oc`, `wnam`, `enam`) says where D1 keeps your data, `--dry-run` shows the plan without creating anything, and `--yes` accepts the defaults without asking.
+Options: `--name <name>` skips the question, `--location weur` (or `eeur`, `apac`, `oc`, `wnam`, `enam`) says roughly where D1 keeps your data, `--jurisdiction eu` [stores your data in the EU](#storing-your-data-in-the-eu), `--dry-run` shows the plan without creating anything, and `--yes` accepts the defaults without asking.
 
 It's safe to run again. If something fails part-way, fix it and rerun: whatever was created is found and reused. Once `wrangler.toml` is filled in, rerunning it just deploys, which is also how you deploy updates (`git pull`, `pnpm install`, `pnpm nuxflow:install`).
 
 Things it can't do for you, because they need a decision or a domain: the Workers Paid plan itself, switching on R2 once in a brand-new account (Cloudflare dashboard → **R2 Object Storage**), [a custom domain](#step-8-add-a-custom-domain), email sending, and the optional extras under [4. Additional Configuration](#4-additional-configuration). Your dashboard's "Finish setting up your site" list reminds you of these.
+
+#### Storing your data in the EU
+
+`pnpm nuxflow:install --jurisdiction eu` creates the database, the KV namespace and the file bucket in Cloudflare's EU jurisdiction, so everything in them is stored in the EU. **Decide this before you install**: Cloudflare only lets you choose it when they're created.
+
+Creating them by hand instead? Add `--jurisdiction eu` to each `wrangler d1 create`, `wrangler kv namespace create` and `wrangler r2 bucket create`, add `jurisdiction = "eu"` under `bucket_name` in `wrangler.toml`, and set `NUXT_DATA_JURISDICTION = "eu"` under `[vars]`. That last one only makes Super Admin show an **EU** tag; it moves nothing by itself.
+
+It covers what's stored, not everything that happens: Cloudflare still answers visitors from wherever they are and caches public pages near them, and text you send to an AI model, an email provider or Stripe goes to them. Smart search's index, visitor statistics and Stream videos aren't covered either.
 
 > [!NOTE]
 > This is for running NuxFlow on your own account. Running a hosting platform with pools and release rings starts from an install like this one, then uses `pnpm pool:create` and the `ring:*` commands: see [multi-site.md](multi-site.md) and [pools.md](pools.md).

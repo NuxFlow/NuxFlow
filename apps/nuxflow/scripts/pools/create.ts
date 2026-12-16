@@ -8,7 +8,7 @@
 //   --location <hint>  where D1 keeps the data: weur, eeur, apac, oc, wnam, enam
 //   --own-bucket       its own R2 bucket for files (nuxflow-pool-<name>-media), not the shared one
 //   --bucket <name>    the same, with that bucket name
-//   --jurisdiction eu  D1 and the bucket (always its own) stay in the EU
+//   --jurisdiction eu  D1, KV and the bucket (always its own) are stored in the EU
 //   --dry-run          show what would happen; create nothing
 //   --yes              don't ask for confirmation
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -28,15 +28,15 @@ import {
   wranglerCapture,
   wranglerLive,
 } from '../release/shell'
-import { addPoolTarget, buildPoolConfig, findD1Id, findKvId, hasBucket, hasSecret, isWorkerMissing, ownBucket, parsePoolFlags, poolConfigFile, poolNames, routerBindingBlock, serviceBindingBlock, type OwnBucket } from './lib'
+import { addPoolTarget, buildPoolConfig, configJurisdiction, findD1Id, findKvId, hasBucket, hasSecret, isWorkerMissing, jurisdictionProblem, ownBucket, parsePoolFlags, poolConfigFile, poolNames, routerBindingBlock, serviceBindingBlock, type OwnBucket } from './lib'
 
 const HELP = `pnpm pool:create <name> [--from wrangler.cloud.toml] [--ring 1|2] [--location weur | --jurisdiction eu] [--own-bucket | --bucket <name>] [--dry-run] [--yes]
 
 Sets up a member pool of a hosting platform: a Worker "nuxflow-pool-<name>" with its own
 D1 and KV, a config made from the control plane's (--from), and its own sign-in secret,
 then deploys it and adds it to apps/nuxflow/release-targets.json. With --own-bucket or
---bucket it gets its own R2 bucket for files; --jurisdiction eu keeps its database and
-files in the EU. See docs/pools.md.`
+--bucket it gets its own R2 bucket for files; --jurisdiction eu stores its database, KV
+and files in the EU (it can't be changed later). See docs/pools.md.`
 
 const SECRET_NAME = 'NUXT_BETTER_AUTH_SECRET'
 // Cloudflare's answer for a Worker that hasn't been deployed yet (API error 10007).
@@ -85,18 +85,22 @@ runMain(async () => {
   // Checks the control plane's config before anything is created on Cloudflare.
   const base = readConfig(flags.from)
   try {
-    buildPoolConfig(base, { poolId, databaseId: 'check', kvId: 'check', bucket: bucket ?? undefined })
+    buildPoolConfig(base, { poolId, databaseId: 'check', kvId: 'check', bucket: bucket ?? undefined, jurisdiction: flags.jurisdiction })
   } catch (err) {
     fail((err as Error).message)
   }
 
+  if (configExists && flags.jurisdiction && configJurisdiction(readConfig(names.config)) !== flags.jurisdiction) {
+    fail(`apps/nuxflow/${names.config} already exists for a pool that isn't stored in the ${flags.jurisdiction.toUpperCase()}. Give the new pool another name.`)
+  }
+
   heading(`New pool: ${poolId}`)
   console.log(`Worker:    ${names.worker} (no routes: traffic arrives through the platform's router)`)
-  console.log(`D1:        ${names.database}${flags.jurisdiction ? ` (kept in the ${flags.jurisdiction.toUpperCase()})` : flags.location ? ` (location ${flags.location})` : ''}`)
-  console.log(`KV:        ${names.kv}`)
-  console.log(`Files:     ${bucket ? `its own R2 bucket ${bucket.name}${bucket.jurisdiction ? ` (kept in the ${bucket.jurisdiction.toUpperCase()})` : ''}` : `the shared R2 bucket from ${flags.from}`}`)
+  console.log(`D1:        ${names.database}${flags.jurisdiction ? ` (stored in the ${flags.jurisdiction.toUpperCase()})` : flags.location ? ` (location ${flags.location})` : ''}`)
+  console.log(`KV:        ${names.kv}${flags.jurisdiction ? ` (stored in the ${flags.jurisdiction.toUpperCase()})` : ''}`)
+  console.log(`Files:     ${bucket ? `its own R2 bucket ${bucket.name}${bucket.jurisdiction ? ` (stored in the ${bucket.jurisdiction.toUpperCase()})` : ''}` : `the shared R2 bucket from ${flags.from}`}`)
   console.log(`Shared:    Analytics Engine, Vectorize, AI and email from ${flags.from}`)
-  if (flags.jurisdiction) console.log('Note:      KV (plugin code, theme CSS, caches) has no EU option; it is stored globally.')
+  if (flags.jurisdiction) console.log('Note:      sign-in accounts, billing, smart search and AI stay shared with the control panel, so they aren\'t covered by this (docs/pools.md).')
   console.log(`Config:    apps/nuxflow/${names.config}${configExists ? ' (exists, reused)' : ` (made from ${flags.from})`}`)
   console.log(`Ring:      ${flags.ring}`)
   if (flags.dryRun) {
@@ -107,7 +111,10 @@ runMain(async () => {
 
   if (!configExists) {
     heading('D1 database')
-    let databaseId = findD1Id(wranglerJson(['d1', 'list', '--json'], 'Listing D1 databases'), names.database)
+    const databases = wranglerJson(['d1', 'list', '--json'], 'Listing D1 databases')
+    const databaseProblem = jurisdictionProblem(databases, 'name', names.database, flags.jurisdiction)
+    if (databaseProblem) fail(`The D1 database ${databaseProblem}`)
+    let databaseId = findD1Id(databases, names.database)
     if (databaseId) {
       console.log(`Already exists: ${databaseId}`)
     } else {
@@ -118,11 +125,14 @@ runMain(async () => {
     }
 
     heading('KV namespace')
-    let kvId = findKvId(wranglerJson(['kv', 'namespace', 'list'], 'Listing KV namespaces'), names.kv)
+    const namespaces = wranglerJson(['kv', 'namespace', 'list'], 'Listing KV namespaces')
+    const kvProblem = jurisdictionProblem(namespaces, 'title', names.kv, flags.jurisdiction)
+    if (kvProblem) fail(`The KV namespace ${kvProblem}`)
+    let kvId = findKvId(namespaces, names.kv)
     if (kvId) {
       console.log(`Already exists: ${kvId}`)
     } else {
-      if (!wranglerLive(['kv', 'namespace', 'create', names.kv])) fail('Creating the KV namespace failed (see above). Run pnpm pool:create again once it\'s fixed.')
+      if (!wranglerLive(['kv', 'namespace', 'create', names.kv, ...(flags.jurisdiction ? ['--jurisdiction', flags.jurisdiction] : [])])) fail('Creating the KV namespace failed (see above). Run pnpm pool:create again once it\'s fixed.')
       kvId = findKvId(wranglerJson(['kv', 'namespace', 'list'], 'Listing KV namespaces'), names.kv)
         ?? fail(`Created ${names.kv}, but can't find it in wrangler kv namespace list.`)
     }
@@ -137,7 +147,7 @@ runMain(async () => {
       }
     }
 
-    writeFileSync(configPath, poolConfigFile(buildPoolConfig(base, { poolId, databaseId, kvId, bucket: bucket ?? undefined }), { poolId, from: flags.from }))
+    writeFileSync(configPath, poolConfigFile(buildPoolConfig(base, { poolId, databaseId, kvId, bucket: bucket ?? undefined, jurisdiction: flags.jurisdiction }), { poolId, from: flags.from }))
     console.log(`\nWrote apps/nuxflow/${names.config}`)
   }
 

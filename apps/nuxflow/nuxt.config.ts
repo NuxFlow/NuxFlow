@@ -162,6 +162,10 @@ export default defineNuxtConfig({
     // NUXT_POOL_ID — set only on a hosting platform's member pools (a Worker + D1 holding
     // some of its sites); unset on every ordinary install. See server/utils/control-plane.ts.
     poolId: '',
+    // NUXT_DATA_JURISDICTION — 'eu' when this Worker's D1, KV and R2 bucket were created
+    // in Cloudflare's EU jurisdiction (the install and pool scripts set it). It only
+    // reports where the data is; setting it doesn't move anything.
+    dataJurisdiction: '',
     cloudflareStreamToken: '',
     cloudflareImagesDeliveryUrl: '',
     // Cloudflare R2 media storage — env-var fallback for resolveSetting(); requires the

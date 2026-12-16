@@ -10,6 +10,7 @@ useHead({ title: 'Sites' })
 // All three are lazy: the page opens at once and they load side by side (one after another,
 // each waiting on every pool, made the switch to Server Admin feel stuck).
 const { data, error, refresh } = await useFetch<AdminSitesResponse>('/api/v1/admin/sites', { lazy: true })
+const { locations, location } = useDataLocations()
 const showPools = computed(() => (data.value?.pools.length ?? 0) > 0 || (data.value?.sites ?? []).some(s => s.poolId))
 // Plans only exist while Super Admin → Platform's hosting switch is on (the API 404s otherwise).
 const hostingPlatform = (await fetchAdminAccess())?.hostingPlatform ?? false
@@ -320,6 +321,7 @@ async function deleteSite() {
         </template>
         <template #poolId-cell="{ row }">
           <span class="text-sm" :class="row.original.poolId ? 'text-gray-900 dark:text-white' : 'text-gray-400'">{{ row.original.poolId ?? 'This control panel' }}</span>
+          <AdminEuBadge :location="location(row.original.poolId)" class="ml-1.5" />
         </template>
         <template #domain-cell="{ row }">
           <a :href="`https://${row.original.domain}`" target="_blank" class="text-primary-500 hover:underline text-sm">{{ row.original.domain }}</a>
@@ -477,7 +479,7 @@ async function deleteSite() {
       </template>
     </UModal>
 
-    <AdminSiteMoveModal v-model:open="isMoveOpen" :site="moveSite" :pools="data?.pools ?? []" :resume="resumeMove" @changed="afterMoveChange" />
+    <AdminSiteMoveModal v-model:open="isMoveOpen" :site="moveSite" :pools="data?.pools ?? []" :locations="locations" :resume="resumeMove" @changed="afterMoveChange" />
 
     <!-- Delete Site Modal -->
     <UModal v-model:open="isDeleteOpen" title="Delete Site">

@@ -5,6 +5,8 @@ useHead({ title: 'Database' })
 
 const { data: stats, pending: statsPending, error: statsError, refresh: refreshStats } = await useFetch<DatabaseStatsResponse>('/api/v1/admin/db-stats', { lazy: true })
 
+const { location } = useDataLocations()
+
 const capUsagePercent = computed(() => {
   if (!stats.value || !stats.value.paidPlanSizeCapBytes) return 0
   return Math.min(100, (stats.value.approxDatabaseSizeBytes / stats.value.paidPlanSizeCapBytes) * 100)
@@ -98,7 +100,7 @@ async function downloadExport() {
               <UIcon name="i-lucide-gauge" class="w-5 h-5 text-blue-600 dark:text-blue-400" />
             </div>
             <div>
-              <p class="font-semibold text-sm text-gray-900 dark:text-white">Approximate database size</p>
+              <p class="font-semibold text-sm text-gray-900 dark:text-white flex items-center gap-2">Approximate database size <AdminEuBadge v-if="!hasConnectedPools" :location="location(null)" /></p>
               <p class="text-xs text-gray-400">Every site sharing this D1 instance</p>
             </div>
           </div>
@@ -132,7 +134,7 @@ async function downloadExport() {
           <p class="text-xs font-medium text-gray-500">Per-database breakdown</p>
           <div v-for="p in stats.pools" :key="p.label" class="space-y-1">
             <div class="flex items-center justify-between text-xs">
-              <span class="font-medium text-gray-700 dark:text-gray-300">{{ p.label }} ({{ p.siteCount }} site{{ p.siteCount === 1 ? '' : 's' }})</span>
+              <span class="font-medium text-gray-700 dark:text-gray-300 flex items-center gap-2">{{ p.label }} ({{ p.siteCount }} site{{ p.siteCount === 1 ? '' : 's' }}) <AdminEuBadge :location="location(p.poolId)" /></span>
               <span class="tabular-nums text-gray-500">{{ formatBytes(p.approxDatabaseSizeBytes) }} / {{ formatBytes(p.capBytes) }}</span>
             </div>
             <UProgress :model-value="Math.min(100, (p.approxDatabaseSizeBytes / p.capBytes) * 100)" :color="(p.approxDatabaseSizeBytes / p.capBytes) >= 0.85 ? 'error' : (p.approxDatabaseSizeBytes / p.capBytes) >= 0.6 ? 'warning' : 'success'" size="xs" />

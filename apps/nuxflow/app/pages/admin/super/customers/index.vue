@@ -7,6 +7,7 @@ useHead({ title: 'Customers' })
 
 const { data, error, refresh, status } = await useFetch<AdminCustomersResponse>('/api/v1/admin/customers', { lazy: true })
 const { run, isRunning } = useAdminAction()
+const { location } = useDataLocations()
 
 const transferTarget = ref<CustomerSubscriptionRow | null>(null)
 const transferEmail = ref('')
@@ -274,6 +275,7 @@ const columns = [
               <div class="text-xs text-gray-500">
                 {{ row.original.site.domain }}
                 <span v-if="row.original.site.poolId" class="text-gray-400"> · {{ row.original.site.poolId }}</span>
+                <AdminEuBadge :location="location(row.original.site.poolId)" class="ml-1" />
               </div>
             </div>
             <div v-else class="text-sm leading-tight text-gray-500">
