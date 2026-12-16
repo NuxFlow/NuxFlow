@@ -9,6 +9,7 @@ const { central, accountsLink } = useAccounts()
 
 const { data } = await useFetch<SitePlanSummary>('/api/v1/site-plan', {
   immediate: isAdmin,
+  lazy: true,
   headers: useRequestHeaders(['cookie', 'host']),
 })
 

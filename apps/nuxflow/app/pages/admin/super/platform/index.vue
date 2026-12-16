@@ -37,7 +37,7 @@ const WEBHOOK_EVENTS = [
   'invoice.payment_failed',
 ]
 
-const { data, error, refresh } = await useFetch<PlatformState>('/api/v1/admin/platform')
+const { data, error, refresh } = await useFetch<PlatformState>('/api/v1/admin/platform', { lazy: true })
 const access = useAdminAccessState()
 const { run, isRunning, toast } = useAdminAction()
 
@@ -596,6 +596,7 @@ async function copy(text: string) {
       </template>
     </template>
 
+    <AdminLoading v-else />
 
     <UModal v-model:open="confirmOpen" title="Turn off the hosting platform?">
       <template #body>

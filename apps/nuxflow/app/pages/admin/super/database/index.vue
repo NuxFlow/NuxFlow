@@ -3,7 +3,7 @@ import type { DatabaseStatsResponse } from '#shared/lib/super-admin-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Database' })
 
-const { data: stats, pending: statsPending, error: statsError, refresh: refreshStats } = await useFetch<DatabaseStatsResponse>('/api/v1/admin/db-stats')
+const { data: stats, pending: statsPending, error: statsError, refresh: refreshStats } = await useFetch<DatabaseStatsResponse>('/api/v1/admin/db-stats', { lazy: true })
 
 const capUsagePercent = computed(() => {
   if (!stats.value || !stats.value.paidPlanSizeCapBytes) return 0
@@ -139,6 +139,7 @@ async function downloadExport() {
           </div>
         </div>
       </div>
+      <AdminLoading v-else :rows="1" />
 
       <!-- Media storage: nothing connected -->
       <UAlert

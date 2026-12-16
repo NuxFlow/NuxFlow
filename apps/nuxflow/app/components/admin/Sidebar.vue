@@ -18,15 +18,34 @@ const isSuperAdmin = computed(() => Boolean(access.value?.isSuperAdmin))
 
 // Site Admin ↔ Server Admin mode: automatically follows the active route so deep links
 // always land in the right workspace, and clicking the switcher navigates between them.
-const workspaceMode = computed<'site' | 'server'>(() =>
+const routeMode = computed<'site' | 'server'>(() =>
   isSuperAdmin.value && (route.path === '/admin/super' || route.path.startsWith('/admin/super/'))
     ? 'server'
     : 'site',
 )
 
-function switchWorkspace(mode: 'site' | 'server') {
+// useRoute() only changes once the new page has loaded, so the workspace just clicked is
+// shown straight away and dropped when the route catches up (or the navigation fails).
+const switchingTo = ref<'site' | 'server' | null>(null)
+const workspaceMode = computed(() => switchingTo.value ?? routeMode.value)
+watch(() => route.path, () => { switchingTo.value = null })
+
+const WORKSPACE_HOME = { site: '/admin', server: '/admin/super/sites' } as const
+
+async function switchWorkspace(mode: 'site' | 'server') {
   if (mode === workspaceMode.value) return
-  void router.push(mode === 'server' ? '/admin/super/sites' : '/admin')
+  switchingTo.value = mode
+  try {
+    await router.push(WORKSPACE_HOME[mode])
+  }
+  finally {
+    // Cancelled or sent elsewhere: show where we really are.
+    if (router.currentRoute.value.path !== WORKSPACE_HOME[mode]) switchingTo.value = null
+  }
+}
+// Fetches the other workspace's page code before the click lands.
+function preloadWorkspace(mode: 'site' | 'server') {
+  if (mode !== workspaceMode.value) void preloadRouteComponents(WORKSPACE_HOME[mode])
 }
 
 const inboxUnread = useInboxUnreadState()
@@ -199,6 +218,7 @@ const menuUi = {
           :class="workspaceMode === 'site'
             ? 'bg-default text-highlighted shadow-xs'
             : 'text-muted hover:text-highlighted'"
+          @pointerenter="preloadWorkspace('site')"
           @click="switchWorkspace('site')"
         >
           <UIcon name="i-lucide-layout-grid" class="size-3.5 shrink-0" />
@@ -210,6 +230,7 @@ const menuUi = {
           :class="workspaceMode === 'server'
             ? 'bg-default text-highlighted shadow-xs'
             : 'text-muted hover:text-highlighted'"
+          @pointerenter="preloadWorkspace('server')"
           @click="switchWorkspace('server')"
         >
           <UIcon name="i-lucide-shield" class="size-3.5 shrink-0" />

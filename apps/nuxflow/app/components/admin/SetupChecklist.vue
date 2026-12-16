@@ -12,6 +12,7 @@ const isAdmin = roleAtLeast(access?.role, 'admin') || Boolean(access?.isSuperAdm
 
 const { data, refresh } = await useFetch<SetupChecklistResponse>('/api/v1/site-checklist', {
   immediate: isAdmin,
+  lazy: true,
   headers: useRequestHeaders(['cookie', 'host']),
 })
 
@@ -26,6 +27,8 @@ const allEssentialDone = computed(() => (summary.value?.essentialOpen ?? 1) === 
 // Once the essentials are done the card starts collapsed, so it stops dominating the dashboard.
 const expanded = ref(!allEssentialDone.value)
 watch(allEssentialDone, (v) => { if (!v) expanded.value = true })
+// The data can arrive after the card is set up; only that first answer may collapse it.
+if (!data.value) watch(data, () => { expanded.value = !allEssentialDone.value }, { once: true })
 
 const essential = computed(() => items.value.filter(i => i.tier === 'essential'))
 const recommended = computed(() => items.value.filter(i => i.tier === 'recommended' && !i.skipped))

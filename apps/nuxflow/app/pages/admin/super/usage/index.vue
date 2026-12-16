@@ -30,7 +30,7 @@ const METRICS: { key: UsageMetric; label: string; hint: string; bytes?: boolean 
 const EVENT_METRICS = METRICS.filter(m => (USAGE_EVENT_METRICS as readonly string[]).includes(m.key))
 
 const month = ref(new Date().toISOString().slice(0, 7))
-const { data, pending, error, refresh } = await useFetch<UsageReport>('/api/v1/admin/usage', { query: { month } })
+const { data, pending, error, refresh } = await useFetch<UsageReport>('/api/v1/admin/usage', { query: { month }, lazy: true })
 
 const sortKey = ref<UsageMetric | 'name'>('views')
 const sortDesc = ref(true)
@@ -270,5 +270,7 @@ const hovered = ref<{ metric: UsageMetric; index: number } | null>(null)
         (— means no total has been taken yet). CPU time can't be measured from inside the Worker; renders are the stand-in.
       </p>
     </template>
+
+    <AdminLoading v-else />
   </AdminPage>
 </template>

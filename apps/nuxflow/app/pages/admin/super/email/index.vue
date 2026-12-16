@@ -17,6 +17,7 @@ const page = ref(1)
 watch([statusFilter, siteFilter, debouncedSearch], () => { page.value = 1 })
 
 const { data, pending, error, refresh } = await useFetch<EmailUsageReport>('/api/v1/admin/email-usage', {
+  lazy: true,
   query: computed(() => ({
     status: statusFilter.value,
     siteId: siteFilter.value === ALL_SITES ? undefined : siteFilter.value,
@@ -160,5 +161,7 @@ const columns = [
         </div>
       </UCard>
     </template>
+
+    <AdminLoading v-else />
   </AdminPage>
 </template>

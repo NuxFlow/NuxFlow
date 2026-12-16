@@ -8,6 +8,7 @@ import type { StartersResponse } from '#shared/lib/starters'
 
 const { data, refresh } = await useFetch<Pick<StartersResponse, 'install'>>('/api/v1/starters', {
   query: { installOnly: '1' },
+  lazy: true,
   // Not an error for editors/authors: they simply can't install starters.
   onResponseError: () => {},
 })
@@ -17,16 +18,20 @@ const modalOpen = ref(false)
 // Once per install per browser session: closing the window pauses it, and the banner's
 // Continue button (or Starter sites) picks it up again without reopening on every visit.
 const AUTO_KEY = 'nuxflow:starter-auto-install'
-onMounted(() => {
+let autoStarted = false
+function autoStart() {
   const i = install.value
-  if (!i || i.mode !== 'fresh' || i.error || !['pending', 'running'].includes(i.status)) return
+  if (autoStarted || !i || i.mode !== 'fresh' || i.error || !['pending', 'running'].includes(i.status)) return
   try {
     if (sessionStorage.getItem(AUTO_KEY) === i.id) return
     sessionStorage.setItem(AUTO_KEY, i.id)
   }
   catch { /* storage blocked — still start it this once */ }
+  autoStarted = true
   modalOpen.value = true
-})
+}
+// Watched, not just read on mount: the answer can arrive after the dashboard has opened.
+onMounted(() => { watch(install, autoStart, { immediate: true }) })
 
 // The dashboard's numbers (pages, media) were read before the install added anything.
 function onClosed(isOpen: boolean) {

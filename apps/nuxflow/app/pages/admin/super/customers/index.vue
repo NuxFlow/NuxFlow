@@ -5,7 +5,7 @@ import type { AdminCustomersResponse, CustomerSubscriptionRow } from '#shared/li
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Customers' })
 
-const { data, error, refresh, status } = await useFetch<AdminCustomersResponse>('/api/v1/admin/customers')
+const { data, error, refresh, status } = await useFetch<AdminCustomersResponse>('/api/v1/admin/customers', { lazy: true })
 const { run, isRunning } = useAdminAction()
 
 const transferTarget = ref<CustomerSubscriptionRow | null>(null)
@@ -431,5 +431,7 @@ const columns = [
         </template>
       </UModal>
     </template>
+
+    <AdminLoading v-else />
   </AdminPage>
 </template>
