@@ -42,13 +42,30 @@ Options for particular clients:
 | `--location weur` | Where the pool's database lives (`weur`, `eeur`, `apac`, `oc`, `wnam`, `enam`). A hint, not a promise. |
 | `--own-bucket` | The pool gets its own R2 bucket for files (`nuxflow-pool-<name>-media`) instead of sharing the platform's. For a client whose contract asks for separate storage. |
 | `--bucket <name>` | The same, with a bucket name you choose. |
-| `--jurisdiction eu` | **An EU pool**: its database and its own bucket are created in Cloudflare's EU jurisdiction, so they're stored and processed only in the EU. Can't be combined with `--location`. |
+| `--jurisdiction eu` | **An EU pool**: its database, its KV namespace and its own bucket are created in Cloudflare's EU jurisdiction, so what's in them is stored in the EU. Can't be combined with `--location`, and can't be added to or taken off a pool later. |
 
-For an EU pool, be clear with the client about what is and isn't covered. Covered: the
-database (every page, setting, member, inbox message) and every file. Not covered: the
-pool's KV (plugin code, theme CSS and short-lived caches have no EU option), sign-in and
-billing (they live on your control plane), and Cloudflare's edge, which still answers
-visitors worldwide and caches public pages close to them.
+#### What an EU pool covers
+
+Say "**stored in the EU**", not "only processed in the EU". Cloudflare's jurisdiction
+setting controls where data is kept, not where a visitor's request is handled.
+
+| Stored in the EU | Not covered |
+|---|---|
+| The pool's database: pages, settings, members, form answers, bookings, orders, inbox | Sign-in accounts and billing, which live on your control plane (unless that's in the EU too) |
+| The pool's files: media, email attachments, form uploads, downloads | Smart search and the chatbot's index (Vectorize), which hold page titles and a numeric summary of the text |
+| The pool's KV: plugin code, theme CSS | Anything sent to an AI model, an email provider, Stripe or Cloudflare Stream |
+| | Copies of public pages and of KV values that Cloudflare caches near visitors, plus logs and visitor statistics |
+
+To cover sign-in accounts as well, create the control plane's own resources in the EU
+(`pnpm nuxflow:install --jurisdiction eu`, or see
+[Storing your data in the EU](./installation.md#storing-your-data-in-the-eu)).
+
+Places whose data is stored in the EU have an **EU** tag in Super Admin: Pools, Sites,
+Database, Usage, Customers, and the lists where you choose a place (New site, Plans, Move).
+The tag comes from `NUXT_DATA_JURISDICTION = "eu"` in the Worker's config, which the scripts
+write when they create the resources. It only reports where the data is: adding it by hand
+moves nothing. Give a pool a new name if one that isn't in the EU already uses it;
+`pool:create` refuses to reuse a database or KV namespace stored somewhere else.
 
 It then prints two snippets:
 
@@ -119,6 +136,9 @@ removes the copy and unpauses the site where it was.
 
 Good to know:
 
+- **Into the EU:** choose a place marked **(EU)**. The old copy is deleted after the move,
+  but Cloudflare can keep database restore points (Time Travel) for up to 30 days.
+- **Out of the EU:** you have to tick a box first. Ask the site's owner before you do.
 - People signed in to the site have to sign in again.
 - If the site uses the **shared email address** (`name+box@your-inbound-domain`), that
   address changes, because a pool's addresses carry the pool's name. The site's

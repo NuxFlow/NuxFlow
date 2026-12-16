@@ -3,20 +3,22 @@
 // their own Cloudflare account: one Worker, one D1, one KV namespace, one R2 bucket.
 // Hosting platforms with pools and release rings use pnpm pool:create / ring:* on top of
 // an install like this one; nothing here knows about them.
-import { D1_LOCATIONS } from '../pools/lib'
+import { D1_LOCATIONS, type Jurisdiction } from '../pools/lib'
 
 export interface InstallFlags {
   /** The Worker's name; the database, KV namespace and bucket are named after it. */
   name: string | null
   /** D1 location hint (weur, eeur, apac, oc, wnam, enam). */
   location: string | null
+  /** Store the database, KV namespace and bucket in the EU. Can't be changed later. */
+  jurisdiction: Jurisdiction | null
   dryRun: boolean
   yes: boolean
   help: boolean
 }
 
 export function parseInstallFlags(argv: readonly string[]): InstallFlags {
-  const flags: InstallFlags = { name: null, location: null, dryRun: false, yes: false, help: false }
+  const flags: InstallFlags = { name: null, location: null, jurisdiction: null, dryRun: false, yes: false, help: false }
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!
     if (arg === '--') continue
@@ -37,10 +39,17 @@ export function parseInstallFlags(argv: readonly string[]): InstallFlags {
         flags.location = location
         break
       }
+      case '--jurisdiction': {
+        const jurisdiction = value()
+        if (jurisdiction !== 'eu') throw new Error('--jurisdiction can only be eu.')
+        flags.jurisdiction = jurisdiction
+        break
+      }
       default:
         throw new Error(`Unknown option: ${arg}`)
     }
   }
+  if (flags.jurisdiction && flags.location) throw new Error('--location and --jurisdiction can\'t be used together: the jurisdiction decides where the data lives.')
   return flags
 }
 
@@ -81,6 +90,8 @@ export interface FillInput {
   kvId: string
   /** Only for someone with several Cloudflare accounts, so later deploys pick the same one. */
   accountId?: string
+  /** The resources were created in this jurisdiction. */
+  jurisdiction?: Jurisdiction | null
 }
 
 /**
@@ -107,7 +118,11 @@ export function fillConfig(text: string, input: FillInput): string {
   replace(new RegExp(`^id = "${KV_ID_PLACEHOLDER}"$`, 'm'), `id = "${input.kvId}"`, 'the KV namespace id')
   // Local dev simulates KV whatever this says; the guide has always used the same id here.
   replace(new RegExp(`^preview_id = "${KV_PREVIEW_PLACEHOLDER}"$`, 'm'), `preview_id = "${input.kvId}"`, 'the KV preview id')
-  replace(/^bucket_name = ".*"$/m, `bucket_name = "${names.bucket}"`, 'the R2 bucket name')
+  // A bucket in a jurisdiction can only be bound by naming the jurisdiction too.
+  replace(/^bucket_name = ".*"$/m, `bucket_name = "${names.bucket}"${input.jurisdiction ? `\njurisdiction = "${input.jurisdiction}"` : ''}`, 'the R2 bucket name')
+  if (input.jurisdiction) {
+    replace(/^\[vars\]$/m, `[vars]\n# Where the database, KV and files above are stored, shown in Super Admin. It only reports\n# that: changing it moves nothing.\nNUXT_DATA_JURISDICTION = "${input.jurisdiction}"\n`, 'the [vars] section')
+  }
   replace(/^database_name = ".*"$/m, `database_name = "${names.database}"`, 'the D1 database name')
   replace(new RegExp(`^database_id = "${D1_ID_PLACEHOLDER}"$`, 'm'), `database_id = "${input.databaseId}"`, 'the D1 database id')
 
@@ -121,7 +136,7 @@ export function fillConfig(text: string, input: FillInput): string {
  * Checks the parsed result of fillConfig() says what it should, before anything is
  * deployed with it. Returns the problems found (empty = fine).
  */
-export function configProblems(config: Record<string, unknown>, expect: { names: InstallNames; databaseId: string; kvId: string }): string[] {
+export function configProblems(config: Record<string, unknown>, expect: { names: InstallNames; databaseId: string; kvId: string; jurisdiction?: Jurisdiction | null }): string[] {
   const problems: string[] = []
   const list = (key: string) => (Array.isArray(config[key]) ? config[key] : []) as Record<string, unknown>[]
   if (config.name !== expect.names.worker) problems.push(`name is "${String(config.name)}", not "${expect.names.worker}"`)
@@ -131,6 +146,10 @@ export function configProblems(config: Record<string, unknown>, expect: { names:
   if (kv?.id !== expect.kvId) problems.push('the PLUGIN_KV binding doesn\'t have the new namespace id')
   const r2 = list('r2_buckets').find(b => b.binding === 'MEDIA_BUCKET')
   if (r2?.bucket_name !== expect.names.bucket) problems.push('the MEDIA_BUCKET binding doesn\'t name the new bucket')
+  if (expect.jurisdiction) {
+    if (r2?.jurisdiction !== expect.jurisdiction) problems.push('the MEDIA_BUCKET binding doesn\'t say where the bucket is stored')
+    if ((config.vars as Record<string, unknown> | undefined)?.NUXT_DATA_JURISDICTION !== expect.jurisdiction) problems.push('NUXT_DATA_JURISDICTION is missing from [vars]')
+  }
   return problems
 }
 

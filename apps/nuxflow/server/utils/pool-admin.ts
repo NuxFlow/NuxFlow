@@ -6,7 +6,7 @@ import { useDb, type Db } from './db'
 import { getD1SizeStats } from './d1-stats'
 import { queryLocalEmailUsage, type LocalEmailUsageQuery, type LocalEmailUsageResult } from './email-usage'
 import type { D1SizeStats } from '../../shared/lib/super-admin-types'
-import { getPoolId, isMemberPool, POOL_PLATFORM_SETTINGS, storePlatformSettings } from './control-plane'
+import { getDataJurisdiction, getPoolId, isMemberPool, POOL_PLATFORM_SETTINGS, storePlatformSettings } from './control-plane'
 import { isServedCopy } from './move-state'
 import { clearAiDailyCapCache, platformAiCreditsToday } from './ai-allowance'
 import { clearAnalyticsCache } from './analytics'
@@ -54,6 +54,7 @@ export async function poolStatus(db: Db): Promise<PoolStatus> {
     lastMigration,
     settingsReceivedAt: settingsRow?.at ?? null,
     aiCreditsToday,
+    jurisdiction: getDataJurisdiction(),
   }
 }
 

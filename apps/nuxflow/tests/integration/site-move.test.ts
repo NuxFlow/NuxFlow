@@ -36,7 +36,7 @@ function setMode(poolId: string | null) {
 }
 setMode(null)
 
-const { startSiteMove, stepSiteMove, cancelSiteMove, getSiteMove } = await import('../../server/utils/site-move-job')
+const { leavesEu, startSiteMove, stepSiteMove, cancelSiteMove, getSiteMove } = await import('../../server/utils/site-move-job')
 const { poolSiteMove, moveTables, localMoveStore } = await import('../../server/utils/site-move')
 const { poolSites } = await import('../../server/utils/pool-admin')
 const { poolGetSite, poolSetPlans, listAllSites } = await import('../../server/utils/pool-sites')
@@ -120,8 +120,11 @@ async function inPool<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Where the fake pool says its data is stored. */
+let poolJurisdiction: 'eu' | null = null
+
 const poolStub = {
-  status: async () => ({ protocol: POOL_PROTOCOL, poolId: POOL, commit: null, release: null, siteCount: 0, lastMigration: null, settingsReceivedAt: null }),
+  status: async () => ({ jurisdiction: poolJurisdiction, protocol: POOL_PROTOCOL, poolId: POOL, commit: null, release: null, siteCount: 0, lastMigration: null, settingsReceivedAt: null }),
   listSites: () => inPool(() => poolSites(poolDb)),
   getSite: (input: { protocol: number; siteId: string }) => inPool(() => poolGetSite(poolEvent(), input)),
   setPlans: (input: Parameters<typeof poolSetPlans>[1]) => inPool(() => poolSetPlans(poolEvent(), input)),
@@ -349,6 +352,33 @@ describe('moving a site from the control plane into a pool', () => {
 
     await cancelSiteMove(cpEvent(), move.id, operatorId)
     expect(await poolDb.select().from(sites).where(eq(sites.id, SITE))).toEqual([])
+  })
+
+  it('never takes a site out of the EU unless that was confirmed', async () => {
+    const none = { controlPlane: null, pools: { eu1: 'eu' as const, eu2: 'eu' as const, main: null } }
+    expect(leavesEu(none, 'eu1', null)).toBe(true)
+    expect(leavesEu(none, 'eu1', 'main')).toBe(true)
+    expect(leavesEu(none, 'eu1', 'eu2')).toBe(false)
+    expect(leavesEu(none, null, 'eu1')).toBe(false)
+    expect(leavesEu(none, 'main', null)).toBe(false)
+    // A place that didn't answer is never assumed to be fine.
+    expect(leavesEu(none, 'eu1', 'silent')).toBe(true)
+    expect(leavesEu(none, 'silent', 'main')).toBe(true)
+
+    poolJurisdiction = 'eu'
+    try {
+      const into = await startSiteMove(cpEvent(), { siteId: SITE, toPool: POOL }, operatorId)
+      expect((await runMove(into.id)).phase).toBe('done')
+
+      await expect(startSiteMove(cpEvent(), { siteId: SITE, toPool: null }, operatorId)).rejects.toMatchObject({ statusCode: 409, data: { code: 'leaves_eu' } })
+      expect((await poolDb.select({ s: sites.moveState }).from(sites).where(eq(sites.id, SITE)))[0]?.s).toBeNull()
+
+      const out = await startSiteMove(cpEvent(), { siteId: SITE, toPool: null, leaveEu: true }, operatorId)
+      expect((await runMove(out.id)).phase).toBe('done')
+    }
+    finally {
+      poolJurisdiction = null
+    }
   })
 
   it('refuses the main site, a site already moving, a move to where it is, and an address taken at the destination', async () => {

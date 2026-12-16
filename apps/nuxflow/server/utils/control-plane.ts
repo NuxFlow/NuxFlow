@@ -5,6 +5,7 @@ import { platformSettings, siteSettings, sites } from '@nuxflow/db/schema'
 import type { Db } from './db'
 import { decryptText, encryptText } from './encryption'
 import { forbidden } from './response'
+import { parseDataJurisdiction, type DataJurisdiction } from '../../shared/lib/data-location'
 
 /**
  * Control plane and pools.
@@ -34,6 +35,11 @@ export function getPoolId(): string | null {
 
 export function isMemberPool(): boolean {
   return getPoolId() !== null
+}
+
+/** Where this Worker's database and files are stored: 'eu', or null for no promise. */
+export function getDataJurisdiction(): DataJurisdiction | null {
+  return parseDataJurisdiction(useRuntimeConfig().dataJurisdiction)
 }
 
 /**

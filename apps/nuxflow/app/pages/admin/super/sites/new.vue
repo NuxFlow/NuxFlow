@@ -14,9 +14,10 @@ const hostingPlatform = (await fetchAdminAccess())?.hostingPlatform ?? false
 const { data: planData } = await useFetch<{ plans: { id: string; name: string }[] }>('/api/v1/admin/plans', { immediate: hostingPlatform, lazy: true })
 const HERE = '__control_panel__'
 const UNLIMITED = 'unlimited'
+const { poolLabel, controlPanelLabel } = useDataLocations()
 const placeItems = computed(() => [
-  { label: 'This control panel', value: HERE },
-  ...(sitesData.value?.pools ?? []).map(id => ({ label: `Pool: ${id}`, value: id })),
+  { label: controlPanelLabel(), value: HERE },
+  ...(sitesData.value?.pools ?? []).map(id => ({ label: poolLabel(id), value: id })),
 ])
 const planItems = computed(() => [
   { label: 'No plan (no limits, but no AI on your account)', value: UNLIMITED },
@@ -211,7 +212,7 @@ const canCreate = computed(() => central && !!form.name.trim() && !!domain.value
           <UFormField
             v-if="placeItems.length > 1"
             label="Where"
-            help="A pool keeps a client's site on its own Worker and database (Super Admin → Pools)."
+            help="A pool keeps a client's site on its own Worker and database (Super Admin → Pools). One marked EU stores its data in the EU."
           >
             <USelect v-model="form.place" :items="placeItems" class="w-full" />
           </UFormField>

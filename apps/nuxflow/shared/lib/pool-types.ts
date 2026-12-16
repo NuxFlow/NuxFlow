@@ -1,7 +1,9 @@
 // Member pools (server/utils/pools.ts, pool-admin.ts, site-directory.ts): what a pool
 // reports to its control plane over the NuxflowPoolAdmin binding, and what Super Admin →
 // Pools shows. Fields added to what a pool sends must stay optional for a release (pools
-// and the control plane run different releases for days: POOL_PROTOCOL). Import-free.
+// and the control plane run different releases for days: POOL_PROTOCOL). Import-free
+// apart from other shared/lib types.
+import type { DataJurisdiction } from './data-location'
 
 export interface PoolStatus {
   protocol: number
@@ -15,6 +17,8 @@ export interface PoolStatus {
   settingsReceivedAt: string | null
   /** Customer AI credits used today (UTC) in this pool. */
   aiCreditsToday?: number
+  /** 'eu' when its database and files are stored in the EU. An older pool doesn't say. */
+  jurisdiction?: DataJurisdiction | null
 }
 
 export interface PoolSite {
@@ -56,6 +60,7 @@ export interface ControlPlaneSummary {
   customerSites: number
   /** Plans whose sign-ups land here rather than in a pool. */
   plansWithoutPool: number
+  jurisdiction: DataJurisdiction | null
 }
 
 export interface PoolCapacityRule {

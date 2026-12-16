@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addPoolTarget, buildPoolConfig, findD1Id, findKvId, hasBucket, hasSecret, isWorkerMissing, ownBucket, parsePoolFlags, poolConfigFile, poolNames, routerBindingBlock, serviceBindingBlock,
+  addPoolTarget, buildPoolConfig, configJurisdiction, findD1Id, findKvId, hasBucket, hasSecret, isWorkerMissing, jurisdictionProblem, ownBucket, parsePoolFlags, poolConfigFile, poolNames, routerBindingBlock, serviceBindingBlock,
 } from '../../scripts/pools/lib'
 
 const base = {
@@ -195,6 +195,27 @@ describe('a pool with its own bucket, or in the EU', () => {
   it('binds an EU bucket with its jurisdiction', () => {
     const pool = buildPoolConfig(base, { poolId: 'eu1', databaseId: 'd', kvId: 'k', bucket: { name: 'nuxflow-pool-eu1-media', jurisdiction: 'eu' } })
     expect(pool.r2_buckets).toEqual([{ binding: 'MEDIA_BUCKET', bucket_name: 'nuxflow-pool-eu1-media', jurisdiction: 'eu' }])
+  })
+
+  it('says an EU pool is in the EU, and never lets another pool inherit that', () => {
+    const bucket = { name: 'nuxflow-pool-eu1-media', jurisdiction: 'eu' as const }
+    const pool = buildPoolConfig(base, { poolId: 'eu1', databaseId: 'd', kvId: 'k', bucket, jurisdiction: 'eu' })
+    expect(configJurisdiction(pool)).toBe('eu')
+    const euControlPlane = { ...base, vars: { ...base.vars, NUXT_DATA_JURISDICTION: 'eu' } }
+    expect(configJurisdiction(buildPoolConfig(euControlPlane, { poolId: 'clientx', databaseId: 'd', kvId: 'k' }))).toBeNull()
+    // Files in the shared bucket would break the promise.
+    expect(() => buildPoolConfig(base, { poolId: 'eu1', databaseId: 'd', kvId: 'k', jurisdiction: 'eu' })).toThrow(/own bucket in the EU/)
+  })
+
+  it('never reuses a database or KV namespace stored somewhere else', () => {
+    const d1 = JSON.stringify([{ uuid: 'u1', name: 'nuxflow-pool-a', jurisdiction: null }, { uuid: 'u2', name: 'nuxflow-pool-eu1', jurisdiction: 'eu' }])
+    expect(jurisdictionProblem(d1, 'name', 'nuxflow-pool-a', null)).toBeNull()
+    expect(jurisdictionProblem(d1, 'name', 'nuxflow-pool-eu1', 'eu')).toBeNull()
+    expect(jurisdictionProblem(d1, 'name', 'nuxflow-pool-new', 'eu')).toBeNull()
+    expect(jurisdictionProblem(d1, 'name', 'nuxflow-pool-a', 'eu')).toMatch(/isn't stored in the EU/)
+    expect(jurisdictionProblem(d1, 'name', 'nuxflow-pool-eu1', null)).toMatch(/--jurisdiction eu/)
+    // KV lists a namespace with no jurisdiction without the field at all.
+    expect(jurisdictionProblem(JSON.stringify([{ id: 'k', title: 'a-kv' }]), 'title', 'a-kv', 'eu')).toMatch(/isn't stored in the EU/)
   })
 
   it('refuses a bad bucket name, or a config with no bucket to replace', () => {

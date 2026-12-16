@@ -22,11 +22,14 @@ type Toml = Record<string, unknown> & {
 
 describe('install flags and names', () => {
   it('reads the options and refuses unknown ones', () => {
-    expect(parseInstallFlags(['--name', 'mysite', '--location=weur', '--yes'])).toEqual({ name: 'mysite', location: 'weur', dryRun: false, yes: true, help: false })
+    expect(parseInstallFlags(['--name', 'mysite', '--location=weur', '--yes'])).toEqual({ name: 'mysite', location: 'weur', jurisdiction: null, dryRun: false, yes: true, help: false })
     expect(parseInstallFlags(['--dry-run']).dryRun).toBe(true)
     expect(() => parseInstallFlags(['--location', 'mars'])).toThrow(/--location/)
     expect(() => parseInstallFlags(['--ring', '1'])).toThrow(/Unknown option/)
     expect(() => parseInstallFlags(['--name'])).toThrow(/needs a value/)
+    expect(parseInstallFlags(['--jurisdiction', 'eu']).jurisdiction).toBe('eu')
+    expect(() => parseInstallFlags(['--jurisdiction', 'us'])).toThrow(/only be eu/)
+    expect(() => parseInstallFlags(['--jurisdiction', 'eu', '--location', 'weur'])).toThrow(/together/)
   })
 
   it('names everything after the Worker; the default matches the manual guide', () => {
@@ -72,6 +75,16 @@ describe('filling in wrangler.toml', () => {
   it('adds the account only when one was chosen, before any table', () => {
     const config = parseTOML(fillConfig(example, { names, databaseId: D1, kvId: KV, accountId: ACCOUNT })) as Toml
     expect(config.account_id).toBe(ACCOUNT)
+  })
+
+  it('binds an EU bucket by its jurisdiction and says the install is in the EU', () => {
+    const input = { names, databaseId: D1, kvId: KV, jurisdiction: 'eu' as const }
+    const config = parseTOML(fillConfig(example, input)) as Toml
+    expect(config.r2_buckets).toEqual([{ binding: 'MEDIA_BUCKET', bucket_name: 'mysite-media', jurisdiction: 'eu' }])
+    expect((config.vars as Record<string, unknown>).NUXT_DATA_JURISDICTION).toBe('eu')
+    expect(configProblems(config, input)).toEqual([])
+    // One filled in without it must not pass as an EU install.
+    expect(configProblems(parseTOML(fillConfig(example, { ...input, jurisdiction: null })) as Toml, input)).toHaveLength(2)
   })
 
   it('keeps Windows line endings', () => {

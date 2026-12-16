@@ -17,7 +17,7 @@ vi.mock('../../server/utils/db', () => ({
 
 const { POOL_PROTOCOL, poolSites, poolStatus, receivePlatformSettings } = await import('../../server/utils/pool-admin')
 const { getPlatformSetting } = await import('../../server/utils/control-plane')
-const { releaseSortKey, POOL_BINDING_RE } = await import('../../server/utils/pools')
+const { dataLocations, releaseSortKey, POOL_BINDING_RE } = await import('../../server/utils/pools')
 const { poolBindingName } = await import('../../shared/lib/pool-id')
 const { clearHostingPlatformCache } = await import('../../server/utils/hosting-platform')
 const { default: poolsGet } = await import('../../server/api/v1/admin/pools/index.get')
@@ -81,6 +81,32 @@ beforeAll(async () => {
 })
 afterAll(teardownTestDb)
 afterEach(() => setConfig({}))
+
+describe('where data is stored', () => {
+  it('is reported by each Worker about itself', async () => {
+    setConfig({ poolId: 'eu1', dataJurisdiction: 'eu' }, 'https://accounts.platform.test')
+    expect((await poolStatus(getCurrentTestDb())).jurisdiction).toBe('eu')
+    asPool()
+    expect((await poolStatus(getCurrentTestDb())).jurisdiction).toBeNull()
+  })
+
+  it('is gathered for the control plane and every pool that answers', async () => {
+    const env = {
+      POOL_EU1: fakePool({ poolId: 'eu1', jurisdiction: 'eu' }).stub,
+      POOL_MAIN: fakePool({ poolId: 'main', jurisdiction: null }).stub,
+      POOL_OLD: fakePool({ poolId: 'old' }).stub, // a release that doesn't say
+      POOL_DOWN: { status: async () => { throw new Error('down') } },
+    }
+    expect(await dataLocations(operatorEvent(env).event)).toEqual({ controlPlane: null, pools: { eu1: 'eu', main: null, old: null } })
+  })
+
+  it('is only told to a super admin', async () => {
+    const { default: route } = await import('../../server/routes/_nuxflow/data-locations.get')
+    expect(await (route as Handler)(operatorEvent({}).event)).toEqual({ controlPlane: null, pools: {} })
+    const visitor = createMockEvent({ siteId: PRIMARY }) as unknown as H3Event
+    await expect((route as Handler)(visitor)).rejects.toMatchObject({ statusCode: 401 })
+  })
+})
 
 describe('a member pool answering its control plane', () => {
   it('reports its status and sites', async () => {

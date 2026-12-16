@@ -68,4 +68,33 @@ test.describe('Super Admin → Platform', () => {
     await expect(page.getByRole('switch', { name: /hosting platform/i })).toHaveAttribute('aria-checked', 'false')
     await expect(sidebar(page).getByRole('link', { name: 'Plans' })).toHaveCount(0)
   })
+  // There's no second Worker here, so what the pools would answer is faked in the browser.
+  test('a pool in the EU is tagged, and moving a site out of it has to be confirmed', async ({ page, request }) => {
+    await request.put('/api/v1/admin/platform', { data: { hostingEnabled: true } })
+    await page.route('**/api/v1/admin/sites', route => route.fulfill({ json: {
+      sites: [{ id: 'eu-cafe', name: 'Café Lumière', domain: 'cafe.example', status: 'active', hostingPlanId: null, createdAt: '2026-12-01 10:00:00', poolId: 'eu1', isPrimary: false, setupCompleted: true }],
+      unreachablePools: [],
+      pools: ['eu1', 'eu2', 'main'],
+    } }))
+    await page.route('**/_nuxflow/data-locations', route => route.fulfill({ json: { controlPlane: null, pools: { eu1: 'eu', eu2: 'eu', main: null } } }))
+
+    await gotoHydrated(page, '/admin/super/platform')
+    await sidebar(page).getByRole('link', { name: 'Sites', exact: true }).click()
+    const row = page.getByRole('row', { name: /Café Lumière/ })
+    await expect(row.getByTestId('eu-badge')).toBeVisible()
+
+    await row.getByRole('button', { name: /^move/i }).click()
+    const dialog = page.getByRole('dialog', { name: /Move Café Lumière/ })
+    const start = dialog.getByRole('button', { name: 'Move site' })
+    // The first choice is the control panel, which isn't in the EU.
+    await expect(dialog.getByText("This moves the site's data out of the EU")).toBeVisible()
+    await expect(start).toBeDisabled()
+    await dialog.getByRole('checkbox').click()
+    await expect(start).toBeEnabled()
+
+    await dialog.getByRole('combobox').click()
+    await page.getByRole('option', { name: 'Pool: eu2 (EU)' }).click()
+    await expect(dialog.getByText("This moves the site's data out of the EU")).toHaveCount(0)
+    await expect(start).toBeEnabled()
+  })
 })

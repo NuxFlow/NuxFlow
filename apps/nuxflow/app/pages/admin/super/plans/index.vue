@@ -19,9 +19,10 @@ const { data, pending, error, refresh } = await useFetch<{ plans: AdminHostingPl
 // Member pools a plan's sign-ups can get their site in (Super Admin → Pools).
 const { data: siteData } = await useFetch<AdminSitesResponse>('/api/v1/admin/sites', { lazy: true })
 const HERE = '__control_panel__'
+const { poolLabel, controlPanelLabel } = useDataLocations()
 const poolItems = computed(() => [
-  { label: 'This control panel', value: HERE },
-  ...(siteData.value?.pools ?? []).map(id => ({ label: `Pool: ${id}`, value: id })),
+  { label: controlPanelLabel(), value: HERE },
+  ...(siteData.value?.pools ?? []).map(id => ({ label: poolLabel(id), value: id })),
 ])
 const plans = computed(() => data.value?.plans ?? [])
 

@@ -80,7 +80,7 @@ A nightly scheduled task (`prune-old-data` at `03:00 UTC`) enforces retention au
 
 Depending on which features you enable, personal data may be processed by:
 
-- **Cloudflare** (Workers, D1, R2, KV, Stream, Vectorize, Turnstile, Email Sending)
+- **Cloudflare** (Workers, D1, R2, KV, Stream, Vectorize, Turnstile, Email Sending). The database, files and KV can be [stored in the EU](./installation.md#storing-your-data-in-the-eu) if that's chosen at install, or per pool on a [hosting platform](./pools.md#what-an-eu-pool-covers)
 - **Payment Providers** (Stripe, Lemon Squeezy, Paddle)
 - **Email & Newsletter Providers** (Resend, Brevo, ZeptoMail)
 - **AI Providers** (Cloudflare Workers AI, OpenAI, Anthropic, Google Gemini, DeepSeek, or self-hosted Ollama)

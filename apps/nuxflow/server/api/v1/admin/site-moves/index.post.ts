@@ -10,6 +10,8 @@ const bodySchema = z.object({
   siteId: z.string().min(1).max(64),
   /** null = the control panel itself. */
   toPool: z.string().regex(POOL_ID_RE).nullable(),
+  /** Confirms moving a site stored in the EU to somewhere that isn't. */
+  leaveEu: z.boolean().optional(),
 })
 
 /** Starts moving a site to another pool: locks it, then the page drives the steps. */

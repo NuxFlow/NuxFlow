@@ -148,7 +148,7 @@ async function updatePoolCapacity(poolId: string, patch: { draining?: boolean; m
       <UCard>
         <div class="flex items-start justify-between gap-4 text-sm">
           <div class="space-y-1">
-            <h2 class="font-semibold text-gray-900 dark:text-white">This control panel</h2>
+            <h2 class="font-semibold text-gray-900 dark:text-white flex items-center gap-2">This control panel <AdminEuBadge :location="data.controlPlane.jurisdiction" /></h2>
             <p class="text-gray-500">Accounts, billing, plans and platform settings for every pool. Its own sites: {{ data.controlPlane.siteCount }}.</p>
             <p class="text-gray-500">Version: {{ version(data.controlPlane.release, data.controlPlane.commit) }}</p>
           </div>
@@ -163,7 +163,7 @@ async function updatePoolCapacity(poolId: string, patch: { draining?: boolean; m
           <h2 class="font-semibold text-gray-900 dark:text-white">No pools connected yet</h2>
           <p class="text-gray-500">To add one:</p>
           <ol class="list-decimal pl-5 space-y-2 text-gray-600 dark:text-gray-300">
-            <li>Run <code>pnpm pool:create &lt;name&gt; --from &lt;this Worker's wrangler config&gt;</code>. It creates the pool and prints the next step.</li>
+            <li>Run <code>pnpm pool:create &lt;name&gt; --from &lt;this Worker's wrangler config&gt;</code>. It creates the pool and prints the next step. Add <code>--jurisdiction eu</code> to store its sites' data in the EU; that can't be changed later.</li>
             <li>Add the pool to this Worker's wrangler config (the command prints it with your pool's name):</li>
           </ol>
           <pre class="text-xs bg-gray-50 dark:bg-gray-900 rounded p-3 overflow-x-auto">{{ bindingExample }}</pre>
@@ -178,7 +178,7 @@ async function updatePoolCapacity(poolId: string, patch: { draining?: boolean; m
         <template #header>
           <div class="flex items-center justify-between gap-3">
             <div>
-              <h2 class="font-semibold text-gray-900 dark:text-white">{{ pool.status?.poolId ?? pool.binding }}</h2>
+              <h2 class="font-semibold text-gray-900 dark:text-white flex items-center gap-2">{{ pool.status?.poolId ?? pool.binding }} <AdminEuBadge :location="pool.status?.jurisdiction" /></h2>
               <p class="text-xs text-gray-400 font-mono">{{ pool.binding }}</p>
             </div>
             <UBadge v-if="pool.error" color="error" variant="subtle">Can't reach it</UBadge>
@@ -209,6 +209,10 @@ async function updatePoolCapacity(poolId: string, patch: { draining?: boolean; m
             <div>
               <dt class="text-gray-400">Sites</dt>
               <dd class="text-gray-700 dark:text-gray-200">{{ pool.status.siteCount }}</dd>
+            </div>
+            <div>
+              <dt class="text-gray-400">Data stored in</dt>
+              <dd class="text-gray-700 dark:text-gray-200">{{ pool.status.jurisdiction === 'eu' ? 'The EU (database, files and settings)' : 'No fixed region' }}</dd>
             </div>
             <div>
               <dt class="text-gray-400">Addresses routed here</dt>

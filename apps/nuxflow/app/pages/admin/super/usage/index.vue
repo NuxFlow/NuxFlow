@@ -43,6 +43,7 @@ function sortBy(key: UsageMetric | 'name') {
   else { sortKey.value = key; sortDesc.value = key !== 'name' }
 }
 
+const { location, poolLabel, controlPanelLabel } = useDataLocations()
 const poolOptions = computed(() => {
   const ids = new Set<string>()
   for (const s of data.value?.sites ?? []) {
@@ -50,8 +51,8 @@ const poolOptions = computed(() => {
   }
   return [
     { label: 'All pools', value: 'all' },
-    { label: 'Control plane', value: 'local' },
-    ...[...ids].sort().map(id => ({ label: `Pool: ${id}`, value: id })),
+    { label: controlPanelLabel('Control plane'), value: 'local' },
+    ...[...ids].sort().map(id => ({ label: poolLabel(id), value: id })),
   ]
 })
 
@@ -211,6 +212,7 @@ const hovered = ref<{ metric: UsageMetric; index: number } | null>(null)
                       <UBadge v-if="site.planName" size="sm" color="primary" variant="subtle" class="ml-1 whitespace-nowrap">{{ site.planName }}</UBadge>
                       <UBadge v-if="site.maxPct != null && site.maxPct >= 80" size="sm" :color="site.maxPct >= 100 ? 'error' : 'warning'" variant="subtle" class="ml-1 whitespace-nowrap">{{ site.maxPct }}%</UBadge>
                       <UBadge v-if="site.poolId" size="sm" color="neutral" variant="outline" class="ml-1 whitespace-nowrap">Pool: {{ site.poolId }}</UBadge>
+                      <AdminEuBadge :location="location(site.poolId)" class="ml-1" />
                       <UBadge v-if="site.status !== 'active'" size="sm" color="warning" variant="subtle" class="ml-1">{{ site.status }}</UBadge>
                       <span class="block text-xs text-gray-400">{{ site.domain }}</span>
                     </button>
