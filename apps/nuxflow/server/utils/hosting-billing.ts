@@ -325,7 +325,8 @@ export async function startHostingCheckout(ctx: HostingContext, req: HostingChec
     customerId: customer.id,
     priceId,
     successUrl: `${accountsUrl('/account/hosting')}?${new URLSearchParams({ welcome: id })}`,
-    cancelUrl: `${accountsUrl('/account/hosting/new')}?${new URLSearchParams({ plan: plan.id, interval: req.interval, ...(req.dataLocation ? { data: req.dataLocation } : {}) })}`,
+    // Someone who picked standard storage mustn't come back to find the EU pre-selected.
+    cancelUrl: `${accountsUrl('/account/hosting/new')}?${new URLSearchParams({ plan: plan.id, interval: req.interval, ...(plan.allowEuStorage ? { data: req.dataLocation ?? 'standard' } : {}) })}`,
     // `nuxflowHosting` keeps the membership webhook's hands off these (and vice versa);
     // `siteId` is the primary site, the account these payments belong to.
     metadata: {

@@ -58,6 +58,8 @@ export interface HostingSignupInfo {
   customDomains?: boolean
   /** Somewhere in the EU has room for a new site right now. */
   euStorageAvailable?: boolean
+  /** The visitor seems to be in the UK or Europe, so sign-up starts on EU storage. */
+  suggestEuStorage?: boolean
 }
 
 /** GET /api/accounts/hosting/subdomain: is this address free? */

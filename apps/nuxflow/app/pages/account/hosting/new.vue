@@ -103,12 +103,19 @@ watch(siteName, (name) => {
 
 // Where the site's data is kept, on a plan that offers the choice. The EU is only ever
 // sent when the chosen plan includes it; checkout refuses it if no EU place has room.
-const dataLocation = ref<'standard' | 'eu'>(route.query.data === 'eu' ? 'eu' : 'standard')
+// Until someone chooses, visitors in the UK and Europe start on the EU when it's possible.
+// That automatic pick never warns or blocks payment; only a choice they made does.
+const chosenLocation = ref<'standard' | 'eu' | null>(route.query.data === 'eu' || route.query.data === 'standard' ? route.query.data : null)
 const euAvailable = computed(() => data.value.euStorageAvailable === true)
 const offersEu = computed(() => selected.value?.features.euStorage === true)
+const suggestedEu = computed(() => chosenLocation.value === null && data.value.suggestEuStorage === true && offersEu.value && euAvailable.value)
+const dataLocation = computed<'standard' | 'eu'>({
+  get: () => chosenLocation.value ?? (suggestedEu.value ? 'eu' : 'standard'),
+  set: (value) => { chosenLocation.value = value },
+})
 const wantsEu = computed(() => dataLocation.value === 'eu')
 const storageOptions = computed(() => [
-  { value: 'standard', label: 'Standard', description: 'Stored wherever is best. No fixed region.' },
+  { value: 'standard', label: 'Standard', description: 'We choose the location, which may be outside the UK and EU.' },
   {
     value: 'eu',
     label: 'In the EU',
@@ -163,7 +170,7 @@ const signInLink = computed(() => {
   if (planId.value) back.set('plan', planId.value)
   if (siteName.value) back.set('name', siteName.value)
   if (subdomain.value) back.set('sub', subdomain.value)
-  if (wantsEu.value) back.set('data', 'eu')
+  if (chosenLocation.value) back.set('data', chosenLocation.value)
   return `/login?${new URLSearchParams({ next: `/account/hosting/new?${back}` })}`
 })
 
@@ -341,7 +348,11 @@ async function continueToPayment() {
               <p v-else-if="availability" class="text-xs text-red-600 dark:text-red-400 mt-1">{{ availability.reason }}</p>
               <p class="text-xs text-gray-400 mt-1">Want your own domain, like cornercafe.co.uk? You can connect one later.</p>
             </UFormField>
-            <UFormField v-if="offersEu" label="Store my site's data">
+            <UFormField
+              v-if="offersEu"
+              label="Store my site's data"
+              :help="suggestedEu ? 'We\'ve picked the EU because you seem to be in the UK or Europe. You can change it.' : undefined"
+            >
               <URadioGroup v-model="dataLocation" :items="storageOptions" />
             </UFormField>
             <UAlert
