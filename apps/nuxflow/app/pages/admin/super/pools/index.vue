@@ -3,7 +3,7 @@ import type { DirectorySyncResult, PoolPushResult, PoolsOverview } from '#shared
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Pools' })
 
-const { data, error, refresh, status } = await useFetch<PoolsOverview>('/api/v1/admin/pools')
+const { data, error, refresh, status } = await useFetch<PoolsOverview>('/api/v1/admin/pools', { lazy: true })
 const { run, isRunning } = useAdminAction()
 
 // Customer sites on the control panel share its Worker with sign-in and billing, so every
@@ -256,5 +256,7 @@ async function updatePoolCapacity(poolId: string, patch: { draining?: boolean; m
         </div>
       </UCard>
     </template>
+
+    <AdminLoading v-else-if="!error" />
   </AdminPage>
 </template>

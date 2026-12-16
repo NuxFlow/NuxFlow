@@ -7,13 +7,15 @@ useHead({ title: 'Sites' })
 
 // poolId: the member pool the site lives in (null = this control panel's own).
 // moving: locked while being moved to another pool (Move, below).
-const { data, refresh } = await useFetch<AdminSitesResponse>('/api/v1/admin/sites')
+// All three are lazy: the page opens at once and they load side by side (one after another,
+// each waiting on every pool, made the switch to Server Admin feel stuck).
+const { data, error, refresh } = await useFetch<AdminSitesResponse>('/api/v1/admin/sites', { lazy: true })
 const showPools = computed(() => (data.value?.pools.length ?? 0) > 0 || (data.value?.sites ?? []).some(s => s.poolId))
 // Plans only exist while Super Admin → Platform's hosting switch is on (the API 404s otherwise).
 const hostingPlatform = (await fetchAdminAccess())?.hostingPlatform ?? false
 // Creating a site needs the central sign-in domain (the API refuses otherwise).
 const { central } = useAccounts()
-const { data: planData } = await useFetch<{ plans: { id: string; name: string }[] }>('/api/v1/admin/plans', { immediate: hostingPlatform })
+const { data: planData } = await useFetch<{ plans: { id: string; name: string }[] }>('/api/v1/admin/plans', { immediate: hostingPlatform, lazy: true })
 
 // The select can't hold null, so "no plan" is this sentinel in the form. No plan means no
 // limits, except that a customer site gets no AI on your account (ai-allowance.ts).
@@ -24,7 +26,7 @@ const planItems = computed(() => [
   ...(planData.value?.plans ?? []).map(p => ({ label: p.name, value: p.id })),
 ])
 // Moving a site between pools (AdminSiteMoveModal). Only with pools, which need the hosting switch.
-const { data: moveData, refresh: refreshMoves } = await useFetch<{ moves: SiteMoveSummary[] }>('/api/v1/admin/site-moves', { immediate: hostingPlatform })
+const { data: moveData, refresh: refreshMoves } = await useFetch<{ moves: SiteMoveSummary[] }>('/api/v1/admin/site-moves', { immediate: hostingPlatform, lazy: true })
 const canMove = computed(() => hostingPlatform && (data.value?.pools.length ?? 0) > 0)
 const unfinishedMoves = computed(() => (moveData.value?.moves ?? []).filter(m => !['done', 'cancelled'].includes(m.phase)))
 const MOVE_FAILED_TEXT = "The copy didn't match, so nothing was switched. Open it to cancel the move."
@@ -255,6 +257,8 @@ async function deleteSite() {
 
     <AdminCentralSignInRequired v-if="!central" />
 
+    <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load sites')" />
+
     <UAlert
       v-if="data?.unreachablePools.length"
       color="warning"
@@ -296,11 +300,13 @@ async function deleteSite() {
     <div class="flex flex-wrap items-center gap-2">
       <UInput v-model="siteSearch" icon="i-lucide-search" placeholder="Find by name or address…" size="sm" class="w-64" aria-label="Find sites" />
       <USelect v-model="siteStatus" :items="siteStatusOptions" size="sm" class="w-36" aria-label="Status" />
-      <span class="text-xs text-gray-500 ml-auto">{{ items.length }} of {{ data?.sites.length ?? 0 }} sites</span>
+      <span v-if="data" class="text-xs text-gray-500 ml-auto">{{ items.length }} of {{ data.sites.length }} sites</span>
     </div>
 
-    <UCard>
-      <UTable :data="items" :columns="columns" :empty="(data?.sites.length ?? 0) > 0 ? 'No sites match your search.' : 'No sites yet.'">
+    <AdminLoading v-if="!data && !error" />
+
+    <UCard v-else-if="data">
+      <UTable :data="items" :columns="columns" :empty="data.sites.length > 0 ? 'No sites match your search.' : 'No sites yet.'">
         <template #name-cell="{ row }">
           <div class="flex items-center gap-1.5">
             <span class="text-sm font-medium text-gray-900 dark:text-white">{{ row.original.name }}</span>

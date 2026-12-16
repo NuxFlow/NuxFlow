@@ -15,9 +15,9 @@ import type { AdminHostingPlan } from '#shared/lib/super-admin-types'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'Plans' })
 
-const { data, pending, error, refresh } = await useFetch<{ plans: AdminHostingPlan[], unreachablePools?: string[] }>('/api/v1/admin/plans')
+const { data, pending, error, refresh } = await useFetch<{ plans: AdminHostingPlan[], unreachablePools?: string[] }>('/api/v1/admin/plans', { lazy: true })
 // Member pools a plan's sign-ups can get their site in (Super Admin → Pools).
-const { data: siteData } = await useFetch<AdminSitesResponse>('/api/v1/admin/sites')
+const { data: siteData } = await useFetch<AdminSitesResponse>('/api/v1/admin/sites', { lazy: true })
 const HERE = '__control_panel__'
 const poolItems = computed(() => [
   { label: 'This control panel', value: HERE },
@@ -229,6 +229,8 @@ async function deletePlan() {
     </template>
 
     <UAlert v-if="error" color="error" variant="soft" icon="i-lucide-circle-alert" :description="getErrorMessage(error, 'Could not load plans')" />
+
+    <AdminLoading v-else-if="!data" />
 
     <UCard v-else-if="!pending && !plans.length">
       <div class="text-center py-6 space-y-2">

@@ -55,6 +55,7 @@ async function exitImpersonation() {
 
 <template>
   <div class="relative flex h-screen overflow-hidden bg-default text-default">
+    <NuxtLoadingIndicator color="var(--ui-primary)" :height="2" />
     <a href="#admin-main" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-default focus:text-highlighted focus:shadow-lg focus:ring-2 focus:ring-primary">Skip to content</a>
     <!-- Mobile backdrop -->
     <Transition

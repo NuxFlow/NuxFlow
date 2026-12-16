@@ -388,9 +388,8 @@ export async function listAllSites(event: H3Event): Promise<{ sites: SiteListing
   const pools: string[] = []
   await Promise.all(poolBindings(event).map(async ({ binding, stub }) => {
     try {
-      const status = await callPool(stub.status(), binding)
+      const [status, poolSites] = await Promise.all([callPool(stub.status(), binding), callPool(stub.listSites(), binding)])
       if (status.poolId) pools.push(status.poolId)
-      const poolSites = await callPool(stub.listSites(), binding)
       for (const s of poolSites) {
         listed.push({ id: s.id, name: s.name, domain: s.domain, status: s.status, locale: s.locale, timezone: s.timezone, hostingPlanId: s.hostingPlanId ?? null, createdAt: s.createdAt, poolId: status.poolId, isPrimary: false, setupCompleted: true, operatorNotes: s.operatorNotes ?? null, moving: !!s.moving })
       }

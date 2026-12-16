@@ -17,16 +17,17 @@ onMounted(() => {
   greeting.value = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 })
 
+// Lazy, like the cards below: the dashboard opens at once and everything loads side by side.
 const { data: stats, error: statsError } = await useFetch<{
   publishedPages: number
   mediaFiles: number
   newSubmissions: number
   users: number
-}>('/api/v1/stats')
+}>('/api/v1/stats', { lazy: true })
 
 const { data: homepageData } = await useFetch<{
   homepage: { id: string; title: string; hasCustomContent: boolean; updatedAt: string } | null
-}>('/api/v1/homepage')
+}>('/api/v1/homepage', { lazy: true })
 
 const homepage = computed(() => homepageData.value?.homepage ?? null)
 
@@ -117,7 +118,8 @@ const statCards = computed(() => [
             <UIcon :name="stat.icon" class="w-5 h-5 text-primary" />
           </div>
           <div>
-            <p class="text-2xl font-bold text-highlighted leading-none">{{ stat.value.toLocaleString() }}</p>
+            <USkeleton v-if="!stats && !statsError" class="h-6 w-10" />
+            <p v-else class="text-2xl font-bold text-highlighted leading-none">{{ stat.value.toLocaleString() }}</p>
             <p class="text-xs text-muted mt-1">{{ stat.label }}</p>
           </div>
         </div>
