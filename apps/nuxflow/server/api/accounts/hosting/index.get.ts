@@ -1,4 +1,5 @@
-import { defineEventHandler } from 'h3'
+import { defineEventHandler, getHeader } from 'h3'
+import { isGdprCountry } from '@nuxflow/canvas/consent'
 import { isAccountsHost, isCentralAuth } from '../../../utils/accounts-origin'
 import { hostingSignupOptions, hostingSignupsOpen, isHostingPlatform } from '../../../utils/hosting-platform'
 import { hostingSitesDomain, listPublicPlans } from '../../../utils/hosting-billing'
@@ -26,5 +27,8 @@ export default defineEventHandler(async (event): Promise<HostingSignupInfo> => {
   const plans = signupsOpen ? await listPublicPlans(db) : []
   // Asks every pool, so only when a plan on sale offers it.
   const euAvailable = plans.some(p => p.features.euStorage) && !!primaryEvent && await euStorageAvailable(primaryEvent)
-  return { enabled: true as const, signupsOpen, sitesDomain: hostingSitesDomain(), plans, termsUrl, customDomains, euStorageAvailable: euAvailable }
+  // Only a starting point for the form: the same UK and Europe list as the cookie banner. An
+  // unknown country isn't suggested anything.
+  const suggestEuStorage = euAvailable && isGdprCountry(getHeader(event, 'cf-ipcountry'))
+  return { enabled: true as const, signupsOpen, sitesDomain: hostingSitesDomain(), plans, termsUrl, customDomains, euStorageAvailable: euAvailable, suggestEuStorage }
 })

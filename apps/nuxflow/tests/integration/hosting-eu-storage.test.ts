@@ -23,6 +23,12 @@ vi.mock('../../server/utils/email-template', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   sendTemplatedEmail: (...args: unknown[]) => mockSendEmail(...args),
 }))
+vi.mock('../../server/utils/accounts-origin', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  isCentralAuth: () => true,
+  isAccountsHost: (event: { _headers?: Record<string, string> }) => event._headers?.host === 'accounts.test',
+  accountsUrl: (path: string) => `https://accounts.test${path}`,
+}))
 const notified: string[] = []
 vi.mock('../../server/utils/notify', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
@@ -45,6 +51,7 @@ const realRuntimeConfig = globalThis.useRuntimeConfig
 globalThis.useRuntimeConfig = (() => ({ ...realRuntimeConfig(), hostingSitesDomain: 'sites.test', dataJurisdiction })) as typeof globalThis.useRuntimeConfig
 
 const { startHostingCheckout, syncHostingSubscription, listCustomerHosting, requestEuStorage } = await import('../../server/utils/hosting-billing')
+const { default: hostingInfo } = await import('../../server/api/accounts/hosting/index.get')
 const { clearEuStorageCache, euStorageAvailable, pickEuPlace } = await import('../../server/utils/eu-storage')
 const { POOL_CAPACITY_SETTING_KEY } = await import('../../server/utils/pools')
 const { POOL_PROTOCOL } = await import('../../server/utils/pool-admin')
@@ -126,7 +133,7 @@ beforeAll(async () => {
   strangerId = await seedUser(db, { email: 'sam@eu.test', name: 'Sam' })
   await db.insert(hostingPlans).values([
     // Its own pool isn't in the EU, which is the case that would go wrong quietly.
-    { id: 'plan-eu', name: 'Business', stripePriceMonthlyId: 'price_eu', defaultPoolId: 'world', allowEuStorage: true, isPublic: true },
+    { id: 'plan-eu', name: 'Business', priceMonthly: 20, stripePriceMonthlyId: 'price_eu', defaultPoolId: 'world', allowEuStorage: true, isPublic: true },
     { id: 'plan-plain', name: 'Starter', stripePriceMonthlyId: 'price_plain', isPublic: true },
   ])
 })
@@ -158,7 +165,32 @@ describe('finding a place in the EU', () => {
   })
 })
 
+describe('where sign-up starts', () => {
+  const suggestionFor = async (country: string | null) => {
+    clearEuStorageCache()
+    const event = createMockEvent({ siteId: null, headers: { host: 'accounts.test', ...(country ? { 'cf-ipcountry': country } : {}) } } as never)
+    return await (hostingInfo as unknown as (e: unknown) => Promise<{ enabled: boolean; suggestEuStorage?: boolean }>)(event)
+  }
+
+  it('is the EU for the UK and Europe, and standard for everyone else', async () => {
+    dataJurisdiction = 'eu'
+    for (const country of ['GB', 'FR', 'CH', 'NO']) expect(await suggestionFor(country)).toMatchObject({ enabled: true, suggestEuStorage: true })
+    // "T1" is Tor and "XX" unknown: nothing is assumed about either.
+    for (const country of ['US', 'AU', 'XX', 'T1', null]) expect(await suggestionFor(country)).toMatchObject({ enabled: true, suggestEuStorage: false })
+  })
+
+  it('is standard everywhere while nothing in the EU has room', async () => {
+    expect(await suggestionFor('GB')).toMatchObject({ enabled: true, suggestEuStorage: false })
+  })
+})
+
 describe('choosing the EU at sign-up', () => {
+  it('keeps a choice of standard storage on the way back from Stripe', async () => {
+    await startHostingCheckout(ctx({}), order('lilies', { dataLocation: null }))
+    expect(createCheckoutSession.mock.calls[0]![0].cancelUrl).toContain('data=standard')
+    await getCurrentTestDb().delete(hostingSubscriptions)
+  })
+
   it('is kept on the sign-up and on the way back from Stripe', async () => {
     await startHostingCheckout(ctx({ POOL_EUA: fakePool('eua', 'eu').stub }), order('tulips'))
     const opts = createCheckoutSession.mock.calls[0]![0]
