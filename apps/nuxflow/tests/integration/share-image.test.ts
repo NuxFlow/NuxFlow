@@ -162,4 +162,23 @@ describe('the share image route', () => {
   it('builds the same address the page API hands out', () => {
     expect(shareImagePath(ids.live!, 'Rye bread')).toBe(`/_nuxflow/og/${ids.live}.png?v=${shareImageVersion('Rye bread')}`)
   })
+
+  it('keys its edge cache on the path and version only, so junk query strings can\'t force a redraw', async () => {
+    const keys: string[] = []
+    vi.stubGlobal('caches', { default: { match: vi.fn(async (req: Request) => { keys.push(req.url) }), put: vi.fn(async () => {}) } })
+    try {
+      const v = shareImageVersion('Rye bread')
+      for (const junk of ['', '&x=1', '&x=2&y=3']) {
+        const event = og(SITE, ids.live!, v)
+        ;(event as unknown as { _path: string })._path = `/_nuxflow/og/${ids.live}.png?v=${v}${junk}`
+        ;(event.context as Record<string, unknown>).cloudflare = { env: { MEDIA_BUCKET: bucket }, request: {}, context: { waitUntil: () => {} } }
+        await (ogHandler as (e: H3Event) => Promise<Response>)(event)
+      }
+      expect(keys).toHaveLength(3)
+      expect(new Set(keys).size).toBe(1)
+      expect(keys[0]).not.toContain('x=')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
