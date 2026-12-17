@@ -28,7 +28,12 @@ export default defineEventHandler(async (event) => {
   const { v } = parseQuery(event, querySchema)
 
   const cache = getCloudflareContext(event)?.request ? getEdgeCache() : null
-  const key = cache ? new Request(versionedCacheUrl(getRequestURL(event).toString(), await currentCacheVersion(event)), { method: 'GET' }) : null
+  // Keyed on the path and `v` only: with the full request URL, any extra query string
+  // (`?v=…&x=1`, `&x=2`, …) missed the cache and drew the picture again, so anyone could
+  // spend the Worker's CPU and the Google Fonts fetches as often as they liked.
+  const url = getRequestURL(event)
+  const keyUrl = `${url.origin}${url.pathname}?v=${v}`
+  const key = cache ? new Request(versionedCacheUrl(keyUrl, await currentCacheVersion(event)), { method: 'GET' }) : null
   if (cache && key) {
     const hit = await cache.match(key).catch(() => undefined)
     if (hit) return hit
