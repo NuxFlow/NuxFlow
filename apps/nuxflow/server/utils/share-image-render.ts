@@ -1,6 +1,6 @@
 import satori, { init as initSatori } from 'satori/standalone'
 import { initWasm as initResvg, Resvg } from '@resvg/resvg-wasm'
-import yogaWasm from 'satori/yoga.wasm?module'
+import layoutWasm from 'satori/layout.wasm?module'
 import resvgWasm from '@resvg/resvg-wasm/index_bg.wasm?module'
 import { SHARE_IMAGE_HEIGHT, SHARE_IMAGE_WIDTH, type ShareImageNode } from '../../shared/lib/share-image'
 
@@ -10,15 +10,16 @@ import { SHARE_IMAGE_HEIGHT, SHARE_IMAGE_WIDTH, type ShareImageNode } from '../.
  * share-image.ts so tests can stand in for it (the `?module` imports only exist in the
  * Worker build).
  *
- * satori is pinned to 0.32: from 0.33 it also loads HarfBuzz compiled from bytes inlined
- * in its code, which Workers refuse (WebAssembly must arrive as a bundled module).
+ * satori 0.33–0.64 loaded HarfBuzz compiled from bytes inlined in its code, which Workers
+ * refuse (WebAssembly must arrive as a bundled module), so this stayed on 0.32 until 0.65
+ * built text shaping into the one `layout.wasm` that `init()` takes as a module.
  */
 
 let initialized = false
 
 async function initOnce(): Promise<void> {
   if (initialized) return
-  await Promise.all([initSatori(yogaWasm), initResvg(resvgWasm)])
+  await Promise.all([initSatori(layoutWasm), initResvg(resvgWasm)])
   initialized = true
 }
 
