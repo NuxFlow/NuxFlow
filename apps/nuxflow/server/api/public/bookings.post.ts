@@ -5,7 +5,7 @@ import { passesSiteTurnstile } from '../../utils/turnstile'
 import { getClientIp } from '../../utils/client-ip'
 import { requireSiteId } from '../../utils/site-context'
 import { verifyBookingAccess } from '../../utils/class-passes'
-import { listBookingsFor, sendBookingAccessEmail } from '../../utils/event-rsvp'
+import { listBookingsFor, sendBookingAccessEmail } from '../../utils/event-rsvp/my-bookings'
 
 const bodySchema = z.discriminatedUnion('action', [
   // "Email me a link to my bookings".

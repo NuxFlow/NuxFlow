@@ -27,7 +27,8 @@ import { checkContentDates, contentDateFields, sameInstant } from '../../../util
 import { inlineImageProblem } from '../../../utils/inline-images'
 import { checkFieldValues, fieldDefsForType } from '../../../utils/content-type-fields'
 import { contentPageFields } from '../../../utils/content-seo-fields'
-import { promoteAllWaitlists, reconcileBookings } from '../../../utils/event-rsvp'
+import { promoteAllWaitlists } from '../../../utils/event-rsvp/seats'
+import { reconcileBookings } from '../../../utils/event-rsvp/organiser'
 import { buildRevisionSnapshot, decideRevisionCapture } from '../../../utils/revisions'
 import { deleteContentDraftStatement, draftDataFromBody, getContentDraft, saveContentDraft } from '../../../utils/content-drafts'
 

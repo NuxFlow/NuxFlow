@@ -1,7 +1,7 @@
 import { defineEventHandler, setHeader } from 'h3'
 import { z } from 'zod'
 import { rateLimit } from '../../../utils/rate-limit'
-import { cancelRsvp, confirmRsvp, describeRsvpLink, payForOffer } from '../../../utils/event-rsvp'
+import { cancelRsvp, confirmRsvp, describeRsvpLink, payForOffer } from '../../../utils/event-rsvp/visitor'
 
 const bodySchema = z.object({
   // `describe-*` only reads, to show someone what a button will do before they press it.

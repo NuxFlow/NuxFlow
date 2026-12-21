@@ -4,7 +4,7 @@ import { and, asc, desc, eq, inArray, isNotNull, or, sql, type SQL } from 'drizz
 import { comments, contentItems, emailMessages, eventRsvps, mailboxes, productVariants, products, users } from '@nuxflow/db/schema'
 import { batchWithAudit, buildAuditLogInsert } from './audit'
 import { scopedById, containsText, likeContains } from './db-helpers'
-import { getRsvpEvent, rsvpCounts } from './event-rsvp'
+import { getRsvpEvent, rsvpCounts } from './event-rsvp/slots'
 import { listAppointments } from './appointments'
 import { getOrderDetail, listOrders } from './order-admin'
 import { getShopSettings } from './shop'
