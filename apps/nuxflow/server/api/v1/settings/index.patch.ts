@@ -32,7 +32,7 @@ import { parseSiteTranslations, SITE_TRANSLATIONS_KEY } from '../../../../shared
 import { assertSiteMayReopen } from '../../../utils/hosting-hold'
 import { BUSINESS_SETTING_KEY, normalizeBusinessSetting } from '../../../utils/business'
 import { PODCAST_SETTING_KEY, normalizePodcastSetting } from '../../../utils/podcast'
-import { APPOINTMENT_SETTINGS_KEY, normalizeAppointmentSetting } from '../../../utils/appointments'
+import { APPOINTMENT_SETTINGS_KEY, normalizeAppointmentSetting } from '../../../utils/appointments/shared'
 import { getChatbotSettings, normalizeChatbotSetting } from '../../../utils/chatbot'
 import { CHATBOT_SETTING_KEY } from '../../../../shared/lib/chatbot'
 import { COMMENTS_AUTO_CLOSE_DAYS_KEY, COMMENTS_ENABLED_KEY, MAX_AUTO_CLOSE_DAYS } from '../../../utils/comment-settings'

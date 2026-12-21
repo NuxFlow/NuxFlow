@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { reminderHoursText, reminderTiming } from '../../shared/lib/booking-reminders'
 import { parseAppointmentSettings, parseFollowUp } from '../../shared/lib/appointments'
-import { normalizeAppointmentSetting } from '../../server/utils/appointments'
+import { normalizeAppointmentSetting } from '../../server/utils/appointments/shared'
 
 describe('reminder timing', () => {
   it('defaults to one reminder a day before', () => {
