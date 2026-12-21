@@ -12,7 +12,7 @@ import { queuePluginHook } from './plugin-hooks'
 import { applyStripeRefundToBookings, releaseExpiredCheckout, settleBookingPayment } from './event-rsvp/payments'
 import { expireShopOrder, promotionCodesFor, settleShopOrder } from './shop-checkout'
 import type { PaymentExtras } from '../../shared/lib/booking-types'
-import { applyRefundToAppointments, releaseAppointmentCheckout, settleAppointmentPayment } from './appointments'
+import { applyRefundToAppointments, releaseAppointmentCheckout, settleAppointmentPayment } from './appointments/payments'
 import {
   createOrder,
   findOrderByPaymentIntent,

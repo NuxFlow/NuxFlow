@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import { zonedToUtc } from '@nuxflow/canvas/events'
 import { countByDate, formatDuration, freeTimes, hidePrivateServiceProps, isDayOff, parseAppointmentSettings, parseService, weekdayOf } from '../../shared/lib/appointments'
-import { hoursFor, normalizeAppointmentSetting, findAppointmentBlock, appointmentCancelTerms } from '../../server/utils/appointments'
+import { hoursFor, normalizeAppointmentSetting } from '../../server/utils/appointments/shared'
+import { findAppointmentBlock } from '../../server/utils/appointments/service'
+import { appointmentCancelTerms } from '../../server/utils/appointments/links'
 
 const service = (over: Record<string, unknown> = {}) => parseService({ duration: 60, step: 30, noticeHours: 0, ...over })
 const utc = (w: string) => zonedToUtc(w, 'UTC')

@@ -68,14 +68,15 @@ vi.mock('../../server/utils/settings', async (importOriginal) => {
 const { default: getRoute } = await import('../../server/routes/_nuxflow/appointments.get')
 const { default: postRoute } = await import('../../server/routes/_nuxflow/appointments.post')
 const { default: icsRoute } = await import('../../server/routes/_nuxflow/appointment-ics/[id]')
-const { appointmentToken, listAppointmentsFor } = await import('../../server/utils/appointments')
+const { appointmentToken } = await import('../../server/utils/appointments/shared')
+const { listAppointmentsFor } = await import('../../server/utils/appointments/reminders')
 const { handleOneOffCheckoutCompleted } = await import('../../server/utils/booking-webhooks')
 const { sendAppointmentReminders } = await import('../../server/scheduled/appointment-reminders')
 const { syncAppointmentBusyCalendars } = await import('../../server/scheduled/appointment-busy-sync')
-const { normalizeAppointmentSetting } = await import('../../server/utils/appointments')
+const { normalizeAppointmentSetting } = await import('../../server/utils/appointments/shared')
 const { saveSetting } = await import('../../server/utils/settings')
 const { default: staffFeedRoute } = await import('../../server/routes/_nuxflow/appointments.ics')
-const { staffCalendarLink } = await import('../../server/utils/appointments')
+const { staffCalendarLink } = await import('../../server/utils/appointments/shared')
 
 type Handler = (e: H3Event) => Promise<unknown>
 type Row = typeof appointments.$inferSelect

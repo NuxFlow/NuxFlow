@@ -10,7 +10,7 @@ import { resolveSetting, resolveStringSetting } from '../settings'
 import { getBusinessInfo } from '../business'
 import { isShopOn } from '../shop'
 import { bookingPaymentsReady } from '../class-passes'
-import { APPOINTMENT_SETTINGS_KEY } from '../appointments'
+import { APPOINTMENT_SETTINGS_KEY } from '../appointments/shared'
 import { GOOGLE_PLACES_KEY_SETTING } from '../google-reviews'
 import { parseAppointmentSettings } from '../../../shared/lib/appointments'
 import {

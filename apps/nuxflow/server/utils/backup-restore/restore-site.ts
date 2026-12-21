@@ -17,7 +17,7 @@ import { BUSINESS_SETTING_KEY, normalizeBusinessSetting } from '../business'
 import { PODCAST_SETTING_KEY, normalizePodcastSetting } from '../podcast'
 import { normalizeChatbotSetting } from '../chatbot'
 import { CHATBOT_SETTING_KEY } from '../../../shared/lib/chatbot'
-import { APPOINTMENT_SETTINGS_KEY, normalizeAppointmentSetting } from '../appointments'
+import { APPOINTMENT_SETTINGS_KEY, normalizeAppointmentSetting } from '../appointments/shared'
 import { SHOP_CONFIG_KEY, parseShopConfig } from '../shop'
 
 // JSON settings with their own checks on save (the settings PATCH, Admin → Shop). A backup

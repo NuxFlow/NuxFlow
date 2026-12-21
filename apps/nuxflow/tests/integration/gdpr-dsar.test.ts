@@ -12,7 +12,7 @@ import {
 import { eq } from 'drizzle-orm'
 import { lookupSubjectByEmail, eraseSubjectByEmail } from '../../server/utils/gdpr-dsar'
 import { checkFormAnswers } from '../../server/utils/form-submission'
-import { eraseAppointmentByTeam } from '../../server/utils/appointments'
+import { eraseAppointmentByTeam } from '../../server/utils/appointments/team'
 import { activeHostingSubscriptionSites, cleanupUserExternalAndEmailData, collectUserData, eraseUser } from '../../server/utils/account-data'
 import { pruneOldData } from '../../server/scheduled/prune-old-data'
 import privacyGetHandler from '../../server/routes/_nuxflow/privacy.get'

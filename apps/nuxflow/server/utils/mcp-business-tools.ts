@@ -5,7 +5,7 @@ import { comments, contentItems, emailMessages, eventRsvps, mailboxes, productVa
 import { batchWithAudit, buildAuditLogInsert } from './audit'
 import { scopedById, containsText, likeContains } from './db-helpers'
 import { getRsvpEvent, rsvpCounts } from './event-rsvp/slots'
-import { listAppointments } from './appointments'
+import { listAppointments } from './appointments/team'
 import { getOrderDetail, listOrders } from './order-admin'
 import { getShopSettings } from './shop'
 import { loadSiteAnalytics } from './analytics-report'
