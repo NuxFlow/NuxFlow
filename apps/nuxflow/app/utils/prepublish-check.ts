@@ -4,6 +4,7 @@
  */
 import { eachBlock } from '@nuxflow/canvas/tree'
 import type { CustomFieldDef } from '#shared/lib/custom-fields'
+import { isEmptyBody } from './content-editor-form'
 
 /** The parts of a block definition this check reads (`@nuxflow/canvas`'s FieldSchema). */
 export interface CheckedField {
@@ -40,13 +41,6 @@ function imageUrl(value: unknown): string {
 
 function isCanvas(content: unknown): boolean {
   return (content as { type?: string } | null)?.type === 'canvas'
-}
-
-function isEmptyBody(content: unknown): boolean {
-  if (!content || typeof content !== 'object') return true
-  const c = content as { type?: string; blocks?: unknown[]; content?: { type?: string; content?: unknown[] }[] }
-  if (c.type === 'canvas') return !c.blocks?.length
-  return !c.content?.length || c.content.every(n => n.type === 'paragraph' && !n.content?.length)
 }
 
 /** Images on the page with no alt text (writing editor nodes and Canvas image fields). */
