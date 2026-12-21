@@ -1,0 +1,191 @@
+/* The rich-text editor's writing area (components/editor/ContentEditor.client.vue). Global,
+   not scoped: TipTap renders the nodes, so scoped attributes never reach them. */
+.nux-editor-prose {
+  outline: none;
+  min-height: 320px;
+  line-height: 1.75;
+  color: #111827;
+}
+.dark .nux-editor-prose { color: #f3f4f6; }
+
+.nux-editor-prose p.is-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: #9ca3af;
+  pointer-events: none;
+  float: left;
+  height: 0;
+}
+
+.nux-editor-prose > * + * { margin-top: 0.75rem; }
+.nux-editor-prose p { margin: 0; }
+/* Find and replace (useFindReplace.ts, CSS Custom Highlight API). */
+::highlight(nux-find) { background-color: #fde68a; color: inherit; }
+::highlight(nux-find-current) { background-color: #f59e0b; color: #111827; }
+.nux-editor-prose a { color: #047857; text-decoration: underline; }
+.dark .nux-editor-prose a { color: #00dc82; }
+.nux-editor-prose a.nux-button { display: inline-block; padding: .5rem 1.1rem; border-radius: var(--ui-radius, .375rem); background: var(--ui-primary); color: #fff; text-decoration: none; font-weight: 600; }
+.nux-editor-prose .nux-editor-video { margin: 1rem 0; }
+.nux-editor-prose .nux-editor-video-frame { position: relative; width: 100%; max-height: 480px; border-radius: 8px; overflow: hidden; background: #000; }
+.nux-editor-prose .nux-editor-video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; }
+.nux-editor-prose .nux-editor-video-placeholder { display: flex; align-items: center; justify-content: center; color: #9ca3af; font-size: 0.875rem; }
+.nux-editor-prose .nux-editor-video figcaption { margin-top: 0.5rem; text-align: center; font-size: 0.875rem; color: #6b7280; }
+.nux-editor-prose .nux-editor-video.ProseMirror-selectednode .nux-editor-video-frame { outline: 2px solid var(--nuxflow-primary, #00dc82); }
+
+.nux-editor-prose .nux-editor-audio {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  background: rgba(0, 0, 0, 0.02);
+}
+.dark .nux-editor-prose .nux-editor-audio {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+}
+.nux-editor-prose .nux-editor-audio-title { font-size: 0.875rem; font-weight: 600; margin-bottom: 0.5rem; }
+.nux-editor-prose .nux-editor-audio audio { width: 100%; display: block; }
+.nux-editor-prose .nux-editor-audio figcaption,
+.nux-editor-prose .nux-editor-embed figcaption { margin-top: 0.5rem; text-align: center; font-size: 0.875rem; color: #6b7280; }
+.nux-editor-prose .nux-editor-audio.ProseMirror-selectednode,
+.nux-editor-prose .nux-editor-embed.ProseMirror-selectednode .nux-editor-embed-frame { outline: 2px solid var(--nuxflow-primary, #00dc82); }
+
+.nux-editor-prose .nux-editor-embed { margin: 1rem 0; }
+.nux-editor-prose .nux-editor-embed-frame { border-radius: 8px; overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.1); }
+.dark .nux-editor-prose .nux-editor-embed-frame { border-color: rgba(255, 255, 255, 0.12); }
+.nux-editor-prose .nux-editor-embed-frame iframe { pointer-events: none; display: block; }
+.nux-editor-prose .nux-editor-embed-placeholder { padding: 2rem; text-align: center; color: #9ca3af; font-size: 0.875rem; }
+
+.nux-editor-prose h1 { font-size: 2rem; font-weight: 700; line-height: 1.2; }
+.nux-editor-prose h2 { font-size: 1.5rem; font-weight: 700; line-height: 1.3; }
+.nux-editor-prose h3 { font-size: 1.25rem; font-weight: 600; line-height: 1.4; }
+.nux-editor-prose h4 { font-size: 1.125rem; font-weight: 600; }
+.nux-editor-prose strong { font-weight: 700; }
+.nux-editor-prose em { font-style: italic; }
+.nux-editor-prose s { text-decoration: line-through; }
+.nux-editor-prose sup { font-size: 0.75em; vertical-align: super; line-height: 0; }
+.nux-editor-prose sub { font-size: 0.75em; vertical-align: sub; line-height: 0; }
+.nux-editor-prose code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.875em;
+  background: rgba(0,0,0,.06);
+  padding: .1em .35em;
+  border-radius: .25rem;
+}
+.dark .nux-editor-prose code { background: rgba(255,255,255,.1); }
+.nux-editor-prose pre {
+  background: #1e293b;
+  color: #e2e8f0;
+  padding: 1rem 1.25rem;
+  border-radius: .5rem;
+  overflow-x: auto;
+  font-size: .875rem;
+}
+.nux-editor-prose pre code { background: none; padding: 0; }
+.nux-editor-prose blockquote {
+  border-left: 3px solid #00dc82;
+  padding-left: 1rem;
+  color: #6b7280;
+  font-style: italic;
+}
+.nux-editor-prose ul { list-style: disc; padding-left: 1.5rem; }
+.nux-editor-prose ol { list-style: decimal; padding-left: 1.5rem; }
+.nux-editor-prose li + li { margin-top: .25rem; }
+.nux-editor-prose ul.nux-task-list { list-style: none; padding-left: 0.25rem; }
+.nux-editor-prose li.nux-task-item { display: flex; align-items: flex-start; gap: 0.5rem; }
+.nux-editor-prose li.nux-task-item > label { flex-shrink: 0; margin-top: 0.25rem; cursor: pointer; }
+.nux-editor-prose li.nux-task-item > .nux-task-item-content { flex: 1; min-width: 0; }
+.nux-editor-prose li.nux-task-item[data-checked="true"] > .nux-task-item-content { text-decoration: line-through; opacity: 0.65; }
+.nux-editor-prose hr { border: none; border-top: 1px solid rgba(0,0,0,.12); margin: 1.5rem 0; }
+.dark .nux-editor-prose hr { border-top-color: rgba(255,255,255,.12); }
+
+.nux-editor-prose img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.5rem;
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+  display: block;
+  cursor: pointer;
+}
+.nux-editor-prose img.ProseMirror-selectednode {
+  outline: 2px solid var(--nuxflow-primary, #00dc82);
+  outline-offset: 2px;
+}
+.nux-editor-prose img[data-size="sm"] { max-width: 280px; }
+.nux-editor-prose img[data-size="md"] { max-width: 480px; }
+.nux-editor-prose img[data-size="lg"] { max-width: 720px; }
+.nux-editor-prose img[data-size="full"] { width: 100%; }
+.nux-editor-prose img[data-align="left"] { margin-left: 0; margin-right: auto; }
+.nux-editor-prose img[data-align="center"] { margin-left: auto; margin-right: auto; }
+.nux-editor-prose img[data-align="right"] { margin-left: auto; margin-right: 0; }
+
+.nux-editor-prose a {
+  color: #00dc82;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.nux-editor-prose u {
+  text-decoration: underline;
+}
+.nux-editor-prose mark {
+  background-color: rgba(253, 224, 71, 0.4);
+  border-radius: 0.125rem;
+  padding: 0.1em 0.2em;
+}
+.dark .nux-editor-prose mark {
+  background-color: rgba(253, 224, 71, 0.3);
+  color: #f3f4f6;
+}
+
+/* Table styles */
+.nux-editor-prose table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+  margin: 1.5rem 0;
+  overflow: hidden;
+}
+
+.nux-editor-prose th,
+.nux-editor-prose td {
+  border: 1px solid #e5e7eb;
+  padding: 0.5rem 0.75rem;
+  min-width: 1em;
+  position: relative;
+  text-align: left;
+  vertical-align: top;
+}
+
+.dark .nux-editor-prose th,
+.dark .nux-editor-prose td {
+  border-color: #374151;
+}
+
+.nux-editor-prose th {
+  background-color: #f9fafb;
+  font-weight: 600;
+}
+
+.dark .nux-editor-prose th {
+  background-color: #1f2937;
+}
+
+.nux-editor-prose .selectedCell::after {
+  background: rgba(59, 130, 246, 0.08);
+  content: "";
+  left: 0; right: 0; top: 0; bottom: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: 2;
+}
+
+.nux-editor-prose .column-resize-handle {
+  background-color: #3b82f6;
+  bottom: -2px;
+  position: absolute;
+  right: -2px;
+  top: 0;
+  width: 4px;
+  z-index: 10;
+  cursor: col-resize;
+}
