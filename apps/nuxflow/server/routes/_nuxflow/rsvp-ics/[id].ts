@@ -1,6 +1,6 @@
 import { defineEventHandler, getRouterParam, setHeader } from 'h3'
 import { z } from 'zod'
-import { rsvpCalendarFile } from '../../../utils/event-rsvp'
+import { rsvpCalendarFile } from '../../../utils/event-rsvp/emails'
 import { parseQuery } from '../../../utils/validate'
 import { notFound } from '../../../utils/response'
 

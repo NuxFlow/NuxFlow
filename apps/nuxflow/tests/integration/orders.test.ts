@@ -274,7 +274,7 @@ describe('refunds', () => {
   it('records the booking code\'s own refunds against the order', async () => {
     const { order, metadata } = await paidBooking()
     const row = await rsvp(metadata.rsvpId!)
-    const { setRsvpStatus } = await import('../../server/utils/event-rsvp')
+    const { setRsvpStatus } = await import('../../server/utils/event-rsvp/organiser')
     await setRsvpStatus(ev(), row!, 'cancelled', { refund: true })
     expect(await getOrder(order.id)).toMatchObject({ status: 'refunded', refundedMinor: 2500 })
   })

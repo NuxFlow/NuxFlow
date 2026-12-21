@@ -6,7 +6,7 @@ import { requireRole } from '../../../utils/permissions'
 import { requireSiteId } from '../../../utils/site-context'
 import { writeAuditLog } from '../../../utils/audit'
 import { noContent } from '../../../utils/response'
-import { promoteWaitlist } from '../../../utils/event-rsvp'
+import { promoteWaitlist } from '../../../utils/event-rsvp/seats'
 
 // Erases someone from the list altogether, e.g. when they ask for their details to be removed.
 export default defineEventHandler(async (event) => {

@@ -8,7 +8,7 @@ import { requireRole } from '../../../utils/permissions'
 import { requireSiteId } from '../../../utils/site-context'
 import { writeAuditLog } from '../../../utils/audit'
 import { csvCell } from '../../../../shared/lib/csv'
-import { getRsvpEvent, rsvpCounts, slotOf } from '../../../utils/event-rsvp'
+import { getRsvpEvent, rsvpCounts, slotOf } from '../../../utils/event-rsvp/slots'
 import { bookingsOverview } from '../../../utils/event-bookings-overview'
 import type { AdminRsvpList } from '../../../../shared/lib/booking-types'
 

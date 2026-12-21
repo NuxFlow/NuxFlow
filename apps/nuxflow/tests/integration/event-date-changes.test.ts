@@ -36,7 +36,8 @@ vi.mock('../../server/utils/email', async importOriginal => ({
 const { default: patchHandler } = await import('../../server/api/v1/content/[id].patch')
 const { default: eventsHandler } = await import('../../server/api/public/events.get')
 const { default: feedHandler } = await import('../../server/routes/events.ics')
-const { getRsvpEvent, slotOf, reconcileBookings } = await import('../../server/utils/event-rsvp')
+const { getRsvpEvent, slotOf } = await import('../../server/utils/event-rsvp/slots')
+const { reconcileBookings } = await import('../../server/utils/event-rsvp/organiser')
 const { buildBackup, applyBackup } = await import('../../server/utils/backup')
 
 const SITE = 'site-datechange-01'

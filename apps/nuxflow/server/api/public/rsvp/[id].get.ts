@@ -1,5 +1,5 @@
 import { defineEventHandler, getRouterParam, setHeader } from 'h3'
-import { getPublicRsvpEvent, publicRsvpState } from '../../../utils/event-rsvp'
+import { getPublicRsvpEvent, publicRsvpState } from '../../../utils/event-rsvp/slots'
 import { useDb } from '../../../utils/db'
 import { requireSiteId } from '../../../utils/site-context'
 import { getIntakeForm, publicIntakeForm } from '../../../utils/booking-intake'

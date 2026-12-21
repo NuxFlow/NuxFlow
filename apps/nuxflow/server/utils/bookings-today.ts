@@ -5,7 +5,7 @@ import { addDays, eventDayRange, formatEventWhen, parseStoredDate, todayIn, zone
 import { useDb } from './db'
 import { requireSiteId } from './site-context'
 import { getSiteInfo } from './site-info'
-import { getRsvpEvent, slotForRow, type RsvpEvent } from './event-rsvp'
+import { getRsvpEvent, slotForRow, type RsvpEvent } from './event-rsvp/slots'
 import { placeFor } from './appointments'
 import { notFound, validationError } from './response'
 import type { Attendance, DayList, DayListEntry } from '../../shared/lib/booking-types'

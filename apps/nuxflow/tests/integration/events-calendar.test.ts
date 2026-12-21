@@ -54,7 +54,7 @@ const { default: addRsvp } = await import('../../server/api/v1/rsvps/index.post'
 const { default: patchRsvp } = await import('../../server/api/v1/rsvps/[id].patch')
 const { default: deleteRsvp } = await import('../../server/api/v1/rsvps/[id].delete')
 const { publishScheduled } = await import('../../server/scheduled/publish-scheduled')
-const { rsvpToken } = await import('../../server/utils/event-rsvp')
+const { rsvpToken } = await import('../../server/utils/event-rsvp/shared')
 
 type Handler = (e: H3Event) => Promise<unknown>
 
