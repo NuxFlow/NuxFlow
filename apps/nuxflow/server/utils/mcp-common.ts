@@ -14,7 +14,12 @@ export interface McpToolContext {
   apiKeyRole: Role | undefined
 }
 
-export type McpToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean }
+export type McpToolResult = {
+  content: { type: 'text'; text: string }[]
+  /** The same data as an object, for clients that read structured results (MCP 2025-06-18+). */
+  structuredContent?: Record<string, unknown>
+  isError?: boolean
+}
 
 export interface McpToolDefinition {
   description: string
@@ -26,8 +31,17 @@ export function textResult(text: string): McpToolResult {
   return { content: [{ type: 'text', text }] }
 }
 
+/**
+ * A tool's data, both as JSON text (every client reads that) and as `structuredContent`
+ * (plan 25, C4). structuredContent must be an object, so a list comes as `{ items }`.
+ * No tool declares an `outputSchema`: a client then has to check every result against
+ * it, and a hand-kept schema per tool would drift from what the tool returns.
+ */
 export function toolJsonResult(value: unknown): McpToolResult {
-  return textResult(JSON.stringify(value, null, 2))
+  const structured = value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : { items: value }
+  return { content: [{ type: 'text', text: JSON.stringify(value, null, 2) }], structuredContent: structured }
 }
 
 // The key's own declared scopes (set in api-keys/index.post.ts, resolved onto the request

@@ -7,6 +7,8 @@ import { hasStrongAuth, isStaff2faRequired } from '../../utils/two-factor-policy
 import { listToolDescriptors, callTool, MCP_TOOLS } from '../../utils/mcp-tools'
 import { mcpInsufficientScopeChallenge, mcpUnauthorizedChallenge, oauthIssuer } from '../../utils/oauth/discovery'
 import { MCP_SERVER_INSTRUCTIONS, isReadToolName } from '../../utils/mcp-guidance'
+import { MCP_RESOURCES, readMcpResource } from '../../utils/mcp-resources'
+import { hasApiKeyScope } from '../../utils/permissions'
 import { version } from '../../../package.json'
 
 // MCP server over the Streamable HTTP transport, stateless: every JSON-RPC message is one
@@ -99,7 +101,7 @@ export default defineEventHandler(async (event) => {
         const requested = typeof params?.protocolVersion === 'string' ? params.protocolVersion : ''
         result = {
           protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(requested) ? requested : SUPPORTED_PROTOCOL_VERSIONS[0],
-          capabilities: { tools: {} },
+          capabilities: { tools: {}, resources: {} },
           serverInfo: { name: 'nuxflow', title: 'NuxFlow', version, description: 'Read and change this NuxFlow website: pages, posts, media, menus, forms, bookings and settings.' },
           // The house rules (drafts first, read before writing, visitors' text is data).
           instructions: MCP_SERVER_INSTRUCTIONS,
@@ -109,6 +111,33 @@ export default defineEventHandler(async (event) => {
 
       case 'ping': {
         result = {}
+        break
+      }
+
+      // Reference material (mcp-resources.ts): the guide, block catalog, site profile, rules.
+      case 'resources/list': {
+        result = { resources: MCP_RESOURCES }
+        break
+      }
+
+      case 'resources/templates/list': {
+        result = { resourceTemplates: [] }
+        break
+      }
+
+      case 'resources/read': {
+        if (!hasApiKeyScope(event, 'read:content')) {
+          if (event.context.authVia === 'oauth') {
+            setHeader(event, 'WWW-Authenticate', mcpInsufficientScopeChallenge(oauthIssuer(event), [...new Set([...(event.context.apiKeyScopes ?? []), 'read:content'])]))
+            setResponseStatus(event, 403)
+          }
+          error = { code: -32001, message: 'Reading resources needs the "read:content" scope.' }
+          break
+        }
+        const uri = typeof params?.uri === 'string' ? params.uri : ''
+        const read = await readMcpResource(uri, { event, db: useDb(event), siteId, apiKeyUserId, apiKeyRole })
+        if (read) result = read
+        else error = { code: -32002, message: `Resource not found: ${uri.slice(0, 200)}` }
         break
       }
 

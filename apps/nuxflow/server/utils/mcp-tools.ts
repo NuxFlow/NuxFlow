@@ -669,7 +669,7 @@ async function listContent(args: unknown, ctx: McpToolContext): Promise<McpToolR
     .limit(limit)
     .offset(offset)
 
-  return textResult(JSON.stringify(items, null, 2))
+  return toolJsonResult(items)
 }
 
 async function listContentTypes(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -695,7 +695,7 @@ async function listContentTypes(args: unknown, ctx: McpToolContext): Promise<Mcp
       ? (t.schema as { fields: unknown[] }).fields
       : [],
   }))
-  return textResult(JSON.stringify(out, null, 2))
+  return toolJsonResult(out)
 }
 
 async function getContent(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -739,7 +739,7 @@ async function getContent(args: unknown, ctx: McpToolContext): Promise<McpToolRe
   // The team note, as the editor shows it (GET /content/:id); canNote = set_team_note works.
   const teamNote = await internalNoteForEditor(ctx.db, item)
   const canNote = canWriteInternalNote((ctx.apiKeyRole ?? 'viewer') as Role, ctx.apiKeyUserId, item)
-  return textResult(JSON.stringify({ ...visible, settings: settingsForEditor(settings), terms, ...links, workingCopy, teamNote, canNote }, null, 2))
+  return toolJsonResult({ ...visible, settings: settingsForEditor(settings), terms, ...links, workingCopy, teamNote, canNote })
 }
 
 /** The shared follow-up to a content write (server/utils/content-after-write.ts). */
@@ -1264,7 +1264,7 @@ async function getSiteSettings(args: unknown, ctx: McpToolContext): Promise<McpT
   const parsed = getSiteSettingsArgsSchema.safeParse(args ?? {})
   if (!parsed.success) return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
   const rows = await readAssistantSettings(ctx.event, ctx.siteId)
-  return textResult(JSON.stringify(rows.map((r) => {
+  return toolJsonResult(rows.map((r) => {
     const def: AssistantSettingDef = ASSISTANT_SETTINGS[r.key]
     return {
       key: r.key,
@@ -1272,7 +1272,7 @@ async function getSiteSettings(args: unknown, ctx: McpToolContext): Promise<McpT
       value: r.value,
       allowed: def.options ? def.options.map(o => o.value) : def.kind === 'boolean' ? [true, false] : def.kind === 'color' ? 'hex colour like #1a7f37' : `text, at most ${def.max ?? 200} characters`,
     }
-  }), null, 2))
+  }))
 }
 
 async function updateSiteSettings(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -1442,7 +1442,7 @@ async function listTaxonomies(args: unknown, ctx: McpToolContext): Promise<McpTo
       parent: t.parentId ? `${tax.slug}/${slugById.get(t.parentId)}` : null,
     })),
   }))
-  return textResult(JSON.stringify(out, null, 2))
+  return toolJsonResult(out)
 }
 
 async function createTerm(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -1496,7 +1496,7 @@ async function createTerm(args: unknown, ctx: McpToolContext): Promise<McpToolRe
     after: { taxonomy: taxSlug, name, slug, parentId },
   })
 
-  return textResult(JSON.stringify({ id, path: `${taxSlug}/${slug}`, name, slug }, null, 2))
+  return toolJsonResult({ id, path: `${taxSlug}/${slug}`, name, slug })
 }
 
 async function updateTerm(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -1557,7 +1557,7 @@ async function updateTerm(args: unknown, ctx: McpToolContext): Promise<McpToolRe
     after: updates,
   })
   const finalSlug = updates.slug ?? existing.slug
-  return textResult(JSON.stringify({ id: existing.id, path: `${taxSlug}/${finalSlug}`, name: updates.name ?? existing.name, slug: finalSlug }, null, 2))
+  return toolJsonResult({ id: existing.id, path: `${taxSlug}/${finalSlug}`, name: updates.name ?? existing.name, slug: finalSlug })
 }
 
 async function deleteTerm(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -1611,7 +1611,7 @@ async function listRevisions(args: unknown, ctx: McpToolContext): Promise<McpToo
     .orderBy(desc(contentRevisions.createdAt), desc(contentRevisions.id))
     .limit(parsed.data.limit ?? 20)
 
-  return textResult(JSON.stringify(rows, null, 2))
+  return toolJsonResult(rows)
 }
 
 async function createTranslation(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -1701,7 +1701,7 @@ async function searchContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   const semantic = await semanticSearch(ctx.event, ctx.siteId, query, limit, 'team')
   if (semantic !== null) {
     if (!semantic.length) return textResult('No matching content found.')
-    return textResult(JSON.stringify(semantic.map(m => ({ id: m.contentItemId, title: m.title, score: m.score })), null, 2))
+    return toolJsonResult(semantic.map(m => ({ id: m.contentItemId, title: m.title, score: m.score })))
   }
 
   // No Vectorize index configured on this deployment — fall back to FTS5 keyword search
@@ -1709,7 +1709,7 @@ async function searchContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   // regardless of whether the site has set up semantic search.
   const hits = await searchIndex(ctx.db, ctx.siteId, query, limit)
   if (!hits.length) return textResult('No matching content found.')
-  return textResult(JSON.stringify(hits.map(h => ({ id: h.contentItemId, title: h.title })), null, 2))
+  return toolJsonResult(hits.map(h => ({ id: h.contentItemId, title: h.title })))
 }
 
 /**
