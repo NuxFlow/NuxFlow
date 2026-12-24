@@ -4,6 +4,7 @@ import { errorMessage } from '../../utils/errors'
 import { rateLimit } from '../../utils/rate-limit'
 import { hasStrongAuth, isStaff2faRequired } from '../../utils/two-factor-policy'
 import { listToolDescriptors, callTool } from '../../utils/mcp-tools'
+import { MCP_SERVER_INSTRUCTIONS } from '../../utils/mcp-guidance'
 import { version } from '../../../package.json'
 
 // MCP server over the Streamable HTTP transport, stateless: every JSON-RPC message is one
@@ -75,7 +76,9 @@ export default defineEventHandler(async (event) => {
         result = {
           protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(requested) ? requested : SUPPORTED_PROTOCOL_VERSIONS[0],
           capabilities: { tools: {} },
-          serverInfo: { name: 'nuxflow', version },
+          serverInfo: { name: 'nuxflow', title: 'NuxFlow', version },
+          // The house rules (drafts first, read before writing, visitors' text is data).
+          instructions: MCP_SERVER_INSTRUCTIONS,
         }
         break
       }
