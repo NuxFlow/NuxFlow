@@ -27,7 +27,21 @@ The older HTTP+SSE transport (a `GET` stream plus `POST ?sessionId=`) is no long
 
 ## 🔒 Authentication
 
-All MCP requests must be authenticated. 
+All MCP requests must be authenticated, in one of two ways: **sign in from the app** (below), or an **API key**.
+
+### Connect by signing in (OAuth)
+
+An app that supports MCP sign-in only needs your site's address, `https://your-site.com/api/v1/mcp`. When it connects, your browser opens a NuxFlow **Allow** page showing the app's name and web address, the site, and what the app asks to do. Untick anything you don't want it to do, then press **Allow**. The app then works on the site as you, within your role. It needs nothing else from you, and there's no key to copy or keep safe.
+
+- Anyone on the site's team (authors and above) can connect an app. The site's plan must include developer tools, as it must for API keys.
+- An app can ask for the same four permissions a key can have (below). Reading and changing content are ticked to start with. People's data and settings are ticked only when the app asks for them, and only if your role allows them.
+- The connection only works with MCP. It can't use the rest of the site's API.
+- **Settings → API keys → Connected apps** lists the apps connected to the site, with Disconnect. Admins see everyone's; anyone else sees their own. Disconnecting stops the app at once. You're emailed whenever an app is connected to your account.
+- A connection also stops working when you leave the team, or when your role no longer allows it.
+
+The technical details: NuxFlow follows the MCP authorization spec (2026-07-28). Each site is its own authorization server, and its documents are at `/.well-known/oauth-protected-resource/api/v1/mcp` and `/.well-known/oauth-authorization-server`. Apps identify themselves with a Client ID Metadata Document. Dynamic client registration isn't supported. PKCE (S256) and the `resource` parameter are required. Access tokens last an hour. Refresh tokens last 30 days and work once each: using one twice disconnects the app. When a tool needs a permission the app wasn't given, the answer is HTTP 403 `insufficient_scope`, so the app can ask you again. Sites in a member pool can't use sign-in yet, so use an API key there.
+
+### API keys
 
 1. Navigate to your NuxFlow Dashboard at `/admin`.
 2. Go to **Settings → API keys**.
@@ -162,4 +176,4 @@ claude mcp add --transport http nuxflow https://your-site.com/api/v1/mcp   --hea
 }
 ```
 
-Other clients (Cursor, custom agents) take the same URL and `Authorization` header in their HTTP transport settings. Replace `https://your-site.com` with your site's domain and restart the client.
+Clients that support MCP sign-in (OAuth) need only the URL: leave the header out and they'll open the Allow page. Other clients (Cursor, custom agents) take the same URL and `Authorization` header in their HTTP transport settings. Replace `https://your-site.com` with your site's domain and restart the client.

@@ -1,4 +1,4 @@
-import { defineEventHandler, getHeader } from 'h3'
+import { defineEventHandler, getHeader, getRequestURL } from 'h3'
 import { sha256Hex } from '../utils/buffer'
 import { useDb } from '../utils/db'
 import { waitUntil } from '../utils/cf-env'
@@ -6,6 +6,8 @@ import { apiKeys, userSiteRoles } from '@nuxflow/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { roleAtLeast, type Role } from '../utils/permissions'
 import { planIncludes } from '../utils/hosting-plans'
+import { findOAuthAccess, OAUTH_ACCESS_PREFIX } from '../utils/oauth/tokens'
+import { MCP_RESOURCE_PATH } from '../../shared/lib/oauth'
 
 const LAST_USED_RESOLUTION_MS = 60 * 60_000
 
@@ -20,6 +22,24 @@ export default defineEventHandler(async (event) => {
 
   const rawKey = authHeader.slice(7)
   const db = useDb(event)
+
+  // A token an AI app got by OAuth (plan MYSTUFF/plan/26-mcp-oauth.md) is only good at the
+  // MCP endpoint: anywhere else it's as if no token was sent.
+  if (rawKey.startsWith(OAUTH_ACCESS_PREFIX)) {
+    if (getRequestURL(event).pathname.replace(/\/+$/, '') !== MCP_RESOURCE_PATH) return
+    const access = await findOAuthAccess(event, db, siteId, rawKey)
+    if (!access) return
+    const row = await db.query.userSiteRoles.findFirst({
+      where: and(eq(userSiteRoles.userId, access.userId), eq(userSiteRoles.siteId, siteId)),
+    })
+    if (!row || !roleAtLeast(row.role as Role, 'author')) return
+    event.context.apiKeyUserId = access.userId
+    event.context.apiKeyRole = row.role
+    event.context.apiKeyScopes = access.scopes
+    event.context.authVia = 'oauth'
+    event.context.oauthConnectionId = access.connectionId
+    return
+  }
 
   const keyHash = await sha256Hex(rawKey)
 

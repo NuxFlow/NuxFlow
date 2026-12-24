@@ -75,7 +75,7 @@ activate();
 window.addEventListener('nuxflow:consent-updated',activate);
 })()</script>`
 
-const AUTH_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/account', '/setup', '/authorize']
+const AUTH_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/account', '/setup', '/authorize', '/authorize-app']
 
 function isAuthPath(path: string): boolean {
   return AUTH_PATHS.some(p => path === p || path.startsWith(`${p}/`))

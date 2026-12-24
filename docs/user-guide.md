@@ -744,6 +744,8 @@ Everyone has a **My account** page at `/account`. In the admin, click your name 
 
 **Settings → API keys** (admins) makes keys for AI assistants (MCP) and the `nuxflow` command-line tool. Pick what a key may do, and when it expires. A key acts as the admin who made it, and stops working if they stop being an admin. **Revoke** a key to stop it straight away. The key is shown only once, when it's made.
 
+**Connected apps.** Some AI apps connect without a key. You give them your site's address, they open an **Allow** page, and you choose what they may do. Anyone on the team (authors and above) can connect an app, and it works as them, within their role. **Settings → API keys → Connected apps** lists them with **Disconnect**. Admins see everyone's, and anyone else sees their own. You get an email whenever an app is connected to your account. If you didn't connect it, disconnect it. See the MCP guide for details.
+
 ---
 
 ## Social Login & Account Linking
