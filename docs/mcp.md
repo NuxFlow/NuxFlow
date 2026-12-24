@@ -23,6 +23,17 @@ The MCP server lives at `/api/v1/mcp` on each site and speaks the **Streamable H
 
 Following the transport rules: a request whose `Origin` header names another website gets `403` (apps that don't run in a browser send no Origin and aren't affected), a `MCP-Protocol-Version` header naming a version not listed above gets `400`, and calling a tool that doesn't exist is a JSON-RPC error (`-32602`). Wrong arguments to a real tool come back as a tool result marked `isError`, so the assistant can correct itself.
 
+**Results:** a tool that returns data sends it twice: as JSON text, which every client reads, and as `structuredContent`, an object (a list arrives as `{ "items": [...] }`). No tool declares an `outputSchema`, so clients don't check results against a fixed shape.
+
+**Resources:** the server also offers four read-only resources (`resources/list`, `resources/read`; they need the `read:content` scope):
+
+| Address | What it is |
+|---|---|
+| `nuxflow://site/profile` | The site's name, address, language, time zone, look (light/dark, accent colour, fonts), search title and description, social profiles, and business details with opening hours (JSON). |
+| `nuxflow://guide` | The NuxFlow user guide (Markdown). |
+| `nuxflow://canvas/blocks` | Every Canvas block with what it's for (JSON); `list_canvas_blocks` with a type gives one block's settings. |
+| `nuxflow://house-rules` | The rules sent on `initialize`. |
+
 **Rate limits:** 120 requests a minute for reading (including `initialize` and `tools/list`) and 30 a minute for tools that change something, per address. Over either, the answer is HTTP `429`.
 
 The older HTTP+SSE transport (a `GET` stream plus `POST ?sessionId=`) is no longer supported. Point your client at the same URL using its "HTTP" or "Streamable HTTP" option.
