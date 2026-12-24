@@ -29,6 +29,7 @@ import { PAGE_PASSWORD_MAX_LENGTH, resolvePageSettings, settingsForEditor } from
 import { errorMessage, httpErrorStatus } from './errors'
 import { MCP_SITE_TOOLS, callSiteTool } from './mcp-site-tools'
 import { MCP_BUSINESS_TOOLS, callBusinessTool } from './mcp-business-tools'
+import { MCP_ASSISTANT_TOOLS, callAssistantTool } from './mcp-assistant-tools'
 import { apiKeyRoleAtLeast, textResult, toolJsonResult, type McpToolContext, type McpToolDefinition, type McpToolResult } from './mcp-common'
 import { contentSlugProblem, getContentTermIds, getPublicItemTerms, getTaxonomyContentTypeSlugs, getTermRefsWithAncestors, replaceContentTermsStatements } from './taxonomy'
 import { slugify } from '../../shared/lib/slug'
@@ -545,6 +546,7 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
   },
   ...MCP_SITE_TOOLS,
   ...MCP_BUSINESS_TOOLS,
+  ...MCP_ASSISTANT_TOOLS,
 }
 
 /** The `tools` array returned from the `tools/list` JSON-RPC method. */
@@ -1630,7 +1632,7 @@ async function runTool(name: string, args: unknown, ctx: McpToolContext): Promis
     case 'set_content_terms': return setContentTerms(args, ctx)
     case 'get_site_settings': return getSiteSettings(args, ctx)
     case 'update_site_settings': return updateSiteSettings(args, ctx)
-    default: return (await callSiteTool(name, args, ctx)) ?? (await callBusinessTool(name, args, ctx)) ?? textResult(`Error: Unknown tool "${name}"`)
+    default: return (await callSiteTool(name, args, ctx)) ?? (await callBusinessTool(name, args, ctx)) ?? (await callAssistantTool(name, args, ctx)) ?? textResult(`Error: Unknown tool "${name}"`)
   }
 }
 
