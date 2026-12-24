@@ -112,7 +112,7 @@ describe('Expanded MCP content tools', () => {
     expect(page1[0]!.slug).not.toBe(page2[0]!.slug)
 
     // Update excerpt + access back to public
-    const updated = await callTool('update_content', { id, excerpt: 'Updated summary', access: 'public', fields: { client: 'Acme Global' } }, ctx())
+    const updated = await callTool('update_content', { id, excerpt: 'Updated summary', access: 'public', fields: { client: 'Acme Global' }, target: 'live' }, ctx())
     expect(updated.isError).toBeFalsy()
     const afterUpdate = JSON.parse((await callTool('get_content', { id }, ctx())).content[0]!.text) as Record<string, unknown>
     expect(afterUpdate.excerpt).toBe('Updated summary')

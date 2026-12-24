@@ -35,6 +35,9 @@ import { slugify } from '../../shared/lib/slug'
 import { parseEpisode, EPISODE_TYPES } from '../../shared/lib/podcast'
 import { MCP_CONTENT_DESCRIPTION, MCP_CONTENT_FORMAT_PROPERTY, MCP_CONTENT_FORMATS, normalizeMcpContent } from './mcp-content'
 import { toolAnnotations } from './mcp-guidance'
+import { mcpItemLinks } from './mcp-links'
+import { getContentDraft, getContentDraftForEditor, saveContentDraft } from './content-drafts'
+import { issuePreviewLink } from './preview-link'
 
 // Tool implementations for the MCP server (server/api/v1/mcp.ts), which stays protocol
 // plumbing (JSON-RPC dispatch). Content, taxonomy and settings tools live here; media,
@@ -116,6 +119,9 @@ const createContentArgsSchema = z.object({
 const updateContentArgsSchema = z.object({
   id: z.string().min(1),
   expectedVersion: z.number().int().positive().optional(),
+  target: z.enum(['draft', 'live']).optional(),
+  expectedDraftVersion: z.number().int().positive().optional(),
+  changeSummary: z.string().trim().max(2000).optional(),
   title: z.string().min(1).max(500).optional(),
   slug: z.string().min(1).max(500).optional(),
   content: z.unknown().optional(),
@@ -173,6 +179,7 @@ const searchContentArgsSchema = z.object({
 
 const listTaxonomiesArgsSchema = z.object({})
 const listMembershipTiersArgsSchema = z.object({})
+const createPreviewLinkArgsSchema = z.object({ id: z.string().min(1) })
 
 const getSiteSettingsArgsSchema = z.object({})
 const updateSiteSettingsArgsSchema = z.object({
@@ -308,7 +315,7 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
     inputSchema: { type: 'object', properties: {} },
   },
   get_content: {
-    description: 'Get full details of a specific page, post, or custom content item by its slug or ID, including its version (send it back as expectedVersion with update_content).',
+    description: 'Get full details of a specific page, post, or custom content item by its slug or ID, including its version (send it back as expectedVersion with update_content), its adminUrl and liveUrl, and — for editors on a published item — any workingCopy (unpublished changes waiting for a person to publish: its version and the fields it changes, which take the place of the live ones).',
     scope: 'read:content',
     inputSchema: {
       type: 'object',
@@ -337,12 +344,15 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
     },
   },
   update_content: {
-    description: 'Update an existing content item: title, slug, content, status, excerpt, SEO, images, access, custom fields, language, product or dates.',
+    description: 'Update an existing content item: title, slug, content, status, excerpt, SEO, images, access, custom fields, language, product or dates. On a PUBLISHED item the changes are saved as a working copy by default: the live page doesn\'t change until a person reviews them in the admin and clicks Update (send the adminUrl from the reply, and a create_preview_link link, to the person). Changes to items that aren\'t live are saved straight away.',
     scope: 'write:content',
     inputSchema: {
       type: 'object',
       properties: {
         id: { type: 'string', description: 'The 26-character ULID of the content item to update' },
+        target: { type: 'string', enum: ['draft', 'live'], description: 'Published items only. "draft" (the default) saves a working copy for a person to publish; "live" changes the live page now — only when the person has asked for that. Taking a page off the site (a status other than published) is always live.' },
+        expectedDraftVersion: { type: 'number', description: 'The workingCopy.version from get_content, so you don\'t overwrite changes someone saved to the working copy since you read it.' },
+        changeSummary: { type: 'string', description: 'One or two sentences on what you changed and why, shown to the person who publishes a working copy and kept in the audit log.' },
         expectedVersion: { type: 'number', description: 'The item\'s version from get_content. If someone has saved it since, nothing is changed and you are told the current version: get_content again and redo your change on what is there now. Strongly recommended when changing content.' },
         title: { type: 'string', description: 'The new title' },
         slug: { type: 'string', description: 'The new slug' },
@@ -405,6 +415,15 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
     description: 'List this site\'s teachers and rooms (Admin → Teachers and rooms) with their ids, for eventTeacherId / eventRoomId on create_content and update_content. A room\'s capacity caps the places of an event held there; hidden ones can\'t be picked for another event.',
     scope: 'read:content',
     inputSchema: { type: 'object', properties: {} },
+  },
+  create_preview_link: {
+    description: 'Get a private preview link for an item that a person can open without signing in (valid for 48 hours, renewed each time). For a published item with a working copy it shows the working copy, so the person can check your changes before publishing them.',
+    scope: 'write:content',
+    inputSchema: {
+      type: 'object',
+      properties: { id: { type: 'string', description: 'The 26-character ULID of the content item' } },
+      required: ['id'],
+    },
   },
   list_membership_tiers: {
     description: 'List the site\'s membership tiers (id, name, price, billing interval, whether it is on sale), for tierIds when access is "members".',
@@ -615,7 +634,21 @@ async function getContent(args: unknown, ctx: McpToolContext): Promise<McpToolRe
   // Never the page password's hash or a live preview link: a read key can belong to anyone
   // on the team, down to a viewer.
   const { previewToken: _previewToken, previewTokenExpiresAt: _previewTokenExpiresAt, settings, ...visible } = item
-  return textResult(JSON.stringify({ ...visible, settings: settingsForEditor(settings), terms }, null, 2))
+  const links = await mcpItemLinks(ctx, item)
+  // Unpublished changes to a live page, as the REST GET gives them to editors.
+  const draft = item.status === 'published' && apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')
+    ? await getContentDraftForEditor(ctx.db, ctx.siteId, item.id)
+    : null
+  const workingCopy = draft
+    ? {
+        version: draft.version,
+        basedOnVersion: draft.baseVersion,
+        savedBy: draft.authorName,
+        updatedAt: draft.updatedAt,
+        changes: (({ aiAssist: _aiAssist, ...rest }) => rest.settings !== undefined ? { ...rest, settings: settingsForEditor(rest.settings as Record<string, unknown> | null) } : rest)(draft.data),
+      }
+    : null
+  return textResult(JSON.stringify({ ...visible, settings: settingsForEditor(settings), terms, ...links, workingCopy }, null, 2))
 }
 
 /** The shared follow-up to a content write (server/utils/content-after-write.ts). */
@@ -819,7 +852,13 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   const created = await getContentItem(ctx.db, ctx.siteId, newId)
   if (created) await syncAfterContentWrite(ctx, null, created)
 
-  return textResult(`Success: Content item successfully created with ID: ${newId}\nVersion: ${created?.version ?? 1}`)
+  const links = created ? await mcpItemLinks(ctx, created) : null
+  return textResult([
+    `Success: Content item successfully created with ID: ${newId}`,
+    `Version: ${created?.version ?? 1}`,
+    ...(links ? [`Admin: ${links.adminUrl}`] : []),
+    ...(links?.liveUrl ? [`Live: ${links.liveUrl}`] : []),
+  ].join('\n'))
 }
 
 async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -848,6 +887,26 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (parsedUpdate.data.expectedVersion !== undefined && parsedUpdate.data.expectedVersion !== existing.version) {
     return textResult(`Error: This item has been changed since you read it (you sent version ${parsedUpdate.data.expectedVersion}; it is now version ${existing.version}). Nothing was saved. Read it again with get_content and make your change on the current version.`)
   }
+
+  // A published item's changes go to its working copy (content-drafts.ts) unless the caller
+  // asks for the live page: an assistant proposes, a person publishes from the editor.
+  // Taking it off the site is a live change, as in the REST PATCH.
+  const { target, expectedDraftVersion, changeSummary } = parsedUpdate.data
+  const isLive = existing.status === 'published'
+  const leavesPublished = isLive && parsedUpdate.data.status !== undefined && parsedUpdate.data.status !== 'published'
+  if (target === 'draft' && leavesPublished) {
+    return textResult('Error: Taking a page off the site changes the live page, so it can\'t go into a working copy. Send the status change with target "live".')
+  }
+  const toWorkingCopy = isLive && !leavesPublished && target !== 'live'
+  if (toWorkingCopy && parsedUpdate.data.pagePassword !== undefined) {
+    return textResult('Error: A new page password can\'t wait in a working copy. Send it with target "live", or let the person set it in the admin.')
+  }
+  const workingCopy = isLive ? await getContentDraft(ctx.db, ctx.siteId, id) : null
+  if (toWorkingCopy && workingCopy && expectedDraftVersion !== undefined && workingCopy.version !== expectedDraftVersion) {
+    return textResult(`Error: The working copy has been changed since you read it (you sent version ${expectedDraftVersion}; it is now version ${workingCopy.version}). Nothing was saved. Read it again with get_content.`)
+  }
+  // What the change is made on: the working copy's settings when there is one.
+  const baseSettings = ((toWorkingCopy ? workingCopy?.data.settings : undefined) ?? existing.settings) as Record<string, unknown> | null
 
   // Every write moves the version on, so the admin editor (which saves with
   // expectedVersion) notices this change instead of saving over it.
@@ -898,10 +957,10 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   }
 
   // Settings (featured image alt text, access/tierIds/pagePassword, podcast, intake form)
-  const settingsPatch = await buildSettingsPatch(ctx, existing.settings as Record<string, unknown> | null, parsedUpdate.data)
+  const settingsPatch = await buildSettingsPatch(ctx, baseSettings, parsedUpdate.data)
   if ('problem' in settingsPatch) return textResult(`Error: ${settingsPatch.problem}`)
   if (settingsPatch.settings !== undefined || parsedUpdate.data.pagePassword !== undefined) {
-    const resolved = await resolvePageSettings(settingsPatch.settings ?? (existing.settings as Record<string, unknown> | undefined), existing.settings as Record<string, unknown> | null, parsedUpdate.data.pagePassword)
+    const resolved = await resolvePageSettings(settingsPatch.settings ?? baseSettings ?? undefined, existing.settings as Record<string, unknown> | null, parsedUpdate.data.pagePassword)
     updates.settings = resolved ?? null
     updates.visibility = deriveVisibilityFromSettings(resolved)
   }
@@ -926,6 +985,13 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   Object.assign(updates, dateCheck.dates)
   for (const [key, value] of Object.entries({ scheduledAt, unpublishAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed, eventPassCredits, eventReminderHours, eventSecondReminderHours, eventTeacherId, eventRoomId })) {
     if (value !== undefined) Object.assign(updates, { [key]: value })
+  }
+
+  if (toWorkingCopy) {
+    return saveMcpWorkingCopy(ctx, existing, workingCopy, updates, {
+      product: parsedUpdate.data.product,
+      changeSummary,
+    })
   }
 
   // Product options/variants update (only on non-translation product items)
@@ -973,7 +1039,78 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   const updated = await getContentItem(ctx.db, ctx.siteId, id)
   await syncAfterContentWrite(ctx, existing, updated ?? null)
 
-  return textResult(`Success: Content item ${id} successfully updated.\nVersion: ${updated?.version ?? existing.version + 1}`)
+  const links = await mcpItemLinks(ctx, updated ?? existing)
+  return textResult([
+    `Success: Content item ${id} successfully updated.`,
+    `Version: ${updated?.version ?? existing.version + 1}`,
+    `Admin: ${links.adminUrl}`,
+    ...(links.liveUrl ? [`Live: ${links.liveUrl}`] : []),
+    // Its fields would replace these changes when a person publishes it.
+    ...(workingCopy && !leavesPublished ? ['Note: this page also has a working copy with unpublished changes. If it changes the same fields, publishing it will replace what you just changed — tell the person.'] : []),
+  ].join('\n'))
+}
+
+/** Settings as kept in a working copy: never the page password's hash (the live row keeps it). */
+function settingsForWorkingCopy(settings: unknown): unknown {
+  if (!settings || typeof settings !== 'object') return settings
+  const { passwordHash: _passwordHash, ...rest } = settings as Record<string, unknown>
+  return rest
+}
+
+/**
+ * Saves update_content's changes into the item's working copy — the same `content_drafts`
+ * row the editor uses, in the shape of a REST PATCH body, so the editor shows them and its
+ * Update applies them with every check and follow-up a live save has. The live row, cache,
+ * search, bookings and hooks are untouched. The working copy carries `aiAssist`, so the
+ * person's Update is recorded as an AI-assisted change they reviewed.
+ */
+async function saveMcpWorkingCopy(
+  ctx: McpToolContext,
+  existing: ContentRow,
+  workingCopy: Awaited<ReturnType<typeof getContentDraft>>,
+  updates: Partial<typeof contentItems.$inferSelect>,
+  extra: { product?: unknown; changeSummary?: string },
+): Promise<McpToolResult> {
+  // Only the server sets these; a working copy never changes the status.
+  const { updatedAt: _updatedAt, version: _version, publishedAt: _publishedAt, visibility: _visibility, status: _status, ...pageFields } = updates
+  const changes: Record<string, unknown> = { ...pageFields }
+  if ('settings' in changes) changes.settings = settingsForWorkingCopy(changes.settings)
+  if (extra.product !== undefined) changes.product = extra.product
+  if (Object.keys(changes).length === 0) return textResult('Error: Nothing to change was sent.')
+
+  const data = {
+    ...(workingCopy?.data ?? {}),
+    ...changes,
+    aiAssist: { kind: 'mcp', instruction: '', summary: extra.changeSummary ?? '' },
+  }
+  const saved = await saveContentDraft(ctx.db, {
+    siteId: ctx.siteId,
+    itemId: existing.id,
+    authorId: ctx.apiKeyUserId,
+    data,
+    liveVersion: workingCopy?.baseVersion ?? existing.version,
+    // The version just read: a save landing in between (the editor autosaving) wins.
+    expectedDraftVersion: workingCopy?.version,
+  })
+  if (!saved.ok) {
+    return textResult(`Error: Someone saved the working copy at the same moment (it is now version ${saved.currentVersion}). Nothing was saved. Read it again with get_content and redo your change.`)
+  }
+  await writeAuditLog(ctx.event, ctx.apiKeyUserId, {
+    action: saved.created ? 'start_draft' : 'update_draft',
+    resource: 'content_item',
+    resourceId: existing.id,
+    after: { fields: Object.keys(changes), via: 'mcp', ...(extra.changeSummary ? { summary: extra.changeSummary } : {}) },
+  })
+
+  const links = await mcpItemLinks(ctx, existing)
+  return textResult([
+    `Success: Saved as a working copy of ${existing.id}. The live page hasn't changed.`,
+    `Working copy version: ${saved.version}`,
+    `Version: ${existing.version}`,
+    `Review and publish: ${links.adminUrl} (the person checks the changes and clicks Update)`,
+    ...(links.liveUrl ? [`Live: ${links.liveUrl}`] : []),
+    'Use create_preview_link for a link that shows the page with these changes.',
+  ].join('\n'))
 }
 
 async function deleteContent(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -1045,6 +1182,20 @@ async function updateSiteSettings(args: unknown, ctx: McpToolContext): Promise<M
   })
   const lines = changes.map(c => `- ${ASSISTANT_SETTINGS[c.key].label}: ${c.before} → ${c.after}`)
   return textResult(['Saved:', ...lines, 'Recorded in the audit log as suggested by an AI assistant.'].join('\n'))
+}
+
+async function createPreviewLink(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  if (!apiKeyRoleAtLeast(ctx.apiKeyRole, 'author')) return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to make preview links.`)
+  const parsed = createPreviewLinkArgsSchema.safeParse(args ?? {})
+  if (!parsed.success) return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
+  const item = await getContentItem(ctx.db, ctx.siteId, parsed.data.id)
+  if (!item || item.status === 'trashed') return textResult('Error: Content item not found.')
+  // Same rule as the editor's Preview button (content/[id]/preview-link.post.ts).
+  if (!canEditContentItem((ctx.apiKeyRole ?? 'viewer') as Role, ctx.apiKeyUserId, item)) {
+    return textResult(`Error: Role "${ctx.apiKeyRole}" may only preview its own draft or in-review content.`)
+  }
+  const { url, expiresAt } = await issuePreviewLink(ctx.event, ctx.db, ctx.siteId, item, ctx.apiKeyUserId)
+  return toolJsonResult({ url, expiresAt, showsWorkingCopy: item.status === 'published' && Boolean(await getContentDraft(ctx.db, ctx.siteId, item.id)) })
 }
 
 async function listMembershipTiers(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -1400,6 +1551,7 @@ async function runTool(name: string, args: unknown, ctx: McpToolContext): Promis
     case 'search_content': return searchContent(args, ctx)
     case 'list_taxonomies': return listTaxonomies(args, ctx)
     case 'list_membership_tiers': return listMembershipTiers(args, ctx)
+    case 'create_preview_link': return createPreviewLink(args, ctx)
     case 'list_teachers_and_rooms': return toolJsonResult({ teachersAndRooms: (await listEventResources(ctx.db, ctx.siteId)).map(({ id, kind, name, capacity, isActive }) => ({ id, kind, name, capacity, hidden: !isActive })) })
     case 'create_term': return createTerm(args, ctx)
     case 'update_term': return updateTerm(args, ctx)
