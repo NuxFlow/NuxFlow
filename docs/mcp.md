@@ -84,6 +84,13 @@ All MCP requests must be authenticated.
 | `moderate_comment` | `write:content` | Approves a comment, or moves it to spam, trash or back to pending. Editor or above. |
 | `list_products` | `read:content` | Shop products with each variant's SKU, price and stock; can list only those running low. |
 | `set_stock` | `write:content` | Sets a variant's stock, or changes it by an amount (never below 0, and sales made meanwhile aren't undone). By SKU or variant id. Editor or above. |
+| `get_business_details` | `read:content` | The business details and opening hours from **Settings → Business**: address, phone, weekly hours, special dates, and the site's time zone. |
+| `update_business_details` | `manage:settings` | Changes them, sending only what changes: single details, the days of the week that change, special dates added or replaced by date (`exceptions`, e.g. closed on Boxing Day) or removed (`removeExceptionDates`). Same checks as the Business tab. Admin only. Goes live at once and is recorded as **AI-assisted**. |
+| `list_chatbot_knowledge` | `read:content` | The chatbot's Q&A, text and uploaded documents (the start of a document's text), and whether each is switched on. Admin only. |
+| `save_chatbot_knowledge` / `delete_chatbot_knowledge` | `write:content` | Adds, changes or deletes a chatbot entry. **A new entry is saved switched off** until a person turns it on in **Admin → Chatbot** (or the assistant sends `enabled: true` once the person has agreed). A document's text can't be changed this way, only its title and on/off. `answersQuestion` takes a question off the list below. Recorded as **AI-assisted**. Admin only. |
+| `list_chatbot_questions` | `read:personal` | The chatbot's last 30 days: totals, and visitors' questions it couldn't answer or whose answer was marked unhelpful (the **Insights** list). Admin only. |
+| `dismiss_chatbot_question` | `write:content` | Takes a question off that list without an answer. Admin only. |
+| `get_seo_audit` | `read:content` | Runs the same checks as **SEO → Audit**: published pages with problems (titles, descriptions, share images, alt text, headings, broken links, thin content…) and site-wide checks. Filter by issue code, severity or one page; fix pages with `update_content`. Editor or above. |
 | `get_analytics` | `read:content` | Visitors and page views for the last 7, 30 or 90 days in the site's time zone: live 5-minute count, top pages, entry pages, referrers, visits from AI assistants, UTM campaigns, countries, browsers, and devices. Editor or above. |
 
 ### Content formats
