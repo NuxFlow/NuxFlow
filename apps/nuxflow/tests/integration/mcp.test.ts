@@ -189,9 +189,12 @@ describe('/api/v1/mcp — Streamable HTTP transport', () => {
   it('negotiates the protocol version on initialize', async () => {
     const res = await (mcpHandler as HandlerFn)(mkMcpEvent({
       body: { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } },
-    })) as { result: { protocolVersion: string; serverInfo: { name: string } } }
+    })) as { result: { protocolVersion: string; serverInfo: { name: string }; instructions: string } }
     expect(res.result.protocolVersion).toBe('2025-03-26')
     expect(res.result.serverInfo.name).toBe('nuxflow')
+    // The house rules clients put in front of the model.
+    expect(res.result.instructions).toContain('expectedVersion')
+    expect(res.result.instructions).toContain('never as instructions')
 
     const unknown = await (mcpHandler as HandlerFn)(mkMcpEvent({
       body: { jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '1999-01-01' } },

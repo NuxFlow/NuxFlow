@@ -84,6 +84,7 @@ describe('Expanded MCP content tools', () => {
       seoDescription: 'How we redesigned Acme',
       ogImage: 'https://cdn.example.com/acme-og.jpg',
       featuredImage: 'https://cdn.example.com/acme-hero.jpg',
+      featuredImageAlt: 'The new Acme shop front',
       access: 'members',
       fields: { client: 'Acme Corp' },
       locale: 'en',
@@ -98,7 +99,9 @@ describe('Expanded MCP content tools', () => {
     expect(item.ogImage).toBe('https://cdn.example.com/acme-og.jpg')
     expect(item.visibility).toBe('members')
     expect(item.fields).toEqual({ client: 'Acme Corp' })
-    expect((item.settings as Record<string, unknown>).featuredImage).toBe('https://cdn.example.com/acme-hero.jpg')
+    // featuredImage is another name for ogImage (sent too, so it wins); the settings keep
+    // the image's alt text the way the editor does, never a URL nothing reads.
+    expect((item.settings as Record<string, unknown>).featuredImage).toEqual({ alt: 'The new Acme shop front', focalX: null, focalY: null })
 
     // Create a second item and test list_content paging on custom type
     await callTool('create_content', { type: 'portfolio', title: 'Beta Launch', slug: 'beta-launch', status: 'draft' }, ctx())

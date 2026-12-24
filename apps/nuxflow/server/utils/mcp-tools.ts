@@ -4,7 +4,7 @@ import { and, asc, eq, desc, inArray, ne, sql } from 'drizzle-orm'
 import { deleteContentPermanently, moveToTrash, TRASH_DAYS, trashRedirectTarget } from './content-trash'
 import { ulid } from 'ulid'
 import { checkPlanLimit, planLimitMessage } from './hosting-plans'
-import { contentItems, contentRevisions, contentTypes, taxonomies, taxonomyTerms, users } from '@nuxflow/db/schema'
+import { contentItems, contentRevisions, contentTypes, forms, membershipTiers, taxonomies, taxonomyTerms, users } from '@nuxflow/db/schema'
 import { ASSISTANT_SETTINGS, type AssistantSettingDef } from '../../shared/lib/assistant'
 import { checkAssistantSettings, readAssistantSettings, saveAssistantSettings } from './assistant-settings'
 import { hasApiKeyScope, canEditContentItem, AUTHOR_SETTABLE_STATUSES, type Role } from './permissions'
@@ -32,6 +32,9 @@ import { MCP_BUSINESS_TOOLS, callBusinessTool } from './mcp-business-tools'
 import { apiKeyRoleAtLeast, textResult, toolJsonResult, type McpToolContext, type McpToolDefinition, type McpToolResult } from './mcp-common'
 import { contentSlugProblem, getContentTermIds, getPublicItemTerms, getTaxonomyContentTypeSlugs, getTermRefsWithAncestors, replaceContentTermsStatements } from './taxonomy'
 import { slugify } from '../../shared/lib/slug'
+import { parseEpisode, EPISODE_TYPES } from '../../shared/lib/podcast'
+import { MCP_CONTENT_DESCRIPTION, MCP_CONTENT_FORMAT_PROPERTY, MCP_CONTENT_FORMATS, normalizeMcpContent } from './mcp-content'
+import { toolAnnotations } from './mcp-guidance'
 
 // Tool implementations for the MCP server (server/api/v1/mcp.ts), which stays protocol
 // plumbing (JSON-RPC dispatch). Content, taxonomy and settings tools live here; media,
@@ -66,6 +69,7 @@ const contentAccessAndMetaFields = {
   seoDescription: z.string().max(500).nullish(),
   ...contentPageFields,
   featuredImage: z.string().max(2048).nullish(),
+  featuredImageAlt: z.string().max(500).nullish(),
   access: z.enum(['public', 'members', 'password']).optional(),
   tierIds: z.array(z.string().min(1)).max(50).optional(),
   pagePassword: z.string().max(PAGE_PASSWORD_MAX_LENGTH).optional(),
@@ -73,6 +77,16 @@ const contentAccessAndMetaFields = {
   locale: z.string().trim().min(2).max(10).optional(),
   sourceItemId: z.string().min(1).nullish(),
   product: productInputSchema.optional(),
+  podcast: z.object({
+    audioUrl: z.string().max(2048),
+    duration: z.string().max(12).optional(),
+    episode: z.number().int().positive().max(99_999).nullish(),
+    season: z.number().int().positive().max(99_999).nullish(),
+    explicit: z.boolean().optional(),
+    artwork: z.string().max(2048).optional(),
+    episodeType: z.enum(EPISODE_TYPES as unknown as ['full', 'trailer', 'bonus']).optional(),
+  }).nullish(),
+  intakeFormId: z.string().min(1).max(40).nullish(),
 }
 
 const listContentArgsSchema = z.object({
@@ -92,6 +106,7 @@ const createContentArgsSchema = z.object({
   title: z.string().min(1).max(500),
   slug: z.string().min(1).max(500),
   content: z.unknown().optional(),
+  contentFormat: z.enum(MCP_CONTENT_FORMATS).optional(),
   type: z.string().min(1).optional(),
   status: CONTENT_STATUS.optional(),
   ...contentAccessAndMetaFields,
@@ -100,9 +115,11 @@ const createContentArgsSchema = z.object({
 
 const updateContentArgsSchema = z.object({
   id: z.string().min(1),
+  expectedVersion: z.number().int().positive().optional(),
   title: z.string().min(1).max(500).optional(),
   slug: z.string().min(1).max(500).optional(),
   content: z.unknown().optional(),
+  contentFormat: z.enum(MCP_CONTENT_FORMATS).optional(),
   status: CONTENT_STATUS.optional(),
   ...contentAccessAndMetaFields,
   ...contentDateFields,
@@ -121,6 +138,7 @@ const createTranslationArgsSchema = z.object({
   title: z.string().min(1).max(500),
   slug: z.string().min(1).max(500),
   content: z.unknown().optional(),
+  contentFormat: z.enum(MCP_CONTENT_FORMATS).optional(),
   excerpt: z.string().max(2000).nullish(),
   seoTitle: z.string().max(200).nullish(),
   seoDescription: z.string().max(500).nullish(),
@@ -154,6 +172,7 @@ const searchContentArgsSchema = z.object({
 })
 
 const listTaxonomiesArgsSchema = z.object({})
+const listMembershipTiersArgsSchema = z.object({})
 
 const getSiteSettingsArgsSchema = z.object({})
 const updateSiteSettingsArgsSchema = z.object({
@@ -182,19 +201,35 @@ const CONTENT_META_PROPERTIES = {
   excerpt: { type: ['string', 'null'], description: 'Short summary shown on listings and feeds' },
   seoTitle: { type: ['string', 'null'], description: 'Custom <title> for search engines (max 200 chars)' },
   seoDescription: { type: ['string', 'null'], description: 'Meta description for search engines (max 500 chars)' },
-  ogImage: { type: ['string', 'null'], description: 'Social share image URL (Open Graph / Twitter card)' },
-  featuredImage: { type: ['string', 'null'], description: 'Featured / hero image URL stored on the item' },
+  ogImage: { type: ['string', 'null'], description: 'The item\'s main image URL: shown as its featured image on the page and in listings, and used when it is shared (Open Graph / X card). Use a URL from list_media or upload_media.' },
+  featuredImage: { type: ['string', 'null'], description: 'Same as ogImage (the featured image URL); ogImage wins if both are sent. null removes the image.' },
+  featuredImageAlt: { type: ['string', 'null'], description: 'Alt text for the featured image: what it shows, for screen readers and search engines. Leave out to use the media library\'s.' },
   canonicalUrl: { type: ['string', 'null'], description: 'Canonical http(s) URL if syndicated from elsewhere' },
   focusKeyword: { type: ['string', 'null'], description: 'Primary SEO focus keyword' },
   metaRobots: { type: ['string', 'null'], enum: ['index,follow', 'noindex,follow', 'noindex,nofollow', 'index,nofollow', null] },
   allowComments: { type: ['boolean', 'null'], description: 'Override whether visitors may comment on this item' },
   access: { type: 'string', enum: ['public', 'members', 'password'], description: 'Who can view this item (default: public)' },
-  tierIds: { type: 'array', items: { type: 'string' }, description: 'When access is "members", restrict to specific membership tier IDs (empty = any member)' },
+  tierIds: { type: 'array', items: { type: 'string' }, description: 'When access is "members": the membership tier a visitor needs, as an id from list_membership_tiers. Only the first id is used; an empty list = any member.' },
   pagePassword: { type: 'string', description: 'When access is "password", the password visitors enter to unlock the page' },
   fields: { type: ['object', 'null'], description: 'Custom field values keyed by field key (see list_content_types)' },
   locale: { type: 'string', description: 'Language code such as "en", "fr", "es" (defaults to site locale)' },
   sourceItemId: { type: ['string', 'null'], description: 'ID of the original item when creating/linking a translation' },
   product: { type: 'object', description: 'For type "product": product options, variants, price, SKU and stock' },
+  podcast: {
+    type: ['object', 'null'],
+    description: 'For a podcast episode (items of the content type chosen in Settings → Podcast): the audio file and episode details. null removes it.',
+    properties: {
+      audioUrl: { type: 'string', description: 'The audio file: an https URL or a site path from the media library' },
+      duration: { type: 'string', description: 'Length as "45:10" or "1:02:03"' },
+      episode: { type: 'number' },
+      season: { type: 'number' },
+      explicit: { type: 'boolean' },
+      artwork: { type: 'string', description: 'Episode artwork URL (square)' },
+      episodeType: { type: 'string', enum: [...EPISODE_TYPES] },
+    },
+    required: ['audioUrl'],
+  },
+  intakeFormId: { type: ['string', 'null'], description: 'Events and appointment pages: the id of a form people fill in when they book (list_forms shows them; it needs the read:personal scope). null removes it.' },
 }
 
 // Advertised on create_content and update_content, alongside contentDateFields above.
@@ -218,6 +253,20 @@ const DATE_INPUT_PROPERTIES = {
       weekdays: { type: 'array', items: { type: 'number' } },
       until: { type: 'string' },
       skip: { type: 'array', items: { type: 'string' } },
+      overrides: {
+        type: 'object',
+        description: 'One date changed, keyed by its YYYY-MM-DD date: startTime/endTime as HH:mm on the site\'s clock (timed series only; a new start alone keeps the length), location, teacherId, roomId (null = none that day). Send the whole set: dates left out go back to normal. People booked on a changed date are told.',
+        additionalProperties: {
+          type: 'object',
+          properties: {
+            startTime: { type: 'string' },
+            endTime: { type: 'string' },
+            location: { type: ['string', 'null'] },
+            teacherId: { type: ['string', 'null'] },
+            roomId: { type: ['string', 'null'] },
+          },
+        },
+      },
     },
     required: ['freq', 'interval'],
   },
@@ -259,7 +308,7 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
     inputSchema: { type: 'object', properties: {} },
   },
   get_content: {
-    description: 'Get full details of a specific page, post, or custom content item by its slug or ID.',
+    description: 'Get full details of a specific page, post, or custom content item by its slug or ID, including its version (send it back as expectedVersion with update_content).',
     scope: 'read:content',
     inputSchema: {
       type: 'object',
@@ -277,7 +326,8 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
       properties: {
         title: { type: 'string', description: 'The title of the item' },
         slug: { type: 'string', description: 'The URL slug for the item' },
-        content: { type: 'string', description: 'The text, HTML, or Canvas JSON content' },
+        content: { type: ['string', 'object'], description: MCP_CONTENT_DESCRIPTION },
+        contentFormat: MCP_CONTENT_FORMAT_PROPERTY,
         type: { type: 'string', description: 'Content type slug (default: "page"; see list_content_types)' },
         status: { type: 'string', enum: ['draft', 'review', 'published', 'scheduled', 'archived'], description: 'The status (default: draft)' },
         ...CONTENT_META_PROPERTIES,
@@ -293,9 +343,11 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
       type: 'object',
       properties: {
         id: { type: 'string', description: 'The 26-character ULID of the content item to update' },
+        expectedVersion: { type: 'number', description: 'The item\'s version from get_content. If someone has saved it since, nothing is changed and you are told the current version: get_content again and redo your change on what is there now. Strongly recommended when changing content.' },
         title: { type: 'string', description: 'The new title' },
         slug: { type: 'string', description: 'The new slug' },
-        content: { type: 'string', description: 'The new content text, HTML, or Canvas JSON' },
+        content: { type: ['string', 'object'], description: `${MCP_CONTENT_DESCRIPTION} Replaces the whole body.` },
+        contentFormat: MCP_CONTENT_FORMAT_PROPERTY,
         status: { type: 'string', enum: ['draft', 'review', 'published', 'scheduled', 'archived'], description: 'The new status' },
         ...CONTENT_META_PROPERTIES,
         ...DATE_INPUT_PROPERTIES,
@@ -325,7 +377,8 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
         locale: { type: 'string', description: 'Target language code (e.g. "fr", "es", "de")' },
         title: { type: 'string', description: 'Translated title' },
         slug: { type: 'string', description: 'URL slug for the translation' },
-        content: { type: 'string', description: 'Translated content (defaults to copying source content)' },
+        content: { type: ['string', 'object'], description: `Translated body (defaults to copying the source's). ${MCP_CONTENT_DESCRIPTION}` },
+        contentFormat: MCP_CONTENT_FORMAT_PROPERTY,
         excerpt: { type: ['string', 'null'] },
         seoTitle: { type: ['string', 'null'] },
         seoDescription: { type: ['string', 'null'] },
@@ -350,6 +403,11 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
   },
   list_teachers_and_rooms: {
     description: 'List this site\'s teachers and rooms (Admin → Teachers and rooms) with their ids, for eventTeacherId / eventRoomId on create_content and update_content. A room\'s capacity caps the places of an event held there; hidden ones can\'t be picked for another event.',
+    scope: 'read:content',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  list_membership_tiers: {
+    description: 'List the site\'s membership tiers (id, name, price, billing interval, whether it is on sale), for tierIds when access is "members".',
     scope: 'read:content',
     inputSchema: { type: 'object', properties: {} },
   },
@@ -448,11 +506,16 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
 
 /** The `tools` array returned from the `tools/list` JSON-RPC method. */
 export function listToolDescriptors() {
-  return Object.entries(MCP_TOOLS).map(([name, def]) => ({
-    name,
-    description: def.description,
-    inputSchema: def.inputSchema,
-  }))
+  return Object.entries(MCP_TOOLS).map(([name, def]) => {
+    const { title, ...annotations } = toolAnnotations(name, def)
+    return {
+      name,
+      title,
+      description: def.description,
+      inputSchema: def.inputSchema,
+      annotations: { title, ...annotations },
+    }
+  })
 }
 
 async function listContent(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -564,23 +627,75 @@ function syncAfterContentWrite(ctx: McpToolContext, before: ContentRow | null, a
   })
 }
 
-function buildSettingsPatch(
+type SettingsInput = {
+  featuredImageAlt?: string | null
+  access?: 'public' | 'members' | 'password'
+  tierIds?: string[]
+  podcast?: Record<string, unknown> | null
+  intakeFormId?: string | null
+}
+
+/**
+ * The item's `settings` after this call's changes, the way the editor stores them:
+ * `featuredImage` is the image's alt text and focal point (the image is `ogImage`),
+ * `podcast` an episode, `intakeFormId` a form of this site. Undefined = nothing to change.
+ */
+async function buildSettingsPatch(
+  ctx: McpToolContext,
   existingSettings: Record<string, unknown> | null | undefined,
-  input: { featuredImage?: string | null; access?: 'public' | 'members' | 'password'; tierIds?: string[] },
-): Record<string, unknown> | undefined {
-  const hasChange = input.featuredImage !== undefined || input.access !== undefined || input.tierIds !== undefined
-  if (!hasChange) return undefined
+  input: SettingsInput,
+): Promise<{ settings: Record<string, unknown> | undefined } | { problem: string }> {
+  const touched = (['featuredImageAlt', 'access', 'tierIds', 'podcast', 'intakeFormId'] as const).some(k => input[k] !== undefined)
+  if (!touched) return { settings: undefined }
   const next: Record<string, unknown> = { ...(existingSettings ?? {}) }
-  if (input.featuredImage !== undefined) {
-    if (input.featuredImage === null || input.featuredImage === '') delete next.featuredImage
-    else next.featuredImage = input.featuredImage
+  // Older MCP writes put the image URL here, where nothing reads it.
+  if (typeof next.featuredImage === 'string') delete next.featuredImage
+
+  if (input.featuredImageAlt !== undefined) {
+    const meta = next.featuredImage && typeof next.featuredImage === 'object' ? next.featuredImage as Record<string, unknown> : { focalX: null, focalY: null }
+    const alt = (input.featuredImageAlt ?? '').trim()
+    if (alt || meta.focalX != null) next.featuredImage = { ...meta, alt }
+    else delete next.featuredImage
   }
   if (input.access !== undefined) next.access = input.access
   if (input.tierIds !== undefined) {
     delete next.tierIds
-    if (input.tierIds.length > 0) next.access = `tier:${input.tierIds[0]}`
+    if (input.tierIds.length > 0) {
+      const tier = await ctx.db.query.membershipTiers.findFirst({
+        where: and(eq(membershipTiers.id, input.tierIds[0]!), eq(membershipTiers.siteId, ctx.siteId)),
+        columns: { id: true },
+      })
+      if (!tier) return { problem: `Membership tier "${input.tierIds[0]}" not found. Use list_membership_tiers to see the site's tiers.` }
+      next.access = `tier:${tier.id}`
+    }
   }
-  return next
+  if (input.podcast !== undefined) {
+    if (input.podcast === null) delete next.podcast
+    else {
+      const episode = parseEpisode({ podcast: input.podcast })
+      if (!episode) return { problem: 'podcast.audioUrl must be an https URL or a site path such as /_nuxflow/media/....' }
+      next.podcast = episode
+    }
+  }
+  if (input.intakeFormId !== undefined) {
+    if (input.intakeFormId === null) delete next.intakeFormId
+    else {
+      const form = await ctx.db.query.forms.findFirst({
+        where: and(eq(forms.id, input.intakeFormId), eq(forms.siteId, ctx.siteId)),
+        columns: { id: true },
+      })
+      if (!form) return { problem: `Form "${input.intakeFormId}" not found. Use list_forms to see the site's forms.` }
+      next.intakeFormId = form.id
+    }
+  }
+  return { settings: next }
+}
+
+/** `featuredImage` is another name for `ogImage`, the item's one image. */
+function mainImage(input: { ogImage?: string | null; featuredImage?: string | null }): string | null | undefined {
+  if (input.ogImage !== undefined) return input.ogImage
+  if (input.featuredImage === undefined) return undefined
+  return input.featuredImage || null
 }
 
 async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -599,7 +714,9 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (parsed.data.unpublishAt && !apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
     return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to set a take-down date.`)
   }
-  const contentVal = parsed.data.content ?? ''
+  const normalized = normalizeMcpContent(parsed.data.content ?? '', parsed.data.contentFormat)
+  if ('problem' in normalized) return textResult(`Error: ${normalized.problem}`)
+  const contentVal = normalized.content
   assertDemoAllowsContent(ctx.event, contentVal)
   const typeSlug = parsed.data.type || 'page'
 
@@ -619,11 +736,12 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   const site = await getSiteInfo(ctx.event, ctx.siteId)
   const dateCheck = await checkContentDates(ctx.db, ctx.siteId, { ...parsed.data, status: statusVal }, { existing: null, typeSlug, sourceItemId: parsed.data.sourceItemId ?? undefined, timeZone: site?.timezone || 'UTC' })
   if (dateCheck.problem !== undefined) return textResult(`Error: ${dateCheck.problem}`)
-  const imageProblem = inlineImageProblem(parsed.data)
+  const imageProblem = inlineImageProblem({ ...parsed.data, content: contentVal })
   if (imageProblem) return textResult(`Error: ${imageProblem}`)
 
-  const rawSettings = buildSettingsPatch(null, parsed.data)
-  const resolvedSettings = await resolvePageSettings(rawSettings, null, parsed.data.pagePassword)
+  const settingsPatch = await buildSettingsPatch(ctx, null, parsed.data)
+  if ('problem' in settingsPatch) return textResult(`Error: ${settingsPatch.problem}`)
+  const resolvedSettings = await resolvePageSettings(settingsPatch.settings, null, parsed.data.pagePassword)
   const visibility = deriveVisibilityFromSettings(resolvedSettings)
   const fieldValues = parsed.data.fields
     ? checkFieldValues(await fieldDefsForType(ctx.db, ctx.siteId, type.id), parsed.data.fields, statusVal === 'published')
@@ -650,7 +768,7 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     excerpt: parsed.data.excerpt ?? null,
     seoTitle: parsed.data.seoTitle ?? null,
     seoDescription: parsed.data.seoDescription ?? null,
-    ogImage: parsed.data.ogImage ?? null,
+    ogImage: mainImage(parsed.data) ?? null,
     canonicalUrl: parsed.data.canonicalUrl ?? null,
     focusKeyword: parsed.data.focusKeyword ?? null,
     metaRobots: parsed.data.metaRobots ?? null,
@@ -701,7 +819,7 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   const created = await getContentItem(ctx.db, ctx.siteId, newId)
   if (created) await syncAfterContentWrite(ctx, null, created)
 
-  return textResult(`Success: Content item successfully created with ID: ${newId}`)
+  return textResult(`Success: Content item successfully created with ID: ${newId}\nVersion: ${created?.version ?? 1}`)
 }
 
 async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -726,9 +844,16 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (!canEditContentItem((ctx.apiKeyRole ?? 'viewer') as Role, ctx.apiKeyUserId, existing)) {
     return textResult(`Error: Role "${ctx.apiKeyRole}" may only update its own draft or in-review content.`)
   }
+  // Same optimistic lock as the REST PATCH: someone saved since the caller read it.
+  if (parsedUpdate.data.expectedVersion !== undefined && parsedUpdate.data.expectedVersion !== existing.version) {
+    return textResult(`Error: This item has been changed since you read it (you sent version ${parsedUpdate.data.expectedVersion}; it is now version ${existing.version}). Nothing was saved. Read it again with get_content and make your change on the current version.`)
+  }
 
+  // Every write moves the version on, so the admin editor (which saves with
+  // expectedVersion) notices this change instead of saving over it.
   const updates: Partial<typeof contentItems.$inferSelect> = {
     updatedAt: new Date().toISOString(),
+    version: existing.version + 1,
   }
   if (parsedUpdate.data.title !== undefined) updates.title = parsedUpdate.data.title
   if (parsedUpdate.data.slug !== undefined && parsedUpdate.data.slug !== existing.slug) {
@@ -737,8 +862,10 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     updates.slug = parsedUpdate.data.slug
   }
   if (parsedUpdate.data.content !== undefined) {
-    assertDemoAllowsContent(ctx.event, parsedUpdate.data.content)
-    updates.content = parsedUpdate.data.content
+    const normalized = normalizeMcpContent(parsedUpdate.data.content, parsedUpdate.data.contentFormat)
+    if ('problem' in normalized) return textResult(`Error: ${normalized.problem}`)
+    assertDemoAllowsContent(ctx.event, normalized.content)
+    updates.content = normalized.content
   }
   if (parsedUpdate.data.status !== undefined) {
     if (!AUTHOR_SETTABLE_STATUSES.has(parsedUpdate.data.status) && !apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
@@ -754,7 +881,8 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (parsedUpdate.data.excerpt !== undefined) updates.excerpt = parsedUpdate.data.excerpt
   if (parsedUpdate.data.seoTitle !== undefined) updates.seoTitle = parsedUpdate.data.seoTitle
   if (parsedUpdate.data.seoDescription !== undefined) updates.seoDescription = parsedUpdate.data.seoDescription
-  if (parsedUpdate.data.ogImage !== undefined) updates.ogImage = parsedUpdate.data.ogImage
+  const nextImage = mainImage(parsedUpdate.data)
+  if (nextImage !== undefined) updates.ogImage = nextImage
   if (parsedUpdate.data.canonicalUrl !== undefined) updates.canonicalUrl = parsedUpdate.data.canonicalUrl
   if (parsedUpdate.data.focusKeyword !== undefined) updates.focusKeyword = parsedUpdate.data.focusKeyword
   if (parsedUpdate.data.metaRobots !== undefined) updates.metaRobots = parsedUpdate.data.metaRobots
@@ -769,10 +897,11 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     updates.sourceItemId = parsedUpdate.data.sourceItemId
   }
 
-  // Settings (featuredImage + access/tierIds/pagePassword)
-  const settingsPatch = buildSettingsPatch(existing.settings as Record<string, unknown> | null, parsedUpdate.data)
-  if (settingsPatch !== undefined || parsedUpdate.data.pagePassword !== undefined) {
-    const resolved = await resolvePageSettings(settingsPatch ?? (existing.settings as Record<string, unknown> | undefined), existing.settings as Record<string, unknown> | null, parsedUpdate.data.pagePassword)
+  // Settings (featured image alt text, access/tierIds/pagePassword, podcast, intake form)
+  const settingsPatch = await buildSettingsPatch(ctx, existing.settings as Record<string, unknown> | null, parsedUpdate.data)
+  if ('problem' in settingsPatch) return textResult(`Error: ${settingsPatch.problem}`)
+  if (settingsPatch.settings !== undefined || parsedUpdate.data.pagePassword !== undefined) {
+    const resolved = await resolvePageSettings(settingsPatch.settings ?? (existing.settings as Record<string, unknown> | undefined), existing.settings as Record<string, unknown> | null, parsedUpdate.data.pagePassword)
     updates.settings = resolved ?? null
     updates.visibility = deriveVisibilityFromSettings(resolved)
   }
@@ -788,7 +917,7 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   const site = await getSiteInfo(ctx.event, ctx.siteId)
   const dateCheck = await checkContentDates(ctx.db, ctx.siteId, parsedUpdate.data, { existing, timeZone: site?.timezone || 'UTC' })
   if (dateCheck.problem !== undefined) return textResult(`Error: ${dateCheck.problem}`)
-  const updateImageProblem = inlineImageProblem(parsedUpdate.data)
+  const updateImageProblem = inlineImageProblem({ ...parsedUpdate.data, content: updates.content })
   if (updateImageProblem) return textResult(`Error: ${updateImageProblem}`)
   const { scheduledAt, unpublishAt, eventAllDay, eventLocation, eventUrl, eventRsvpEnabled, eventRsvpCapacity, eventRsvpClosesAt, eventRsvpCloseHours, eventStatus, eventRecurrence, eventPrice, eventCurrency, eventCancelHours, eventPassesAllowed, eventPassCredits, eventReminderHours, eventSecondReminderHours, eventTeacherId, eventRoomId } = parsedUpdate.data
   if (unpublishAt !== undefined && !sameInstant(unpublishAt, existing.unpublishAt) && !apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
@@ -844,7 +973,7 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   const updated = await getContentItem(ctx.db, ctx.siteId, id)
   await syncAfterContentWrite(ctx, existing, updated ?? null)
 
-  return textResult(`Success: Content item ${id} successfully updated.`)
+  return textResult(`Success: Content item ${id} successfully updated.\nVersion: ${updated?.version ?? existing.version + 1}`)
 }
 
 async function deleteContent(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -916,6 +1045,18 @@ async function updateSiteSettings(args: unknown, ctx: McpToolContext): Promise<M
   })
   const lines = changes.map(c => `- ${ASSISTANT_SETTINGS[c.key].label}: ${c.before} → ${c.after}`)
   return textResult(['Saved:', ...lines, 'Recorded in the audit log as suggested by an AI assistant.'].join('\n'))
+}
+
+async function listMembershipTiers(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  const parsed = listMembershipTiersArgsSchema.safeParse(args ?? {})
+  if (!parsed.success) return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
+  const rows = await ctx.db.query.membershipTiers.findMany({
+    where: eq(membershipTiers.siteId, ctx.siteId),
+    columns: { id: true, name: true, description: true, price: true, currency: true, interval: true, isActive: true },
+    orderBy: [asc(membershipTiers.price), asc(membershipTiers.name)],
+  })
+  if (!rows.length) return textResult('This site has no membership tiers. Use access "members" with no tierIds for any signed-in member.')
+  return toolJsonResult({ tiers: rows.map(({ isActive, ...t }) => ({ ...t, onSale: isActive })) })
 }
 
 async function listTaxonomies(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -1258,6 +1399,7 @@ async function runTool(name: string, args: unknown, ctx: McpToolContext): Promis
     case 'create_translation': return createTranslation(args, ctx)
     case 'search_content': return searchContent(args, ctx)
     case 'list_taxonomies': return listTaxonomies(args, ctx)
+    case 'list_membership_tiers': return listMembershipTiers(args, ctx)
     case 'list_teachers_and_rooms': return toolJsonResult({ teachersAndRooms: (await listEventResources(ctx.db, ctx.siteId)).map(({ id, kind, name, capacity, isActive }) => ({ id, kind, name, capacity, hidden: !isActive })) })
     case 'create_term': return createTerm(args, ctx)
     case 'update_term': return updateTerm(args, ctx)
