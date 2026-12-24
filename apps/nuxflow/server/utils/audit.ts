@@ -28,10 +28,12 @@ export function buildAuditLogInsert(event: H3Event, userId: string | null, opts:
   if (!siteId) return null
 
   const impersonatedBy = event.context.impersonatedBy ?? null
-  const after = impersonatedBy
+  const mcp = mcpAuditMark(event.context.mcpTool, opts.after)
+  const extra = { ...(impersonatedBy ? { impersonatedBy } : {}), ...mcp.after }
+  const after = Object.keys(extra).length
     ? (opts.after && typeof opts.after === 'object' && !Array.isArray(opts.after)
-        ? { ...(opts.after as Record<string, unknown>), impersonatedBy }
-        : { value: opts.after, impersonatedBy })
+        ? { ...(opts.after as Record<string, unknown>), ...extra }
+        : { ...(opts.after === undefined ? {} : { value: opts.after }), ...extra })
     : opts.after
 
   const db = useDb(event)
@@ -39,7 +41,7 @@ export function buildAuditLogInsert(event: H3Event, userId: string | null, opts:
     id: ulid(),
     siteId,
     userId,
-    action: opts.action,
+    action: mcp.tool && !opts.action.startsWith('ai_assisted_') ? `ai_assisted_${opts.action}` : opts.action,
     resource: opts.resource,
     resourceId: opts.resourceId,
     before: opts.before,
@@ -47,6 +49,17 @@ export function buildAuditLogInsert(event: H3Event, userId: string | null, opts:
     ipAddress: getClientIp(event) ?? null,
     userAgent: getHeader(event, 'user-agent') ?? null,
   })
+}
+
+/**
+ * Every write an agent makes over MCP is recorded as AI-assisted (plan 25, B3), whichever
+ * shared helper writes the audit row — so the Audit log shows which changes came from an
+ * agent. A tool that already sent its own `aiAssist` (with the agent's summary) keeps it.
+ */
+function mcpAuditMark(tool: string | undefined, after: unknown): { tool?: string; after: Record<string, unknown> } {
+  if (!tool) return { after: {} }
+  const has = after && typeof after === 'object' && !Array.isArray(after) && 'aiAssist' in after
+  return { tool, after: has ? {} : { aiAssist: { kind: 'mcp', instruction: '', summary: `Through the "${tool}" tool`, approvedAt: new Date().toISOString() } } }
 }
 
 export async function writeAuditLog(event: H3Event, userId: string | null, opts: AuditOptions) {

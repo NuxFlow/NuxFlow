@@ -59,6 +59,8 @@ declare module 'h3' {
     /** 'oauth' when the token came from an app connected by OAuth (only valid at /api/v1/mcp). */
     authVia?: 'api_key' | 'oauth'
     oauthConnectionId?: string
+    /** callTool() (mcp-tools.ts): the MCP tool running. Every audit row written meanwhile is marked AI-assisted. */
+    mcpTool?: string
 
     /** 06.theme-preview.ts: an inactive theme an admin is previewing. */
     themePreviewId?: string

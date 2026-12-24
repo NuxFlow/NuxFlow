@@ -12,6 +12,7 @@ import { seedSite, seedUser, seedRole, seedContentType, seedContentItem } from '
 import { contentItems, auditLogs } from '@nuxflow/db/schema'
 import { eq, and } from 'drizzle-orm'
 import mcpHandler from '../../server/api/v1/mcp'
+import { rateLimit } from '../../server/utils/rate-limit'
 import type * as EmbeddingsModule from '../../server/utils/embeddings'
 
 vi.mock('../../server/utils/db', () => ({
@@ -65,9 +66,11 @@ function mkMcpEvent(opts: {
   apiKeyUserId?: string
   apiKeyRole?: string
   apiKeyScopes?: string[]
+  headers?: Record<string, string>
 }) {
   return createMockEvent({
     method: 'POST',
+    headers: { host: 'mcp.localhost', ...opts.headers },
     siteId: SITE,
     body: opts.body,
     apiKeyUserId: opts.apiKeyUserId ?? authorUserId,
@@ -110,7 +113,7 @@ describe('POST /api/v1/mcp — create_content writes an audit log', () => {
       where: and(eq(auditLogs.resource, 'content_item'), eq(auditLogs.resourceId, item!.id)),
     })
     expect(logs.length).toBe(1)
-    expect(logs[0].action).toBe('create')
+    expect(logs[0].action).toBe('ai_assisted_create')
     expect(logs[0].userId).toBe(authorUserId)
     expect(logs[0].siteId).toBe(SITE)
   })
@@ -199,7 +202,7 @@ describe('/api/v1/mcp — Streamable HTTP transport', () => {
     const unknown = await (mcpHandler as HandlerFn)(mkMcpEvent({
       body: { jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '1999-01-01' } },
     })) as { result: { protocolVersion: string } }
-    expect(unknown.result.protocolVersion).toBe('2025-06-18')
+    expect(unknown.result.protocolVersion).toBe('2025-11-25')
   })
 
   it('answers a notification with 202 and no body', async () => {
@@ -463,5 +466,47 @@ describe('POST /api/v1/mcp — site settings (the AI safe list)', () => {
   it('needs an admin key with the manage:settings scope', async () => {
     expect(await call('update_site_settings', { settings: { 'theme.dark_mode': 'light' } }, { role: 'editor', user: authorUserId })).toMatch(/belonging to an admin/)
     expect(await call('update_site_settings', { settings: { 'theme.dark_mode': 'light' } }, { scopes: ['read:content', 'write:content'] })).toMatch(/manage:settings/)
+  })
+})
+
+describe('/api/v1/mcp — transport rules (2025-11-25) and rate limits', () => {
+  it('refuses a browser page on another origin with 403', async () => {
+    const event = mkMcpEvent({ headers: { origin: 'https://evil.example' }, body: { jsonrpc: '2.0', id: 1, method: 'ping' } })
+    const res = await (mcpHandler as HandlerFn)(event) as { error: { code: number } }
+    expect((event as unknown as { _status: number })._status).toBe(403)
+    expect(res.error).toBeTruthy()
+    const same = await (mcpHandler as HandlerFn)(mkMcpEvent({ headers: { origin: 'https://mcp.localhost' }, body: { jsonrpc: '2.0', id: 2, method: 'ping' } }))
+    expect(same).toEqual({ jsonrpc: '2.0', result: {}, id: 2 })
+  })
+
+  it('refuses an unsupported MCP-Protocol-Version header with 400', async () => {
+    const event = mkMcpEvent({ headers: { 'mcp-protocol-version': '1999-01-01' }, body: { jsonrpc: '2.0', id: 1, method: 'ping' } })
+    await (mcpHandler as HandlerFn)(event)
+    expect((event as unknown as { _status: number })._status).toBe(400)
+    const ok = await (mcpHandler as HandlerFn)(mkMcpEvent({ headers: { 'mcp-protocol-version': '2025-11-25' }, body: { jsonrpc: '2.0', id: 2, method: 'ping' } }))
+    expect(ok).toEqual({ jsonrpc: '2.0', result: {}, id: 2 })
+  })
+
+  it('answers an unknown tool with a -32602 protocol error', async () => {
+    const res = await (mcpHandler as HandlerFn)(mkMcpEvent({ body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'no_such_tool', arguments: {} } } })) as { error: { code: number; message: string } }
+    expect(res.error.code).toBe(-32602)
+    expect(res.error.message).toContain('no_such_tool')
+  })
+
+  it('counts writes and reads against separate limits', async () => {
+    const limit = vi.mocked(rateLimit)
+    limit.mockClear()
+    await (mcpHandler as HandlerFn)(mkMcpEvent({ body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_content', arguments: {} } } }))
+    await (mcpHandler as HandlerFn)(mkMcpEvent({ body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'create_content', arguments: { title: 'Limit test', slug: 'limit-test' } } } }))
+    await (mcpHandler as HandlerFn)(mkMcpEvent({ body: { jsonrpc: '2.0', id: 3, method: 'tools/list' } }))
+    expect(limit.mock.calls.map(c => [c[1].keyPrefix, c[1].limit])).toEqual([['mcp', 120], ['mcp-write', 30], ['mcp', 120]])
+  })
+
+  it('marks every write an agent makes as AI-assisted, naming the tool', async () => {
+    await (mcpHandler as HandlerFn)(mkMcpEvent({ body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'create_content', arguments: { title: 'Marked page', slug: 'marked-page' } } } }))
+    const item = await getCurrentTestDb().query.contentItems.findFirst({ where: and(eq(contentItems.siteId, SITE), eq(contentItems.slug, 'marked-page')) })
+    const log = await getCurrentTestDb().query.auditLogs.findFirst({ where: and(eq(auditLogs.siteId, SITE), eq(auditLogs.resourceId, item!.id)) })
+    expect(log!.action).toBe('ai_assisted_create')
+    expect(log!.after).toMatchObject({ aiAssist: { kind: 'mcp', summary: 'Through the "create_content" tool' } })
   })
 })

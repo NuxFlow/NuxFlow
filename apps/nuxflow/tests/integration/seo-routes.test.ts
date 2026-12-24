@@ -496,6 +496,8 @@ describe('GET /llms.txt', () => {
     expect(result).toContain('/sitemap.xml')
     expect(result).toContain('/feed.xml')
     expect(result).toContain('/atom.xml')
+    // No hosting plan = developer tools included, so the team's MCP address is listed.
+    expect(result).toContain('/api/v1/mcp')
   })
 
   it('no longer advertises the JSON API, which robots.txt disallows', async () => {
