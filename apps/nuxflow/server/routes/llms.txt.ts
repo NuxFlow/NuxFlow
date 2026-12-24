@@ -9,6 +9,7 @@ import { escapeMarkdown } from '../utils/markdown'
 import { getSeoSettings, siteBaseUrl } from '../utils/seo'
 import { getIndexableEntries, type IndexableEntry } from '../utils/sitemap-entries'
 import { requireSiteId } from '../utils/site-context'
+import { planIncludes } from '../utils/hosting-plans'
 
 // Newest items listed per content type. llms.txt is meant to be a concise map for an
 // LLM's context window, not a full index — the sitemap and llms-full.txt cover the rest.
@@ -40,9 +41,12 @@ async function buildLlmsTxt(event: H3Event) {
   const db = useReplicaDb(event)
   const siteId = requireSiteId(event)
 
-  const [site, seo] = await Promise.all([
+  const [site, seo, mcp] = await Promise.all([
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { name: true, domain: true } }),
     getSeoSettings(db, siteId),
+    // The MCP server needs developer tools (API keys, connected apps) on the plan. A plan
+    // change bumps the site's cache version, so this cached file follows it.
+    planIncludes(db, siteId, 'developer'),
   ])
   const baseUrl = siteBaseUrl(seo, site?.domain, useRuntimeConfig().public.siteUrl as string)
   const siteName = site?.name ?? 'NuxFlow'
@@ -84,6 +88,7 @@ async function buildLlmsTxt(event: H3Event) {
     `- [Sitemap](${baseUrl}/sitemap.xml): Complete list of URLs`,
     `- [RSS feed](${baseUrl}/feed.xml): Latest posts (RSS 2.0)`,
     `- [Atom feed](${baseUrl}/atom.xml): Latest posts (Atom 1.0)`,
+    ...(mcp ? [`- [MCP server](${baseUrl}/api/v1/mcp): For this site's own team's AI tools (Model Context Protocol, Streamable HTTP). Needs an API key or signing in as a team member; not for visitors.`] : []),
     '',
   )
   if (seo.markdownEnabled) {

@@ -113,7 +113,7 @@ describe('MCP media tools', () => {
     const row = await db.query.media.findFirst({ where: eq(media.id, id) })
     expect(row!.altText).toBe('A cat asleep on a windowsill')
     const log = await db.query.auditLogs.findFirst({ where: and(eq(auditLogs.resource, 'media'), eq(auditLogs.resourceId, id)) })
-    expect(log!.action).toBe('update')
+    expect(log!.action).toBe('ai_assisted_update')
 
     const editorsFile = await seedMedia(db, SITE, { originalName: 'editors.jpg', mimeType: 'image/jpeg', uploadedBy: editorId })
     const deniedRes = await call('update_media', { id: editorsFile, altText: 'nope' }, { role: 'author', user: authorId })
@@ -278,7 +278,7 @@ describe('MCP menu tools', () => {
 
     expect(text(await call('delete_menu', { id }))).toContain('Success')
     expect(await db.query.menus.findFirst({ where: eq(menus.id, id) })).toBeUndefined()
-    const log = await db.query.auditLogs.findFirst({ where: and(eq(auditLogs.resource, 'menu'), eq(auditLogs.resourceId, id), eq(auditLogs.action, 'delete')) })
+    const log = await db.query.auditLogs.findFirst({ where: and(eq(auditLogs.resource, 'menu'), eq(auditLogs.resourceId, id), eq(auditLogs.action, 'ai_assisted_delete')) })
     expect(log).toBeTruthy()
   })
 })

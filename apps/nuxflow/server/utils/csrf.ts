@@ -44,6 +44,14 @@ export function isForeignOriginRequest(event: H3Event): boolean {
   return originMismatch(event)
 }
 
+/**
+ * The MCP transport's DNS-rebinding rule (spec 2025-11-25): an `Origin` header that is
+ * present and isn't this host gets a 403. A missing Origin is a non-browser client.
+ */
+export function originHeaderMismatch(event: H3Event): boolean {
+  return originMismatch(event)
+}
+
 /** Origin present and not this host. A missing Origin means a non-browser client. */
 function originMismatch(event: H3Event): boolean {
   const origin = getHeader(event, 'origin')

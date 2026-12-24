@@ -48,6 +48,19 @@ async function create() {
   await refresh()
 }
 
+// The site's MCP address and ready-to-paste lines for connecting an AI assistant (plan 25, F3).
+// A key just created is put into the key line (it's on screen once anyway).
+const mcpUrl = `${useRequestURL().origin}/api/v1/mcp`
+const connectLines = computed(() => [
+  { id: 'url', label: 'MCP server address (any app that takes one)', text: mcpUrl },
+  { id: 'oauth', label: 'Claude Code, signing in (no key needed)', text: `claude mcp add --transport http nuxflow ${mcpUrl}` },
+  { id: 'key', label: 'Claude Code, with a key', text: `claude mcp add --transport http nuxflow ${mcpUrl} --header "Authorization: Bearer ${newKey.value || 'YOUR_KEY'}"` },
+])
+
+async function copyLine(text: string, id: string) {
+  await run(() => window.navigator.clipboard.writeText(text), { successTitle: 'Copied', errorTitle: "Couldn't copy", key: `copy:${id}` })
+}
+
 async function copyNewKey() {
   await run(() => window.navigator.clipboard.writeText(newKey.value), { successTitle: 'Key copied', errorTitle: "Couldn't copy the key" })
 }
@@ -187,6 +200,23 @@ const columns = [
           <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" :aria-label="`Revoke ${row.original.name}`" :loading="isRunning(`revoke:${row.original.id}`)" @click="revoke(row.original)" />
         </template>
       </UTable>
+    </UCard>
+
+    <!-- How to connect an AI assistant -->
+    <UCard data-testid="mcp-connect">
+      <template #header>
+        <p class="text-sm font-semibold">Connect an AI assistant</p>
+        <p class="text-xs text-gray-500 mt-1">Apps that speak MCP (Model Context Protocol) can work on this site as you. Apps that support signing in (Claude, ChatGPT) need no key: add the address and they'll ask you to sign in and choose what to allow. Others take a key from above.</p>
+      </template>
+      <ul class="space-y-3">
+        <li v-for="line in connectLines" :key="line.id">
+          <p class="text-xs text-gray-500 mb-1">{{ line.label }}</p>
+          <div class="flex items-start gap-2">
+            <code class="flex-1 text-xs break-all rounded bg-gray-50 dark:bg-gray-900 px-2 py-1.5">{{ line.text }}</code>
+            <UButton size="xs" variant="ghost" icon="i-lucide-copy" :aria-label="`Copy: ${line.label}`" :loading="isRunning(`copy:${line.id}`)" @click="copyLine(line.text, line.id)" />
+          </div>
+        </li>
+      </ul>
     </UCard>
 
     <!-- Apps connected by signing in -->

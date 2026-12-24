@@ -222,5 +222,9 @@ test.describe('Settings side menu', () => {
     await page.locator('#admin-main').getByRole('link', { name: /api keys/i }).click()
     await expect(page).toHaveURL(/\/admin\/settings\/api-keys/)
     await expect(page.getByRole('heading', { name: /api keys/i })).toBeVisible()
+    // Ready-to-paste lines for connecting an AI assistant (plan 25, F3).
+    const connect = page.getByTestId('mcp-connect')
+    await expect(connect).toContainText('/api/v1/mcp')
+    await expect(connect).toContainText('claude mcp add --transport http nuxflow')
   })
 })

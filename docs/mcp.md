@@ -19,7 +19,11 @@ With the MCP integration, you can ask your AI assistant to:
 
 ## 🚀 How it Works
 
-The MCP server lives at `/api/v1/mcp` on each site and speaks the **Streamable HTTP** transport (protocol versions `2025-06-18`, `2025-03-26` and `2024-11-05`). Each JSON-RPC message (`initialize`, `tools/list`, `tools/call`, `ping`) is one `POST`, answered in that request's JSON body. The server keeps no session between requests, so it works on every Cloudflare location. `GET` returns `405`: the server never opens a server-to-client stream.
+The MCP server lives at `/api/v1/mcp` on each site and speaks the **Streamable HTTP** transport (protocol versions `2025-11-25`, `2025-06-18`, `2025-03-26` and `2024-11-05`). Each JSON-RPC message (`initialize`, `tools/list`, `tools/call`, `ping`) is one `POST`, answered in that request's JSON body. The server keeps no session between requests, so it works on every Cloudflare location. `GET` returns `405`: the server never opens a server-to-client stream.
+
+Following the transport rules: a request whose `Origin` header names another website gets `403` (apps that don't run in a browser send no Origin and aren't affected), a `MCP-Protocol-Version` header naming a version not listed above gets `400`, and calling a tool that doesn't exist is a JSON-RPC error (`-32602`). Wrong arguments to a real tool come back as a tool result marked `isError`, so the assistant can correct itself.
+
+**Rate limits:** 120 requests a minute for reading (including `initialize` and `tools/list`) and 30 a minute for tools that change something, per address. Over either, the answer is HTTP `429`.
 
 The older HTTP+SSE transport (a `GET` stream plus `POST ?sessionId=`) is no longer supported. Point your client at the same URL using its "HTTP" or "Streamable HTTP" option.
 
@@ -28,6 +32,10 @@ The older HTTP+SSE transport (a `GET` stream plus `POST ?sessionId=`) is no long
 ## 🔒 Authentication
 
 All MCP requests must be authenticated, in one of two ways: **sign in from the app** (below), or an **API key**.
+
+**Plans:** on your own installation, MCP is always available. On a hosting platform, API keys, connected apps and the MCP server are part of the plan's **developer tools**. On a plan without them, Settings → API keys is closed, sign-in isn't offered, and keys aren't accepted (the server answers `401`).
+
+**Quick start:** **Settings → API keys → Connect an AI assistant** shows the site's MCP address and lines ready to paste, such as `claude mcp add --transport http nuxflow https://your-site.com/api/v1/mcp`. When the plan includes developer tools, `/llms.txt` also lists the address so the team's own tools can find it. It's still useless without a key or sign-in.
 
 ### Connect by signing in (OAuth)
 
@@ -154,6 +162,10 @@ Every change from `update_content` moves the item's `version` on, the same as a 
 ### Team notes
 
 `set_team_note` lets an assistant leave the team a message on a page ("I rewrote the opening, please check the prices") without touching the page itself. It's the same note as **Team note** in the editor: one per page, shown to the team only, replaced each time it's written. The assistant is told to read the current note (`teamNote` from `get_content`) before writing, so it doesn't wipe out what a person wrote.
+
+### Changes are marked as AI-assisted
+
+Every change made through MCP is recorded in **Settings → Audit log** under the person whose key or sign-in the app uses, marked **AI-assisted** (`ai_assisted_*`). Where a tool takes a `changeSummary`, the agent's summary is shown; otherwise the entry names the tool. A working copy an agent saved is recorded as AI-assisted again when a person clicks Update.
 
 ### What clients are told
 

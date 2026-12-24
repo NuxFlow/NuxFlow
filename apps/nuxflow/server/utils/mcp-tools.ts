@@ -1600,6 +1600,8 @@ export async function callTool(name: string, args: unknown, ctx: McpToolContext)
     return withErrorFlag(textResult(`Error: This API key does not have the "${def.scope}" scope required for "${name}".`))
   }
 
+  // Read by buildAuditLogInsert(): every audit row this call writes is marked AI-assisted.
+  ctx.event.context.mcpTool = name
   try {
     return withErrorFlag(await runTool(name, args, ctx))
   } catch (err) {
@@ -1608,6 +1610,8 @@ export async function callTool(name: string, args: unknown, ctx: McpToolContext)
     // becomes a JSON-RPC internal error in mcp.ts, with the same message.)
     if (httpErrorStatus(err) !== undefined) return withErrorFlag(textResult(`Error: ${errorMessage(err)}`))
     throw err
+  } finally {
+    ctx.event.context.mcpTool = undefined
   }
 }
 

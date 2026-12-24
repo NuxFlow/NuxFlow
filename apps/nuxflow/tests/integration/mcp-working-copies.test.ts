@@ -107,7 +107,7 @@ describe('update_content on a published page', () => {
     // Never server-set columns.
     for (const key of ['version', 'updatedAt', 'status', 'visibility', 'publishedAt']) expect(draft.data).not.toHaveProperty(key)
 
-    expect((await lastAudit(id)).action).toBe('start_draft')
+    expect((await lastAudit(id)).action).toBe('ai_assisted_start_draft')
   })
 
   it('adds later changes to the same working copy, and get_content shows it', async () => {
@@ -115,7 +115,7 @@ describe('update_content on a published page', () => {
     await callTool('update_content', { id, title: 'Step one' }, ctx())
     const second = await callTool('update_content', { id, excerpt: 'Step two', expectedDraftVersion: 1 }, ctx())
     expect(text(second)).toContain('Working copy version: 2')
-    expect((await lastAudit(id)).action).toBe('update_draft')
+    expect((await lastAudit(id)).action).toBe('ai_assisted_update_draft')
 
     const got = JSON.parse(text(await callTool('get_content', { id }, ctx()))) as {
       title: string; adminUrl: string; liveUrl: string
