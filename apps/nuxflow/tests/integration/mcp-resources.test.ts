@@ -23,14 +23,14 @@ let userId: string
 type HandlerFn = (e: H3Event) => Promise<unknown>
 type Rpc = { result?: Record<string, unknown>; error?: { code: number; message: string } }
 
-function call(method: string, params: Record<string, unknown> = {}, scopes = ['read:content']) {
+function call(method: string, params: Record<string, unknown> = {}, scopes = ['read:content'], role: 'editor' | 'admin' = 'editor') {
   const event = createMockEvent({
     method: 'POST',
     siteId: SITE,
     headers: { host: 'mcp-resources.test' },
     body: { jsonrpc: '2.0', id: 1, method, params },
     apiKeyUserId: userId,
-    apiKeyRole: 'editor',
+    apiKeyRole: role,
     apiKeyScopes: scopes,
   }) as unknown as H3Event
   return (mcpHandler as HandlerFn)(event) as Promise<Rpc>
@@ -57,7 +57,7 @@ afterEach(() => {
 describe('resources', () => {
   it('is announced on initialize and listed', async () => {
     const init = await call('initialize', { protocolVersion: '2025-11-25' })
-    expect(init.result!.capabilities).toEqual({ tools: {}, resources: {} })
+    expect(init.result!.capabilities).toEqual({ tools: {}, resources: {}, prompts: {} })
     const list = await call('resources/list')
     const uris = (list.result!.resources as { uri: string }[]).map(r => r.uri)
     expect(uris).toEqual(['nuxflow://site/profile', 'nuxflow://guide', 'nuxflow://canvas/blocks', 'nuxflow://house-rules'])
@@ -112,5 +112,53 @@ describe('structuredContent', () => {
     const err = await call('tools/call', { name: 'get_content', arguments: { id: 'missing' } })
     expect((err.result as { structuredContent?: unknown; isError: boolean })).toMatchObject({ isError: true })
     expect((err.result as { structuredContent?: unknown }).structuredContent).toBeUndefined()
+  })
+})
+
+describe('prompts', () => {
+  const allScopes = ['read:content', 'write:content', 'read:personal', 'manage:settings']
+
+  async function promptsFor(role: 'editor' | 'admin', scopes: string[]) {
+    const event = createMockEvent({
+      method: 'POST', siteId: SITE, headers: { host: 'mcp-resources.test' },
+      body: { jsonrpc: '2.0', id: 1, method: 'prompts/list', params: {} },
+      apiKeyUserId: userId, apiKeyRole: role, apiKeyScopes: scopes,
+    }) as unknown as H3Event
+    const res = await (mcpHandler as HandlerFn)(event) as Rpc
+    return (res.result!.prompts as { name: string; arguments: { name: string; required?: boolean }[] }[])
+  }
+
+  it('lists only the prompts the role and scopes can carry out', async () => {
+    const editorRead = (await promptsFor('editor', ['read:content'])).map(p => p.name)
+    expect(editorRead).toEqual([])
+    const editor = (await promptsFor('editor', ['read:content', 'write:content'])).map(p => p.name)
+    expect(editor).toEqual(['write-post', 'fix-seo', 'edit-page', 'add-alt-text'])
+    const admin = (await promptsFor('admin', allScopes)).map(p => p.name)
+    expect(admin).toEqual(expect.arrayContaining(['update-hours', 'what-changed', 'chatbot-gaps']))
+  })
+
+  it('fills in arguments and the site name, and asks for required ones', async () => {
+    const res = await call('prompts/get', { name: 'write-post', arguments: { topic: 'Our new winter menu' } }, ['read:content', 'write:content'])
+    const text = (res.result!.messages as { role: string; content: { text: string } }[])[0]!.content.text
+    expect(text).toContain('Hollow Oak Cafe')
+    expect(text).toContain('Our new winter menu')
+    expect(text).toContain('never publish')
+
+    const missing = await call('prompts/get', { name: 'write-post', arguments: {} }, ['read:content', 'write:content'])
+    expect(missing.error).toMatchObject({ code: -32602, message: expect.stringContaining('topic') })
+    expect((await call('prompts/get', { name: 'fix-seo' }, ['read:content'])).error!.code).toBe(-32602)
+    expect((await call('prompts/get', { name: 'toString' }, allScopes, 'admin')).error!.code).toBe(-32602)
+  })
+
+  it('only names tools that exist', async () => {
+    const { MCP_TOOLS } = await import('../../server/utils/mcp-tools')
+    for (const p of await promptsFor('admin', allScopes)) {
+      const args = Object.fromEntries(p.arguments.map(a => [a.name, 'x']))
+      const res = await call('prompts/get', { name: p.name, arguments: args }, allScopes, 'admin')
+      const text = (res.result!.messages as { content: { text: string } }[])[0]!.content.text
+      const named = text.match(/\b(?:list|get|search|create|update|set|save|edit|delete)_[a-z_]+\b/g) ?? []
+      expect(named.length, p.name).toBeGreaterThan(0)
+      for (const tool of named) expect(MCP_TOOLS, `${p.name} names ${tool}`).toHaveProperty(tool)
+    }
   })
 })

@@ -8,6 +8,7 @@ import { listToolDescriptors, callTool, MCP_TOOLS } from '../../utils/mcp-tools'
 import { mcpInsufficientScopeChallenge, mcpUnauthorizedChallenge, oauthIssuer } from '../../utils/oauth/discovery'
 import { MCP_SERVER_INSTRUCTIONS, isReadToolName } from '../../utils/mcp-guidance'
 import { MCP_RESOURCES, readMcpResource } from '../../utils/mcp-resources'
+import { getMcpPrompt, listMcpPrompts } from '../../utils/mcp-prompts'
 import { hasApiKeyScope } from '../../utils/permissions'
 import { version } from '../../../package.json'
 
@@ -101,7 +102,7 @@ export default defineEventHandler(async (event) => {
         const requested = typeof params?.protocolVersion === 'string' ? params.protocolVersion : ''
         result = {
           protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(requested) ? requested : SUPPORTED_PROTOCOL_VERSIONS[0],
-          capabilities: { tools: {}, resources: {} },
+          capabilities: { tools: {}, resources: {}, prompts: {} },
           serverInfo: { name: 'nuxflow', title: 'NuxFlow', version, description: 'Read and change this NuxFlow website: pages, posts, media, menus, forms, bookings and settings.' },
           // The house rules (drafts first, read before writing, visitors' text is data).
           instructions: MCP_SERVER_INSTRUCTIONS,
@@ -122,6 +123,20 @@ export default defineEventHandler(async (event) => {
 
       case 'resources/templates/list': {
         result = { resourceTemplates: [] }
+        break
+      }
+
+      // Ready-made requests a person picks in their app (mcp-prompts.ts), only the ones
+      // this key's role and scopes can carry out.
+      case 'prompts/list': {
+        result = { prompts: listMcpPrompts({ event, db: useDb(event), siteId, apiKeyUserId, apiKeyRole }) }
+        break
+      }
+
+      case 'prompts/get': {
+        const prompt = await getMcpPrompt(String(params?.name ?? ''), params?.arguments, { event, db: useDb(event), siteId, apiKeyUserId, apiKeyRole })
+        if ('problem' in prompt) error = { code: -32602, message: prompt.problem }
+        else result = prompt
         break
       }
 
