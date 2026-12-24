@@ -130,3 +130,23 @@ describe('checkAgentCanvasBlocks', () => {
     expect('problem' in check([{ type: 'canvas-text', props: [] }])).toBe(true)
   })
 })
+
+describe('checkAgentCanvasBlocks: global blocks', () => {
+  const globalBlocks = [{ id: 'tpl1', name: 'Opening times' }]
+
+  it('places a global block only by a saved global block\'s id', () => {
+    const ok = checkAgentCanvasBlocks([{ type: 'canvas-global', props: { templateId: 'tpl1' } }], { existing: null, newId, globalBlocks })
+    expect('blocks' in ok && ok.blocks[0]!.props.templateId).toBe('tpl1')
+    expect('blocks' in ok && ok.blocks[0]!.props.templateName).toBe('Opening times')
+
+    const bad = checkAgentCanvasBlocks([{ type: 'canvas-global', props: { templateId: 'made-up' } }], { existing: null, newId, globalBlocks })
+    expect('problem' in bad && bad.problem).toContain('list_saved_blocks')
+    expect('problem' in checkAgentCanvasBlocks([{ type: 'canvas-global', props: {} }], { existing: null, newId })).toBe(true)
+  })
+
+  it('keeps a global block already on the page as it is', () => {
+    const existing = { type: 'canvas', blocks: [{ id: 'g1', type: 'canvas-global', props: { templateId: 'gone', templateName: 'Old' } }] }
+    const kept = checkAgentCanvasBlocks([{ id: 'g1', type: 'canvas-global', props: { templateId: 'gone', templateName: 'Old' } }], { existing, newId, globalBlocks })
+    expect('blocks' in kept).toBe(true)
+  })
+})

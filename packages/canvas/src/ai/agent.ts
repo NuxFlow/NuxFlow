@@ -206,7 +206,15 @@ export interface AgentCanvasOptions {
   existing?: unknown
   newId: () => string
   defs?: CanvasBlockDefinition[]
+  /**
+   * The site's global (synced) blocks. A `canvas-global` block must name one of them by
+   * `templateId`, and its `templateName` is taken from here. Without the list a global
+   * block may only stay as it is on the page.
+   */
+  globalBlocks?: { id: string; name: string }[]
 }
+
+const GLOBAL_BLOCK_TYPE = 'canvas-global'
 
 function indexBlocks(blocks: unknown, out: Map<string, CanvasBlockData>): void {
   if (!Array.isArray(blocks)) return
@@ -295,6 +303,14 @@ export function checkAgentCanvasBlocks(raw: unknown, opts: AgentCanvasOptions): 
           props[key] = value
         } else {
           notes.push(`${where} isn't a setting of "${given.type}" and was left out.`)
+        }
+      }
+
+      if (given.type === GLOBAL_BLOCK_TYPE) {
+        const global = opts.globalBlocks?.find(g => g.id === props.templateId)
+        if (global) props.templateName = global.name
+        else if (!same || same.props.templateId !== props.templateId) {
+          throw new Refused(`${at}: a global block needs the templateId of one of the site's global blocks (list_saved_blocks shows them).`)
         }
       }
 

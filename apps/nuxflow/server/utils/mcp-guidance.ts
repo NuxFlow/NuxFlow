@@ -63,6 +63,15 @@ const WRITE_TOOLS: Record<string, { destructive: boolean; idempotent: boolean; o
   moderate_comment: { destructive: true, idempotent: true },
   // `change` moves stock by an amount, so twice is twice.
   set_stock: { destructive: true, idempotent: false },
+  block_dates: { destructive: false, idempotent: false },
+  unblock_dates: { destructive: true, idempotent: true },
+  restore_revision: { destructive: true, idempotent: true },
+  // Without `form` it makes a new one each time.
+  save_form: { destructive: true, idempotent: false },
+  save_media_folder: { destructive: true, idempotent: false },
+  move_media: { destructive: false, idempotent: true },
+  save_content_type: { destructive: true, idempotent: false },
+  set_homepage: { destructive: true, idempotent: true },
 }
 
 export function isReadToolName(name: string): boolean {

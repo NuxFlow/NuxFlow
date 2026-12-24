@@ -15,7 +15,7 @@ import { isPrimarySite } from './site-info'
 import { requireSiteId } from './site-context'
 import { getSiteTurnstile } from './turnstile'
 import { isHostingPlatform } from './hosting-platform'
-import type { ChecklistItem } from '../../shared/lib/site-admin-types'
+import type { ChecklistItem, SetupChecklistResponse } from '../../shared/lib/site-admin-types'
 import { parseStoredDate } from '@nuxflow/canvas/events'
 
 /**
@@ -371,4 +371,24 @@ export async function getChecklistPreferences(event: H3Event): Promise<{ skipped
   const skipped = Array.isArray(kv[CHECKLIST_SKIPPED_KEY]) ? (kv[CHECKLIST_SKIPPED_KEY] as unknown[]).filter((x): x is string => typeof x === 'string') : []
   const hidden = kv[CHECKLIST_HIDDEN_KEY] === true || kv[CHECKLIST_HIDDEN_KEY] === 'true'
   return { skipped, hidden }
+}
+
+/** The dashboard card's answer (GET /api/v1/site-checklist, and MCP `get_site_checklist`). */
+export async function siteChecklistResponse(event: H3Event, userId: string): Promise<SetupChecklistResponse> {
+  const [inputs, prefs] = await Promise.all([gatherSetupChecklistInputs(event, userId), getChecklistPreferences(event)])
+  const items = buildSetupChecklist(inputs)
+
+  // Essential items can never be skipped; only recommended ones honour the skip list.
+  const visible = items.map(item => ({ ...item, skipped: item.tier === 'recommended' && item.status === 'todo' && prefs.skipped.includes(item.id) }))
+  const essentialOpen = visible.filter(i => i.tier === 'essential' && i.status !== 'done').length
+  const problems = visible.filter(i => i.status === 'problem').length
+  const recommendedOpen = visible.filter(i => i.tier === 'recommended' && i.status !== 'done' && !i.skipped).length
+
+  return {
+    items: visible,
+    summary: { essentialOpen, recommendedOpen, problems, total: visible.length, done: visible.filter(i => i.status === 'done').length },
+    // "Hidden" only sticks while everything essential is done and nothing is broken — a
+    // storage or email problem that appears later brings the card back on its own.
+    hidden: prefs.hidden && essentialOpen === 0 && problems === 0,
+  }
 }

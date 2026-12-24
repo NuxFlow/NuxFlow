@@ -1,5 +1,8 @@
 import { ulid } from 'ulid'
+import { and, eq } from 'drizzle-orm'
+import { canvasTemplates } from '@nuxflow/db/schema'
 import { checkAgentCanvasBlocks } from '@nuxflow/canvas/ai'
+import type { Db } from './db'
 import { htmlToTipTap } from './html-to-tiptap'
 import { markdownToHtml } from '../../shared/lib/importers'
 
@@ -29,6 +32,8 @@ type Normalized = { content: unknown; notes?: string[] } | { problem: string }
 export interface NormalizeMcpContentOptions {
   /** The stored content the change is made on, so a Canvas page's blocks keep what they had. */
   existing?: unknown
+  /** The site's global blocks, for a Canvas page that places one (siteGlobalBlocks()). */
+  globalBlocks?: { id: string; name: string }[]
 }
 
 const HTML_TAG = /<[a-z][a-z0-9]*(?:\s[^<>]*)?\/?>/i
@@ -71,7 +76,7 @@ export function normalizeMcpContent(content: unknown, format: McpContentFormat =
 
   if (format !== 'canvas' && isTipTapDoc(value)) return { content: value }
   if (format !== 'tiptap' && isCanvasDoc(value)) {
-    const checked = checkAgentCanvasBlocks((value as { blocks: unknown }).blocks, { existing: opts.existing, newId: ulid })
+    const checked = checkAgentCanvasBlocks((value as { blocks: unknown }).blocks, { existing: opts.existing, newId: ulid, globalBlocks: opts.globalBlocks })
     if ('problem' in checked) return { problem: checked.problem }
     return { content: { ...(value as Record<string, unknown>), type: 'canvas', blocks: checked.blocks }, notes: checked.notes }
   }
@@ -79,4 +84,17 @@ export function normalizeMcpContent(content: unknown, format: McpContentFormat =
     return { problem: 'a Canvas page must be {"type":"canvas","blocks":[...]}, where each block has a "type".' }
   }
   return { problem: 'content must be an HTML or Markdown string, TipTap JSON ({"type":"doc",...}) or a Canvas page ({"type":"canvas","blocks":[...]}).' }
+}
+
+/**
+ * The site's global (synced) blocks, read only when the content names a global block, so
+ * an agent can place one by id (checkAgentCanvasBlocks checks the id against these).
+ */
+export async function siteGlobalBlocksFor(db: Db, siteId: string, content: unknown): Promise<{ id: string; name: string }[] | undefined> {
+  const text = typeof content === 'string' ? content : JSON.stringify(content ?? null)
+  if (!text.includes('canvas-global')) return undefined
+  return db.select({ id: canvasTemplates.id, name: canvasTemplates.name })
+    .from(canvasTemplates)
+    .where(and(eq(canvasTemplates.siteId, siteId), eq(canvasTemplates.kind, 'global')))
+    .limit(200)
 }

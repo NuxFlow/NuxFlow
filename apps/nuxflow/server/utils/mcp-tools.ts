@@ -30,11 +30,12 @@ import { errorMessage, httpErrorStatus } from './errors'
 import { MCP_SITE_TOOLS, callSiteTool } from './mcp-site-tools'
 import { MCP_BUSINESS_TOOLS, callBusinessTool } from './mcp-business-tools'
 import { MCP_ASSISTANT_TOOLS, callAssistantTool } from './mcp-assistant-tools'
+import { MCP_STRUCTURE_TOOLS, callStructureTool } from './mcp-structure-tools'
 import { apiKeyRoleAtLeast, textResult, toolJsonResult, type McpToolContext, type McpToolDefinition, type McpToolResult } from './mcp-common'
 import { contentSlugProblem, getContentTermIds, getPublicItemTerms, getTaxonomyContentTypeSlugs, getTermRefsWithAncestors, replaceContentTermsStatements } from './taxonomy'
 import { slugify } from '../../shared/lib/slug'
 import { parseEpisode, EPISODE_TYPES } from '../../shared/lib/podcast'
-import { MCP_CONTENT_DESCRIPTION, MCP_CONTENT_FORMAT_PROPERTY, MCP_CONTENT_FORMATS, normalizeMcpContent } from './mcp-content'
+import { MCP_CONTENT_DESCRIPTION, MCP_CONTENT_FORMAT_PROPERTY, MCP_CONTENT_FORMATS, normalizeMcpContent, siteGlobalBlocksFor } from './mcp-content'
 import { toolAnnotations } from './mcp-guidance'
 import { mcpItemLinks } from './mcp-links'
 import { getContentDraft, getContentDraftForEditor, saveContentDraft } from './content-drafts'
@@ -547,6 +548,7 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
   ...MCP_SITE_TOOLS,
   ...MCP_BUSINESS_TOOLS,
   ...MCP_ASSISTANT_TOOLS,
+  ...MCP_STRUCTURE_TOOLS,
 }
 
 /** The `tools` array returned from the `tools/list` JSON-RPC method. */
@@ -777,7 +779,7 @@ async function createContent(args: unknown, ctx: McpToolContext, opts: { baseCon
   if (parsed.data.unpublishAt && !apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
     return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to set a take-down date.`)
   }
-  const normalized = normalizeMcpContent(parsed.data.content ?? '', parsed.data.contentFormat, { existing: opts.baseContent })
+  const normalized = normalizeMcpContent(parsed.data.content ?? '', parsed.data.contentFormat, { existing: opts.baseContent, globalBlocks: await siteGlobalBlocksFor(ctx.db, ctx.siteId, parsed.data.content) })
   if ('problem' in normalized) return textResult(`Error: ${normalized.problem}`)
   const contentVal = normalized.content
   assertDemoAllowsContent(ctx.event, contentVal)
@@ -962,7 +964,7 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (parsedUpdate.data.content !== undefined) {
     // A Canvas page's blocks keep what they had in the version the change is made on.
     const base = toWorkingCopy ? (workingCopy?.data.content ?? existing.content) : existing.content
-    const normalized = normalizeMcpContent(parsedUpdate.data.content, parsedUpdate.data.contentFormat, { existing: base })
+    const normalized = normalizeMcpContent(parsedUpdate.data.content, parsedUpdate.data.contentFormat, { existing: base, globalBlocks: await siteGlobalBlocksFor(ctx.db, ctx.siteId, parsedUpdate.data.content) })
     if ('problem' in normalized) return textResult(`Error: ${normalized.problem}`)
     assertDemoAllowsContent(ctx.event, normalized.content)
     updates.content = normalized.content
@@ -1632,7 +1634,7 @@ async function runTool(name: string, args: unknown, ctx: McpToolContext): Promis
     case 'set_content_terms': return setContentTerms(args, ctx)
     case 'get_site_settings': return getSiteSettings(args, ctx)
     case 'update_site_settings': return updateSiteSettings(args, ctx)
-    default: return (await callSiteTool(name, args, ctx)) ?? (await callBusinessTool(name, args, ctx)) ?? (await callAssistantTool(name, args, ctx)) ?? textResult(`Error: Unknown tool "${name}"`)
+    default: return (await callSiteTool(name, args, ctx)) ?? (await callBusinessTool(name, args, ctx)) ?? (await callAssistantTool(name, args, ctx)) ?? (await callStructureTool(name, args, ctx)) ?? textResult(`Error: Unknown tool "${name}"`)
   }
 }
 
