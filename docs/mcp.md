@@ -34,6 +34,18 @@ Following the transport rules: a request whose `Origin` header names another web
 | `nuxflow://canvas/blocks` | Every Canvas block with what it's for (JSON); `list_canvas_blocks` with a type gives one block's settings. |
 | `nuxflow://house-rules` | The rules sent on `initialize`. |
 
+**Prompts:** ready-made requests you can pick in your AI app (`prompts/list`, `prompts/get`). Each one walks the assistant through the right tools and the site's rules. A prompt is only offered when your role and the key's permissions allow everything it does.
+
+| Prompt | Who | What it does |
+|---|---|---|
+| `write-post` (topic, notes) | author | Writes a blog post in the site's voice as a draft, with tags and search text |
+| `fix-seo` (limit) | editor | Runs the SEO audit and fixes the worst problems, live pages through working copies |
+| `edit-page` (page, change) | author | Makes one change to a page, keeping the rest as it is |
+| `add-alt-text` (limit) | author | Writes alt text for images that have none |
+| `update-hours` (change) | admin | Changes opening hours or adds special dates (needs `manage:settings`) |
+| `what-changed` (days) | admin | A short report of recent changes, visits and the setup checklist |
+| `chatbot-gaps` | admin | Drafts chatbot answers for questions it couldn't answer, saved switched off (needs `read:personal`) |
+
 **Rate limits:** 120 requests a minute for reading (including `initialize` and `tools/list`) and 30 a minute for tools that change something, per address. Over either, the answer is HTTP `429`.
 
 The older HTTP+SSE transport (a `GET` stream plus `POST ?sessionId=`) is no longer supported. Point your client at the same URL using its "HTTP" or "Streamable HTTP" option.
