@@ -49,15 +49,17 @@ All MCP requests must be authenticated.
 |---|---|---|
 | `list_content` | `read:content` | Lists pages, posts, events, products, or custom content types, with pagination (`limit`/`offset`) and optional `type`, `status`, and `locale` filters. |
 | `list_content_types` | `read:content` | Lists all built-in and custom content types configured on the site, including their custom field definitions. |
-| `get_content` | `read:content` | Gets one item by `id` or `slug`, with its body, SEO fields, custom fields, taxonomy terms, version, `adminUrl` and `liveUrl`. For an editor's key on a published item, also its `workingCopy` (unpublished changes: version, who saved it, and the fields it changes). |
+| `get_content` | `read:content` | Gets one item by `id` or `slug`, with its body, SEO fields, custom fields, taxonomy terms, version, `adminUrl` and `liveUrl`. For an editor's key on a published item, also its `workingCopy` (unpublished changes: version, who saved it, and the fields it changes). Also the item's `teamNote` (text, who wrote it, when) and `canNote`. |
 | `search_content` | `read:content` | Finds published content by topic or keyword (semantic search when Vectorize is set up, keyword search otherwise). |
 | `list_revisions` | `read:content` | Lists saved revisions (milestones and autosaves) for a content item, newest first. |
 | `list_membership_tiers` | `read:content` | Lists membership tiers (id, name, price, interval, on sale or not), for `tierIds` when `access` is `members`. |
 | `list_taxonomies` | `read:content` | Lists the site's taxonomies and their terms as `taxonomy/term` paths. |
+| `list_canvas_blocks` | `read:content` | Lists the blocks a Canvas page is built from (type, name, purpose, whether it suits AI-written pages). With `type`, one block's settings, the values each accepts, its defaults and an example block. |
 | `list_teachers_and_rooms` | `read:content` | Lists the site's teachers and rooms with their ids, for `eventTeacherId`/`eventRoomId` on events. |
 | `create_content` | `write:content` | Creates a page, post, event, product, or custom content type item, including excerpt, SEO, featured image and its alt text, access, custom fields, locale, event details, podcast episode and booking form. Returns the new item's id and version. |
 | `update_content` | `write:content` | On a **published** item, saves the changes as a working copy by default (see below); `target: "live"` changes the live page now. Changes an item's title, slug, content, status, take-down date (`unpublishAt`), excerpt, SEO, images, access, custom fields, language, product, event details (including one date of a repeating event), podcast episode or booking form. Send `expectedVersion` (from `get_content`): if someone has saved the item since, nothing changes and the reply says so. Moving or removing dates tells the people booked, and refunds them if a date is gone. |
 | `create_preview_link` | `write:content` | A private preview link (48 hours) that a person can open without signing in. For a published page with a working copy it shows the working copy. Same rule as the editor's Preview button. |
+| `set_team_note` | `write:content` | Writes or clears the item's team note, the shared note the team sees in the editor and never on the site. Replaces the note that's there. Editors note any item, authors their own. Doesn't change the page or its version. Recorded in the Audit log like a note saved in the editor. |
 | `create_translation` | `write:content` | Creates a translation of an existing content item in another language, linked to the source item. |
 | `set_content_terms` | `write:content` | Replaces an item's categories/tags, given as `taxonomy/term` paths. |
 | `create_term` / `update_term` / `delete_term` | `write:content` | Creates, edits (name, slug, description, parent), or deletes a taxonomy term. Editor or above. |
@@ -90,7 +92,14 @@ All MCP requests must be authenticated.
 
 - **HTML** or **Markdown** text. It's turned into the same rich text the editor saves (headings, lists, links, bold, images, tables). Scripts and styles are dropped. When text could be read either way, pass `contentFormat: "html"` or `"markdown"`.
 - **TipTap JSON** (`{"type":"doc","content":[...]}`), what posts are stored as.
-- A **Canvas page** (`{"type":"canvas","blocks":[...]}`), where each block has a `type`. Start from an existing page (`get_content`) to see the shapes.
+- A **Canvas page** (`{"type":"canvas","blocks":[...]}`), where each block is `{"id", "type", "props", "children"?}`. `list_canvas_blocks` lists the block types and their settings.
+
+A Canvas page is checked block by block before it's saved:
+
+- A block whose `id` is already on the page (with the same type) keeps every setting the assistant left out, and a Columns block keeps its contents when `children` is left out. So an assistant changing a headline sends back the blocks it read and only the props it changes. A new block (no id, or a new one) starts from that block's defaults, as **Add block** does in the editor.
+- A setting that isn't valid for its block (a choice that doesn't exist, a `javascript:` link, a badly shaped image) keeps its old value or the default, and the reply lists it under **Adjusted**. So does a setting the block doesn't have, which is left out.
+- A block type that doesn't exist is refused, unless that block is already on the page: blocks from a plugin are kept as they are. A slot the block doesn't have, or Columns inside Columns, is refused too.
+- A translation (`create_translation`) is checked against its original, so it keeps the original's blocks and settings and only the text the assistant sends changes.
 
 Anything else is refused with the reason. (Before December 2026, HTML or text sent this way was saved as-is and showed as a blank page; re-save such items to fix them.)
 
@@ -107,6 +116,10 @@ Anything else is refused with the reason. (Before December 2026, HTML or text se
 ### Not overwriting people's edits
 
 Every change from `update_content` moves the item's `version` on, the same as a save in the admin, so an editor who has the page open is told it changed instead of saving over it. The other way round, an assistant should read the item with `get_content` and send its `version` back as `expectedVersion`.
+
+### Team notes
+
+`set_team_note` lets an assistant leave the team a message on a page ("I rewrote the opening, please check the prices") without touching the page itself. It's the same note as **Team note** in the editor: one per page, shown to the team only, replaced each time it's written. The assistant is told to read the current note (`teamNote` from `get_content`) before writing, so it doesn't wipe out what a person wrote.
 
 ### What clients are told
 

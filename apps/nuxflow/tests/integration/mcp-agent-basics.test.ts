@@ -58,6 +58,85 @@ beforeAll(async () => {
 
 afterAll(teardownTestDb)
 
+describe('Canvas pages from agents', () => {
+  it('lists the blocks, and one block\'s settings', async () => {
+    const list = JSON.parse(text(await callTool('list_canvas_blocks', {}, ctx())))
+    expect(list.blocks.some((b: { type: string }) => b.type === 'canvas-hero')).toBe(true)
+    const hero = JSON.parse(text(await callTool('list_canvas_blocks', { type: 'canvas-hero' }, ctx())))
+    expect(hero.fields.some((f: { key: string }) => f.key === 'headline')).toBe(true)
+    expect((await callTool('list_canvas_blocks', { type: 'nope' }, ctx())).isError).toBe(true)
+  })
+
+  it('keeps block ids, settings left out and plugin blocks when a page is changed', async () => {
+    const page = {
+      type: 'canvas',
+      blocks: [
+        { id: 'h1', type: 'canvas-hero', props: { headline: 'Welcome', subtext: 'Since 1990' } },
+        { id: 'p1', type: 'acme/widget', props: { colour: 'red' } },
+      ],
+    }
+    const id = idOf(await callTool('create_content', { title: 'Home-ish', slug: 'canvas-keep', content: { type: 'canvas', blocks: [page.blocks[0]] } }, ctx()))
+    // A plugin's block only arrives through the editor; put it on the page directly.
+    await getCurrentTestDb().update(contentItems).set({ content: page }).where(eq(contentItems.id, id))
+
+    const res = await callTool('update_content', { id, content: { type: 'canvas', blocks: [{ id: 'h1', type: 'canvas-hero', props: { headline: 'Hello', align: 'sideways' } }, { id: 'p1', type: 'acme/widget' }] } }, ctx())
+    expect(res.isError).toBeFalsy()
+    expect(text(res)).toContain('Adjusted:')
+    expect(text(res)).toContain('props.align')
+    const blocks = ((await row(id)).content as typeof page).blocks
+    expect(blocks.map(b => b.id)).toEqual(['h1', 'p1'])
+    expect(blocks[0]!.props).toMatchObject({ headline: 'Hello', subtext: 'Since 1990' })
+    expect(blocks[0]!.props.align).not.toBe('sideways')
+    expect(blocks[1]!.props).toEqual({ colour: 'red' })
+
+    const refused = await callTool('update_content', { id, content: { type: 'canvas', blocks: [{ type: 'made-up' }] } }, ctx())
+    expect(refused.isError).toBe(true)
+    expect(text(refused)).toContain('unknown block type')
+  })
+
+  it('translates a Canvas page from its original\'s blocks', async () => {
+    const src = { type: 'canvas', blocks: [{ id: 't1', type: 'canvas-text', props: { content: '<p>Hello</p>', align: 'center' } }, { id: 'p9', type: 'acme/widget', props: { x: 1 } }] }
+    const id = idOf(await callTool('create_content', { title: 'Src', slug: 'canvas-src', content: { type: 'canvas', blocks: [src.blocks[0]] } }, ctx()))
+    await getCurrentTestDb().update(contentItems).set({ content: src }).where(eq(contentItems.id, id))
+    const fr = await callTool('create_translation', { sourceId: id, locale: 'fr', title: 'Src FR', slug: 'canvas-src-fr', content: { type: 'canvas', blocks: [{ id: 't1', type: 'canvas-text', props: { content: '<p>Bonjour</p>' } }, { id: 'p9', type: 'acme/widget' }] } }, ctx())
+    expect(fr.isError).toBeFalsy()
+    const blocks = ((await row(idOf(fr))).content as typeof src).blocks
+    expect(blocks[0]!.props).toMatchObject({ content: '<p>Bonjour</p>', align: 'center' })
+    expect(blocks[1]).toEqual({ id: 'p9', type: 'acme/widget', props: { x: 1 } })
+  })
+})
+
+describe('set_team_note', () => {
+  it('writes, shows and clears the team note without changing the version', async () => {
+    const id = idOf(await callTool('create_content', { title: 'Noted', slug: 'noted', content: '<p>x</p>' }, ctx()))
+    const res = await callTool('set_team_note', { id, note: '  Please check the prices.  ' }, ctx())
+    expect(res.isError).toBeFalsy()
+    expect(JSON.parse(text(res)).teamNote.text).toBe('Please check the prices.')
+    const item = await row(id)
+    expect(item.internalNote).toBe('Please check the prices.')
+    expect(item.version).toBe(1)
+
+    const got = JSON.parse(text(await callTool('get_content', { id }, ctx())))
+    expect(got.teamNote).toMatchObject({ text: 'Please check the prices.', byName: 'Editor' })
+    expect(got.canNote).toBe(true)
+    expect(got).not.toHaveProperty('internalNote')
+
+    await callTool('set_team_note', { id, note: null }, ctx())
+    expect((await row(id)).internalNote).toBeNull()
+  })
+
+  it('lets an author note only their own items', async () => {
+    const db = getCurrentTestDb()
+    const authorId = await seedUser(db, { name: 'Author', email: 'au@basics.test' })
+    await seedRole(db, authorId, SITE, 'author')
+    const id = idOf(await callTool('create_content', { title: 'Not theirs', slug: 'not-theirs', content: '<p>x</p>' }, ctx()))
+    const authorCtx = { ...ctx(), apiKeyUserId: authorId, apiKeyRole: 'author' as const }
+    const res = await callTool('set_team_note', { id, note: 'Mine now' }, authorCtx)
+    expect(res.isError).toBe(true)
+    expect((await row(id)).internalNote).toBeNull()
+  })
+})
+
 describe('MCP content formats', () => {
   it('stores HTML as rich text that renders on the page', async () => {
     const res = await callTool('create_content', { type: 'post', title: 'Hello', slug: 'html-post', content: '<h2>Opening times</h2><p>We open at <strong>nine</strong>.</p><script>alert(1)</script>' }, ctx())
@@ -96,7 +175,9 @@ describe('MCP content formats', () => {
   it('keeps a Canvas page and refuses a malformed one', async () => {
     const canvas = { type: 'canvas', blocks: [{ id: 'b1', type: 'canvas-text', props: { content: '<p>Hi</p>' } }] }
     const ok = await callTool('create_content', { title: 'Canvas', slug: 'canvas-page', content: canvas }, ctx())
-    expect((await row(idOf(ok))).content).toEqual(canvas)
+    const stored = (await row(idOf(ok))).content as { type: string; blocks: { id: string; type: string; props: Record<string, unknown> }[] }
+    expect(stored.type).toBe('canvas')
+    expect(stored.blocks[0]).toMatchObject({ id: 'b1', type: 'canvas-text', props: { content: '<p>Hi</p>', align: 'left' } })
 
     const bad = await callTool('create_content', { title: 'Bad', slug: 'bad-canvas', content: { type: 'canvas', blocks: 'nope' } }, ctx())
     expect(bad.isError).toBe(true)

@@ -1,3 +1,5 @@
+import { ulid } from 'ulid'
+import { checkAgentCanvasBlocks } from '@nuxflow/canvas/ai'
 import { htmlToTipTap } from './html-to-tiptap'
 import { markdownToHtml } from '../../shared/lib/importers'
 
@@ -10,7 +12,9 @@ export const MCP_CONTENT_FORMATS = ['auto', 'html', 'markdown', 'tiptap', 'canva
 export type McpContentFormat = typeof MCP_CONTENT_FORMATS[number]
 
 export const MCP_CONTENT_DESCRIPTION = 'The body. Send HTML or Markdown as a string (converted to the rich-text format pages store), '
-  + 'TipTap JSON ({"type":"doc","content":[...]}) or a Canvas page ({"type":"canvas","blocks":[...]}). '
+  + 'TipTap JSON ({"type":"doc","content":[...]}) or a Canvas page ({"type":"canvas","blocks":[...]}), '
+  + 'where each block is {"id", "type", "props", "children"?} and list_canvas_blocks lists the types and their settings. '
+  + 'When changing a Canvas page, send back the blocks you read with their ids: a block you keep keeps every setting you leave out. '
   + 'Use contentFormat to say which when it could be read either way.'
 
 export const MCP_CONTENT_FORMAT_PROPERTY = {
@@ -19,7 +23,13 @@ export const MCP_CONTENT_FORMAT_PROPERTY = {
   description: 'How to read content (default "auto": JSON objects as they are; a string with HTML tags as HTML, otherwise as Markdown).',
 }
 
-type Normalized = { content: unknown } | { problem: string }
+/** `notes`: what was adjusted in a Canvas page (invalid settings left as they were…). */
+type Normalized = { content: unknown; notes?: string[] } | { problem: string }
+
+export interface NormalizeMcpContentOptions {
+  /** The stored content the change is made on, so a Canvas page's blocks keep what they had. */
+  existing?: unknown
+}
 
 const HTML_TAG = /<[a-z][a-z0-9]*(?:\s[^<>]*)?\/?>/i
 
@@ -45,7 +55,7 @@ function parsedJson(text: string): unknown {
   }
 }
 
-export function normalizeMcpContent(content: unknown, format: McpContentFormat = 'auto'): Normalized {
+export function normalizeMcpContent(content: unknown, format: McpContentFormat = 'auto', opts: NormalizeMcpContentOptions = {}): Normalized {
   if (content === null || content === '') return { content: htmlToTipTap('') }
 
   const value = typeof content === 'string' && (format === 'auto' || format === 'tiptap' || format === 'canvas')
@@ -60,7 +70,11 @@ export function normalizeMcpContent(content: unknown, format: McpContentFormat =
   }
 
   if (format !== 'canvas' && isTipTapDoc(value)) return { content: value }
-  if (format !== 'tiptap' && isCanvasDoc(value)) return { content: value }
+  if (format !== 'tiptap' && isCanvasDoc(value)) {
+    const checked = checkAgentCanvasBlocks((value as { blocks: unknown }).blocks, { existing: opts.existing, newId: ulid })
+    if ('problem' in checked) return { problem: checked.problem }
+    return { content: { ...(value as Record<string, unknown>), type: 'canvas', blocks: checked.blocks }, notes: checked.notes }
+  }
   if (format === 'canvas' || (value as { type?: unknown } | null)?.type === 'canvas') {
     return { problem: 'a Canvas page must be {"type":"canvas","blocks":[...]}, where each block has a "type".' }
   }

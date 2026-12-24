@@ -3,3 +3,4 @@
 export * from './blocks'
 export * from './translate'
 export * from './edit'
+export * from './agent'

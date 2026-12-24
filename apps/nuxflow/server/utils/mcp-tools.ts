@@ -38,6 +38,8 @@ import { toolAnnotations } from './mcp-guidance'
 import { mcpItemLinks } from './mcp-links'
 import { getContentDraft, getContentDraftForEditor, saveContentDraft } from './content-drafts'
 import { issuePreviewLink } from './preview-link'
+import { canWriteInternalNote, INTERNAL_NOTE_MAX, internalNoteForEditor, saveInternalNote } from './content-internal-note'
+import { agentBlockCatalog, agentBlockDetail } from '@nuxflow/canvas/ai'
 
 // Tool implementations for the MCP server (server/api/v1/mcp.ts), which stays protocol
 // plumbing (JSON-RPC dispatch). Content, taxonomy and settings tools live here; media,
@@ -180,6 +182,8 @@ const searchContentArgsSchema = z.object({
 const listTaxonomiesArgsSchema = z.object({})
 const listMembershipTiersArgsSchema = z.object({})
 const createPreviewLinkArgsSchema = z.object({ id: z.string().min(1) })
+const setTeamNoteArgsSchema = z.object({ id: z.string().min(1), note: z.string().max(INTERNAL_NOTE_MAX).nullable() })
+const listCanvasBlocksArgsSchema = z.object({ type: z.string().max(100).optional() })
 
 const getSiteSettingsArgsSchema = z.object({})
 const updateSiteSettingsArgsSchema = z.object({
@@ -425,6 +429,26 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
       required: ['id'],
     },
   },
+  set_team_note: {
+    description: 'Write the team note on a content item: the one shared note the team sees in the editor (never on the site). It replaces the note that is there; send null or "" to clear it. Use it to leave the person a message about the item ("I rewrote the intro, please check the prices"). Editors note any item, authors their own. Doesn\'t change the page or its version.',
+    scope: 'write:content',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The 26-character ULID of the content item' },
+        note: { type: ['string', 'null'], description: `The note, up to ${INTERNAL_NOTE_MAX} characters. Read the current one with get_content (teamNote) first if you mean to add to it.` },
+      },
+      required: ['id', 'note'],
+    },
+  },
+  list_canvas_blocks: {
+    description: 'List the blocks a Canvas page can be built from. Without `type`: every block with its type, name, what it is for and whether it suits AI-written pages. With `type`: that block\'s settings (key, kind, how to write the value, choices), its defaults and an example ready to put in a page\'s blocks.',
+    scope: 'read:content',
+    inputSchema: {
+      type: 'object',
+      properties: { type: { type: 'string', description: 'A block type such as "canvas-hero", for its settings' } },
+    },
+  },
   list_membership_tiers: {
     description: 'List the site\'s membership tiers (id, name, price, billing interval, whether it is on sale), for tierIds when access is "members".',
     scope: 'read:content',
@@ -633,7 +657,7 @@ async function getContent(args: unknown, ctx: McpToolContext): Promise<McpToolRe
   const terms = (await getPublicItemTerms(ctx.db, ctx.siteId, item.id)).map(t => `${t.taxonomySlug}/${t.termSlug}`)
   // Never the page password's hash or a live preview link: a read key can belong to anyone
   // on the team, down to a viewer.
-  const { previewToken: _previewToken, previewTokenExpiresAt: _previewTokenExpiresAt, settings, ...visible } = item
+  const { previewToken: _previewToken, previewTokenExpiresAt: _previewTokenExpiresAt, settings, internalNote: _internalNote, internalNoteBy: _internalNoteBy, internalNoteAt: _internalNoteAt, ...visible } = item
   const links = await mcpItemLinks(ctx, item)
   // Unpublished changes to a live page, as the REST GET gives them to editors.
   const draft = item.status === 'published' && apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')
@@ -648,7 +672,10 @@ async function getContent(args: unknown, ctx: McpToolContext): Promise<McpToolRe
         changes: (({ aiAssist: _aiAssist, ...rest }) => rest.settings !== undefined ? { ...rest, settings: settingsForEditor(rest.settings as Record<string, unknown> | null) } : rest)(draft.data),
       }
     : null
-  return textResult(JSON.stringify({ ...visible, settings: settingsForEditor(settings), terms, ...links, workingCopy }, null, 2))
+  // The team note, as the editor shows it (GET /content/:id); canNote = set_team_note works.
+  const teamNote = await internalNoteForEditor(ctx.db, item)
+  const canNote = canWriteInternalNote((ctx.apiKeyRole ?? 'viewer') as Role, ctx.apiKeyUserId, item)
+  return textResult(JSON.stringify({ ...visible, settings: settingsForEditor(settings), terms, ...links, workingCopy, teamNote, canNote }, null, 2))
 }
 
 /** The shared follow-up to a content write (server/utils/content-after-write.ts). */
@@ -731,7 +758,8 @@ function mainImage(input: { ogImage?: string | null; featuredImage?: string | nu
   return input.featuredImage || null
 }
 
-async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+/** `baseContent`: stored content the new item's Canvas blocks come from (a translation's original). */
+async function createContent(args: unknown, ctx: McpToolContext, opts: { baseContent?: unknown } = {}): Promise<McpToolResult> {
   if (!apiKeyRoleAtLeast(ctx.apiKeyRole, 'author')) {
     return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to create content.`)
   }
@@ -747,7 +775,7 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
   if (parsed.data.unpublishAt && !apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
     return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to set a take-down date.`)
   }
-  const normalized = normalizeMcpContent(parsed.data.content ?? '', parsed.data.contentFormat)
+  const normalized = normalizeMcpContent(parsed.data.content ?? '', parsed.data.contentFormat, { existing: opts.baseContent })
   if ('problem' in normalized) return textResult(`Error: ${normalized.problem}`)
   const contentVal = normalized.content
   assertDemoAllowsContent(ctx.event, contentVal)
@@ -858,7 +886,15 @@ async function createContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     `Version: ${created?.version ?? 1}`,
     ...(links ? [`Admin: ${links.adminUrl}`] : []),
     ...(links?.liveUrl ? [`Live: ${links.liveUrl}`] : []),
+    ...adjustedLines(normalized.notes),
   ].join('\n'))
+}
+
+/** What the Canvas check changed in the page that was sent, for the reply. */
+function adjustedLines(notes: string[] | undefined): string[] {
+  if (!notes?.length) return []
+  const shown = notes.slice(0, 20)
+  return ['Adjusted:', ...shown.map(n => `- ${n}`), ...(notes.length > shown.length ? [`- …and ${notes.length - shown.length} more`] : [])]
 }
 
 async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -920,11 +956,15 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     if (slugProblem) return textResult(`Error: ${slugProblem}.`)
     updates.slug = parsedUpdate.data.slug
   }
+  let contentNotes: string[] | undefined
   if (parsedUpdate.data.content !== undefined) {
-    const normalized = normalizeMcpContent(parsedUpdate.data.content, parsedUpdate.data.contentFormat)
+    // A Canvas page's blocks keep what they had in the version the change is made on.
+    const base = toWorkingCopy ? (workingCopy?.data.content ?? existing.content) : existing.content
+    const normalized = normalizeMcpContent(parsedUpdate.data.content, parsedUpdate.data.contentFormat, { existing: base })
     if ('problem' in normalized) return textResult(`Error: ${normalized.problem}`)
     assertDemoAllowsContent(ctx.event, normalized.content)
     updates.content = normalized.content
+    contentNotes = normalized.notes
   }
   if (parsedUpdate.data.status !== undefined) {
     if (!AUTHOR_SETTABLE_STATUSES.has(parsedUpdate.data.status) && !apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')) {
@@ -991,6 +1031,7 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     return saveMcpWorkingCopy(ctx, existing, workingCopy, updates, {
       product: parsedUpdate.data.product,
       changeSummary,
+      notes: contentNotes,
     })
   }
 
@@ -1047,6 +1088,7 @@ async function updateContent(args: unknown, ctx: McpToolContext): Promise<McpToo
     ...(links.liveUrl ? [`Live: ${links.liveUrl}`] : []),
     // Its fields would replace these changes when a person publishes it.
     ...(workingCopy && !leavesPublished ? ['Note: this page also has a working copy with unpublished changes. If it changes the same fields, publishing it will replace what you just changed — tell the person.'] : []),
+    ...adjustedLines(contentNotes),
   ].join('\n'))
 }
 
@@ -1069,7 +1111,7 @@ async function saveMcpWorkingCopy(
   existing: ContentRow,
   workingCopy: Awaited<ReturnType<typeof getContentDraft>>,
   updates: Partial<typeof contentItems.$inferSelect>,
-  extra: { product?: unknown; changeSummary?: string },
+  extra: { product?: unknown; changeSummary?: string; notes?: string[] },
 ): Promise<McpToolResult> {
   // Only the server sets these; a working copy never changes the status.
   const { updatedAt: _updatedAt, version: _version, publishedAt: _publishedAt, visibility: _visibility, status: _status, ...pageFields } = updates
@@ -1110,6 +1152,7 @@ async function saveMcpWorkingCopy(
     `Review and publish: ${links.adminUrl} (the person checks the changes and clicks Update)`,
     ...(links.liveUrl ? [`Live: ${links.liveUrl}`] : []),
     'Use create_preview_link for a link that shows the page with these changes.',
+    ...adjustedLines(extra.notes),
   ].join('\n'))
 }
 
@@ -1196,6 +1239,32 @@ async function createPreviewLink(args: unknown, ctx: McpToolContext): Promise<Mc
   }
   const { url, expiresAt } = await issuePreviewLink(ctx.event, ctx.db, ctx.siteId, item, ctx.apiKeyUserId)
   return toolJsonResult({ url, expiresAt, showsWorkingCopy: item.status === 'published' && Boolean(await getContentDraft(ctx.db, ctx.siteId, item.id)) })
+}
+
+async function setTeamNote(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  if (!apiKeyRoleAtLeast(ctx.apiKeyRole, 'author')) return textResult(`Error: Role "${ctx.apiKeyRole}" is unauthorized to write team notes.`)
+  const parsed = setTeamNoteArgsSchema.safeParse(args ?? {})
+  if (!parsed.success) return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
+  const item = await getContentItem(ctx.db, ctx.siteId, parsed.data.id)
+  if (!item) return textResult('Error: Content item not found.')
+  if (item.status === 'trashed') return textResult('Error: This item is in the Trash, so its note can\'t be changed.')
+  // Same rules and audit entry as the editor's note (PATCH { internalNote }).
+  const note = await saveInternalNote(ctx.event, ctx.db, ctx.siteId, item, ctx.apiKeyUserId, (ctx.apiKeyRole ?? 'viewer') as Role, parsed.data.note)
+  return toolJsonResult({ id: item.id, teamNote: note })
+}
+
+function listCanvasBlocks(args: unknown): McpToolResult {
+  const parsed = listCanvasBlocksArgsSchema.safeParse(args ?? {})
+  if (!parsed.success) return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
+  if (parsed.data.type) {
+    const detail = agentBlockDetail(parsed.data.type)
+    return detail ? toolJsonResult(detail) : textResult(`Error: No block "${parsed.data.type}". Call list_canvas_blocks without a type for the list.`)
+  }
+  return toolJsonResult({
+    blocks: agentBlockCatalog(),
+    howTo: 'A Canvas page is {"type":"canvas","blocks":[{"id","type","props","children"?}]}. Call list_canvas_blocks with a type for its settings. '
+      + 'Keep the ids of blocks you read; a new block can leave id out. Blocks marked suggested: false are usually set up by a person.',
+  })
 }
 
 async function listMembershipTiers(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -1437,7 +1506,7 @@ async function createTranslation(args: unknown, ctx: McpToolContext): Promise<Mc
     seoTitle: parsed.data.seoTitle !== undefined ? parsed.data.seoTitle : source.seoTitle,
     seoDescription: parsed.data.seoDescription !== undefined ? parsed.data.seoDescription : source.seoDescription,
     status: parsed.data.status ?? 'draft',
-  }, ctx)
+  }, ctx, { baseContent: source.content })
 }
 
 async function setContentTerms(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
@@ -1552,6 +1621,8 @@ async function runTool(name: string, args: unknown, ctx: McpToolContext): Promis
     case 'list_taxonomies': return listTaxonomies(args, ctx)
     case 'list_membership_tiers': return listMembershipTiers(args, ctx)
     case 'create_preview_link': return createPreviewLink(args, ctx)
+    case 'set_team_note': return setTeamNote(args, ctx)
+    case 'list_canvas_blocks': return listCanvasBlocks(args)
     case 'list_teachers_and_rooms': return toolJsonResult({ teachersAndRooms: (await listEventResources(ctx.db, ctx.siteId)).map(({ id, kind, name, capacity, isActive }) => ({ id, kind, name, capacity, hidden: !isActive })) })
     case 'create_term': return createTerm(args, ctx)
     case 'update_term': return updateTerm(args, ctx)
