@@ -1,7 +1,7 @@
 // The Canvas block catalog and page check outside agents (MCP) go through
 // (packages/canvas/src/ai/agent.ts, plan 25 D1 + D2).
 import { describe, it, expect } from 'vitest'
-import { agentBlockCatalog, agentBlockDetail, agentFieldValue, checkAgentCanvasBlocks } from '@nuxflow/canvas/ai'
+import { agentBlockCatalog, agentBlockDetail, agentFieldValue, agentPageOutline, applyAgentPageEdits, checkAgentCanvasBlocks } from '@nuxflow/canvas/ai'
 
 let n = 0
 const newId = () => `new-${++n}`
@@ -148,5 +148,56 @@ describe('checkAgentCanvasBlocks: global blocks', () => {
     const existing = { type: 'canvas', blocks: [{ id: 'g1', type: 'canvas-global', props: { templateId: 'gone', templateName: 'Old' } }] }
     const kept = checkAgentCanvasBlocks([{ id: 'g1', type: 'canvas-global', props: { templateId: 'gone', templateName: 'Old' } }], { existing, newId, globalBlocks })
     expect('blocks' in kept).toBe(true)
+  })
+})
+
+describe('applyAgentPageEdits (edit_canvas_page)', () => {
+  const page = stored.blocks
+  let k = 0
+  const ids = () => `ins-${++k}`
+
+  it('outlines the page with only the changed settings, then the page check rebuilds the rest', () => {
+    const res = applyAgentPageEdits(page, [{ op: 'update', id: 'hero1', props: { headline: 'New' } }], { newId: ids })
+    if ('problem' in res) throw new Error(res.problem)
+    expect(res.changes).toEqual(['Changed headline on canvas-hero hero1'])
+    const checked = check(res.blocks)
+    if ('problem' in checked) throw new Error(checked.problem)
+    expect(checked.blocks[0]!.props).toMatchObject({ headline: 'New', subtext: 'Keep me', padding: { top: 90 } })
+    expect(checked.blocks[1]).toMatchObject({ id: 'plug1', props: { colour: 'red' } })
+    expect(checked.blocks[2]!.children!.col1![0]).toMatchObject({ id: 'kid1', props: { content: '<p>Left</p>' } })
+  })
+
+  it('inserts after a block, into a slot, moves and removes', () => {
+    const res = applyAgentPageEdits(page, [
+      { op: 'insert', block: { type: 'canvas-text', props: { content: '<p>Hi</p>' } }, after: 'hero1' },
+      { op: 'insert', block: { type: 'canvas-text', props: { content: '<p>Right</p>' } }, parent: 'cols1', slot: 'col2' },
+      { op: 'move', id: 'kid1', parent: 'cols1', slot: 'col2', after: 'ins-' + (k + 2) },
+      { op: 'remove', id: 'plug1' },
+      { op: 'move', id: 'cols1' },
+    ], { newId: ids })
+    if ('problem' in res) throw new Error(res.problem)
+    const checked = check(res.blocks)
+    if ('problem' in checked) throw new Error(checked.problem)
+    expect(checked.blocks.map(b => b.id)).toEqual(['cols1', 'hero1', `ins-${k - 1}`])
+    const cols = checked.blocks[0]!
+    expect(cols.children!.col1).toEqual([])
+    expect(cols.children!.col2!.map(b => b.id)).toEqual([`ins-${k}`, 'kid1'])
+    expect(checked.blocks[2]!.props.content).toBe('<p>Hi</p>')
+  })
+
+  it('refuses the whole list on a bad edit', () => {
+    expect(applyAgentPageEdits(page, [{ op: 'update', id: 'nope', props: { a: 1 } }], { newId: ids })).toMatchObject({ problem: expect.stringContaining('no block with id "nope"') })
+    expect(applyAgentPageEdits(page, [{ op: 'insert', block: { type: 'canvas-text' }, after: 'kid1' }], { newId: ids })).toMatchObject({ problem: expect.stringContaining('isn\'t in that list') })
+    expect(applyAgentPageEdits(page, [{ op: 'move', id: 'cols1', parent: 'cols1', slot: 'col1' }], { newId: ids })).toMatchObject({ problem: expect.stringContaining('inside itself') })
+    expect(applyAgentPageEdits(page, [{ op: 'insert', block: { type: 'canvas-text' }, parent: 'cols1' }], { newId: ids })).toMatchObject({ problem: expect.stringContaining('slot') })
+    expect(applyAgentPageEdits(page, [], { newId: ids })).toHaveProperty('problem')
+    // A slot the block doesn't have is caught by the page check.
+    const res = applyAgentPageEdits(page, [{ op: 'insert', block: { type: 'canvas-text' }, parent: 'cols1', slot: 'col9' }], { newId: ids })
+    expect('problem' in check('problem' in res ? [] : res.blocks)).toBe(true)
+  })
+
+  it('outlines a page for reading, cutting very long text', () => {
+    const out = agentPageOutline([{ id: 'a', type: 'canvas-text', props: { content: 'x'.repeat(2500) } }])
+    expect(String(out[0]!.props.content)).toContain('cut short: 2500 characters')
   })
 })
