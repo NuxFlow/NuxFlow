@@ -106,6 +106,19 @@ The technical details: NuxFlow follows the MCP authorization spec (2026-07-28). 
 | `dismiss_chatbot_question` | `write:content` | Takes a question off that list without an answer. Admin only. |
 | `get_seo_audit` | `read:content` | Runs the same checks as **SEO → Audit**: published pages with problems (titles, descriptions, share images, alt text, headings, broken links, thin content…) and site-wide checks. Filter by issue code, severity or one page; fix pages with `update_content`. Editor or above. |
 | `get_analytics` | `read:content` | Visitors and page views for the last 7, 30 or 90 days in the site's time zone: live 5-minute count, top pages, entry pages, referrers, visits from AI assistants, UTM campaigns, countries, browsers, and devices. Editor or above. |
+| `get_availability` | `read:content` | A holiday let's nights blocked by hand and the booking-site calendars it follows (when each last synced). Calendar links are never shown. Editor or above. |
+| `block_dates` / `unblock_dates` | `write:content` | Blocks nights on a holiday let's calendar (first night to the day guests leave), or frees nights blocked by hand. Nights from booking-site calendars come back at every sync. Editor or above. |
+| `restore_revision` | `write:content` | Brings back a revision from `list_revisions` (`scope: full` with SEO, settings, fields and tags, or `content` for title and body). On a published page it goes into the working copy for a person to check; on a draft it's restored at once, keeping the current version as a revision. Editor or above. |
+| `get_form` | `read:content` | One form's questions and settings (no answers), or the list of forms. Editor or above. |
+| `save_form` | `write:content` | Makes or changes a form: name, address, questions (with conditions), status, a thank-you message or a page on this site to go to. A new form is saved as a draft unless the status is sent. Who is emailed about submissions is set by a person in **Admin → Forms**, never here. Editor or above. |
+| `list_media_folders` | `read:content` | The media library's folders with how many files each holds. |
+| `save_media_folder` | `write:content` | Makes, renames or moves a folder. Editor or above. |
+| `move_media` | `write:content` | Moves up to 100 files into a folder or out of any. Authors move their own uploads, editors anyone's. |
+| `save_content_type` | `manage:settings` | Makes a content type, or changes its name, comments, editor and custom fields, with the same checks as **Admin → Content types**. A slug can't be changed and types aren't deleted this way. Admin only, and the site's plan must include developer tools. |
+| `get_site_checklist` | `read:content` | The setup checklist from the dashboard: what's done, to do or broken, and where to fix each. Admin only. |
+| `get_audit_log` | `read:content` | Who changed what and when, newest first, marking AI-assisted changes. Filter by kind of thing and the last N days. Admin only. |
+| `set_homepage` | `write:content` | Makes a page that's already published the homepage. The old homepage becomes a draft at `/previous-home` and the page's old address redirects to `/`. Editor or above. |
+| `list_saved_blocks` | `read:content` | Saved sections, page templates and global blocks; with an id, that one's blocks. A global block is placed on a Canvas page as `{"type": "canvas-global", "props": {"templateId": "<id>"}}`, and only with the id of a saved global block. Author or above. |
 
 ### Content formats
 
