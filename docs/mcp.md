@@ -49,14 +49,15 @@ All MCP requests must be authenticated.
 |---|---|---|
 | `list_content` | `read:content` | Lists pages, posts, events, products, or custom content types, with pagination (`limit`/`offset`) and optional `type`, `status`, and `locale` filters. |
 | `list_content_types` | `read:content` | Lists all built-in and custom content types configured on the site, including their custom field definitions. |
-| `get_content` | `read:content` | Gets one item by `id` or `slug`, with its body, SEO fields, custom fields, and taxonomy terms. |
+| `get_content` | `read:content` | Gets one item by `id` or `slug`, with its body, SEO fields, custom fields, taxonomy terms, version, `adminUrl` and `liveUrl`. For an editor's key on a published item, also its `workingCopy` (unpublished changes: version, who saved it, and the fields it changes). |
 | `search_content` | `read:content` | Finds published content by topic or keyword (semantic search when Vectorize is set up, keyword search otherwise). |
 | `list_revisions` | `read:content` | Lists saved revisions (milestones and autosaves) for a content item, newest first. |
 | `list_membership_tiers` | `read:content` | Lists membership tiers (id, name, price, interval, on sale or not), for `tierIds` when `access` is `members`. |
 | `list_taxonomies` | `read:content` | Lists the site's taxonomies and their terms as `taxonomy/term` paths. |
 | `list_teachers_and_rooms` | `read:content` | Lists the site's teachers and rooms with their ids, for `eventTeacherId`/`eventRoomId` on events. |
 | `create_content` | `write:content` | Creates a page, post, event, product, or custom content type item, including excerpt, SEO, featured image and its alt text, access, custom fields, locale, event details, podcast episode and booking form. Returns the new item's id and version. |
-| `update_content` | `write:content` | Changes an item's title, slug, content, status, take-down date (`unpublishAt`), excerpt, SEO, images, access, custom fields, language, product, event details (including one date of a repeating event), podcast episode or booking form. Send `expectedVersion` (from `get_content`): if someone has saved the item since, nothing changes and the reply says so. Moving or removing dates tells the people booked, and refunds them if a date is gone. |
+| `update_content` | `write:content` | On a **published** item, saves the changes as a working copy by default (see below); `target: "live"` changes the live page now. Changes an item's title, slug, content, status, take-down date (`unpublishAt`), excerpt, SEO, images, access, custom fields, language, product, event details (including one date of a repeating event), podcast episode or booking form. Send `expectedVersion` (from `get_content`): if someone has saved the item since, nothing changes and the reply says so. Moving or removing dates tells the people booked, and refunds them if a date is gone. |
+| `create_preview_link` | `write:content` | A private preview link (48 hours) that a person can open without signing in. For a published page with a working copy it shows the working copy. Same rule as the editor's Preview button. |
 | `create_translation` | `write:content` | Creates a translation of an existing content item in another language, linked to the source item. |
 | `set_content_terms` | `write:content` | Replaces an item's categories/tags, given as `taxonomy/term` paths. |
 | `create_term` / `update_term` / `delete_term` | `write:content` | Creates, edits (name, slug, description, parent), or deletes a taxonomy term. Editor or above. |
@@ -92,6 +93,16 @@ All MCP requests must be authenticated.
 - A **Canvas page** (`{"type":"canvas","blocks":[...]}`), where each block has a `type`. Start from an existing page (`get_content`) to see the shapes.
 
 Anything else is refused with the reason. (Before December 2026, HTML or text sent this way was saved as-is and showed as a blank page; re-save such items to fix them.)
+
+### Changes to live pages wait for a person
+
+`update_content` on a published page doesn't change the live page. It saves the changes into the page's **working copy**, the same one the editor uses when someone edits a live page. Nothing on the site changes: no cache clear, search update, emails or webhooks. The reply gives the page's admin address. The person opens it, sees the changes (and who saved them), and clicks **Update** to publish them, or discards them. The Audit log then shows that Update as **AI-assisted**, applied by that person, with the assistant's `changeSummary`.
+
+- A later call adds to the same working copy and keeps what's already in it, including changes a person made in the editor. Send `expectedDraftVersion` (from `get_content`'s `workingCopy.version`) to be told if someone saved it in the meantime.
+- `create_preview_link` gives a link that shows the page with the working copy, for checking before publishing.
+- `target: "live"` changes the live page straight away (editor or above, as before). Use it only when the person has asked for that. If the page also has a working copy, the reply says so: publishing that copy later would replace any fields both changed.
+- Taking a page off the site (any status other than `published`) is always a live change. A new page password can't wait in a working copy either: send it with `target: "live"`.
+- Pages that aren't live (drafts, in review, scheduled) are changed straight away, as before.
 
 ### Not overwriting people's edits
 

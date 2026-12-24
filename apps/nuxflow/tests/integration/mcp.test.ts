@@ -358,7 +358,7 @@ describe('POST /api/v1/mcp — content writes keep the edge cache and search ind
   it('a slug change purges both the old and the new URL', async () => {
     const id = await seedContentItem(getCurrentTestDb(), SITE, pageTypeId, { slug: 'mcp-old-slug' })
 
-    await call('update_content', { id, slug: 'mcp-new-slug' })
+    await call('update_content', { id, slug: 'mcp-new-slug', target: 'live' })
 
     const [, opts] = purgeContentCache.mock.calls[0]! as [unknown, { slugs: string[] }]
     expect(opts.slugs).toEqual(expect.arrayContaining(['mcp-old-slug', 'mcp-new-slug']))
@@ -382,7 +382,7 @@ describe('POST /api/v1/mcp — content writes keep the edge cache and search ind
     expect(created).toMatch(/^Success/)
     const id = created.match(/ID: (\S+)/)![1]!
     expect(await call('update_content', { id, eventEndAt: '2031-05-01T17:00:00Z' })).toMatch(/can't end before/)
-    expect(await call('update_content', { id, eventRsvpCapacity: 20 })).toMatch(/^Success/)
+    expect(await call('update_content', { id, eventRsvpCapacity: 20, target: 'live' })).toMatch(/^Success/)
 
     const row = await getCurrentTestDb().query.contentItems.findFirst({ where: eq(contentItems.id, id) })
     expect(row).toMatchObject({ eventLocation: 'Hall', eventRsvpEnabled: true, eventRsvpCapacity: 20, eventStartAt: '2031-05-01T18:00:00Z' })

@@ -8,7 +8,8 @@ import type { McpToolDefinition } from './mcp-common'
 export const MCP_SERVER_INSTRUCTIONS = [
   'You are working on a NuxFlow website on behalf of a member of its team. Every change is saved under their name in the site\'s audit log.',
   'Ground rules:',
-  '- Make new pages and posts as drafts (the default) unless the person has asked for them to go live. Before publishing, changing a published page or deleting anything, show the person what you will change and get their agreement.',
+  '- Make new pages and posts as drafts (the default) unless the person has asked for them to go live. Before publishing or deleting anything, show the person what you will change and get their agreement.',
+  '- Changes to a published page are saved as a working copy (update_content\'s default): the live page stays as it is until a person reviews the changes in the admin and clicks Update. Give the person the adminUrl from the reply and a create_preview_link link, and say what you changed (changeSummary). Use target "live" only when the person has asked for the live page to change now.',
   '- Read an item with get_content before changing it, and send its version back as expectedVersion with update_content. If you are told it has changed, read it again and redo your change on what is there now — never overwrite someone else\'s edit.',
   '- content can be HTML or Markdown (converted to rich text), TipTap JSON, or a Canvas page {"type":"canvas","blocks":[...]}. For a Canvas page, start from an existing one (get_content) and keep its block shapes.',
   '- Images: upload with upload_media (or pick one from list_media) and use its URL; never embed data: URLs in content. Set ogImage (the featured image) and featuredImageAlt.',
@@ -34,6 +35,8 @@ const WRITE_TOOLS: Record<string, { destructive: boolean; idempotent: boolean; o
   create_content: { destructive: false, idempotent: false },
   update_content: { destructive: true, idempotent: true },
   create_translation: { destructive: false, idempotent: false },
+  // Keeps the item's link if it's still valid.
+  create_preview_link: { destructive: false, idempotent: true },
   // A second call on an item already in the Trash deletes it for good.
   delete_content: { destructive: true, idempotent: false },
   create_term: { destructive: false, idempotent: false },
