@@ -41,7 +41,7 @@ import { mcpItemLinks } from './mcp-links'
 import { getContentDraft, getContentDraftForEditor, saveContentDraft } from './content-drafts'
 import { issuePreviewLink } from './preview-link'
 import { canWriteInternalNote, INTERNAL_NOTE_MAX, internalNoteForEditor, saveInternalNote } from './content-internal-note'
-import { agentBlockCatalog, agentBlockDetail } from '@nuxflow/canvas/ai'
+import { agentBlockCatalog, agentBlockDetail, agentPageOutline, applyAgentPageEdits, MAX_AGENT_PAGE_EDITS, type AgentPageEdit } from '@nuxflow/canvas/ai'
 
 // Tool implementations for the MCP server (server/api/v1/mcp.ts), which stays protocol
 // plumbing (JSON-RPC dispatch). Content, taxonomy and settings tools live here; media,
@@ -186,6 +186,23 @@ const listMembershipTiersArgsSchema = z.object({})
 const createPreviewLinkArgsSchema = z.object({ id: z.string().min(1) })
 const setTeamNoteArgsSchema = z.object({ id: z.string().min(1), note: z.string().max(INTERNAL_NOTE_MAX).nullable() })
 const listCanvasBlocksArgsSchema = z.object({ type: z.string().max(100).optional() })
+const getCanvasPageArgsSchema = z.object({ id: z.string().min(1).max(40), version: z.enum(['working', 'live']).optional() })
+const editCanvasPageArgsSchema = z.object({
+  id: z.string().min(1).max(40),
+  edits: z.array(z.object({
+    op: z.enum(['update', 'insert', 'remove', 'move']),
+    id: z.string().max(64).optional(),
+    props: z.record(z.string(), z.unknown()).optional(),
+    block: z.object({ type: z.string().min(1).max(100), props: z.record(z.string(), z.unknown()).optional(), children: z.record(z.string(), z.array(z.unknown())).optional() }).optional(),
+    after: z.string().max(64).optional(),
+    parent: z.string().max(64).optional(),
+    slot: z.string().max(40).optional(),
+  })).min(1).max(MAX_AGENT_PAGE_EDITS),
+  expectedVersion: z.number().int().positive().optional(),
+  expectedDraftVersion: z.number().int().positive().optional(),
+  target: z.enum(['draft', 'live']).optional(),
+  changeSummary: z.string().trim().max(2000).optional(),
+})
 
 const getSiteSettingsArgsSchema = z.object({})
 const updateSiteSettingsArgsSchema = z.object({
@@ -449,6 +466,49 @@ export const MCP_TOOLS: Record<string, McpToolDefinition> = {
     inputSchema: {
       type: 'object',
       properties: { type: { type: 'string', description: 'A block type such as "canvas-hero", for its settings' } },
+    },
+  },
+  get_canvas_page: {
+    description: 'Read a Canvas page block by block, to change it with edit_canvas_page: each block\'s id, type and settings (very long text is cut short and marked), with blocks inside Columns under their slot. On a published page an editor sees its working copy (unpublished changes) when there is one; version: "live" shows the live page. Also gives the version numbers to send back.',
+    scope: 'read:content',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The content item id' },
+        version: { type: 'string', enum: ['working', 'live'], description: 'Default: the working copy when there is one' },
+      },
+      required: ['id'],
+    },
+  },
+  edit_canvas_page: {
+    description: 'Change some blocks of a Canvas page without resending the whole page. Read it with get_canvas_page first. Each edit: {op: "update", id, props} changes only the settings you send; {op: "insert", block: {type, props, children?}, after?, parent?, slot?} adds a block after the block with id `after` (left out = the start), on the page or in a Columns block\'s slot (parent + slot, e.g. "col1"); {op: "remove", id}; {op: "move", id, after?, parent?, slot?}. The edits are applied in order and are all-or-nothing. Settings are checked like update_content\'s (list_canvas_blocks with a type shows them); anything invalid keeps its old value and is listed. On a published page the result goes into the working copy for a person to publish, unless target: "live". Send expectedVersion (and expectedDraftVersion when there\'s a working copy) from get_canvas_page.',
+    scope: 'write:content',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The content item id' },
+        edits: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              op: { type: 'string', enum: ['update', 'insert', 'remove', 'move'] },
+              id: { type: 'string', description: 'update/remove/move: the block\'s id' },
+              props: { type: 'object', description: 'update: the settings to change' },
+              block: { type: 'object', description: 'insert: {type, props?, children?}' },
+              after: { type: 'string', description: 'insert/move: the id of the block it goes after, in the same list' },
+              parent: { type: 'string', description: 'insert/move: a Columns block to put it in' },
+              slot: { type: 'string', description: 'insert/move: the parent\'s slot, e.g. col1' },
+            },
+            required: ['op'],
+          },
+        },
+        expectedVersion: { type: 'number' },
+        expectedDraftVersion: { type: 'number' },
+        target: { type: 'string', enum: ['draft', 'live'] },
+        changeSummary: { type: 'string', description: 'One line on what you changed and why, shown to the person reviewing' },
+      },
+      required: ['id', 'edits'],
     },
   },
   list_membership_tiers: {
@@ -1271,6 +1331,76 @@ function listCanvasBlocks(args: unknown): McpToolResult {
   })
 }
 
+/** A Canvas page's stored content as an object, or null when it isn't a Canvas page. */
+function canvasDoc(content: unknown): { blocks: unknown[] } & Record<string, unknown> | null {
+  let value = content
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value)
+    } catch {
+      return null
+    }
+  }
+  const doc = value as { type?: unknown; blocks?: unknown } | null
+  return doc && doc.type === 'canvas' && Array.isArray(doc.blocks) ? doc as { blocks: unknown[] } & Record<string, unknown> : null
+}
+
+async function getCanvasPage(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  const parsed = getCanvasPageArgsSchema.safeParse(args ?? {})
+  if (!parsed.success) return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
+  const item = await getContentItem(ctx.db, ctx.siteId, parsed.data.id)
+  if (!item || item.status === 'trashed') return textResult(`Error: Content item "${parsed.data.id}" not found.`)
+  // Working copies are editors' business, as in get_content.
+  const draft = item.status === 'published' && parsed.data.version !== 'live' && apiKeyRoleAtLeast(ctx.apiKeyRole, 'editor')
+    ? await getContentDraft(ctx.db, ctx.siteId, item.id)
+    : null
+  const fromDraft = draft?.data.content !== undefined ? canvasDoc(draft.data.content) : null
+  const doc = fromDraft ?? canvasDoc(item.content)
+  if (!doc) return textResult('Error: This isn\'t a Canvas page. Change its text with update_content.')
+  return toolJsonResult({
+    id: item.id,
+    title: item.title,
+    status: item.status,
+    showing: fromDraft ? 'working copy' : 'live',
+    version: item.version,
+    ...(draft ? { workingCopyVersion: draft.version } : {}),
+    blocks: agentPageOutline(doc.blocks),
+    howTo: 'Change it with edit_canvas_page, addressing blocks by id. Send only the settings you change; never paste back a value marked "cut short".',
+  })
+}
+
+async function editCanvasPage(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
+  const parsed = editCanvasPageArgsSchema.safeParse(args ?? {})
+  if (!parsed.success) return textResult(`Error: ${parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ')}`)
+  const { id, edits, target, expectedVersion, expectedDraftVersion, changeSummary } = parsed.data
+  const item = await getContentItem(ctx.db, ctx.siteId, id)
+  if (!item) return textResult(`Error: Content item with ID "${id}" not found.`)
+
+  // The edits are made on what update_content will save onto: the working copy of a
+  // published page unless the change is for the live page.
+  const workingCopy = item.status === 'published' && target !== 'live' ? await getContentDraft(ctx.db, ctx.siteId, id) : null
+  const base = (workingCopy?.data.content !== undefined ? canvasDoc(workingCopy.data.content) : null) ?? canvasDoc(item.content)
+  if (!base) return textResult('Error: This isn\'t a Canvas page. Change its text with update_content.')
+
+  const applied = applyAgentPageEdits(base.blocks, edits as AgentPageEdit[], { newId: ulid })
+  if ('problem' in applied) return textResult(`Error: ${applied.problem} Nothing was saved.`)
+
+  // Saved by update_content's own path: role and version checks, working copy, page
+  // check (checkAgentCanvasBlocks), audit and follow-ups. Pinning the working copy we
+  // edited stops a save landing in between from being overwritten.
+  const result = await updateContent({
+    id,
+    content: { ...base, type: 'canvas', blocks: applied.blocks },
+    target,
+    expectedVersion,
+    expectedDraftVersion: expectedDraftVersion ?? workingCopy?.version,
+    changeSummary,
+  }, ctx)
+  const first = result.content[0]
+  if (!first || first.type !== 'text' || !first.text.startsWith('Success')) return result
+  return textResult([first.text, 'Changes:', ...applied.changes.map(c => `- ${c}`)].join('\n'))
+}
+
 async function listMembershipTiers(args: unknown, ctx: McpToolContext): Promise<McpToolResult> {
   const parsed = listMembershipTiersArgsSchema.safeParse(args ?? {})
   if (!parsed.success) return textResult(`Error: ${parsed.error.issues.map(i => i.message).join('; ')}`)
@@ -1631,6 +1761,8 @@ async function runTool(name: string, args: unknown, ctx: McpToolContext): Promis
     case 'create_preview_link': return createPreviewLink(args, ctx)
     case 'set_team_note': return setTeamNote(args, ctx)
     case 'list_canvas_blocks': return listCanvasBlocks(args)
+    case 'get_canvas_page': return getCanvasPage(args, ctx)
+    case 'edit_canvas_page': return editCanvasPage(args, ctx)
     case 'list_teachers_and_rooms': return toolJsonResult({ teachersAndRooms: (await listEventResources(ctx.db, ctx.siteId)).map(({ id, kind, name, capacity, isActive }) => ({ id, kind, name, capacity, hidden: !isActive })) })
     case 'create_term': return createTerm(args, ctx)
     case 'update_term': return updateTerm(args, ctx)
