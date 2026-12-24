@@ -18,7 +18,8 @@ const dateText = customType<{ data: string; driverData: string }>({
 })
 
 // Target of ON DELETE CASCADE from sessions, accounts, user_site_roles, api_keys,
-// passkeys, audit_logs, notifications, and subscriptions (all keyed on userId), plus ON
+// passkeys, audit_logs, notifications, subscriptions, oauth_connections/oauth_tokens and
+// oauth_requests (all keyed on userId, OAuth via its connection), plus ON
 // DELETE SET NULL from content_items/content_revisions/comments (authorId),
 // media/video_assets (uploadedBy), and form_submissions (userId) — same DROP-TABLE-
 // triggers-FK-actions landmine documented in full on `sites` in sites.ts. A future
@@ -204,6 +205,67 @@ export const apiKeys = sqliteTable('api_keys', {
   createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
 }, (t) => [
   index('idx_api_keys_site').on(t.siteId),
+])
+
+// ── Connected apps (OAuth for MCP, plan MYSTUFF/plan/26-mcp-oauth.md) ────────────────
+// Each site is its own OAuth server for AI apps (server/utils/oauth/). A connection is one
+// person allowing one app (identified by its client metadata URL) on one site; its tokens
+// are stored as SHA-256 hashes like API keys. Tenant tables: moved with the site, never in
+// the per-site backup (people reconnect), wiped in the demo.
+
+export const oauthConnections = sqliteTable('oauth_connections', {
+  id: text('id').primaryKey(),
+  siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  /** The app's client metadata document URL (CIMD). */
+  clientId: text('client_id').notNull(),
+  clientName: text('client_name').notNull(),
+  clientHost: text('client_host').notNull(),
+  scopes: text('scopes', { mode: 'json' }).$type<string[]>().notNull().default([]),
+  lastUsedAt: text('last_used_at'),
+  createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+  updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
+}, (t) => [
+  uniqueIndex('idx_oauth_connections_unique').on(t.siteId, t.userId, t.clientId),
+])
+
+export const oauthTokens = sqliteTable('oauth_tokens', {
+  tokenHash: text('token_hash').primaryKey(),
+  siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
+  connectionId: text('connection_id').notNull().references(() => oauthConnections.id, { onDelete: 'cascade' }),
+  kind: text('kind', { enum: ['access', 'refresh'] }).notNull(),
+  expiresAt: text('expires_at').notNull(),
+  /** A refresh token once swapped for a new one; using it again means it was copied. */
+  usedAt: text('used_at'),
+  createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+}, (t) => [
+  index('idx_oauth_tokens_connection').on(t.connectionId),
+  index('idx_oauth_tokens_expires').on(t.expiresAt),
+])
+
+/** An authorization in progress: from the app's request to the code it swaps for tokens (minutes). */
+export const oauthRequests = sqliteTable('oauth_requests', {
+  id: text('id').primaryKey(),
+  siteId: text('site_id').notNull().references(() => sites.id, { onDelete: 'cascade' }),
+  /** This site's origin as the app reached it: the issuer, and the resource is <issuer>/api/v1/mcp. */
+  issuer: text('issuer').notNull(),
+  clientId: text('client_id').notNull(),
+  clientName: text('client_name').notNull(),
+  clientHost: text('client_host').notNull(),
+  redirectUri: text('redirect_uri').notNull(),
+  state: text('state'),
+  codeChallenge: text('code_challenge').notNull(),
+  scopes: text('scopes', { mode: 'json' }).$type<string[]>().notNull().default([]),
+  /** SHA-256 of the browser-binding cookie set when the request started. */
+  nonceHash: text('nonce_hash').notNull(),
+  approvedBy: text('approved_by').references(() => users.id, { onDelete: 'cascade' }),
+  approvedScopes: text('approved_scopes', { mode: 'json' }).$type<string[]>(),
+  codeHash: text('code_hash').unique(),
+  codeExpiresAt: text('code_expires_at'),
+  expiresAt: text('expires_at').notNull(),
+  createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+}, (t) => [
+  index('idx_oauth_requests_expires').on(t.expiresAt),
 ])
 
 // Physical table name is singular ('passkey'), unlike every other table here — this is

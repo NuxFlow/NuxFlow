@@ -11,7 +11,7 @@
  */
 const FRAME_PROTECTED_PREFIXES = [
   '/admin', '/account', '/setup', '/login', '/register', '/forgot-password',
-  '/reset-password', '/authorize', '/_nuxflow/auth/',
+  '/reset-password', '/authorize', '/authorize-app', '/_nuxflow/auth/', '/_nuxflow/oauth/',
 ]
 
 export function isFrameProtectedPath(path: string): boolean {

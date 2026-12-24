@@ -56,6 +56,9 @@ declare module 'h3' {
     apiKeyUserId?: string
     apiKeyRole?: Role
     apiKeyScopes?: string[]
+    /** 'oauth' when the token came from an app connected by OAuth (only valid at /api/v1/mcp). */
+    authVia?: 'api_key' | 'oauth'
+    oauthConnectionId?: string
 
     /** 06.theme-preview.ts: an inactive theme an admin is previewing. */
     themePreviewId?: string

@@ -1,7 +1,7 @@
 import { useRuntimeConfig } from 'nitropack/runtime'
 import { getFallbackEnv } from '../utils/cf-env'
 import { useDb } from '../utils/db'
-import { aiGenerationJobs, appointments, auditLogs, comments, contentPresence, contentRevisions, formSubmissions, galleryPicks, hostingSubscriptions, rateLimits, notifications, emailLog, emailMessages, crawlerHits, siteUsageDaily, siteInvitations, siteAuthCodes, siteSessions, siteSettings, pluginStorage, orders, chatConversations, consentLogs, eventRsvps, mailingListSubscribers, sessions, siteMoves, starterInstalls, verifications } from '@nuxflow/db/schema'
+import { aiGenerationJobs, appointments, auditLogs, comments, contentPresence, contentRevisions, formSubmissions, galleryPicks, hostingSubscriptions, rateLimits, notifications, emailLog, emailMessages, crawlerHits, siteUsageDaily, siteInvitations, siteAuthCodes, siteSessions, oauthRequests, oauthTokens, siteSettings, pluginStorage, orders, chatConversations, consentLogs, eventRsvps, mailingListSubscribers, sessions, siteMoves, starterInstalls, verifications } from '@nuxflow/db/schema'
 import { and, count, eq, inArray, lt, ne, notInArray, sql, isNotNull, isNull, or } from 'drizzle-orm'
 import { chunk } from '../../shared/lib/array'
 import { utcDayAgo } from '../utils/utc-day'
@@ -183,10 +183,13 @@ export const pruneOldData = async () => {
   // --- Expired sign-in state --- invitations nobody accepted, one-time sign-in codes that
   // were never exchanged (they live ~60s), and site sessions past their expiry. All are
   // already ignored once expired; this just stops them accumulating.
+  // Connected apps' expired tokens and unanswered connect requests go the same way.
   const [invRes, codeRes, siteSessRes] = await Promise.all([
     db.delete(siteInvitations).where(lt(siteInvitations.expiresAt, nowIso)),
     db.delete(siteAuthCodes).where(lt(siteAuthCodes.expiresAt, nowIso)),
     db.delete(siteSessions).where(lt(siteSessions.expiresAt, nowIso)),
+    db.delete(oauthTokens).where(lt(oauthTokens.expiresAt, nowIso)),
+    db.delete(oauthRequests).where(lt(oauthRequests.expiresAt, nowIso)),
   ])
   const prunedInvitations = changesCount(invRes)
   const prunedSignInCodes = changesCount(codeRes)

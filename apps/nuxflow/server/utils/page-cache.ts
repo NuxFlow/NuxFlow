@@ -52,6 +52,7 @@ const EXCLUDED_PATH_PREFIXES = ['/admin', '/api', '/_']
 // this list exists for clarity and to avoid a wasted cache lookup on every request to
 // one of them, not because the content-type gate wouldn't already protect against it.)
 const EXCLUDED_EXACT_PATHS = new Set([
+  '/authorize-app',
   '/sitemap.xml',
   '/sitemap-images.xml',
   '/sitemap-video.xml',

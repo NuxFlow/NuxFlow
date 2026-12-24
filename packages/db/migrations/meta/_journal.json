@@ -15,6 +15,13 @@
       "when": 1797431400493,
       "tag": "0001_eu_storage",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1798103518517,
+      "tag": "0002_oauth_connections",
+      "breakpoints": true
     }
   ]
 }

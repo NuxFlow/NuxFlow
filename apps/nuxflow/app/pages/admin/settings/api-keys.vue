@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import type { ApiKeySummary } from '#shared/lib/site-admin-types'
+import type { OAuthConnectionListing } from '#shared/lib/oauth'
 definePageMeta({ layout: 'admin', middleware: ['auth'] })
 useHead({ title: 'API keys' })
 
 const { data, refresh } = await useFetch<{ apiKeys: ApiKeySummary[] }>('/api/v1/api-keys')
 const keys = computed(() => data.value?.apiKeys ?? [])
+// Apps connected by signing in (OAuth, server/utils/oauth/): admins see everyone's.
+const { data: appData, refresh: refreshApps } = await useFetch<{ connections: OAuthConnectionListing[] }>('/_nuxflow/oauth/connections')
+const apps = computed(() => appData.value?.connections ?? [])
 const siteRole = useSiteRole()
 
 const newKey = ref('')
@@ -59,6 +63,21 @@ async function revoke(key: { id: string; name: string }) {
     await $fetch<Record<string, unknown>>(`/api/v1/api-keys/${key.id}`, { method: 'DELETE' })
     await refresh()
   }, { successTitle: 'Key revoked', errorTitle: "Couldn't revoke the key", key: `revoke:${key.id}` })
+}
+
+async function disconnect(app: OAuthConnectionListing) {
+  const ok = await confirm({
+    title: `Disconnect ${app.clientName}?`,
+    description: app.isMine
+      ? 'It stops working on this site straight away. You can connect it again from the app.'
+      : `It stops working for ${app.userName ?? 'this person'} straight away. They can connect it again from the app.`,
+    confirmLabel: 'Disconnect',
+  })
+  if (!ok) return
+  await run(async () => {
+    await $fetch<{ ok: true }>('/_nuxflow/oauth/connections', { method: 'POST', body: { action: 'disconnect', id: app.id } })
+    await refreshApps()
+  }, { successTitle: 'App disconnected', errorTitle: "Couldn't disconnect the app", key: `disconnect:${app.id}` })
 }
 
 function expiryText(expiresAt: string | null): string {
@@ -168,6 +187,34 @@ const columns = [
           <UButton variant="ghost" size="xs" icon="i-lucide-trash-2" color="error" :aria-label="`Revoke ${row.original.name}`" :loading="isRunning(`revoke:${row.original.id}`)" @click="revoke(row.original)" />
         </template>
       </UTable>
+    </UCard>
+
+    <!-- Apps connected by signing in -->
+    <UCard data-testid="connected-apps">
+      <template #header>
+        <p class="text-sm font-semibold">Connected apps</p>
+        <p class="text-xs text-gray-500 mt-1">AI apps that connected to this site by asking you to sign in and allow them, instead of using a key. Each one works as the person who allowed it, only through MCP.</p>
+      </template>
+      <p v-if="!apps.length" class="py-4 text-center text-sm text-gray-500">No apps connected yet.</p>
+      <ul v-else class="divide-y divide-gray-100 dark:divide-gray-800">
+        <li v-for="app in apps" :key="app.id" class="flex items-start justify-between gap-3 py-3">
+          <div class="min-w-0 space-y-1">
+            <p class="text-sm font-medium text-gray-900 dark:text-white">
+              {{ app.clientName }} <span class="text-xs font-normal text-gray-500">{{ app.clientHost }}</span>
+            </p>
+            <p class="text-xs text-gray-500">
+              {{ app.isMine ? 'Works as you' : `Works as ${app.userName ?? 'a removed user'}` }}
+              · connected {{ formatLocalDate(app.createdAt) }} · last used {{ formatLocalDate(app.lastUsedAt, 'never') }}
+            </p>
+            <div class="flex flex-wrap gap-1">
+              <UBadge v-for="s in app.scopes" :key="s" variant="soft" size="xs">{{ s }}</UBadge>
+            </div>
+          </div>
+          <UButton variant="ghost" size="xs" color="error" icon="i-lucide-unplug" :loading="isRunning(`disconnect:${app.id}`)" @click="disconnect(app)">
+            Disconnect
+          </UButton>
+        </li>
+      </ul>
     </UCard>
   </AdminPage>
 </template>

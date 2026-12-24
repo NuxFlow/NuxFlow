@@ -3,7 +3,8 @@ import { useDb } from '../../utils/db'
 import { errorMessage } from '../../utils/errors'
 import { rateLimit } from '../../utils/rate-limit'
 import { hasStrongAuth, isStaff2faRequired } from '../../utils/two-factor-policy'
-import { listToolDescriptors, callTool } from '../../utils/mcp-tools'
+import { listToolDescriptors, callTool, MCP_TOOLS } from '../../utils/mcp-tools'
+import { mcpInsufficientScopeChallenge, mcpUnauthorizedChallenge, oauthIssuer } from '../../utils/oauth/discovery'
 import { MCP_SERVER_INSTRUCTIONS } from '../../utils/mcp-guidance'
 import { version } from '../../../package.json'
 
@@ -37,7 +38,9 @@ export default defineEventHandler(async (event) => {
   const siteId = event.context.siteId
 
   if (!apiKeyUserId || !siteId) {
-    throw unauthorized('Unauthorized: A valid API Key in the Authorization header is required.')
+    // Tells an app where to sign in (MCP authorization: Protected Resource Metadata).
+    if (siteId) setHeader(event, 'WWW-Authenticate', mcpUnauthorizedChallenge(oauthIssuer(event)))
+    throw unauthorized('Unauthorized: send an API key, or connect the app by signing in, in the Authorization header.')
   }
   if (apiKeyRole && await isStaff2faRequired(event, apiKeyRole) && !(await hasStrongAuth(useDb(event), apiKeyUserId))) {
     throw forbidden('This site requires two-step sign-in or a passkey for staff. Set one up in your account settings.', { code: 'STAFF_2FA_REQUIRED' })
@@ -97,6 +100,15 @@ export default defineEventHandler(async (event) => {
       case 'tools/call': {
         // Schemas, role/scope checks and the work itself live in mcp-tools.ts.
         const { name, arguments: args } = (params ?? {}) as { name?: string; arguments?: unknown }
+        // An app connected by OAuth can ask the person for more: the spec's step-up answer is
+        // HTTP 403 insufficient_scope naming what it needs (an API key gets the tool error).
+        const needed = MCP_TOOLS[String(name ?? '')]?.scope
+        const granted = event.context.apiKeyScopes ?? []
+        if (event.context.authVia === 'oauth' && needed && !granted.includes(needed)) {
+          setHeader(event, 'WWW-Authenticate', mcpInsufficientScopeChallenge(oauthIssuer(event), [...new Set([...granted, needed])]))
+          setResponseStatus(event, 403)
+          return rpcError(id, -32001, `This app wasn't allowed "${needed}", which "${String(name)}" needs. Connect it again and allow it.`)
+        }
         result = await callTool(String(name ?? ''), args, { event, db: useDb(event), siteId, apiKeyUserId, apiKeyRole })
         break
       }

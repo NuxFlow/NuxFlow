@@ -12,7 +12,7 @@ import { accountsUrl, isCentralAuth, isAccountsHost } from '../utils/accounts-or
 // where that site's own scripts run.
 
 // Pages the accounts origin renders.
-const ACCOUNTS_PAGES = ['/login', '/register', '/forgot-password', '/reset-password', '/account', '/authorize']
+const ACCOUNTS_PAGES = ['/login', '/register', '/forgot-password', '/reset-password', '/account', '/authorize', '/authorize-app']
 // APIs the accounts origin answers.
 const ACCOUNTS_API_PREFIXES = [
   '/api/auth/',
@@ -25,6 +25,8 @@ const ACCOUNTS_API_PREFIXES = [
   '/api/v1/account/resend-verification',
   '/api/_nuxt_icon/',
   '/api/health',
+  // The Allow page for connecting an AI app to a site (server/utils/oauth/flow.ts).
+  '/_nuxflow/oauth/consent',
 ]
 
 function isAccountsPage(path: string): boolean {

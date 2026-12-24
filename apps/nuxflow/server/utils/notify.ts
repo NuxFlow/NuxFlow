@@ -52,6 +52,7 @@ export const NOTIFICATION_TYPES: Record<string, NotificationTypeDef> = {
   'security.account_linked': { label: 'Google or GitHub connected', description: 'A Google or GitHub account was connected to or disconnected from your account.', email: true, push: true, mandatoryEmail: true },
   'security.passkey_removed': { label: 'Passkey removed', description: 'A passkey was removed from your account.', email: true, push: true, mandatoryEmail: true },
   'security.api_key_created': { label: 'API key created', description: 'A new API key was created for your account.', email: true, push: true, mandatoryEmail: true },
+  'security.app_connected': { label: 'App connected', description: 'An AI app was connected to your account on this site.', email: true, push: true, mandatoryEmail: true },
   'security.role_changed': { label: 'Role changed', description: 'Your role on this site changed.', email: true, push: true, mandatoryEmail: true },
   'team.invitation': { label: 'Invitations', description: 'Someone accepted or turned down an invitation to join this site.', email: true, push: false, minRole: 'admin' },
   'team.left': { label: 'People leaving', description: 'Someone on the team removed themselves from this site.', email: true, push: false, minRole: 'admin' },

@@ -43,6 +43,10 @@ const BLOCKED_PREFIXES = [
   '/api/v1/ai/',
   // The admin AI helper (outside /api, see server/routes/_nuxflow/assistant.post.ts).
   '/_nuxflow/assistant',
+  // Connecting AI apps by signing in (server/utils/oauth/): MCP itself is off here.
+  '/_nuxflow/oauth',
+  '/.well-known/oauth-protected-resource',
+  '/.well-known/oauth-authorization-server',
   '/api/public/listen/',
   '/api/accounts/',
   '/api/v1/admin/',
