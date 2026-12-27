@@ -33,6 +33,7 @@ const name = ref('')
 const email = ref('')
 const phone = ref('')
 const note = ref('')
+const noFollowUp = ref(false)
 const website = ref('')
 const { token: turnstileToken, widget: turnstileWidget, reset: resetTurnstile } = useTurnstileWidget()
 const sending = ref(false)
@@ -170,6 +171,7 @@ async function submit() {
         turnstileToken: turnstileToken.value || undefined,
         intake: intakeAnswers(),
         timeZone: visitorZone.value || undefined,
+        noFollowUp: noFollowUp.value || undefined,
       },
     })
     if (answer.status === 'checkout' && answer.url) {
@@ -302,6 +304,12 @@ async function submit() {
             <p class="text-xs opacity-70">Please fill this in before booking.</p>
             <FormsFormFieldList :fields="shownIntakeFields" :values="intakeValues" @update="(fieldName, value) => { intakeValues[fieldName] = value }" />
           </fieldset>
+          <UCheckbox
+            v-if="free.followUp"
+            v-model="noFollowUp"
+            label="Don't send me a thank-you email afterwards"
+            description="Otherwise we'll email you once after your appointment, and may ask for a review. You can stop it any time."
+          />
           <div class="absolute -left-[9999px] w-px h-px overflow-hidden" aria-hidden="true">
             <label :for="`${uid}-website`">Website</label>
             <input :id="`${uid}-website`" v-model="website" type="text" name="website" tabindex="-1" autocomplete="off">

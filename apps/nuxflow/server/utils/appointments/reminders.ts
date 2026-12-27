@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { and, asc, eq, gte, lt, ne, notInArray, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, isNotNull, lt, ne, not, notInArray, or, sql, type SQLWrapper } from 'drizzle-orm'
 import { appointments, sites } from '@nuxflow/db/schema'
 import { reminderDueSql, reminderWindowEnd, type ReminderKind } from '../booking-reminder-sql'
 import { useDb, type Db } from '../db'
@@ -50,6 +50,22 @@ export async function sendAppointmentReminder(event: H3Event, row: AppointmentRo
   return true
 }
 
+/**
+ * Has this person said no to thank-you emails, on any of their bookings with the site? One
+ * column on the row they said it on, so there's nothing else to keep about them.
+ */
+function stoppedFollowUps(siteId: SQLWrapper | string, email: SQLWrapper | string) {
+  return sql`exists (select 1 from appointments stopped where stopped.site_id = ${siteId} and stopped.email = ${email} and stopped.follow_up_opt_out_at is not null)`
+}
+
+export async function hasStoppedFollowUps(db: Db, row: Pick<AppointmentRow, 'siteId' | 'email'>): Promise<boolean> {
+  const found = await db.query.appointments.findFirst({
+    where: and(eq(appointments.siteId, row.siteId), eq(appointments.email, row.email), isNotNull(appointments.followUpOptOutAt)),
+    columns: { id: true },
+  })
+  return Boolean(found)
+}
+
 /** Hourly: the thank-you after an appointment. Claimed before the email. */
 export async function sendAppointmentFollowUp(event: H3Event, row: AppointmentRow): Promise<boolean> {
   if (!row.email) return false
@@ -57,6 +73,8 @@ export async function sendAppointmentFollowUp(event: H3Event, row: AppointmentRo
   // Read now, not from the sweep: the owner may have switched it off since.
   const settings = parseAppointmentSettings(await resolveSetting(event, 'appointments.settings'))
   if (!settings.followUp.enabled) return false
+  // Asked again here: they may have stopped them since the sweep, or in this same run.
+  if (await hasStoppedFollowUps(db, row)) return false
   const [claimed] = await db.update(appointments)
     .set({ followUpSentAt: new Date().toISOString() })
     .where(and(eq(appointments.id, row.id), eq(appointments.siteId, row.siteId), eq(appointments.status, 'confirmed'), sql`${appointments.followUpSentAt} is null`))
@@ -84,6 +102,7 @@ export async function dueFollowUps(db: Db, limit = 200): Promise<AppointmentRow[
       eq(appointments.status, 'confirmed'),
       ne(appointments.email, ''),
       sql`${appointments.followUpSentAt} is null`,
+      not(stoppedFollowUps(appointments.siteId, appointments.email)),
       lt(appointments.endsAt, now.toISOString()),
       gte(appointments.endsAt, new Date(now.getTime() - (FOLLOW_UP_MAX_HOURS + FOLLOW_UP_WINDOW_HOURS) * 3_600_000).toISOString()),
       sql`${setting('$.followUp.enabled')} = 1`,

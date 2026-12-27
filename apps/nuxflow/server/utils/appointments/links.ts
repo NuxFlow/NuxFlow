@@ -1,5 +1,5 @@
 import type { H3Event } from 'h3'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { appointments } from '@nuxflow/db/schema'
 import { useDb } from '../db'
 import { publicPathForItem } from '../seo'
@@ -10,6 +10,7 @@ import type { AppointmentLinkResult } from '../../../shared/lib/booking-types'
 import { cancelRow } from './booking'
 import { announceAppointment, announceRequest, claim, liveStatus, notifyAppointmentTeam, siteDayCap, whenText } from './diary'
 import { placeFor, sendAppointmentEmail } from './emails'
+import { hasStoppedFollowUps } from './reminders'
 import { type AppointmentRow, type AppointmentLinkPurpose, verifyAppointmentToken } from './shared'
 
 // ── Links from emails ───────────────────────────────────────────────────────
@@ -42,9 +43,10 @@ async function result(event: H3Event, row: AppointmentRow, status: AppointmentLi
 }
 
 /** What the cancel page shows before the button is pressed. Null for a bad link. */
-export async function describeAppointmentLink(event: H3Event, purpose: 'confirm' | 'cancel', id: string, token: string) {
+export async function describeAppointmentLink(event: H3Event, purpose: 'confirm' | 'cancel' | 'stop-follow-up', id: string, token: string) {
   const row = await rowFromLink(event, purpose, id, token)
   if (!row) return null
+  if (purpose === 'stop-follow-up') return result(event, row, row.status, { stopped: await hasStoppedFollowUps(useDb(event), row) })
   const terms = appointmentCancelTerms(row)
   return result(event, row, row.status, purpose === 'cancel' ? terms : {})
 }
@@ -74,6 +76,16 @@ export async function confirmAppointment(event: H3Event, id: string, token: stri
   notifyAppointmentTeam(event, `New appointment: ${row.serviceName}`, `${row.name}, ${whenText(row, place.timeZone, place.locale)}.`)
   announceAppointment(event, fresh, 'booking.created')
   return result(event, fresh, 'confirmed')
+}
+
+/** "Stop these emails", from a thank-you: no more of them to this address. Null for a bad link. */
+export async function stopFollowUpsByLink(event: H3Event, id: string, token: string): Promise<AppointmentLinkResult | null> {
+  const row = await rowFromLink(event, 'stop-follow-up', id, token)
+  if (!row) return null
+  await useDb(event).update(appointments)
+    .set({ followUpOptOutAt: sql`coalesce(${appointments.followUpOptOutAt}, ${new Date().toISOString()})` })
+    .where(and(eq(appointments.id, row.id), eq(appointments.siteId, row.siteId)))
+  return result(event, row, row.status, { stopped: true })
 }
 
 /** The visitor's own cancel. Refunds when the service's rule allows. Null for a bad link. */

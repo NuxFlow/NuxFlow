@@ -1,0 +1,1 @@
+ALTER TABLE `appointments` ADD `follow_up_opt_out_at` text;
