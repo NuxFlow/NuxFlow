@@ -11,6 +11,7 @@ import { createMockEvent } from '../helpers/event'
 import { seedContentType, seedSetting, seedSite, seedTier, seedUser } from '../helpers/seed'
 import { generateSitePrivacyPolicy } from '../../server/utils/gdpr-policy'
 import privacyPostHandler from '../../server/routes/_nuxflow/privacy.post'
+import { getAnalyticsEngine } from '../../server/utils/cf-env'
 import { PRIVACY_SETTINGS_KEY } from '../../shared/lib/privacy-settings'
 
 vi.mock('../../server/utils/db', () => ({
@@ -25,6 +26,11 @@ vi.mock('../../server/utils/permissions', () => ({
 vi.mock('../../server/utils/edge-cache', async importOriginal => ({
   ...(await importOriginal<Record<string, unknown>>()),
   purgeAllPublicPages: vi.fn(async () => {}),
+}))
+
+vi.mock('../../server/utils/cf-env', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  getAnalyticsEngine: vi.fn(() => null),
 }))
 
 const MINIMAL = 'site-gdpr-policy-min'
@@ -92,6 +98,22 @@ describe('generateSitePrivacyPolicy', () => {
     expect(text).not.toContain('Turnstile')
     // proxyGoogleFonts defaults to on
     expect(text).toContain('Web fonts: served directly through this website')
+  })
+
+  it('says how to object to visitor statistics, only while the site counts views', async () => {
+    const generate = async () => textOf(await generateSitePrivacyPolicy(createMockEvent({ siteId: MINIMAL }) as unknown as H3Event, MINIMAL) as TipTap)
+    expect(await generate()).not.toContain('Visitor statistics')
+    vi.mocked(getAnalyticsEngine).mockReturnValueOnce({ writeDataPoint: () => {} } as never)
+    const text = await generate()
+    expect(text).toContain('Visitor statistics: we count page views')
+    expect(text).toContain('You can object at any time')
+  })
+
+  it('says how to complain, to the site and to the regulator', async () => {
+    const text = textOf(await generateSitePrivacyPolicy(createMockEvent({ siteId: FULL }) as unknown as H3Event, FULL) as TipTap)
+    expect(text).toContain('please tell us at privacy@acme.test')
+    expect(text).toContain('within 30 days')
+    expect(text).toContain('Information Commissioner’s Office')
   })
 
   it('names the controller and lists every processor and retention window the site uses', async () => {

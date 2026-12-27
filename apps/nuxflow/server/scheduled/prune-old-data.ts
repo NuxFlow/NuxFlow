@@ -237,8 +237,8 @@ export const pruneOldData = async () => {
       .where(lt(chatConversations.lastMessageAt, sqliteNow(CHAT_RETENTION_DAYS))),
   )
 
-  // Cookie consent records: kept 400 days — the consent cookie lasts a year, so a record
-  // can still show what a visitor agreed to for as long as that choice is in effect.
+  // Cookie consent records: kept 400 days — longer than any consent cookie lives (six months now,
+  // a year before that), so a record can always show what a choice still in effect was.
   const prunedConsentLogs = changesCount(
     await db.delete(consentLogs)
       .where(lt(consentLogs.createdAt, sqliteNow(400))),

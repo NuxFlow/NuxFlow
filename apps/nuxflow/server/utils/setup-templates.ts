@@ -257,11 +257,13 @@ export function getPrivacyPageContent(): Record<string, unknown> {
       { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '2. Personal Data We Collect' }] },
       { type: 'paragraph', content: [{ type: 'text', text: 'Describe what personal data you collect (e.g. account details, contact forms, comments, bookings, newsletter signups, orders) and the legal basis for each.' }] },
       { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '3. Cookies & Analytics' }] },
-      { type: 'paragraph', content: [{ type: 'text', text: 'NuxFlow’s built-in visitor statistics are cookie-free. Any optional analytics or marketing scripts you add only run after a visitor consents via the cookie banner (#cookie-settings).' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Visits are counted without cookies to improve this website, and visitors can switch that off under “Cookie settings” at the bottom of any page. Any optional analytics or marketing scripts you add only run after a visitor consents via the cookie banner (#cookie-settings).' }] },
       { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '4. Third Parties & Retention' }] },
       { type: 'paragraph', content: [{ type: 'text', text: 'List the third-party processors you use (hosting, email, payments, AI) and how long you keep each category of data.' }] },
       { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '5. Your Rights' }] },
       { type: 'paragraph', content: [{ type: 'text', text: 'Visitors have the right to access, correct, export, or erase their personal data, and to withdraw consent at any time. Explain how they can contact you to exercise these rights.' }] },
+      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '6. Complaints' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Say how someone can complain to you about how you handled their data. In the UK you must acknowledge a complaint within 30 days and tell the person the outcome. Mention that they can also complain to their data protection authority (in the UK, the Information Commissioner’s Office).' }] },
     ],
   }
 }

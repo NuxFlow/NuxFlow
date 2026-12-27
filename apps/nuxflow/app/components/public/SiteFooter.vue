@@ -28,12 +28,14 @@ const columns = computed(() => navItems.value.filter(i => (i.children ?? []).len
 const looseLinks = computed(() => navItems.value.filter(i => !(i.children ?? []).length && i.type !== 'heading'))
 const LINK_CLASS = 'text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors aria-[current=page]:text-gray-900 dark:aria-[current=page]:text-white'
 
-// "Cookie settings" reopens the cookie banner (PublicCookieConsent listens for the link). Only
-// in the browser, where the page's consent marker can be read, and only when the banner applies.
+// "Cookie settings" opens the choices panel (PublicCookieConsent listens for the link). Always
+// there while the site counts views (visitors must be able to object), otherwise only when the
+// banner applies, which is known only in the browser (the page's consent marker).
 const { data: site } = usePublicSite()
-const showCookieLink = ref(false)
+const bannerApplies = ref(false)
+const showCookieLink = computed(() => Boolean(site.value?.pageViews) || bannerApplies.value)
 onMounted(() => {
-  showCookieLink.value = cookieBannerApplies(site.value?.cookieBanner, document.documentElement)
+  bannerApplies.value = cookieBannerApplies(site.value?.cookieBanner, document.documentElement)
 })
 const year = new Date().getFullYear()
 const socialLinks = computed(() => {
@@ -108,7 +110,7 @@ const socialLinks = computed(() => {
             v-if="showCookieLink"
             :href="COOKIE_SETTINGS_HASH"
             class="text-sm text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white transition-colors"
-          >Cookie settings</a>
+          >{{ t('cookieSettings') }}</a>
         </component>
         <div v-if="socialLinks.length" class="flex flex-wrap items-center gap-x-4 gap-y-1">
           <a

@@ -117,10 +117,11 @@ export async function generateSitePrivacyPolicy(event: H3Event, siteId: string):
   if (hasShop) retentionBullets.push('Paid order and invoice records: retained as required by applicable tax and accounting laws.')
 
   const cookieBullets: string[] = [
-    'Strictly necessary cookies: used for authentication sessions, password-protected pages, and storing your cookie consent choice.',
+    'Strictly necessary cookies: used for authentication sessions, password-protected pages, and remembering your cookie choice for six months.',
+    'Browser storage: your own device remembers choices you make here, such as light or dark mode, your basket, or a message you closed.',
   ]
   if (hasAE) {
-    cookieBullets.push('First-party visitor statistics: measured without cookies, IP addresses, or cross-site tracking.')
+    cookieBullets.push('Visitor statistics: we count page views to improve this website. For each view we record the page, your country, the website or campaign that sent you here, and your type of device and browser. We set no cookies for this, store no IP address, and cannot recognise you on a later visit. You can object at any time: open “Cookie settings” at the bottom of any page and switch “Visitor statistics” off.')
   }
   if (hasCustomCode && banner.codeWaitsForConsent) {
     cookieBullets.push('Optional analytics and marketing scripts: held back until you explicitly consent via the cookie banner (or #cookie-settings in the footer). Global Privacy Control (GPC) browser signals are respected automatically.')
@@ -144,7 +145,9 @@ export async function generateSitePrivacyPolicy(event: H3Event, siteId: string):
     ul(retentionBullets),
     h(2, '6. Your Rights Under GDPR'),
     p('Depending on your location (including the EU, EEA, UK, and Switzerland), you have the right to access, rectify, export (data portability), restrict, or erase your personal data, and to withdraw consent at any time without affecting the lawfulness of prior processing.'),
-    p(`If you have an account, you can download or delete your data directly from your Account page. For any other request, email ${contactEmail}. You also have the right to lodge a complaint with your local data protection supervisory authority.`),
+    p(`If you have an account, you can download or delete your data directly from your Account page. For any other request, email ${contactEmail}.`),
+    h(2, '7. Complaints'),
+    p(`If you are unhappy with how we have handled your personal data, please tell us at ${contactEmail}. We will acknowledge your complaint within 30 days, look into it, and tell you the outcome. You can also complain to your data protection authority: in the UK that is the Information Commissioner’s Office (ico.org.uk/make-a-complaint).`),
   ]
 
   return { type: 'doc', content: nodes }

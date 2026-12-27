@@ -1,22 +1,30 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type APIRequestContext } from '@playwright/test'
 import { ADMIN_STORAGE_STATE_PATH } from './global-setup'
 
 /**
- * Admin → Analytics before it's switched on. CI's wrangler.toml (copied from
- * wrangler.toml.example) has no AE binding, so this is what every fresh install sees:
- * the page explains the two setup steps, and public pages send no page-view beacons.
+ * Admin → Analytics before the numbers can be read (no API token): the page explains the
+ * two setup steps. CI adds the AE binding to wrangler.toml, so visits are recorded there; a
+ * fresh install without it sends no page-view beacons. Both are covered, whichever runs.
+ * Sending beacons, and switching them off, is in visitor-statistics.spec.ts.
  * The query half is covered against a mocked Cloudflare API in
  * tests/integration/analytics.test.ts.
  */
 test.use({ storageState: ADMIN_STORAGE_STATE_PATH })
 
+async function isRecording(request: APIRequestContext): Promise<boolean> {
+  const site = await (await request.get('/api/public/site')).json() as { pageViews: boolean }
+  return site.pageViews
+}
+
 test.describe('Analytics', () => {
-  test('is in the admin menu and explains how to switch it on', async ({ page }) => {
+  test('is in the admin menu and explains how to switch it on', async ({ page, request }) => {
     await page.goto('/admin')
     await page.getByRole('link', { name: 'Analytics' }).first().click()
     await expect(page).toHaveURL(/\/admin\/analytics$/)
     await expect(page.getByRole('heading', { name: 'Analytics', exact: true })).toBeVisible()
-    await expect(page.getByText('Visitor analytics aren\'t switched on')).toBeVisible()
+    await expect(page.getByText(await isRecording(request)
+      ? 'Visits are being recorded, but can\'t be shown yet'
+      : 'Visitor analytics aren\'t switched on')).toBeVisible()
     await expect(page.getByRole('link', { name: 'Super Admin → Platform' })).toBeVisible()
   })
 
@@ -26,7 +34,8 @@ test.describe('Analytics', () => {
     await expect(page.getByText('Not set up')).toBeVisible()
   })
 
-  test('public pages send no page-view beacon while recording is off', async ({ page }) => {
+  test('public pages send no page-view beacon while recording is off', async ({ page, request }) => {
+    test.skip(await isRecording(request), 'The AE binding is there, so views are recorded')
     const beacons: string[] = []
     page.on('request', (req) => { if (req.url().includes('/_nuxflow/view')) beacons.push(req.url()) })
     await page.goto('/')

@@ -133,7 +133,11 @@ jobs:
       # ids) — `pnpm dev` (== `wrangler dev`) needs one to exist at all, and local-mode
       # `wrangler dev` doesn't validate D1/KV/worker_loaders ids against a real
       # Cloudflare account, so the committed template's placeholder ids are sufficient.
-      - run: cp wrangler.toml.example wrangler.toml
+      # Analytics Engine is optional (commented out in the template); it's added here so the
+      # visitor-statistics switch is on the page and tested.
+      - run: |
+          cp wrangler.toml.example wrangler.toml
+          printf '\n[[analytics_engine_datasets]]\nbinding = "AE"\ndataset = "nuxflow_analytics"\n' >> wrangler.toml
         working-directory: apps/nuxflow
       - run: pnpm --filter @nuxflow/app test:e2e
         env:

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PublicSite } from '#shared/lib/public-site-types'
-import { CONSENT_EVENT, GDPR_BLOCK_STATE_KEY, readConsentCookie } from '@nuxflow/canvas/consent'
+import { CONSENT_EVENT, GDPR_BLOCK_STATE_KEY, hasOptedOutOfStats, readConsentCookie } from '@nuxflow/canvas/consent'
 import { cookieBannerApplies } from '#shared/lib/cookie-banner'
 import {
   isBuiltInExcludedPath,
@@ -78,6 +78,7 @@ function writeSession(state: SessionState) {
 }
 
 function track(type: 'shown' | 'dismissed') {
+  if (hasOptedOutOfStats()) return
   $fetch('/api/public/mailing-list/event', { method: 'POST', body: { type } }).catch(() => {})
 }
 
