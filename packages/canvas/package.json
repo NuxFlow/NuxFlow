@@ -25,8 +25,8 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "@tiptap/starter-kit": "^3.35.2",
-    "@tiptap/vue-3": "^3.35.2",
+    "@tiptap/starter-kit": "^3.35.3",
+    "@tiptap/vue-3": "^3.35.3",
     "vuedraggable": "^4.1.0",
     "xss": "^1.0.17"
   },
@@ -36,9 +36,9 @@
   },
   "devDependencies": {
     "@nuxt/ui": "^4.13.3",
-    "@vue/runtime-core": "^3.5.47",
+    "@vue/runtime-core": "^3.5.48",
     "typescript": "^5.9.3",
     "vue": "^3.5.47",
-    "vue-tsc": "^3.4.2"
+    "vue-tsc": "^3.4.4"
   }
 }
