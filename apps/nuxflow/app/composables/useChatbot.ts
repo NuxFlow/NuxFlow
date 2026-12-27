@@ -70,7 +70,10 @@ function errorInfo(body: unknown, status: number): { message: string; code?: str
 
 export function useChatbot(opts: { test?: boolean } = {}) {
   const persist = !opts.test
-  const token = import.meta.client ? visitorToken(persist) : ''
+  // Made on the first message, not when the chat appears: the Chat block is part of the page,
+  // and nothing goes on a visitor's device for a chat they never start (UK PECR).
+  let visitor = ''
+  const token = () => (visitor ||= visitorToken(persist))
   const stored = import.meta.client && persist ? readSession() : null
 
   const messages = ref<ChatUiMessage[]>(stored?.messages ?? [])
@@ -103,7 +106,7 @@ export function useChatbot(opts: { test?: boolean } = {}) {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           action: 'message',
-          token,
+          token: token(),
           conversationId: conversationId.value ?? undefined,
           message,
           path: extra.path ?? '/',
@@ -162,7 +165,7 @@ export function useChatbot(opts: { test?: boolean } = {}) {
   async function sendLead(lead: { name: string; email: string; phone?: string; message?: string; website?: string }, extra: { path?: string; turnstileToken?: string } = {}): Promise<void> {
     const res = await $fetch<{ ok: boolean; conversationId?: string }>('/_nuxflow/chat', {
       method: 'POST',
-      body: { action: 'lead', token, conversationId: conversationId.value ?? undefined, path: extra.path ?? '/', turnstileToken: extra.turnstileToken, ...lead },
+      body: { action: 'lead', token: token(), conversationId: conversationId.value ?? undefined, path: extra.path ?? '/', turnstileToken: extra.turnstileToken, ...lead },
     })
     if (res.conversationId) conversationId.value = res.conversationId
     leadSent.value = true
@@ -177,7 +180,7 @@ export function useChatbot(opts: { test?: boolean } = {}) {
     const before = message.rating ?? null
     message.rating = next
     try {
-      await $fetch<{ ok: boolean }>('/_nuxflow/chat', { method: 'POST', body: { action: 'rate', token, conversationId: conversationId.value, messageId: message.id, rating: next ?? 0 } })
+      await $fetch<{ ok: boolean }>('/_nuxflow/chat', { method: 'POST', body: { action: 'rate', token: token(), conversationId: conversationId.value, messageId: message.id, rating: next ?? 0 } })
     }
     catch {
       message.rating = before

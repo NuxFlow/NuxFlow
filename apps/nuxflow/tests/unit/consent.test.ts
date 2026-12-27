@@ -2,8 +2,8 @@
  * Unit tests for @nuxflow/canvas's shared consent utility
  * (packages/canvas/src/utils/consent.ts).
  */
-import { describe, it, expect } from 'vitest'
-import { GDPR_COUNTRIES, hasConsentFor, hasOptionalConsent, isGdprCountry, parseConsentFromHeader } from '../../../../packages/canvas/src/utils/consent'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { CONSENT_MAX_AGE_SECONDS, GDPR_COUNTRIES, STATS_OPT_OUT_KEY, hasConsentFor, hasOptedOutOfStats, hasOptionalConsent, isGdprCountry, parseConsentFromHeader, setStatsOptOut, writeConsentCookie } from '../../../../packages/canvas/src/utils/consent'
 
 describe('parseConsentFromHeader', () => {
   it('returns null when the header is missing entirely', () => {
@@ -100,5 +100,49 @@ describe('isGdprCountry', () => {
   it('is false for a country outside the zone', () => {
     expect(isGdprCountry('US')).toBe(false)
     expect(isGdprCountry('JP')).toBe(false)
+  })
+})
+
+describe('objecting to visitor statistics', () => {
+  afterEach(() => {
+    setStatsOptOut(false)
+    vi.unstubAllGlobals()
+  })
+
+  it('counts visitors until they object, and again if they change their mind', () => {
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v) },
+      removeItem: (k: string) => { store.delete(k) },
+    })
+    expect(hasOptedOutOfStats()).toBe(false)
+    setStatsOptOut(true)
+    expect(hasOptedOutOfStats()).toBe(true)
+    expect(store.get(STATS_OPT_OUT_KEY)).toBe('1')
+    setStatsOptOut(false)
+    expect(hasOptedOutOfStats()).toBe(false)
+    expect(store.size).toBe(0)
+  })
+
+  it('still honours the choice when the browser refuses storage', () => {
+    const refuse = () => { throw new Error('denied') }
+    vi.stubGlobal('localStorage', { getItem: refuse, setItem: refuse, removeItem: refuse })
+    expect(hasOptedOutOfStats()).toBe(false)
+    setStatsOptOut(true)
+    expect(hasOptedOutOfStats()).toBe(true)
+  })
+})
+
+describe('writeConsentCookie', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('remembers a choice for about six months', () => {
+    const doc = { cookie: '' }
+    vi.stubGlobal('document', doc)
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null)))
+    writeConsentCookie(true, false)
+    expect(doc.cookie).toContain(`max-age=${CONSENT_MAX_AGE_SECONDS};`)
+    expect(CONSENT_MAX_AGE_SECONDS / 86_400).toBe(182)
   })
 })

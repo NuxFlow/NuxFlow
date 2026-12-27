@@ -39,10 +39,10 @@ The menu on the left is grouped into **Content**, **Media**, **Audience**, **Sal
 
 ### What is and isn't counted
 
-NuxFlow's analytics don't use cookies and don't store anything about individual visitors. Each view records only the page, the visitor's country, the *name* of the website they came from (never the full link, which can contain search terms), and the type of device. That's why they don't need a cookie banner. Code you add yourself (Google Analytics, ad pixels, chat widgets) usually does — see [Cookie banner](#cookie-banner).
+NuxFlow's analytics don't use cookies and don't store anything about individual visitors. Each view records only the page, the visitor's country, the *name* of the website they came from (never the full link, which can contain search terms), and the type of device. That's why they don't need a cookie banner. Visitors can still switch the counting off: while analytics are on, every page has a **Cookie settings** link in the footer with a **Visitor statistics** switch (UK law asks for this). Code you add yourself (Google Analytics, ad pixels, chat widgets) usually does — see [Cookie banner](#cookie-banner).
 
 - A view is counted when a page finishes loading in the visitor's browser, including pages served from the cache and pages opened from your menus.
-- Not counted: search engines and other bots, the admin and sign-in pages, pages that don't exist, and visitors whose browser blocks scripts.
+- Not counted: search engines and other bots, the admin and sign-in pages, pages that don't exist, visitors whose browser blocks scripts, and visitors who switched visitor statistics off.
 - New visits show within a few minutes. The page refreshes its numbers at most every 5 minutes.
 - Cloudflare keeps the data for **3 months**. Days are grouped in your site's time zone (**Settings → General**).
 - Analytics show **page views**, not separate people: someone who reads three pages counts three times.
@@ -932,7 +932,7 @@ NuxFlow's own visitor stats set no cookies, so a site with no custom code doesn'
 | **Wait for consent before loading custom code** | On by default. Off loads your custom code for everyone straight away |
 | **Wording** | The message, the three buttons and the policy link — write them in your site's language |
 
-Visitors can change their mind at any time: **Cookie settings** in the footer (or a small button in the corner when the page has no footer menu) opens the banner again, and taking consent back reloads the page so the code stops. You can add your own link anywhere, for example a menu item pointing at `#cookie-settings`. Each choice is recorded (what was chosen and when, nothing about who) and kept for 400 days, so you can show consent was asked for.
+Visitors can change their mind at any time: **Cookie settings** in the footer (or a small button in the corner when the page has no such link) opens the banner again, and taking consent back reloads the page so the code stops. You can add your own link anywhere, for example a menu item pointing at `#cookie-settings`. Choices are remembered for six months, then the banner asks again. Each choice is recorded (what was chosen and when, nothing about who) and kept for 400 days, so you can show consent was asked for.
 
 A page with its own **GDPR banner** block uses that instead of the site banner; both remember the same choice.
 
@@ -1203,7 +1203,7 @@ Build your site's menus at **Admin → Navigation**. A menu goes in one of three
 - **Keyboard**: <kbd>Esc</kbd> closes an open drop-down, the phone menu or the language list.
 - **Languages**: on a page in another language, links go to that language's translation automatically. To translate the labels too, make a menu for that language (see [Multilingual Support](#multilingual-support-i18n)). The copy button on a menu in the list **duplicates** it: pick the language, and the new menu starts with every link of the original, ready to translate.
 - **A menu inside a page**: the **Links** block (in a Canvas page) shows any menu, including one with no place on the site: a row of links, a list with headings over their links, or buttons. Handy for a services index or links to a page's sections. The menu is still edited in **Admin → Navigation**, and the block follows your changes. Items set to show only to some visitors aren't shown in the block.
-- **Cookie settings**: a link to `#cookie-settings` reopens the cookie banner, if you'd like it in your footer.
+- **Cookie settings**: the footer shows this link by itself while the site counts views or the cookie banner applies. To put it somewhere else too, add a link to `#cookie-settings`.
 
 The footer always shows your copyright line (or your own footer text from **Settings → Appearance**). In the footer menu, an item with links under it becomes a **column** headed by its label (use **Heading only** for a heading that isn't a link, such as "Company" or "Help"); single links sit beside the copyright line.
 

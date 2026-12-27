@@ -4,7 +4,7 @@ import { ref, onMounted, onUnmounted, computed } from 'vue'
 import type { SpacingValue } from '../types'
 import { safeHref } from '../utils/sanitize-html'
 import { spacingToCss } from '../utils/spacing'
-import { readConsentCookie, writeConsentCookie, isGdprCountry, isGpcEnabled, GDPR_BLOCK_STATE_KEY } from '../utils/consent'
+import { readConsentCookie, writeConsentCookie, isGdprCountry, isGpcEnabled, GDPR_BLOCK_STATE_KEY, STATS_COUNTED_STATE_KEY, hasOptedOutOfStats, setStatsOptOut } from '../utils/consent'
 
 declare const useState: <T>(key: string, init?: () => T) => { value: T }
 declare const useRequestEvent: () => unknown
@@ -61,6 +61,11 @@ useState(GDPR_BLOCK_STATE_KEY, () => false).value = true
 const isVisible = ref(false)
 const showDetails = ref(false)
 
+// The site's own cookie-free visitor statistics: on until the visitor objects. The app says
+// whether the site counts views at all (see CookieConsent.vue).
+const statsCounted = useState(STATS_COUNTED_STATE_KEY, () => false)
+const stats = ref(true)
+
 const consentCategories = ref({
   necessary: true,
   analytics: false,
@@ -94,12 +99,14 @@ function reopenFromHash(e: MouseEvent) {
     analytics: existing?.analytics ?? false,
     marketing: existing?.marketing ?? false,
   }
-  showDetails.value = Boolean(existing)
+  stats.value = !hasOptedOutOfStats()
+  showDetails.value = Boolean(existing) || statsCounted.value
   isVisible.value = true
 }
 
 onMounted(() => {
   document.addEventListener('click', reopenFromHash)
+  stats.value = !hasOptedOutOfStats()
   const consent = readConsentCookie()
   if (consent) {
     consentCategories.value = {
@@ -133,6 +140,7 @@ onUnmounted(() => {
 function saveConsent(analytics: boolean, marketing: boolean) {
   const prev = readConsentCookie()
   writeConsentCookie(analytics, marketing)
+  if (statsCounted.value) setStatsOptOut(!stats.value)
   consentCategories.value = { necessary: true, analytics, marketing }
   isVisible.value = false
   showDetails.value = false
@@ -141,6 +149,7 @@ function saveConsent(analytics: boolean, marketing: boolean) {
 }
 
 function accept() {
+  stats.value = true
   saveConsent(true, true)
 }
 
@@ -206,6 +215,10 @@ const wrapperStyle = computed(() => {
           <label class="flex items-center gap-2 cursor-not-allowed opacity-80">
             <input type="checkbox" checked disabled class="accent-primary-500 rounded">
             <span>Necessary (Required)</span>
+          </label>
+          <label v-if="statsCounted" class="flex items-center gap-2 cursor-pointer hover:opacity-100 transition-opacity">
+            <input v-model="stats" type="checkbox" class="accent-primary-500 rounded">
+            <span>This site's own visit counts (no cookies)</span>
           </label>
           <label class="flex items-center gap-2 cursor-pointer hover:opacity-100 transition-opacity">
             <input v-model="consentCategories.analytics" type="checkbox" class="accent-primary-500 rounded">

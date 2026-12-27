@@ -51,7 +51,7 @@ function resetWording() {
         <p class="text-sm font-semibold text-gray-900 dark:text-white">Cookie banner</p>
         <p class="mt-1 text-xs text-gray-500">
           NuxFlow's own visitor stats set no cookies, so a banner is only needed for code you add yourself (analytics, ad pixels, chat widgets).
-          Visitors can change their mind later with “Cookie settings” in the footer, or any link to <code>{{ COOKIE_SETTINGS_HASH }}</code>.
+          Visitors can still switch those stats off, or change their mind about cookies, with “Cookie settings” in the footer, or any link to <code>{{ COOKIE_SETTINGS_HASH }}</code>.
           View consent proof logs under <NuxtLink to="/admin/settings?tab=Privacy+%26+GDPR" class="text-primary-500 hover:underline">Privacy &amp; GDPR</NuxtLink>.
         </p>
       </template>

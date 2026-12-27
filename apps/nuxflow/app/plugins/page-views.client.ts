@@ -2,7 +2,9 @@
 // POST /_nuxflow/view — see server/utils/analytics.ts for why views are counted from
 // the browser. No cookie, no storage, no identifier: the beacon carries the page path
 // and, for the first page of a visit only, document.referrer (the server keeps just its
-// host). Only sent when the site is recording (`pageViews` on GET /api/public/site).
+// host). Only sent when the site is recording (`pageViews` on GET /api/public/site), and
+// never for a visitor who switched it off under "Cookie settings" (hasOptedOutOfStats()).
+import { hasOptedOutOfStats } from '@nuxflow/canvas/consent'
 
 // Never counted: the admin, sign-in and account pages. The server applies the full rule
 // (normalizeViewPath); this just saves the request.
@@ -51,7 +53,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   // page:finish fires once the page has rendered, on the first load and after every
   // navigation — so a view is only counted for a page that actually showed.
   nuxtApp.hook('page:finish', () => {
-    if (!site.data.value?.pageViews || error.value) return
+    if (!site.data.value?.pageViews || error.value || hasOptedOutOfStats()) return
     const path = router.currentRoute.value.path
     if (path === lastPath || path === uncountedPath.value || SKIP.test(path)) return
     lastPath = path

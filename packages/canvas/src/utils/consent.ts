@@ -13,6 +13,10 @@
 
 export const CONSENT_COOKIE_NAME = 'nuxflow_consent'
 
+// How long a choice is remembered before the banner asks again: six months, the ICO's
+// recommendation (UK PECR guidance on storage and access technologies, April 2026).
+export const CONSENT_MAX_AGE_SECONDS = 60 * 60 * 24 * 182
+
 // Fired on `window` whenever a consent choice is saved, so a script-activation runtime
 // (or another consent UI on the same page) can react immediately instead of requiring
 // a page reload to notice the cookie changed.
@@ -114,7 +118,7 @@ export function writeConsentCookie(
   }
   if (typeof document !== 'undefined') {
     const secure = typeof location !== 'undefined' && location.protocol === 'https:' ? '; Secure' : ''
-    document.cookie = `${CONSENT_COOKIE_NAME}=${encodeURIComponent(JSON.stringify(state))}; path=/; max-age=${60 * 60 * 24 * 365}; SameSite=Lax${secure}`
+    document.cookie = `${CONSENT_COOKIE_NAME}=${encodeURIComponent(JSON.stringify(state))}; path=/; max-age=${CONSENT_MAX_AGE_SECONDS}; SameSite=Lax${secure}`
   }
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(CONSENT_EVENT, { detail: state }))
@@ -156,3 +160,40 @@ export function hasConsentFor(consent: ConsentState | null, category: ConsentCat
  * One constant for both sides of the package boundary.
  */
 export const GDPR_BLOCK_STATE_KEY = 'nuxflow:gdpr-banner-present'
+
+// ── Objecting to the site's own visitor statistics ───────────────────────────
+// NuxFlow's page-view counter sets no cookies, but its script does read from the browser
+// (the address, the referrer). UK PECR allows that without consent only when visitors are
+// told and have "a simple means of objecting" (Schedule A1, paragraph 5). So counting is on
+// by default and both consent UIs carry a switch. Kept in localStorage, not a cookie: a
+// cookie the page cache doesn't know turns caching off for that visitor.
+
+export const STATS_OPT_OUT_KEY = 'nuxflow_no_stats'
+
+/** The `useState` key the app sets while this site counts views, so the GDPR block shows the switch. */
+export const STATS_COUNTED_STATE_KEY = 'nuxflow:stats-counted'
+
+// Holds the choice for this visit when the browser refuses storage.
+let optedOutThisVisit = false
+
+/** Whether this visitor asked not to be counted. */
+export function hasOptedOutOfStats(): boolean {
+  if (optedOutThisVisit) return true
+  try {
+    return localStorage.getItem(STATS_OPT_OUT_KEY) === '1'
+  }
+  catch {
+    return false
+  }
+}
+
+export function setStatsOptOut(optOut: boolean): void {
+  optedOutThisVisit = optOut
+  try {
+    if (optOut) localStorage.setItem(STATS_OPT_OUT_KEY, '1')
+    else localStorage.removeItem(STATS_OPT_OUT_KEY)
+  }
+  catch {
+    // Storage blocked: the choice still holds until the page is reloaded.
+  }
+}
