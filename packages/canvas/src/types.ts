@@ -92,6 +92,8 @@ export interface FieldSchema {
    * URLs kept in a plain text field) — translating those silently breaks the block.
    */
   translatable?: false
+  /** Toggle only: what the block does when it has no stored value, so an older block's switch shows the truth. */
+  whenUnset?: boolean
 }
 
 /** How the AI page generator may use a block — see utils/ai-blocks.ts. */

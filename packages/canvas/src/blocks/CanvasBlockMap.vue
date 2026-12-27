@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { SpacingValue } from '../types'
 import { spacingToCss } from '../utils/spacing'
+import { embedNotice } from '../utils/embed-notice'
 import { mapEmbedUrl, mapLinkUrl, mapProviderName } from '../utils/map'
 
 // Theme hooks: .canvas-map, .canvas-map-frame, .canvas-map-placeholder, .canvas-map-caption.
@@ -88,7 +89,7 @@ const containerStyle = computed(() => ({
             >
               Show map
             </button>
-            <p class="text-xs opacity-60">Loads {{ providerName }}.</p>
+            <p class="text-xs opacity-60">{{ embedNotice(providerName) }}</p>
           </template>
           <p v-else class="text-sm opacity-60">
             {{ provider === 'osm' ? 'Add the latitude and longitude to show the map.' : 'Add an address to show the map.' }}

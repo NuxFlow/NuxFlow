@@ -235,11 +235,21 @@ describe('videos anywhere on a page', () => {
     expect(videoBackgroundUrl({ provider: 'stream', id: STREAM })).toContain('loop=true&controls=false')
   })
 
-  it('renders post videos: a player for YouTube and public Stream, a placeholder otherwise', () => {
+  it('renders post videos: YouTube and Vimeo on press, a player for public Stream, a placeholder otherwise', () => {
     const yt = renderTipTap({ type: 'doc', content: [{ type: 'video', attrs: { url: 'https://youtu.be/dQw4w9WgXcQ', caption: '<b>Our</b> film', aspectRatio: '9:16' } }] })
-    expect(yt).toContain('src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0"')
-    expect(yt).toContain('padding-bottom:177.78%')
+    expect(yt).not.toContain('<iframe')
+    expect(yt).toContain('data-nuxflow-embed="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0&amp;autoplay=1"')
+    expect(yt).toContain('data-title="&lt;b&gt;Our&lt;/b&gt; film"')
+    expect(yt).toContain('href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"')
+    expect(yt).toContain('Loads YouTube, which may store cookies on your device.')
+    expect(yt).toContain('aspect-ratio:9/16')
     expect(yt).toContain('<figcaption>&lt;b&gt;Our&lt;/b&gt; film</figcaption>')
+
+    // NuxFlow's own words follow the page's language, and don't leak into the next render.
+    const vimeo = { type: 'doc', content: [{ type: 'video', attrs: { url: 'https://vimeo.com/123456', aspectRatio: 'x;color:red' } }] }
+    expect(renderTipTap(vimeo, { locale: 'fr' })).toContain('>Lire la vidéo</a>')
+    expect(renderTipTap(vimeo)).toContain('>Play video</a>')
+    expect(renderTipTap(vimeo)).toContain('style="aspect-ratio:16/9"')
 
     const unknown = renderTipTap({ type: 'doc', content: [{ type: 'video', attrs: { url: STREAM } }] })
     expect(unknown).toContain(`data-nuxflow-video="${STREAM}"`)

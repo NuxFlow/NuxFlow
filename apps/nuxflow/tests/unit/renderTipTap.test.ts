@@ -362,15 +362,18 @@ describe('renderTipTap', () => {
       expect(renderTipTap({ type: 'audio', attrs: { src: 'javascript:alert(1)' } })).toBe('')
     })
 
-    it('renders safe https embed node with sandboxed iframe', () => {
+    it('renders a safe https embed as a link that loads it on press, not as an iframe', () => {
       const html = renderTipTap({
         type: 'embed',
         attrs: { url: 'https://open.spotify.com/embed/track/abc', title: 'Track', height: 352 },
       })
       expect(html).toContain('<figure class="nux-embed">')
-      expect(html).toContain('src="https://open.spotify.com/embed/track/abc"')
+      expect(html).not.toContain('<iframe')
+      expect(html).toContain('data-nuxflow-embed="https://open.spotify.com/embed/track/abc"')
+      expect(html).toContain('<a href="https://open.spotify.com/embed/track/abc" target="_blank" rel="noopener noreferrer">Show content</a>')
+      expect(html).toContain('Loads open.spotify.com, which may store cookies on your device.')
       expect(html).toContain('height:352px')
-      expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"')
+      expect(html).toContain(' data-sandbox>')
       expect(html).toContain('<figcaption>Track</figcaption>')
     })
 

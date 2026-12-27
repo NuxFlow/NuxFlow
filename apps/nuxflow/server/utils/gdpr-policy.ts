@@ -120,6 +120,7 @@ export async function generateSitePrivacyPolicy(event: H3Event, siteId: string):
     'Strictly necessary cookies: used for authentication sessions, password-protected pages, and remembering your cookie choice for six months.',
     'Browser storage: your own device remembers choices you make here, such as light or dark mode, your basket, or a message you closed.',
   ]
+  cookieBullets.push('Content from other websites: where a page includes a video, map or widget from another website (such as YouTube or Google Maps), that website may store cookies or similar on your device once it loads. Videos and embeds in our posts load only after you press them.')
   if (hasAE) {
     cookieBullets.push('Visitor statistics: we count page views to improve this website. For each view we record the page, your country, the website or campaign that sent you here, and your type of device and browser. We set no cookies for this, store no IP address, and cannot recognise you on a later visit. You can object at any time: open “Cookie settings” at the bottom of any page and switch “Visitor statistics” off.')
   }

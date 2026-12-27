@@ -51,8 +51,11 @@ NuxFlow's built-in visitor statistics use Cloudflare Analytics Engine and set **
 ## 3. Third-Party Embeds & Fonts
 
 - **Google Fonts Proxy (Default On):** Selected Google Fonts are fetched server-side and served from `/_nuxflow/fonts.css` and `/_nuxflow/font-file`, preventing visitors' IP addresses from being sent to Google. Toggle in **Admin → Settings → Privacy & GDPR**.
-- **Maps (`CanvasBlockMap`):** Default `clickToLoad: true` shows a local placeholder until the visitor clicks **Show map**.
-- **Videos (`CanvasBlockVideo`):** YouTube uses `youtube-nocookie.com` and Vimeo uses `dnt=1`. New video blocks default `clickToLoad: true` so third-party iframes do not load until clicked.
+- **Maps (`CanvasBlockMap`):** Default `clickToLoad: true` shows a local placeholder until the visitor clicks **Show map**. The placeholder says whose map loads and that it may store cookies.
+- **Videos (`CanvasBlockVideo`):** YouTube uses `youtube-nocookie.com` and Vimeo uses `dnt=1`. Both load only when the visitor presses **Play video**, unless **Load only when clicked** is switched off on the block. This includes blocks saved before that setting existed.
+- **Posts (`render-tiptap.ts`):** YouTube and Vimeo videos and **Embed** items always wait for a press. RSS readers, and browsers without JavaScript, get a link instead.
+- **Video gallery:** shows thumbnails (loaded from the video platform, which sees the visitor's IP address) and starts a player only when one is pressed.
+- **What still loads at once:** a YouTube or Vimeo **background video** in the Hero block, and an `<iframe>` you paste into the HTML block. Under UK and EU rules these need the visitor's consent if they store anything. For a background video, use Cloudflare Stream instead.
 
 ---
 

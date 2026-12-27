@@ -7,7 +7,8 @@ import { renderTipTap } from '#shared/lib/render-tiptap'
 const props = defineProps<{ content: unknown }>()
 
 const canvas = computed(() => isCanvasContent(props.content) ? props.content : null)
-const html = computed(() => canvas.value ? '' : renderTipTap(props.content))
+const { lang } = usePublicText()
+const html = computed(() => canvas.value ? '' : renderTipTap(props.content, { locale: lang.value }))
 
 // A Cloudflare Stream video in a post that may need a signed link renders as a placeholder
 // (render-tiptap.ts); swap each for its player once the page is in the browser — the same
@@ -35,14 +36,34 @@ async function fillVideos() {
       el.style.cssText += ';display:flex;align-items:center;justify-content:center;color:#9ca3af;height:auto;padding:4rem 1rem'
       continue
     }
-    const iframe = document.createElement('iframe')
-    iframe.src = src
-    iframe.title = 'Video'
-    iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture'
-    iframe.allowFullscreen = true
+    const iframe = playerFrame(src, 'Video')
     iframe.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;border:0'
     el.replaceChildren(iframe)
   }
+}
+
+function playerFrame(src: string, title: string): HTMLIFrameElement {
+  const iframe = document.createElement('iframe')
+  iframe.title = title
+  iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture'
+  iframe.allowFullscreen = true
+  iframe.src = src
+  return iframe
+}
+
+// Someone else's player or widget (render-tiptap.ts, clickToLoad()): the link in it opens the
+// content on its own site, but here the press loads it in place.
+function onClick(e: MouseEvent) {
+  if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+  const box = (e.target as Element | null)?.closest?.('a')?.closest<HTMLElement>('[data-nuxflow-embed]')
+  if (!box) return
+  e.preventDefault()
+  const iframe = playerFrame('', box.dataset.title || 'Video')
+  if (box.dataset.sandbox !== undefined) iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups allow-presentation')
+  iframe.src = box.dataset.nuxflowEmbed!
+  delete box.dataset.nuxflowEmbed
+  box.replaceChildren(iframe)
+  iframe.focus()
 }
 
 onMounted(fillVideos)
@@ -52,5 +73,5 @@ watch(html, fillVideos)
 <template>
   <NuxBlocks v-if="canvas" :blocks="canvas.blocks" />
   <!-- eslint-disable-next-line vue/no-v-html -- renderTipTap() escapes text and allows only safe URLs -->
-  <div v-else ref="prose" class="nux-content" v-html="html" />
+  <div v-else ref="prose" class="nux-content" @click="onClick" v-html="html" />
 </template>
