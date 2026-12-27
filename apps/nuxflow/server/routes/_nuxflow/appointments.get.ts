@@ -14,13 +14,13 @@ import { notFound, validationError } from '../../utils/response'
 // One-to-one appointments (server/utils/appointments.ts). Not under /api: one more typed API
 // route address tips `nuxt typecheck` into TS2589, and non-/api routes aren't typed.
 //   ?path=&block=[&from=]     → the Appointment block: the service and its free times
-//   ?do=confirm|cancel&id=&token= → what an emailed link's page shows before its button
+//   ?do=confirm|cancel|stop-follow-up&id=&token= → what an emailed link's page shows before its button
 //   ?team=upcoming|past       → Admin → Appointments (editor+)
 const querySchema = z.object({
   path: z.string().max(500).optional(),
   block: z.string().max(100).optional(),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().catch(undefined),
-  do: z.enum(['confirm', 'cancel']).optional(),
+  do: z.enum(['confirm', 'cancel', 'stop-follow-up']).optional(),
   id: z.string().max(40).optional(),
   token: z.string().max(128).optional(),
   team: z.enum(['upcoming', 'past']).optional(),

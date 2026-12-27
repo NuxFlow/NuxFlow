@@ -79,6 +79,7 @@ export async function listFreeTimes(event: H3Event, ctx: ServiceContext, from?: 
     service,
     timeZone: ctx.timeZone,
     days,
+    followUp: settings.followUp.enabled,
     previous: first > today ? (addDays(first, -DAYS_PER_PAGE) < today ? today : addDays(first, -DAYS_PER_PAGE)) : null,
     next: end < last ? addDays(end, 1) : null,
   }

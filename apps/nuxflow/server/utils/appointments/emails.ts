@@ -8,7 +8,7 @@ import { bookingOrigin } from '../class-passes'
 import { parseService, type AppointmentFollowUp } from '../../../shared/lib/appointments'
 import { whenText } from './diary'
 import { findAppointmentBlock } from './service'
-import { appointmentIcsLink, appointmentLink, type AppointmentRow } from './shared'
+import { appointmentIcsLink, appointmentLink, followUpUnsubscribeLink, type AppointmentRow } from './shared'
 
 // ── Emails ──────────────────────────────────────────────────────────────────
 
@@ -51,6 +51,9 @@ export async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, 
   const view = { label: 'View the details', url: pageUrl }
   const booked = kind === 'booked' || kind === 'reminder'
   const cancelUrl = booked || kind === 'requested' ? await appointmentLink(event, 'cancel', siteId, row.id) : ''
+  // The thank-you is marketing in UK law (it asks them back), so every one can be stopped.
+  const stopLine = kind === 'follow_up' ? `Don't want these emails? Stop them here: ${await appointmentLink(event, 'stop-follow-up', siteId, row.id)}` : ''
+  const oneClickUrl = kind === 'follow_up' ? await followUpUnsubscribeLink(event, siteId, row.id) : ''
   const icsUrl = booked ? await appointmentIcsLink(event, siteId, row.id) : ''
   const policy = row.paymentStatus === 'paid'
     ? row.cancelHours ? ` Cancel at least ${row.cancelHours % 24 === 0 ? `${row.cancelHours / 24} ${row.cancelHours === 24 ? 'day' : 'days'}` : `${row.cancelHours} hours`} before for a refund.` : ' Cancel any time before it starts for a refund.'
@@ -118,7 +121,7 @@ export async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, 
       heading: 'Thanks for coming',
       body: followUp?.message || `Thank you for your appointment for ${row.serviceName}. We hope it went well.`,
       action: followUp?.reviewUrl ? { label: 'Leave a review', url: followUp.reviewUrl } : { label: 'Book again', url: pageUrl },
-      footnote: followUp?.reviewUrl ? `Would you like to come again? Book here: ${pageUrl}` : undefined,
+      footnote: followUp?.reviewUrl ? `Would you like to come again? Book here: ${pageUrl} · ${stopLine}` : stopLine,
     },
     no_slot_refunded: {
       subject: `We've refunded you: ${row.serviceName}`,
@@ -132,6 +135,8 @@ export async function sendAppointmentEmail(event: H3Event, row: AppointmentRow, 
     to: row.email,
     subject: email.subject,
     category: 'appointment',
+    // https only: Cloudflare Email refuses the whole message otherwise (local development).
+    ...(oneClickUrl.startsWith('https://') ? { headers: { 'List-Unsubscribe': `<${oneClickUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } } : {}),
     template: {
       preheader: kind === 'follow_up' ? email.heading : when,
       heading: email.heading,

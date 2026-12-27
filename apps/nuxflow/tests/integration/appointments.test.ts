@@ -336,6 +336,67 @@ describe('appointments', () => {
     }
   })
 
+  it('never thanks someone who said no: when booking, from the email, or with their mail app', async () => {
+    const where = and(eq(siteSettings.siteId, SITE), eq(siteSettings.key, 'appointments.settings'))
+    const [stored] = await db().select({ value: siteSettings.value }).from(siteSettings).where(where)
+    const ended = async (email: string) => {
+      const id = `appt-${++seq}`
+      const end = new Date(Date.now() - 3 * 3_600_000)
+      await db().insert(appointments).values({
+        id, siteId: SITE, contentItemId: 'x', blockId: 'free', serviceName: 'Facial', email, name: 'Vic',
+        startsAt: new Date(end.getTime() - 3_600_000).toISOString(), endsAt: end.toISOString(), blockedUntil: end.toISOString(),
+        status: 'confirmed', confirmedAt: new Date(Date.now() - 5 * 86_400_000).toISOString(),
+      })
+      return id
+    }
+    const thanked = async () => {
+      mockSend.mockClear()
+      await sendAppointmentReminders()
+      return mockSend.mock.calls.map(c => c[1] as { subject: string; to: string; text: string; headers?: Record<string, string> }).filter(m => m.subject.startsWith('Thank you'))
+    }
+    expect(await free('free')).toMatchObject({ followUp: false })
+    await saveSetting(ev(), 'appointments.settings', { ...(stored!.value as object), followUp: { enabled: true, hoursAfter: 2 } })
+    try {
+      // Only then does the booking form offer the choice.
+      expect(await free('free')).toMatchObject({ followUp: true })
+
+      // Said no on one booking: an earlier or later one doesn't get it either.
+      const booked = await (postRoute as Handler)(ev({ body: { action: 'book', path: 'massage', block: 'free', start: at(5, '09:00'), name: 'Vic', email: 'No@visitors.test', noFollowUp: true } })) as { id: string }
+      expect((await rowOf(booked.id)).followUpOptOutAt).toBeTruthy()
+      expect((await rowOf((await book('free', at(5, '11:00'), 'yes@visitors.test')).id)).followUpOptOutAt).toBeNull()
+      await ended('no@visitors.test')
+      const first = await ended('yes@visitors.test')
+      const other = await ended('app@visitors.test')
+      const sent = await thanked()
+      expect(sent.map(m => m.to).sort()).toEqual(['app@visitors.test', 'yes@visitors.test'])
+
+      // The link in the email: described first, and only the button stops them.
+      const mail = sent.find(m => m.to === 'yes@visitors.test')!
+      const link = new URL(/https?:\/\/\S+do=stop-follow-up\S+/.exec(mail.text)![0])
+      const token = link.searchParams.get('token')!
+      expect(link.searchParams.get('id')).toBe(first)
+      const describe = () => (getRoute as Handler)(ev({ query: { do: 'stop-follow-up', id: first, token } }))
+      expect(await describe()).toMatchObject({ stopped: false })
+      expect(await (postRoute as Handler)(ev({ body: { action: 'stop-follow-up', id: first, token } }))).toMatchObject({ stopped: true })
+      expect(await describe()).toMatchObject({ stopped: true })
+      // It says no to thank-yous, and nothing else.
+      expect((await rowOf(first)).status).toBe('confirmed')
+      await expect((postRoute as Handler)(ev({ body: { action: 'cancel', id: first, token } }))).rejects.toMatchObject({ statusCode: 404 })
+      await expect((postRoute as Handler)(ev({ body: { action: 'stop-follow-up', id: other, token } }))).rejects.toMatchObject({ statusCode: 404 })
+
+      // The mail app's Unsubscribe button: a bare form post, everything in the address.
+      const appToken = await appointmentToken('stop-follow-up', SITE, other)
+      expect(await (postRoute as Handler)(ev({ query: { do: 'stop-follow-up', id: other, token: appToken }, body: { 'List-Unsubscribe': 'One-Click' } }))).toEqual({ stopped: true })
+      await expect((postRoute as Handler)(ev({ query: { do: 'stop-follow-up', id: other, token: 'wrong' }, body: {} }))).rejects.toMatchObject({ statusCode: 404 })
+
+      for (const email of ['no', 'yes', 'app']) await ended(`${email}@visitors.test`)
+      expect(await thanked()).toEqual([])
+    }
+    finally {
+      await saveSetting(ev(), 'appointments.settings', stored!.value)
+    }
+  })
+
   it('holds an unconfirmed free booking for 15 minutes', async () => {
     const answer = await book('free', at(11, '09:00'))
     const row = await rowOf(answer.id)

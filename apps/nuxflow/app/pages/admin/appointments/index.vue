@@ -90,6 +90,7 @@ const form = reactive({
   phone: '',
   note: '',
   sendEmail: true,
+  noFollowUp: false,
 })
 
 function openAdd() {
@@ -99,6 +100,7 @@ function openAdd() {
   form.phone = ''
   form.note = ''
   form.sendEmail = true
+  form.noFollowUp = false
   addOpen.value = true
 }
 
@@ -118,6 +120,7 @@ async function addBooking() {
       phone: form.phone.trim() || undefined,
       note: form.note.trim() || undefined,
       sendEmail: form.sendEmail,
+      noFollowUp: form.noFollowUp,
     },
   }), {
     successTitle: 'Appointment added',
@@ -414,6 +417,7 @@ async function erase(a: AdminAppointment) {
             <UTextarea v-model="form.note" :rows="3" placeholder="Any details for the appointment…" class="w-full" />
           </UFormField>
           <UCheckbox v-if="form.email.trim()" v-model="form.sendEmail" label="Send confirmation email with calendar link" />
+          <UCheckbox v-if="form.email.trim() && data?.followUp" v-model="form.noFollowUp" label="Don't send the follow-up email" description="Ask them: they can say no to the thank-you email you send after appointments." />
         </div>
       </template>
       <template #footer>

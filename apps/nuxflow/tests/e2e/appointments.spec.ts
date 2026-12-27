@@ -17,7 +17,7 @@ test.beforeAll(async () => {
   const admin = await playwrightRequest.newContext({ baseURL: BASE_URL, storageState: ADMIN_STORAGE_STATE_PATH })
   const every = [{ open: '09:00', close: '12:00' }]
   const hours = await admin.patch('/api/v1/settings', {
-    data: { settings: { 'appointments.settings': { useOpeningHours: false, hours: { mon: every, tue: every, wed: every, thu: every, fri: every, sat: every, sun: every }, daysOff: [] } } },
+    data: { settings: { 'appointments.settings': { useOpeningHours: false, hours: { mon: every, tue: every, wed: every, thu: every, fri: every, sat: every, sun: every }, daysOff: [], followUp: { enabled: true, hoursAfter: 2 } } } },
   })
   expect(hours.ok(), await hours.text()).toBe(true)
   const res = await admin.post('/api/v1/content', {
@@ -44,8 +44,10 @@ test('a visitor books a free time, and it is kept for them', async ({ page }) =>
   const day = await block.locator('.canvas-appointment-day[aria-pressed="true"]').getAttribute('data-date')
 
   await block.getByLabel('Your name').fill(visitor)
-  await block.getByLabel('Email').fill('robin@example.com')
+  await block.getByRole('textbox', { name: 'Email' }).fill('robin@example.com')
   await block.getByLabel('Phone').fill('07700 900000')
+  // The thank-you email is on, so there's a way to say no to it.
+  await block.getByLabel('Don\'t send me a thank-you email afterwards').check()
   await block.getByRole('button', { name: `Book ${chosen}` }).click()
   await expect(block.getByRole('status')).toContainText('Check your inbox')
 
@@ -77,7 +79,7 @@ test('a service the owner approves takes requests, not bookings', async ({ page 
   const chosen = (await time.textContent())!.trim()
   await time.click()
   await block.getByLabel('Your name').fill(`Rae ${Date.now().toString(36)}`)
-  await block.getByLabel('Email').fill('rae@example.com')
+  await block.getByRole('textbox', { name: 'Email' }).fill('rae@example.com')
   await block.getByRole('button', { name: `Request ${chosen}` }).click()
   await expect(block.getByRole('status')).toContainText('send your request')
 })

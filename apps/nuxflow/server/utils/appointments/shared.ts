@@ -57,7 +57,7 @@ export const CHECKOUT_HOLD_MS = (APPOINTMENT_CHECKOUT_MINUTES + 5) * 60_000
 export const DAYS_PER_PAGE = 14
 
 export type AppointmentRow = typeof appointments.$inferSelect
-export type AppointmentLinkPurpose = 'confirm' | 'cancel' | 'ics'
+export type AppointmentLinkPurpose = 'confirm' | 'cancel' | 'ics' | 'stop-follow-up'
 
 // ── Settings ────────────────────────────────────────────────────────────────
 
@@ -106,9 +106,15 @@ export async function verifyAppointmentToken(purpose: AppointmentLinkPurpose, si
   return verifyLink(token, 'appointment', purpose, siteId, id)
 }
 
-export async function appointmentLink(event: H3Event, purpose: 'confirm' | 'cancel', siteId: string, id: string): Promise<string> {
+export async function appointmentLink(event: H3Event, purpose: 'confirm' | 'cancel' | 'stop-follow-up', siteId: string, id: string): Promise<string> {
   const params = new URLSearchParams({ do: purpose, id, token: await appointmentToken(purpose, siteId, id) })
   return `${bookingOrigin(event)}/appointment?${params}`
+}
+
+/** The address a mail app's own Unsubscribe button posts to (RFC 8058). */
+export async function followUpUnsubscribeLink(event: H3Event, siteId: string, id: string): Promise<string> {
+  const params = new URLSearchParams({ do: 'stop-follow-up', id, token: await appointmentToken('stop-follow-up', siteId, id) })
+  return `${bookingOrigin(event)}/_nuxflow/appointments?${params}`
 }
 
 export async function appointmentIcsLink(event: H3Event, siteId: string, id: string): Promise<string> {

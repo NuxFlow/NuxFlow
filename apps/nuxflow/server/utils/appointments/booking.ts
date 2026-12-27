@@ -32,6 +32,8 @@ export interface BookingInput {
   intake?: HeldIntake | null
   /** The visitor's browser time zone; kept only for a `visitorTime` (online) service. */
   timeZone?: string
+  /** Ticked "don't send me the thank-you email". */
+  noFollowUp?: boolean
 }
 
 /** Books a time. The start must be one the block offers; the slot is taken atomically. */
@@ -79,6 +81,7 @@ export async function bookAppointment(event: H3Event, ctx: ServiceContext, input
     cancelHours: service.cancelHours,
     needsApproval: service.approval,
     intake: input.intake ?? null,
+    followUpOptOutAt: input.noFollowUp ? now.toISOString() : null,
     visitorTimeZone: service.visitorTime && input.timeZone && isValidTimeZone(input.timeZone) && input.timeZone !== ctx.timeZone ? input.timeZone : null,
   })
 

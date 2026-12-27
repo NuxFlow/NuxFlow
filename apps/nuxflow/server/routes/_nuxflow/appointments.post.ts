@@ -10,7 +10,7 @@ import { passesSiteTurnstile } from '../../utils/turnstile'
 import { getClientIp } from '../../utils/client-ip'
 import { bookAppointment } from '../../utils/appointments/booking'
 import { bookAppointmentByTeam, cancelAppointmentByTeam, confirmAppointmentByTeam, declineAppointmentByTeam, eraseAppointmentByTeam } from '../../utils/appointments/team'
-import { cancelAppointmentByLink, confirmAppointment } from '../../utils/appointments/links'
+import { cancelAppointmentByLink, confirmAppointment, stopFollowUpsByLink } from '../../utils/appointments/links'
 import { resolveService } from '../../utils/appointments/service'
 import { rotateStaffCalendarLink } from '../../utils/appointments/shared'
 import { syncBusyCalendarFromAdmin } from '../../utils/appointment-busy-calendar'
@@ -40,9 +40,12 @@ const bodySchema = z.discriminatedUnion('action', [
     intake: z.record(z.string(), z.unknown()).optional(),
     // The visitor's browser time zone, kept for an online service's emails (`visitorTime`).
     timeZone: z.string().max(64).optional(),
+    // "Don't send me a thank-you email afterwards".
+    noFollowUp: z.boolean().optional(),
   }),
   z.object({ action: z.literal('confirm'), ...link }),
   z.object({ action: z.literal('cancel'), ...link }),
+  z.object({ action: z.literal('stop-follow-up'), ...link }),
   z.object({ action: z.literal('team-cancel'), id: z.string().max(40) }),
   z.object({ action: z.literal('team-erase'), id: z.string().max(40) }),
   // Also approves a request (a service with "Approve each booking yourself").
@@ -60,6 +63,7 @@ const bodySchema = z.discriminatedUnion('action', [
     phone: z.string().trim().max(40).optional(),
     note: z.string().trim().max(1000).optional(),
     sendEmail: z.boolean().optional(),
+    noFollowUp: z.boolean().optional(),
   }),
   z.object({
     action: z.literal('team-sync-calendar'),
@@ -68,12 +72,22 @@ const bodySchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('team-new-feed-link') }),
 ])
 
+const oneClickSchema = z.object({ do: z.literal('stop-follow-up').optional().catch(undefined), id: link.id.optional(), token: link.token.optional() })
+
 // One-to-one appointments (server/utils/appointments.ts). Not under /api — see
 // appointments.get.ts — so the CSRF middleware (which covers /api/**) doesn't see it:
 // requests from another site are refused here instead.
 export default defineEventHandler(async (event) => {
   const siteId = requireSiteId(event)
   if (isForeignOriginRequest(event)) throw forbidden('Appointments can only be booked from this site')
+  // A mail app's own Unsubscribe button (RFC 8058): a form post with everything in the address.
+  const oneClick = parseQuery(event, oneClickSchema)
+  if (oneClick.do) {
+    await rateLimit(event, { limit: 20, windowMs: 60_000, keyPrefix: 'appointments-stop-follow-up' })
+    const stopped = await stopFollowUpsByLink(event, oneClick.id ?? '', oneClick.token ?? '')
+    if (!stopped) throw notFound('This link isn\'t valid.')
+    return { stopped: true }
+  }
   const body = await parseBody(event, bodySchema)
   // Only new bookings need the plan. Confirming, cancelling (with its refund) and erasing
   // must keep working on a site whose plan no longer includes appointments.
@@ -134,10 +148,9 @@ export default defineEventHandler(async (event) => {
   // Each booking holds a time for a while: an hourly cap stops one visitor filling the diary.
   if (body.action === 'book') await rateLimit(event, { limit: 10, windowMs: 3_600_000, keyPrefix: 'appointments-book-hour' })
 
-  if (body.action === 'confirm' || body.action === 'cancel') {
-    const result = body.action === 'confirm'
-      ? await confirmAppointment(event, body.id, body.token)
-      : await cancelAppointmentByLink(event, body.id, body.token)
+  if (body.action === 'confirm' || body.action === 'cancel' || body.action === 'stop-follow-up') {
+    const act = { 'confirm': confirmAppointment, 'cancel': cancelAppointmentByLink, 'stop-follow-up': stopFollowUpsByLink }[body.action]
+    const result = await act(event, body.id, body.token)
     if (!result) throw notFound('This link isn\'t valid.')
     return result
   }

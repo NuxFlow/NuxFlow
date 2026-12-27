@@ -117,6 +117,8 @@ export interface AppointmentFreeTimes {
   service: PublicService
   timeZone: string
   days: AppointmentDay[]
+  /** The site sends a thank-you afterwards, so the form must offer a way to say no to it. */
+  followUp: boolean
   /** The first day of the page before and after, or null at either end. */
   previous: string | null
   next: string | null
@@ -138,6 +140,8 @@ export interface AppointmentLinkResult {
   /** Cancel page: what cancelling now gives back. */
   refund?: boolean
   tooLate?: boolean
+  /** "Stop these emails" page: already stopped for this address. */
+  stopped?: boolean
 }
 
 // ── A visitor's own list (/booking/my) ──────────────────────────────────────
@@ -282,6 +286,8 @@ export interface AdminAppointment {
 
 export interface AdminAppointmentList {
   timeZone: string
+  /** The site sends a thank-you after appointments (Settings → Appointments). */
+  followUp: boolean
   appointments: AdminAppointment[]
   /** Subscribable iCal feed URL for staff (HMAC-signed). */
   calendarFeedUrl?: string

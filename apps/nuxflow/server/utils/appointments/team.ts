@@ -13,7 +13,7 @@ import type { AdminAppointmentList } from '../../../shared/lib/booking-types'
 import { announceAppointment, canEmail, claim, isLiveAppointment, notifyAppointmentTeam, whenText } from './diary'
 import { placeFor, sendAppointmentEmail } from './emails'
 import { cancelWithRefund } from './links'
-import { type AppointmentRow, staffCalendarLink } from './shared'
+import { type AppointmentRow, getAppointmentSettings, staffCalendarLink } from './shared'
 
 // ── The team ────────────────────────────────────────────────────────────────
 
@@ -32,14 +32,16 @@ export async function listAppointments(event: H3Event, scope: 'upcoming' | 'past
     orderBy: scope === 'upcoming' ? [asc(appointments.startsAt)] : [desc(appointments.startsAt)],
     limit: 300,
   })
-  const [site, calendar, calendarFeedUrl] = await Promise.all([
+  const [site, calendar, calendarFeedUrl, settings] = await Promise.all([
     db.query.sites.findFirst({ where: eq(sites.id, siteId), columns: { timezone: true, locale: true } }),
     getBusyCalendar(event),
     staffCalendarLink(event, siteId),
+    getAppointmentSettings(event),
   ])
   const timeZone = site?.timezone || 'UTC'
   return {
     timeZone,
+    followUp: settings.followUp.enabled,
     calendarFeedUrl,
     busyCalendarUrl: calendar.url,
     busyCalendarSyncedAt: calendar.syncedAt,
@@ -190,6 +192,8 @@ export interface ManualBookingInput {
   phone?: string
   note?: string
   sendEmail?: boolean
+  /** They'd rather not have the thank-you email. */
+  noFollowUp?: boolean
 }
 
 /** Adds an appointment by hand (phone/walk-in booking). Atomically prevents double-booking. */
@@ -226,6 +230,7 @@ export async function bookAppointmentByTeam(event: H3Event, input: ManualBooking
     price: null,
     currency: null,
     cancelHours: 0,
+    followUpOptOutAt: input.noFollowUp ? new Date().toISOString() : null,
   })
 
   if (!(await claim(db, siteId, id, ['draft'], 'confirmed', null))) {

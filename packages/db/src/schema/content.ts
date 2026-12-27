@@ -238,6 +238,9 @@ export const appointments = sqliteTable('appointments', {
   secondReminderSentAt: text('second_reminder_sent_at'),
   // The thank-you email after it (Settings → Appointments → Follow-up email), claimed before sending.
   followUpSentAt: text('follow_up_sent_at'),
+  // They said no to that email, when booking or from a link in one. Counts for the address on
+  // the whole site, later bookings included (UK PECR's right to object to marketing).
+  followUpOptOutAt: text('follow_up_opt_out_at'),
   // Ticked off on Admin → Today's bookings (the door list). Null: not marked.
   attendance: text('attendance', { enum: ['attended', 'no_show'] }),
   attendanceAt: text('attendance_at'),

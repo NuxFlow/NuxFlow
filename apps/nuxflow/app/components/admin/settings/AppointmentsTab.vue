@@ -155,7 +155,7 @@ async function save() {
     <UCard>
       <template #header>
         <p class="text-sm font-semibold text-gray-900 dark:text-white">Follow-up email</p>
-        <p class="mt-1 text-xs text-gray-500">A thank-you sent to each person after their appointment, with a link to leave a review or to book again. Not sent for cancelled appointments.</p>
+        <p class="mt-1 text-xs text-gray-500">A thank-you sent to each person after their appointment, with a link to leave a review or to book again. Not sent for cancelled appointments. People can say no to it when they book, and every one has a link to stop them.</p>
       </template>
       <div class="space-y-4">
         <div class="flex items-center gap-3">

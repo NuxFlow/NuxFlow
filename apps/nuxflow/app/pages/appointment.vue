@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import type { AppointmentLinkResult } from '#shared/lib/booking-types'
 // Where an appointment email's links land (server/utils/appointments.ts):
-// ?do=confirm|cancel&id=&token=. Nothing happens until the button is pressed, because mail
+// ?do=confirm|cancel|stop-follow-up&id=&token=. Nothing happens until the button is pressed, because mail
 // scanners open links. Reads and posts /_nuxflow/appointments (not /api; see that route).
 useSeoMeta({ title: 'Your appointment', robots: 'noindex,nofollow' })
 
 const route = useRoute()
-const action = computed(() => (route.query.do === 'cancel' ? 'cancel' : 'confirm'))
+const action = computed(() => (route.query.do === 'cancel' || route.query.do === 'stop-follow-up' ? route.query.do : 'confirm'))
 const id = computed(() => String(route.query.id ?? ''))
 const token = computed(() => String(route.query.token ?? ''))
 
@@ -42,16 +42,33 @@ async function press() {
   }
 }
 
+const heading = computed(() => {
+  if (action.value === 'stop-follow-up') return 'Stop thank-you emails'
+  if (action.value === 'confirm') return 'Confirm your appointment'
+  return info.value?.status === 'requested' ? 'Withdraw your request' : 'Cancel your appointment'
+})
+
 const shown = computed(() => done.value ?? info.value)
 </script>
 
 <template>
   <div class="max-w-md mx-auto px-4 py-20 space-y-4 text-center">
-    <h1 class="text-2xl font-bold">{{ action === 'cancel' ? (info?.status === 'requested' ? 'Withdraw your request' : 'Cancel your appointment') : 'Confirm your appointment' }}</h1>
+    <h1 class="text-2xl font-bold">{{ heading }}</h1>
     <p v-if="failed" class="text-red-600 dark:text-red-400" role="alert">{{ failed }}</p>
     <NuxtLink v-if="failed" to="/" class="inline-block text-sm underline opacity-80">Back to the site</NuxtLink>
 
-    <template v-if="shown">
+    <template v-if="shown && action === 'stop-follow-up'">
+      <div role="status" class="space-y-3">
+        <p v-if="shown.stopped" class="font-medium">Done. We won't send you thank-you or review emails after your appointments. You'll still get emails about the bookings themselves.</p>
+        <template v-else>
+          <p class="opacity-80">We won't email you after your appointments any more. You'll still get emails about the bookings themselves, such as reminders.</p>
+          <UButton :loading="busy" size="lg" @click="press">Stop these emails</UButton>
+        </template>
+      </div>
+      <UButton :to="shown.path" variant="ghost">Back to the site</UButton>
+    </template>
+
+    <template v-else-if="shown">
       <p class="font-semibold">{{ shown.service }}</p>
       <p class="opacity-80">{{ shown.when }}</p>
 
