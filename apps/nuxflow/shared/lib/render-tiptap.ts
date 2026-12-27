@@ -7,6 +7,7 @@ import { clampEmbedHeight, isSafeEmbedUrl, VALID_IMAGE_ALIGNS, VALID_IMAGE_SIZES
 import type { ImageAlign, ImageSize, TextAlignment } from './editor-helpers'
 import { escapeHtml } from './html-text'
 import { headingId, nodeText } from './post-outline'
+import { publicText } from './public-text'
 
 /** A TipTap/ProseMirror JSON node, as stored in content. */
 export interface TipTapNode {
@@ -236,8 +237,20 @@ function renderNode(node: TipTapNode): string {
 const VIDEO_RATIO: Record<string, string> = { '16:9': '56.25%', '4:3': '75%', '1:1': '100%', '9:16': '177.78%' }
 
 /**
- * A video in a post (`video` node: url, caption, aspectRatio). YouTube and Vimeo get their
- * privacy-friendly player. A Cloudflare Stream video gets a player only when the public page
+ * Someone else's player or widget, before the visitor asks for it: a link to the content and
+ * a line saying what pressing it does. NuxBlock.vue turns the press into the player (the
+ * `data-nuxflow-embed` address); a feed reader, or a browser without scripts, follows the
+ * link. Nothing is fetched from the other site until then (UK PECR, EU ePrivacy).
+ */
+function clickToLoad(opts: { embedUrl: string, linkUrl: string, name: string, action: string, title: string, size: string, sandbox?: boolean }): string {
+  return `<div class="nux-click-load" style="${opts.size}" data-nuxflow-embed="${esc(opts.embedUrl)}" data-title="${esc(opts.title)}"${opts.sandbox ? ' data-sandbox' : ''}>`
+    + `<p><a href="${esc(opts.linkUrl)}" target="_blank" rel="noopener noreferrer">${esc(opts.action)}</a></p>`
+    + `<p class="nux-click-load-note">${esc(publicText(renderLocale, 'embedNotice', { name: opts.name }))}</p></div>`
+}
+
+/**
+ * A video in a post (`video` node: url, caption, aspectRatio). YouTube and Vimeo load only
+ * when the visitor presses play. A Cloudflare Stream video gets a player only when the public page
  * API marked it public (`privateVideo: false`); otherwise — private, or not marked, as in a
  * feed — a placeholder that NuxBlock.vue swaps for a signed player in the browser, with a
  * link for readers that don't run scripts.
@@ -246,7 +259,8 @@ function renderVideo(node: TipTapNode): string {
   const ref = parseVideoUrl(node.attrs?.url)
   const direct = !ref ? parseDirectVideoUrl(node.attrs?.url) : null
   if (!ref && !direct) return ''
-  const ratio = VIDEO_RATIO[String(node.attrs?.aspectRatio ?? '16:9')] ?? VIDEO_RATIO['16:9']
+  const aspect = String(node.attrs?.aspectRatio ?? '16:9')
+  const ratio = VIDEO_RATIO[aspect] ?? VIDEO_RATIO['16:9']
   const caption = typeof node.attrs?.caption === 'string' && node.attrs.caption.trim()
     ? `<figcaption>${esc(node.attrs.caption.trim())}</figcaption>`
     : ''
@@ -255,7 +269,18 @@ function renderVideo(node: TipTapNode): string {
     const inner = `<div class="nux-video-frame" style="${frame}"><video src="${esc(direct)}" controls preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain"></video></div>`
     return `<figure class="nux-video">${inner}${caption}</figure>`
   }
-  const inner = ref!.provider === 'stream' && node.attrs?.privateVideo !== false
+  if (ref!.provider !== 'stream') {
+    const inner = clickToLoad({
+      embedUrl: videoEmbedUrl(ref!, { autoplay: true }),
+      linkUrl: videoWatchUrl(ref!),
+      name: ref!.provider === 'vimeo' ? 'Vimeo' : 'YouTube',
+      action: publicText(renderLocale, 'playVideo'),
+      title: String(node.attrs?.caption || 'Video'),
+      size: `aspect-ratio:${VIDEO_RATIO[aspect] ? aspect.replace(':', '/') : '16/9'}`,
+    })
+    return `<figure class="nux-video">${inner}${caption}</figure>`
+  }
+  const inner = node.attrs?.privateVideo !== false
     ? `<div class="nux-video-frame" style="${frame}" data-nuxflow-video="${ref!.id}"><a href="${esc(videoWatchUrl(ref!))}" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff">Watch the video</a></div>`
     : `<div class="nux-video-frame" style="${frame}"><iframe src="${esc(videoEmbedUrl(ref!))}" title="${esc(String(node.attrs?.caption || 'Video'))}" style="position:absolute;inset:0;width:100%;height:100%;border:0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>`
   return `<figure class="nux-video">${inner}${caption}</figure>`
@@ -279,16 +304,29 @@ function renderEmbed(node: TipTapNode): string {
   const height = clampEmbedHeight(node.attrs?.height)
   const title = typeof node.attrs?.title === 'string' && node.attrs.title.trim() ? node.attrs.title.trim() : ''
   const caption = title ? `<figcaption>${esc(title)}</figcaption>` : ''
-  return `<figure class="nux-embed"><iframe src="${esc(url)}" title="${esc(title || 'Embedded content')}" style="width:100%;height:${height}px;border:0;border-radius:8px" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" loading="lazy"></iframe>${caption}</figure>`
+  const inner = clickToLoad({
+    embedUrl: url,
+    linkUrl: url,
+    name: new URL(url).hostname.replace(/^www\./, ''),
+    action: publicText(renderLocale, 'showContent'),
+    title: title || 'Embedded content',
+    size: `height:${height}px`,
+    sandbox: true,
+  })
+  return `<figure class="nux-embed">${inner}${caption}</figure>`
 }
 
 // Heading ids already given out in the document being rendered (one renderTipTap() call is
 // one document; rendering is synchronous, so a module variable is safe).
 let headingIds: Map<string, number> | null = null
+// The language of NuxFlow's own words in it (the play button on a video), same reasoning.
+let renderLocale: string | null | undefined
 
-export function renderTipTap(doc: unknown): string {
+export function renderTipTap(doc: unknown, opts: { locale?: string | null } = {}): string {
   if (!doc || typeof doc !== 'object') return ''
   const outer = headingIds
+  const outerLocale = renderLocale
+  renderLocale = opts.locale
   headingIds = new Map()
   try {
     if (Array.isArray(doc)) return (doc as TipTapNode[]).map(renderNode).join('')
@@ -296,5 +334,6 @@ export function renderTipTap(doc: unknown): string {
   }
   finally {
     headingIds = outer
+    renderLocale = outerLocale
   }
 }

@@ -129,6 +129,7 @@ Paste the URL from your browser's address bar or from the **Copy URL** button in
 | **Caption** | Optional text displayed below the player. |
 | **Autoplay** | Starts the video automatically when the page loads. Most browsers require videos to be muted for autoplay to work. |
 | **Muted** | Mutes the video. This option is only shown when Autoplay is enabled. |
+| **Load only when clicked (privacy)** | On by default. A YouTube or Vimeo video shows a **Play video** button, and nothing loads from YouTube or Vimeo until the visitor presses it, even with Autoplay on. Cloudflare Stream videos and video files aren't affected. |
 | **Video title (for search engines)** | Not shown on the page. The title Google shows in video results. Defaults to the caption, then the video's own title, then the page title. |
 | **Video description (for search engines)** | Not shown on the page. Defaults to the page's description. |
 | **Padding** | Controls the space around the block within the page layout. |
@@ -141,7 +142,7 @@ Posts written in the ordinary editor can hold video too:
 2. Paste a YouTube, Vimeo or Cloudflare Stream link, and optionally a caption.
 3. Click **Insert video**.
 
-A YouTube Short is inserted in portrait shape automatically. In the editor, YouTube and Vimeo videos show their player. A Cloudflare Stream video shows a placeholder box and plays on the published page. Private videos work in posts exactly as on Canvas pages.
+A YouTube Short is inserted in portrait shape automatically. In the editor, YouTube and Vimeo videos show their player. On the published page they show a **Play video** button first, and load when a visitor presses it. A Cloudflare Stream video shows a placeholder box and plays on the published page. Private videos work in posts exactly as on Canvas pages.
 
 ## Video Gallery Block
 
@@ -164,11 +165,12 @@ The **Hero** block can play a video behind its headline, the usual look for a vi
 - Use a short clip (10–30 seconds) without important detail at the edges, since the sides or top may be cropped.
 - Use a **public** video: a private Stream video won't play as a background.
 - The hero's background colour or gradient shows while the video loads, and for visitors whose device asks for reduced motion, who don't see the video.
+- Prefer Cloudflare Stream. A YouTube or Vimeo background starts loading before the visitor has chosen anything, so under UK and EU privacy rules it can need their consent.
 - Watching a background video counts towards your plan's minutes watched on a hosted site, like any other Stream video. A YouTube or Vimeo background doesn't.
 
 ### Cookies and privacy
 
-YouTube videos play through YouTube's privacy-enhanced (`youtube-nocookie.com`) player and Vimeo videos with Vimeo's "do not track" setting. Neither sets tracking cookies just because the page loaded. Cloudflare Stream sets no tracking cookies.
+YouTube videos play through YouTube's privacy-enhanced (`youtube-nocookie.com`) player and Vimeo videos with Vimeo's "do not track" setting. Neither loads until the visitor presses play (unless you switch **Load only when clicked** off, or use one as a background video), and a line by the button says that it may store cookies. Cloudflare Stream sets no tracking cookies.
 
 > Autoplay with sound is blocked by most browsers by default. If you enable Autoplay, also enable Muted to ensure the video actually plays automatically across all browsers.
 

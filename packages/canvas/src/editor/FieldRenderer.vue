@@ -347,14 +347,14 @@ function pickPage(path: string) {
     <button
       type="button"
       role="switch"
-      :aria-checked="Boolean(modelValue)"
+      :aria-checked="Boolean(modelValue ?? field.whenUnset)"
       class="relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-1"
-      :class="modelValue ? 'bg-primary-600' : 'bg-gray-300 dark:bg-gray-600'"
-      @click="update(!modelValue)"
+      :class="(modelValue ?? field.whenUnset) ? 'bg-primary-600' : 'bg-gray-300 dark:bg-gray-600'"
+      @click="update(!(modelValue ?? field.whenUnset))"
     >
       <span
         class="inline-block h-3.5 w-3.5 translate-x-0.5 rounded-full bg-white shadow transition-transform duration-150"
-        :class="modelValue ? 'translate-x-[18px]' : ''"
+        :class="(modelValue ?? field.whenUnset) ? 'translate-x-[18px]' : ''"
       />
     </button>
   </div>

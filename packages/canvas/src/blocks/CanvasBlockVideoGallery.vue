@@ -3,6 +3,7 @@ import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref } fro
 import UIcon from '@nuxt/ui/components/Icon.vue'
 import type { SpacingValue } from '../types'
 import { spacingToCss } from '../utils/spacing'
+import { embedNotice } from '../utils/embed-notice'
 import { blockIdKey } from '../utils/block-context'
 import { canvasHostKey } from '../host'
 import { isStreamPlayerUrl, parseVideoList, parseVideoUrl, videoEmbedUrl, videoThumbnailUrl, videoWatchUrl, type VideoRef } from '../utils/video-url'
@@ -43,6 +44,12 @@ const items = computed<Item[]>(() => parseVideoList(props.videos).map(({ url, ti
   const needsLookup = ref.provider === 'stream' && (props.privateVideos === undefined || props.privateVideos.includes(ref.id))
   return { ref, title, needsLookup }
 }))
+
+// Opening a tile starts another site's player, so say whose before anyone presses one.
+const outsidePlayers = computed(() => {
+  const providers = new Set(items.value.map(i => i.ref.provider))
+  return [providers.has('youtube') && 'YouTube', providers.has('vimeo') && 'Vimeo'].filter(Boolean).join(' / ')
+})
 
 const gridStyle = computed(() => ({
   padding: spacingToCss(props.padding, '16px 24px'),
@@ -183,6 +190,7 @@ const playerAspect = computed(() => (openItem.value && props.aspectRatio === '9:
         </span>
         <span v-if="showTitles && item.title" class="canvas-video-gallery-title block mt-2 text-sm font-medium">{{ item.title }}</span>
       </button>
+      <p v-if="outsidePlayers" class="canvas-video-gallery-note col-span-full text-xs opacity-70">{{ embedNotice(outsidePlayers) }}</p>
     </div>
 
     <div

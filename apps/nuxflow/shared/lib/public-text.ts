@@ -46,6 +46,9 @@ export const PUBLIC_TEXT_EN = {
   visitorStatsInfo: 'We count visits to improve this site. It uses no cookies and doesn’t identify you.',
   saveChoices: 'Save choices',
   close: 'Close',
+  playVideo: 'Play video',
+  showContent: 'Show content',
+  embedNotice: 'Loads {name}, which may store cookies on your device.',
 }
 
 export type PublicTextKey = keyof typeof PUBLIC_TEXT_EN
@@ -61,6 +64,7 @@ const TEXT: Record<string, PublicText> = {
     passwordProtected: 'Esta página está protegida con contraseña. Introduce la contraseña para verla.', password: 'Contraseña', viewPage: 'Ver página', showPassword: 'Mostrar contraseña', hidePassword: 'Ocultar contraseña', skipToContent: 'Saltar al contenido',
     mainMenu: 'Menú principal', footerMenu: 'Menú del pie de página', sideMenu: 'Menú lateral', openMenu: 'Abrir menú', closeMenu: 'Cerrar menú', chooseLanguage: 'Elegir idioma', submenu: 'Submenú de {label}', updated: 'Actualizado el {date}',
     cookieSettings: 'Configuración de cookies', visitorStats: 'Estadísticas de visitas', visitorStatsInfo: 'Contamos las visitas para mejorar este sitio. No usa cookies y no te identifica.', saveChoices: 'Guardar opciones', close: 'Cerrar',
+    playVideo: 'Reproducir vídeo', showContent: 'Mostrar contenido', embedNotice: 'Carga {name}, que puede guardar cookies en tu dispositivo.',
   },
   fr: {
     minRead: '{n} min de lecture', listen: 'Écouter cet article', onThisPage: 'Sur cette page', share: 'Partager :', copyLink: 'Copier le lien', copied: 'Copié !', playEpisode: 'Écouter l’épisode',
@@ -70,6 +74,7 @@ const TEXT: Record<string, PublicText> = {
     passwordProtected: 'Cette page est protégée par un mot de passe. Saisissez-le pour la voir.', password: 'Mot de passe', viewPage: 'Voir la page', showPassword: 'Afficher le mot de passe', hidePassword: 'Masquer le mot de passe', skipToContent: 'Aller au contenu',
     mainMenu: 'Menu principal', footerMenu: 'Menu du pied de page', sideMenu: 'Menu latéral', openMenu: 'Ouvrir le menu', closeMenu: 'Fermer le menu', chooseLanguage: 'Choisir la langue', submenu: 'Sous-menu {label}', updated: 'Mis à jour le {date}',
     cookieSettings: 'Paramètres des cookies', visitorStats: 'Statistiques de visite', visitorStatsInfo: 'Nous comptons les visites pour améliorer ce site. Sans cookies, et sans vous identifier.', saveChoices: 'Enregistrer mes choix', close: 'Fermer',
+    playVideo: 'Lire la vidéo', showContent: 'Afficher le contenu', embedNotice: 'Charge {name}, qui peut enregistrer des cookies sur votre appareil.',
   },
   de: {
     minRead: '{n} Min. Lesezeit', listen: 'Artikel anhören', onThisPage: 'Auf dieser Seite', share: 'Teilen:', copyLink: 'Link kopieren', copied: 'Kopiert!', playEpisode: 'Folge abspielen',
@@ -79,6 +84,7 @@ const TEXT: Record<string, PublicText> = {
     passwordProtected: 'Diese Seite ist passwortgeschützt. Geben Sie das Passwort ein, um sie anzusehen.', password: 'Passwort', viewPage: 'Seite ansehen', showPassword: 'Passwort anzeigen', hidePassword: 'Passwort verbergen', skipToContent: 'Zum Inhalt springen',
     mainMenu: 'Hauptmenü', footerMenu: 'Fußzeilenmenü', sideMenu: 'Seitenmenü', openMenu: 'Menü öffnen', closeMenu: 'Menü schließen', chooseLanguage: 'Sprache wählen', submenu: 'Untermenü {label}', updated: 'Aktualisiert am {date}',
     cookieSettings: 'Cookie-Einstellungen', visitorStats: 'Besucherstatistik', visitorStatsInfo: 'Wir zählen Seitenaufrufe, um diese Website zu verbessern. Ohne Cookies und ohne dich zu identifizieren.', saveChoices: 'Auswahl speichern', close: 'Schließen',
+    playVideo: 'Video abspielen', showContent: 'Inhalt anzeigen', embedNotice: 'Lädt {name}. Dabei können Cookies auf deinem Gerät gespeichert werden.',
   },
   it: {
     minRead: '{n} min di lettura', listen: 'Ascolta questo articolo', onThisPage: 'In questa pagina', share: 'Condividi:', copyLink: 'Copia link', copied: 'Copiato!', playEpisode: 'Riproduci episodio',
@@ -88,6 +94,7 @@ const TEXT: Record<string, PublicText> = {
     passwordProtected: 'Questa pagina è protetta da password. Inserisci la password per vederla.', password: 'Password', viewPage: 'Vedi la pagina', showPassword: 'Mostra password', hidePassword: 'Nascondi password', skipToContent: 'Vai al contenuto',
     mainMenu: 'Menu principale', footerMenu: 'Menu del piè di pagina', sideMenu: 'Menu laterale', openMenu: 'Apri il menu', closeMenu: 'Chiudi il menu', chooseLanguage: 'Scegli la lingua', submenu: 'Sottomenu {label}', updated: 'Aggiornato il {date}',
     cookieSettings: 'Impostazioni cookie', visitorStats: 'Statistiche delle visite', visitorStatsInfo: 'Contiamo le visite per migliorare questo sito. Senza cookie e senza identificarti.', saveChoices: 'Salva le scelte', close: 'Chiudi',
+    playVideo: 'Riproduci video', showContent: 'Mostra contenuto', embedNotice: 'Carica {name}, che può salvare cookie sul tuo dispositivo.',
   },
   pt: {
     minRead: '{n} min de leitura', listen: 'Ouvir este artigo', onThisPage: 'Nesta página', share: 'Partilhar:', copyLink: 'Copiar link', copied: 'Copiado!', playEpisode: 'Reproduzir episódio',
@@ -97,6 +104,7 @@ const TEXT: Record<string, PublicText> = {
     passwordProtected: 'Esta página está protegida por palavra-passe. Introduza-a para a ver.', password: 'Palavra-passe', viewPage: 'Ver página', showPassword: 'Mostrar palavra-passe', hidePassword: 'Ocultar palavra-passe', skipToContent: 'Ir para o conteúdo',
     mainMenu: 'Menu principal', footerMenu: 'Menu do rodapé', sideMenu: 'Menu lateral', openMenu: 'Abrir menu', closeMenu: 'Fechar menu', chooseLanguage: 'Escolher idioma', submenu: 'Submenu de {label}', updated: 'Atualizado em {date}',
     cookieSettings: 'Definições de cookies', visitorStats: 'Estatísticas de visitas', visitorStatsInfo: 'Contamos as visitas para melhorar este site. Não usa cookies nem identifica você.', saveChoices: 'Guardar opções', close: 'Fechar',
+    playVideo: 'Reproduzir vídeo', showContent: 'Mostrar conteúdo', embedNotice: 'Carrega {name}, que pode guardar cookies no seu dispositivo.',
   },
   nl: {
     minRead: '{n} min leestijd', listen: 'Luister naar dit artikel', onThisPage: 'Op deze pagina', share: 'Delen:', copyLink: 'Link kopiëren', copied: 'Gekopieerd!', playEpisode: 'Aflevering afspelen',
@@ -106,6 +114,7 @@ const TEXT: Record<string, PublicText> = {
     passwordProtected: 'Deze pagina is beveiligd met een wachtwoord. Voer het wachtwoord in om haar te bekijken.', password: 'Wachtwoord', viewPage: 'Pagina bekijken', showPassword: 'Wachtwoord tonen', hidePassword: 'Wachtwoord verbergen', skipToContent: 'Naar de inhoud',
     mainMenu: 'Hoofdmenu', footerMenu: 'Voettekstmenu', sideMenu: 'Zijmenu', openMenu: 'Menu openen', closeMenu: 'Menu sluiten', chooseLanguage: 'Taal kiezen', submenu: 'Submenu {label}', updated: 'Bijgewerkt op {date}',
     cookieSettings: 'Cookie-instellingen', visitorStats: 'Bezoekersstatistieken', visitorStatsInfo: 'We tellen bezoeken om deze site te verbeteren. Zonder cookies en zonder je te identificeren.', saveChoices: 'Keuzes opslaan', close: 'Sluiten',
+    playVideo: 'Video afspelen', showContent: 'Inhoud tonen', embedNotice: 'Laadt {name}, dat cookies op je apparaat kan plaatsen.',
   },
   pl: {
     minRead: '{n} min czytania', listen: 'Posłuchaj artykułu', onThisPage: 'Na tej stronie', share: 'Udostępnij:', copyLink: 'Kopiuj link', copied: 'Skopiowano!', playEpisode: 'Odtwórz odcinek',
@@ -115,6 +124,7 @@ const TEXT: Record<string, PublicText> = {
     passwordProtected: 'Ta strona jest chroniona hasłem. Wpisz hasło, aby ją zobaczyć.', password: 'Hasło', viewPage: 'Zobacz stronę', showPassword: 'Pokaż hasło', hidePassword: 'Ukryj hasło', skipToContent: 'Przejdź do treści',
     mainMenu: 'Menu główne', footerMenu: 'Menu stopki', sideMenu: 'Menu boczne', openMenu: 'Otwórz menu', closeMenu: 'Zamknij menu', chooseLanguage: 'Wybierz język', submenu: 'Podmenu {label}', updated: 'Zaktualizowano {date}',
     cookieSettings: 'Ustawienia plików cookie', visitorStats: 'Statystyki odwiedzin', visitorStatsInfo: 'Liczymy odwiedziny, aby ulepszać tę stronę. Bez plików cookie i bez identyfikowania Ciebie.', saveChoices: 'Zapisz wybór', close: 'Zamknij',
+    playVideo: 'Odtwórz film', showContent: 'Pokaż treść', embedNotice: 'Wczytuje {name}. Ta strona może zapisać pliki cookie na Twoim urządzeniu.',
   },
   ja: {
     minRead: '{n}分で読めます', listen: 'この記事を聴く', onThisPage: 'このページの内容', share: '共有:', copyLink: 'リンクをコピー', copied: 'コピーしました', playEpisode: 'エピソードを再生',
@@ -124,6 +134,7 @@ const TEXT: Record<string, PublicText> = {
     passwordProtected: 'このページはパスワードで保護されています。表示するにはパスワードを入力してください。', password: 'パスワード', viewPage: 'ページを表示', showPassword: 'パスワードを表示', hidePassword: 'パスワードを隠す', skipToContent: 'コンテンツへスキップ',
     mainMenu: 'メインメニュー', footerMenu: 'フッターメニュー', sideMenu: 'サイドメニュー', openMenu: 'メニューを開く', closeMenu: 'メニューを閉じる', chooseLanguage: '言語を選択', submenu: '{label}のサブメニュー', updated: '{date} 更新',
     cookieSettings: 'Cookie 設定', visitorStats: '訪問統計', visitorStatsInfo: 'このサイトを改善するために閲覧数を数えています。Cookie は使わず、個人を特定することもありません。', saveChoices: '選択を保存', close: '閉じる',
+    playVideo: '動画を再生', showContent: 'コンテンツを表示', embedNotice: '{name} を読み込みます。お使いの端末に Cookie が保存されることがあります。',
   },
   'zh-CN': {
     minRead: '阅读需 {n} 分钟', listen: '收听本文', onThisPage: '本页内容', share: '分享：', copyLink: '复制链接', copied: '已复制！', playEpisode: '播放本集',
@@ -133,6 +144,7 @@ const TEXT: Record<string, PublicText> = {
     passwordProtected: '此页面受密码保护。请输入密码查看。', password: '密码', viewPage: '查看页面', showPassword: '显示密码', hidePassword: '隐藏密码', skipToContent: '跳到内容',
     mainMenu: '主菜单', footerMenu: '页脚菜单', sideMenu: '侧边菜单', openMenu: '打开菜单', closeMenu: '关闭菜单', chooseLanguage: '选择语言', submenu: '{label}子菜单', updated: '更新于 {date}',
     cookieSettings: 'Cookie 设置', visitorStats: '访问统计', visitorStatsInfo: '我们统计访问次数以改进本网站。不使用 Cookie，也不会识别您的身份。', saveChoices: '保存选择', close: '关闭',
+    playVideo: '播放视频', showContent: '显示内容', embedNotice: '将加载 {name}，它可能会在您的设备上存储 Cookie。',
   },
   'zh-TW': {
     minRead: '閱讀需 {n} 分鐘', listen: '收聽本文', onThisPage: '本頁內容', share: '分享：', copyLink: '複製連結', copied: '已複製！', playEpisode: '播放本集',
@@ -142,6 +154,7 @@ const TEXT: Record<string, PublicText> = {
     passwordProtected: '此頁面受密碼保護。請輸入密碼以檢視。', password: '密碼', viewPage: '檢視頁面', showPassword: '顯示密碼', hidePassword: '隱藏密碼', skipToContent: '跳到內容',
     mainMenu: '主選單', footerMenu: '頁尾選單', sideMenu: '側邊選單', openMenu: '開啟選單', closeMenu: '關閉選單', chooseLanguage: '選擇語言', submenu: '{label}子選單', updated: '更新於 {date}',
     cookieSettings: 'Cookie 設定', visitorStats: '造訪統計', visitorStatsInfo: '我們統計造訪次數以改善本網站。不使用 Cookie，也不會識別您的身分。', saveChoices: '儲存選擇', close: '關閉',
+    playVideo: '播放影片', showContent: '顯示內容', embedNotice: '將載入 {name}，它可能會在您的裝置上儲存 Cookie。',
   },
   ko: {
     minRead: '{n}분 분량', listen: '이 글 듣기', onThisPage: '이 페이지의 내용', share: '공유:', copyLink: '링크 복사', copied: '복사했습니다!', playEpisode: '에피소드 재생',
@@ -151,6 +164,7 @@ const TEXT: Record<string, PublicText> = {
     passwordProtected: '비밀번호로 보호된 페이지입니다. 보려면 비밀번호를 입력하세요.', password: '비밀번호', viewPage: '페이지 보기', showPassword: '비밀번호 표시', hidePassword: '비밀번호 숨기기', skipToContent: '본문으로 건너뛰기',
     mainMenu: '주 메뉴', footerMenu: '바닥글 메뉴', sideMenu: '사이드 메뉴', openMenu: '메뉴 열기', closeMenu: '메뉴 닫기', chooseLanguage: '언어 선택', submenu: '{label} 하위 메뉴', updated: '{date} 업데이트',
     cookieSettings: '쿠키 설정', visitorStats: '방문 통계', visitorStatsInfo: '사이트 개선을 위해 방문 수를 집계합니다. 쿠키를 사용하지 않으며 개인을 식별하지 않습니다.', saveChoices: '선택 저장', close: '닫기',
+    playVideo: '동영상 재생', showContent: '콘텐츠 보기', embedNotice: '{name}을(를) 불러오며, 기기에 쿠키가 저장될 수 있습니다.',
   },
   ar: {
     minRead: 'قراءة {n} دقائق', listen: 'استمع إلى هذا المقال', onThisPage: 'في هذه الصفحة', share: 'مشاركة:', copyLink: 'نسخ الرابط', copied: 'تم النسخ!', playEpisode: 'تشغيل الحلقة',
@@ -160,6 +174,7 @@ const TEXT: Record<string, PublicText> = {
     passwordProtected: 'هذه الصفحة محمية بكلمة مرور. أدخل كلمة المرور لعرضها.', password: 'كلمة المرور', viewPage: 'عرض الصفحة', showPassword: 'إظهار كلمة المرور', hidePassword: 'إخفاء كلمة المرور', skipToContent: 'انتقل إلى المحتوى',
     mainMenu: 'القائمة الرئيسية', footerMenu: 'قائمة التذييل', sideMenu: 'القائمة الجانبية', openMenu: 'فتح القائمة', closeMenu: 'إغلاق القائمة', chooseLanguage: 'اختيار اللغة', submenu: 'القائمة الفرعية لـ {label}', updated: 'آخر تحديث {date}',
     cookieSettings: 'إعدادات ملفات تعريف الارتباط', visitorStats: 'إحصاءات الزيارات', visitorStatsInfo: 'نحصي الزيارات لتحسين هذا الموقع، دون استخدام ملفات تعريف الارتباط ودون تحديد هويتك.', saveChoices: 'حفظ الاختيارات', close: 'إغلاق',
+    playVideo: 'تشغيل الفيديو', showContent: 'عرض المحتوى', embedNotice: 'يتم تحميل {name}، وقد يخزّن ملفات تعريف الارتباط على جهازك.',
   },
   ru: {
     minRead: '{n} мин чтения', listen: 'Прослушать статью', onThisPage: 'На этой странице', share: 'Поделиться:', copyLink: 'Копировать ссылку', copied: 'Скопировано!', playEpisode: 'Слушать выпуск',
@@ -169,6 +184,7 @@ const TEXT: Record<string, PublicText> = {
     passwordProtected: 'Эта страница защищена паролем. Введите пароль, чтобы её открыть.', password: 'Пароль', viewPage: 'Открыть страницу', showPassword: 'Показать пароль', hidePassword: 'Скрыть пароль', skipToContent: 'Перейти к содержимому',
     mainMenu: 'Главное меню', footerMenu: 'Меню в подвале', sideMenu: 'Боковое меню', openMenu: 'Открыть меню', closeMenu: 'Закрыть меню', chooseLanguage: 'Выбрать язык', submenu: 'Подменю «{label}»', updated: 'Обновлено {date}',
     cookieSettings: 'Настройки файлов cookie', visitorStats: 'Статистика посещений', visitorStatsInfo: 'Мы считаем посещения, чтобы улучшать этот сайт. Без файлов cookie и без установления вашей личности.', saveChoices: 'Сохранить выбор', close: 'Закрыть',
+    playVideo: 'Воспроизвести видео', showContent: 'Показать содержимое', embedNotice: 'Загружается {name}. Этот сайт может сохранить файлы cookie на вашем устройстве.',
   },
   hi: {
     minRead: '{n} मिनट में पढ़ें', listen: 'यह लेख सुनें', onThisPage: 'इस पेज पर', share: 'शेयर करें:', copyLink: 'लिंक कॉपी करें', copied: 'कॉपी हो गया!', playEpisode: 'एपिसोड चलाएँ',
@@ -178,6 +194,7 @@ const TEXT: Record<string, PublicText> = {
     passwordProtected: 'यह पेज पासवर्ड से सुरक्षित है। देखने के लिए पासवर्ड डालें।', password: 'पासवर्ड', viewPage: 'पेज देखें', showPassword: 'पासवर्ड दिखाएँ', hidePassword: 'पासवर्ड छिपाएँ', skipToContent: 'सामग्री पर जाएं',
     mainMenu: 'मुख्य मेनू', footerMenu: 'फ़ुटर मेनू', sideMenu: 'साइड मेनू', openMenu: 'मेनू खोलें', closeMenu: 'मेनू बंद करें', chooseLanguage: 'भाषा चुनें', submenu: '{label} सबमेनू', updated: 'अपडेट किया गया {date}',
     cookieSettings: 'कुकी सेटिंग', visitorStats: 'विज़िट के आँकड़े', visitorStatsInfo: 'इस साइट को बेहतर बनाने के लिए हम विज़िट गिनते हैं। इसमें कुकी का उपयोग नहीं होता और आपकी पहचान नहीं की जाती।', saveChoices: 'विकल्प सहेजें', close: 'बंद करें',
+    playVideo: 'वीडियो चलाएँ', showContent: 'सामग्री दिखाएँ', embedNotice: 'यह {name} लोड करता है, जो आपके डिवाइस पर कुकी सहेज सकता है।',
   },
 }
 

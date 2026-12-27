@@ -2,6 +2,7 @@
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import type { SpacingValue } from '../types'
 import { spacingToCss } from '../utils/spacing'
+import { embedNotice } from '../utils/embed-notice'
 import { blockIdKey } from '../utils/block-context'
 import { canvasHostKey } from '../host'
 import { isStreamPlayerUrl, parseDirectVideoUrl, parseVideoUrl, videoEmbedUrl } from '../utils/video-url'
@@ -12,6 +13,7 @@ const props = withDefaults(defineProps<{
   caption?: string
   autoplay?: boolean
   muted?: boolean
+  /** On unless switched off, also for blocks saved before this setting existed. */
   clickToLoad?: boolean
   padding?: SpacingValue
   /** Search-engine details (VideoObject structured data and the video sitemap) — not shown. */
@@ -29,7 +31,7 @@ const props = withDefaults(defineProps<{
   caption: '',
   autoplay: false,
   muted: false,
-  clickToLoad: false,
+  clickToLoad: true,
   padding: undefined,
   title: '',
   description: '',
@@ -95,6 +97,8 @@ const embedUrl = computed(() => {
     }
     // The server said this video is public after all.
   }
+  // Pressing our play button is the press: the player shouldn't need a second one.
+  if (userLoaded.value) return videoEmbedUrl(v, { autoplay: true, muted: props.muted && props.autoplay })
   return videoEmbedUrl(v, { autoplay: props.autoplay, muted: props.muted })
 })
 </script>
@@ -115,7 +119,7 @@ const embedUrl = computed(() => {
       >
         Play video
       </button>
-      <p class="text-xs text-gray-300">Loads {{ providerLabel }}.</p>
+      <p class="text-xs text-gray-300">{{ embedNotice(providerLabel) }}</p>
     </div>
 
     <!-- Embed -->
