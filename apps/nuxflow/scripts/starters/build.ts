@@ -3,8 +3,8 @@
 // folder each time (or one folder holding them all): the catalog lists exactly what you give it.
 //
 //   --out <dir>        where to write the publishable files (default: .starters-out)
-//   --key <file>       the private signing key (default: ../../MYSTUFF/starters-signing-key.txt);
-//                      the last non-comment line of the file is the key
+//   --key <file>       the private signing key (default: the NuxFlow project's own, kept outside
+//                      the repo); the last non-comment line of the file is the key
 //   --upload <bucket>  also upload everything to that R2 bucket (wrangler r2 object put --remote)
 //   --keygen <file>    make a new signing key pair instead, write it to <file>, and print the
 //                      public key (set NUXT_STARTERS_PUBLIC_KEY to it, or pin it in catalog.ts)
@@ -52,8 +52,8 @@ function listFiles(dir: string, root = dir): string[] {
 /** A starter folder has a demo.json; any other folder is searched one level down. */
 function starterFolders(paths: string[]): string[] {
   return paths.flatMap((p) => {
-    // Relative to where the command was run, else to the repo root (so `MYSTUFF/…` works
-    // from apps/nuxflow too).
+    // Relative to where the command was run, else to the repo root (so `../MYSTUFF/…`
+    // works from apps/nuxflow too).
     const dir = [resolve(CALLER_DIR, p), resolve(REPO_ROOT, p)].find(d => existsSync(d))
     if (!dir) fail(`${p} doesn't exist (looked in ${CALLER_DIR} and ${REPO_ROOT})`)
     if (existsSync(join(dir, 'demo.json'))) return [dir]
@@ -120,7 +120,7 @@ async function main() {
   const folders = starterFolders(positional())
   if (folders.length === 0) fail('Give at least one starter folder (one with a demo.json), or a folder of them')
   const outDir = resolve(CALLER_DIR, arg('out') ?? join(APP_DIR, '.starters-out'))
-  const keyFile = resolve(CALLER_DIR, arg('key') ?? join(REPO_ROOT, 'MYSTUFF', 'starters-signing-key.txt'))
+  const keyFile = resolve(CALLER_DIR, arg('key') ?? join(REPO_ROOT, '..', 'MYSTUFF', 'NuxFlow', 'starters-signing-key.txt'))
   const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex')
 
   heading(`Building ${folders.length} starter site(s)`)
