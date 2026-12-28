@@ -70,12 +70,13 @@ my-starter/
 
 ```bash
 # Once: make a signing key (keep the private key file safe and out of git)
-pnpm starters:build --keygen MYSTUFF/starters-signing-key.txt
+pnpm starters:build --keygen ../private/starters-signing-key.txt
 
 # Build every starter, sign the catalog, upload to the R2 bucket behind starters.nuxflow.dev
-pnpm starters:build MYSTUFF/starters --upload nuxflow-starters
+pnpm starters:build ../my-starters --key ../private/starters-signing-key.txt --upload nuxflow-starters
 ```
 
+- Keep the signing key and your starter folders outside the repository, so they can't be committed by accident.
 - Pass every starter folder each time, or one folder that holds them all. The catalog lists exactly what you give it, so a starter you leave out disappears from the catalog.
 - The build checks each starter and warns about images `demo.json` mentions but the folder lacks, or images it doesn't use.
 - Without `--upload` it only writes the files to `apps/nuxflow/.starters-out/` so you can look first.
