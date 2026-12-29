@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch, nextTick } from 'vue'
 import { useEditor, EditorContent } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import { useAiImprove, AI_IMPROVE_ACTIONS } from './useAiImprove'
+import { EmailLinks } from './email-links'
 import { linkUrlProblem } from '../utils/links'
 
 const props = defineProps<{ modelValue: string }>()
@@ -13,6 +14,7 @@ const editor = useEditor({
     // StarterKit v3 bundles Link (and Underline) — configured here, not added again.
     // TipTap's default puts target="_blank" on every link; here it's the author's choice.
     StarterKit.configure({ link: { openOnClick: false, autolink: true, defaultProtocol: 'https', HTMLAttributes: { target: null, rel: null } } }),
+    EmailLinks,
   ],
   content: props.modelValue ?? '',
   editorProps: { attributes: { class: 'nuxflow-richtext-input-prose' } },
@@ -40,6 +42,8 @@ const blockquoteActive = computed(() => editor.value?.isActive('blockquote') ?? 
 const bulletListActive = computed(() => editor.value?.isActive('bulletList') ?? false)
 const orderedListActive = computed(() => editor.value?.isActive('orderedList') ?? false)
 const linkActive = computed(() => editor.value?.isActive('link') ?? false)
+const linkHref = computed(() => linkActive.value ? String(editor.value?.getAttributes('link').href ?? '') : '')
+const linkLabel = computed(() => linkActive.value ? 'Edit link' : 'Insert link')
 
 // Replaces window.prompt() (blocking, no validation, doesn't match the rest of this
 // toolbar's chrome) with an inline popover — same interaction pattern as the AI menu below.
@@ -219,8 +223,8 @@ function applyAiAlternative(alt: string) {
       <div class="relative">
         <button
           type="button"
-          aria-label="Insert link"
-          title="Insert link"
+          :aria-label="linkLabel"
+          :title="linkLabel"
           class="w-6 h-6 flex items-center justify-center rounded transition-colors"
           :class="linkActive ? 'bg-primary-100 text-primary-700 dark:bg-primary-900 dark:text-primary-300' : 'text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700'"
           @mousedown.prevent="addLink"
@@ -232,7 +236,7 @@ function applyAiAlternative(alt: string) {
         <div
           v-if="showLinkInput"
           role="dialog"
-          aria-label="Insert link"
+          :aria-label="linkLabel"
           class="absolute left-0 top-full mt-1 z-50 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg p-2 w-64"
         >
           <input
@@ -308,6 +312,18 @@ function applyAiAlternative(alt: string) {
 
     <!-- Editable content area -->
     <EditorContent :editor="editor" class="nuxflow-richtext-input-content min-h-[80px] max-h-48 overflow-y-auto px-3 py-2 text-sm" />
+
+    <!-- Where the link under the cursor goes: its text alone doesn't say. -->
+    <div
+      v-if="linkHref && !showLinkInput"
+      data-testid="link-target"
+      class="flex items-center gap-2 border-t border-gray-200 dark:border-gray-700 px-3 py-1.5 text-xs text-gray-500 dark:text-gray-400"
+    >
+      <span class="min-w-0 flex-1 break-all">Link goes to <span class="text-gray-800 dark:text-gray-200">{{ linkHref }}</span></span>
+      <button type="button" class="shrink-0 font-medium text-primary-600 dark:text-primary-400 hover:underline" @mousedown.prevent @click="addLink">
+        Edit
+      </button>
+    </div>
 
     <!-- AI alternatives -->
     <div v-if="aiAlternatives.length" class="border-t border-gray-200 dark:border-gray-700 px-3 py-2 space-y-1.5 bg-gray-50 dark:bg-gray-800/50">
