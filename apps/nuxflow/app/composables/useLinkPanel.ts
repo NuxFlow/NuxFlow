@@ -34,6 +34,10 @@ export function useLinkPanel(editor: Ref<Editor | undefined>) {
   const linkUrlInputRef = ref<HTMLInputElement | null>(null)
   const suggestions = ref<LinkSuggestion[]>([])
 
+  /** Where the link under the cursor goes; empty when the cursor isn't on one. */
+  const currentHref = computed(() =>
+    editor.value?.isActive('link') ? String(editor.value.getAttributes('link').href ?? '') : '')
+
   function setLink() {
     if (!editor.value) return
     const attrs = editor.value.getAttributes('link')
@@ -116,6 +120,7 @@ export function useLinkPanel(editor: Ref<Editor | undefined>) {
 
   return {
     showLinkPanel,
+    currentHref,
     linkUrlDraft,
     linkUrlError,
     linkNewTab,

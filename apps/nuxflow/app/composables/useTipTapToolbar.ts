@@ -85,7 +85,7 @@ export function useTipTapToolbar(
       {
         group: 'links',
         items: [
-          { icon: 'i-lucide-link', label: 'Link', active: e.isActive('link'), action: () => opts.onSetLink() },
+          { icon: 'i-lucide-link', label: e.isActive('link') ? 'Edit link' : 'Link', active: e.isActive('link'), action: () => opts.onSetLink() },
           ...(e.isActive('link') ? [
             { icon: 'i-lucide-unlink', label: 'Remove Link', action: () => e.chain().focus().unsetLink().run() },
           ] : []),

@@ -9,6 +9,7 @@ import Placeholder from '@tiptap/extension-placeholder'
 import Highlight from '@tiptap/extension-highlight'
 import { TableKit } from '@tiptap/extension-table'
 import { countWordsAndReadingTime } from '#shared/lib/editor-helpers'
+import { EmailLinks } from '@nuxflow/canvas/email-links'
 import { VideoNode } from '~/utils/tiptap-video'
 import type { SlashItem } from '~/utils/tiptap-find'
 import type { EditorKey } from '~/utils/tiptap-extensions'
@@ -54,6 +55,7 @@ const editor = useEditor({
         HTMLAttributes: { target: null, rel: null },
       },
     }),
+    EmailLinks,
     ExtendedImage.configure({
       inline: true,
       allowBase64: false,
@@ -307,6 +309,17 @@ const { tools } = useTipTapToolbar(editor, {
     <!-- Editable area -->
     <div class="flex-1 px-5 py-4" :class="{ 'cursor-text': !readonly }" @click="!readonly && editor?.commands.focus()">
       <EditorContent :editor="editor" class="h-full" />
+    </div>
+
+    <!-- Where the link under the cursor goes: its text alone doesn't say. Sticky (above
+         the page's own save bar, which only narrow screens have), so it shows on a long post. -->
+    <div
+      v-if="linkPanel.currentHref.value && !linkPanel.showLinkPanel.value && !readonly"
+      data-testid="link-target"
+      class="sticky bottom-8 md:bottom-6 lg:-bottom-6 z-10 flex items-center gap-2 px-4 py-1.5 border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 text-xs text-gray-500 dark:text-gray-400"
+    >
+      <span class="min-w-0 truncate" :title="linkPanel.currentHref.value">Link goes to <span class="text-gray-800 dark:text-gray-200">{{ linkPanel.currentHref.value }}</span></span>
+      <UButton size="xs" variant="ghost" icon="i-lucide-pencil" @mousedown.prevent @click="linkPanel.setLink()">Edit</UButton>
     </div>
 
     <!-- Footer: word count & reading time -->
