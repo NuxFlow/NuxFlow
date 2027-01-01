@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { htmlToTipTap, decodeHtmlEntities, stripHtmlToPlainText } from '../../server/utils/html-to-tiptap'
 import { renderTipTap } from '../../shared/lib/render-tiptap'
+import { dropScriptAndStyle } from '../../shared/lib/html-text'
 
 // Round-trips HTML through the importer's parser and the app's own TipTap-to-HTML
 // renderer — the two are meant to be exact inverses, so this is the strongest possible
@@ -141,5 +142,13 @@ describe('decodeHtmlEntities', () => {
 describe('stripHtmlToPlainText', () => {
   it('removes tags and decodes entities for use as a plain-text excerpt', () => {
     expect(stripHtmlToPlainText('<p>It&#8217;s <strong>great</strong>.</p>')).toBe('It’s great .')
+  })
+})
+
+describe('dropScriptAndStyle', () => {
+  it('removes the elements and leaves no blank paragraphs behind', () => {
+    const html = '<script>a()</script><p>Hi</p><STYLE type="text/css">b</style ><p>Yo</p><script>c()</script x>'
+    expect(dropScriptAndStyle(html)).toBe('<p>Hi</p><p>Yo</p>')
+    expect(roundTrip(dropScriptAndStyle(html))).toBe(roundTrip('<p>Hi</p><p>Yo</p>'))
   })
 })

@@ -1,5 +1,6 @@
 import type { SeoSettings } from './seo'
 import type { AuditIssue, AuditIssueCode, SeoAuditResponse, SiteCheck } from '../../shared/lib/seo-types'
+import { dropScriptAndStyle } from '../../shared/lib/html-text'
 
 export interface AuditItemInput {
   id: string
@@ -106,9 +107,7 @@ function decodeAmp(href: string): string {
 }
 
 function stripHtmlToText(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+  return dropScriptAndStyle(html)
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

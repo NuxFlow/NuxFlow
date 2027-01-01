@@ -4,6 +4,7 @@ import type { Db } from './db'
 import { extractPlainText } from './tiptap-text'
 import { IN_LIST_CHUNK } from './db-helpers'
 import { chunk } from '../../shared/lib/array'
+import { dropScriptAndStyle, stripHtmlToPlainText } from '../../shared/lib/html-text'
 
 const MAX_SEARCH_BODY_CHARS = 20_000
 
@@ -14,19 +15,6 @@ const SKIP_PROP_KEYS = new Set([
   'class', 'className', 'style', 'icon', 'slug', 'formSlug', 'contentType', 'category',
   'taxonomy', 'currency', 'locale', 'aspectRatio', 'objectFit', 'focalX', 'focalY',
 ])
-
-function stripHtmlTags(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/g, "'")
-}
 
 function isUrlOrToken(s: string): boolean {
   const t = s.trim()
@@ -51,7 +39,7 @@ function collectCanvasValue(value: unknown, out: string[]): void {
         // Not valid JSON — fall through to plain text/HTML extraction
       }
     }
-    const plain = stripHtmlTags(value).replace(/\s+/g, ' ').trim()
+    const plain = stripHtmlToPlainText(dropScriptAndStyle(value)).replace(/\s+/g, ' ').trim()
     if (!isUrlOrToken(plain)) out.push(plain)
     return
   }
@@ -98,7 +86,7 @@ export function extractContentSearchText(
   if (summary) parts.push(summary)
 
   if (typeof content === 'string') {
-    const plain = stripHtmlTags(content).replace(/\s+/g, ' ').trim()
+    const plain = stripHtmlToPlainText(dropScriptAndStyle(content)).replace(/\s+/g, ' ').trim()
     if (plain) parts.push(plain)
   }
   else if (content && typeof content === 'object') {

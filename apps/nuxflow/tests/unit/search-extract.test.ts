@@ -69,4 +69,20 @@ describe('extractContentSearchText', () => {
     expect(text).toContain('[Note: seasonal hours apply]')
     expect(text).toContain('Artisan bakery menu')
   })
+
+  it('decodes entities once and leaves out script and style contents', () => {
+    const canvasDoc = {
+      type: 'canvas',
+      blocks: [{
+        id: 'txt-1',
+        type: 'canvas-text',
+        props: { content: '<p>Write &amp;lt;br&amp;gt; for a break &amp; rest</p><script>track()</script ><style>.x{}</style\n>' },
+      }],
+    }
+
+    const text = extractContentSearchText(canvasDoc, null, null)
+    expect(text).toContain('Write &lt;br&gt; for a break & rest')
+    expect(text).not.toContain('track()')
+    expect(text).not.toContain('.x{}')
+  })
 })
