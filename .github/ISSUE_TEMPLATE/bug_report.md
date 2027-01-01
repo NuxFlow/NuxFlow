@@ -29,7 +29,7 @@ labels: bug
 | NuxFlow version / commit | |
 | Node.js version | |
 | pnpm version | |
-| Deployment target | Cloudflare Workers / Vercel / Local |
+| Deployment target | Cloudflare Workers / Local |
 | Browser (if UI bug) | |
 | OS | |
 
