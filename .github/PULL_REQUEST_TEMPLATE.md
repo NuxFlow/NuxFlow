@@ -34,6 +34,6 @@
 - [ ] No dynamic `require()` calls added
 - [ ] No in-memory state added (must be DB-backed)
 - [ ] All new API routes use `requireRole()` or `requireAuth()`
-- [ ] All new API routes scope DB queries to `event.context.site.id`
+- [ ] All new API routes scope DB queries to the current site (`requireSiteId(event)`)
 - [ ] Mutations call `writeAuditLog()`
 - [ ] Commit messages follow Conventional Commits format

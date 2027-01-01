@@ -229,7 +229,7 @@ npx @nuxflow/cli theme create my-theme
 cd themes/my-theme
 ```
 
-A theme zip contains `theme.css` at the root, plus two optional files: `theme.json` (name/version metadata) and `demo.json` (starter pages, menus, forms — installed via **Admin → Themes**). Any images referenced in `demo.json` go in an `images/` subfolder — **keep each one under 512 KB**. If the installing site hasn't configured a real media provider (R2 or Cloudflare Images), uploads fall back to base64-encoding the image directly into a D1 column, capped at 512 KB since D1 rows have a hard 1 MB limit. An oversized image fails to upload silently-ish (the admin gets a warning toast, but the theme still installs) and renders as a broken image in the demo content.
+A theme zip contains `theme.css` at the root, plus two optional files: `theme.json` (name/version metadata) and `demo.json` (starter pages, menus, forms — installed via **Admin → Themes**). Any images referenced in `demo.json` go in an `images/` subfolder. The whole zip can be up to 50 MB. A theme with demo images needs file storage (R2 or Cloudflare Images) on the installing site; without it the upload is refused and nothing is saved. If a single image fails to upload, the theme still installs and the admin is told which images failed.
 
 See the **[Theme Development guide](docs/development.md#theme-development)** for the full CSS token reference, Canvas block selectors, and `demo.json` schema.
 
@@ -251,7 +251,7 @@ All server code (API handlers, middleware, plugins, utilities) runs in the Cloud
 
 ### Database
 
-All queries must be scoped to `event.context.site.id`. Do not write queries without a `siteId` filter — cross-site data leakage is a critical security issue.
+All queries on site data must be scoped to the current site: get its id with `requireSiteId(event)`. Do not write queries without a `siteId` filter — cross-site data leakage is a critical security issue.
 
 ### API conventions
 
