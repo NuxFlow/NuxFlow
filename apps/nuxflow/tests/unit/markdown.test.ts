@@ -106,6 +106,16 @@ describe('tiptapToMarkdown', () => {
     expect(md).toContain('| H1 | H2 |\n| --- | --- |\n| a\\|b | c |')
   })
 
+  it('wraps inline code containing backticks in a longer run of them', () => {
+    const code = (text: string) => tiptapToMarkdown({
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text, marks: [{ type: 'code' }] }] }],
+    })
+    expect(code('a`b')).toBe('``a`b``')
+    expect(code('`x`')).toBe('`` `x` ``')
+    expect(code('C:\\dir')).toBe('`C:\\dir`')
+  })
+
   it('neutralizes javascript: links and image sources', () => {
     const md = tiptapToMarkdown({
       type: 'doc',

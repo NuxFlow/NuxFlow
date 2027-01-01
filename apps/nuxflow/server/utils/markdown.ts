@@ -21,6 +21,17 @@ export function escapeMarkdown(text: string): string {
   return text.replace(/[\\`*_[\]]/g, ch => `\\${ch}`)
 }
 
+/**
+ * Text as inline code. Backslashes escape nothing inside a code span, so text containing
+ * backticks is wrapped in a longer run of them instead.
+ */
+function codeSpan(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map(run => run.length))
+  const fence = '`'.repeat(longest + 1)
+  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : ''
+  return `${fence}${pad}${text}${pad}${fence}`
+}
+
 /** HTML entities decoded, with non-breaking spaces as plain spaces (Markdown has no use for them). */
 export function decodeEntities(s: string): string {
   return decodeHtmlEntities(s).replace(/\xA0/g, ' ')
@@ -235,7 +246,7 @@ function inlineToMarkdown(nodes: TiptapNode[] | undefined): string {
         case 'bold': t = `**${t}**`; break
         case 'italic': t = `_${t}_`; break
         case 'strike': t = `~~${t}~~`; break
-        case 'code': t = `\`${n.text.replace(/`/g, '\\`')}\``; break
+        case 'code': t = codeSpan(n.text); break
         case 'link': href = safeUrl(String(mark.attrs?.href ?? '')); break
       }
     }

@@ -35,6 +35,14 @@ export function escapeHtml(str: string): string {
   return str.replace(/[&<>"']/g, c => HTML_ESCAPE_MAP[c]!)
 }
 
+/**
+ * Removes `<script>` and `<style>` elements with their contents, so code isn't read as the
+ * page's words. For text extraction only: it doesn't make HTML safe to render.
+ */
+export function dropScriptAndStyle(html: string): string {
+  return html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\b[^>]*>/gi, '')
+}
+
 export function stripHtmlToPlainText(html: string): string {
   return decodeHtmlEntities(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim())
 }

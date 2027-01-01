@@ -5,6 +5,7 @@ import { checkAgentCanvasBlocks } from '@nuxflow/canvas/ai'
 import type { Db } from './db'
 import { htmlToTipTap } from './html-to-tiptap'
 import { markdownToHtml } from '../../shared/lib/importers'
+import { dropScriptAndStyle } from '../../shared/lib/html-text'
 
 // What an MCP client may send as `content`, turned into what pages store. Stored content
 // is either TipTap JSON (`{ type: 'doc' }`) or a Canvas document (`{ type: 'canvas',
@@ -71,7 +72,7 @@ export function normalizeMcpContent(content: unknown, format: McpContentFormat =
     if (format === 'tiptap' || format === 'canvas') return { problem: `content isn't valid ${format === 'tiptap' ? 'TipTap' : 'Canvas'} JSON.` }
     const html = format === 'html' || (format === 'auto' && HTML_TAG.test(value)) ? value : markdownToHtml(value)
     // htmlToTipTap() keeps the text of tags it doesn't model, which for these is code.
-    return { content: htmlToTipTap(html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')) }
+    return { content: htmlToTipTap(dropScriptAndStyle(html)) }
   }
 
   if (format !== 'canvas' && isTipTapDoc(value)) return { content: value }

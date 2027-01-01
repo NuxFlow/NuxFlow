@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+# Jobs only read the code. One that needs more says so itself.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
