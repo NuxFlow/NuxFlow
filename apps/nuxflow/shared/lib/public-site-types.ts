@@ -6,6 +6,7 @@ import type { BusinessInfo } from '@nuxflow/canvas/business'
 import type { PublicSignupSettings } from './signup-prompt'
 import type { PublicChatbotSettings } from './chatbot'
 import type { PublicCookieBanner } from './cookie-banner'
+import type { FooterMode } from './footer-mode'
 import type { SiteTranslations } from './site-translations'
 
 /** Site-wide SEO defaults (Admin → SEO). */
@@ -65,6 +66,8 @@ export interface PublicSite {
   faviconUrl: string | null
   footerText: string | null
   showFooterSocial: boolean
+  /** Where the built-in footer shows: every page, only pages without a Footer block, or nowhere. */
+  footerMode: FooterMode
   /** Empty when Turnstile isn't set up: forms then skip the challenge. */
   turnstileSiteKey: string | null
   /** VAPID public key for browser push notifications, or null when unconfigured. */

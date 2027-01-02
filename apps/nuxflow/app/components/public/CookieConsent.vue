@@ -92,13 +92,15 @@ function save(allowAnalytics: boolean, allowMarketing: boolean) {
 }
 
 // While there's a choice to change, a small "Cookie settings" button stays in the corner — unless the page
-// already links to #cookie-settings (the footer, or a link the owner added to a menu).
-const route = useRoute()
+// already shows a link to #cookie-settings (the footer, or a link the owner added to a menu).
+// A hidden link doesn't count: Settings → Appearance can hide the footer on some pages.
 const pageHasLink = ref(false)
 function checkPageLink() {
-  pageHasLink.value = Boolean(document.querySelector(`a[href$="${COOKIE_SETTINGS_HASH}"]:not([data-nuxflow-cookie-pill])`))
+  const links = document.querySelectorAll(`a[href$="${COOKIE_SETTINGS_HASH}"]:not([data-nuxflow-cookie-pill])`)
+  pageHasLink.value = [...links].some(link => link.getClientRects().length > 0)
 }
-watch(() => route.fullPath, () => nextTick(checkPageLink))
+// Once the new page is in place, not when the address changes: until then the old page's links are still there.
+const stopPageHook = useNuxtApp().hook('page:finish', () => nextTick(checkPageLink))
 const showPill = computed(() => canReopen.value && !open.value && !pageHasLink.value && (statsCounted.value || Boolean(consent.value)))
 
 function onClick(e: MouseEvent) {
@@ -114,7 +116,10 @@ onMounted(() => {
   if (window.location.hash === COOKIE_SETTINGS_HASH) void nextTick(reopen)
   checkPageLink()
 })
-onBeforeUnmount(() => document.removeEventListener('click', onClick))
+onBeforeUnmount(() => {
+  stopPageHook()
+  document.removeEventListener('click', onClick)
+})
 </script>
 
 <template>

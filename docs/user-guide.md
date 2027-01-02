@@ -220,7 +220,7 @@ In **Settings → General**, you can update:
 - the **site mode**: **Maintenance mode** shows visitors a holding page while you work. You and your team can still sign in and use the admin.
 - **Public registration**: lets visitors make their own accounts on your site. Self-service memberships need it.
 
-**Settings → Appearance** has the header switches: **Show header bar**, **Show search icon** (a link to `/search`), **Sticky header** (stays at the top while scrolling) and **Logo size**. It also has **Custom code** (see below).
+**Settings → Appearance** has the header switches: **Show header bar**, **Show search icon** (a link to `/search`), **Sticky header** (stays at the top while scrolling) and **Logo size**. Under **Frontend footer**, **Show footer** decides where NuxFlow's own footer appears: **On every page**, **Only on pages without a Footer block** (for when you build your own with the Canvas Footer block; posts and listings keep the built-in one), or **Never**. It also has **Custom code** (see below).
 
 ### Per-Page SEO
 Every Page and Post has an **SEO & Access** panel in the editor sidebar where you can:
@@ -1203,9 +1203,9 @@ Build your site's menus at **Admin → Navigation**. A menu goes in one of three
 - **Keyboard**: <kbd>Esc</kbd> closes an open drop-down, the phone menu or the language list.
 - **Languages**: on a page in another language, links go to that language's translation automatically. To translate the labels too, make a menu for that language (see [Multilingual Support](#multilingual-support-i18n)). The copy button on a menu in the list **duplicates** it: pick the language, and the new menu starts with every link of the original, ready to translate.
 - **A menu inside a page**: the **Links** block (in a Canvas page) shows any menu, including one with no place on the site: a row of links, a list with headings over their links, or buttons. Handy for a services index or links to a page's sections. The menu is still edited in **Admin → Navigation**, and the block follows your changes. Items set to show only to some visitors aren't shown in the block.
-- **Cookie settings**: the footer shows this link by itself while the site counts views or the cookie banner applies. To put it somewhere else too, add a link to `#cookie-settings`.
+- **Cookie settings**: the footer shows this link by itself while the site counts views or the cookie banner applies. On a page where the footer is hidden, a small button in the corner does the same job. To put it somewhere else too, add a link to `#cookie-settings`.
 
-The footer always shows your copyright line (or your own footer text from **Settings → Appearance**). In the footer menu, an item with links under it becomes a **column** headed by its label (use **Heading only** for a heading that isn't a link, such as "Company" or "Help"); single links sit beside the copyright line.
+The built-in footer shows your copyright line (or your own footer text from **Settings → Appearance**). In the footer menu, an item with links under it becomes a **column** headed by its label (use **Heading only** for a heading that isn't a link, such as "Company" or "Help"); single links sit beside the copyright line.
 
 ---
 
