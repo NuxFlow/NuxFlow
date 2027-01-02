@@ -54,7 +54,11 @@ const socialLinks = computed(() => {
 </script>
 
 <template>
-  <footer class="border-t border-gray-200 dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm">
+  <footer
+    v-if="site?.footerMode !== 'never'"
+    :class="{ 'nuxflow-footer-auto': site?.footerMode === 'auto' }"
+    class="border-t border-gray-200 dark:border-gray-800 bg-white/80 dark:bg-gray-900/80 backdrop-blur-sm"
+  >
     <!-- Columns: one per item with links under it. -->
     <nav
       v-if="columns.length"
@@ -128,3 +132,11 @@ const socialLinks = computed(() => {
     </div>
   </footer>
 </template>
+
+<style>
+/* "Only on pages without a Footer block". In CSS because the layout can't know during the
+   server render which blocks the page will have; this way it never flashes. */
+body:has(#main-content .canvas-footer) .nuxflow-footer-auto {
+  display: none;
+}
+</style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FOOTER_MODE_KEY, parseFooterMode } from '#shared/lib/footer-mode'
 import type { SiteSettingsResponse } from '#shared/lib/site-settings-types'
 import type {
   GeneralState,
@@ -113,6 +114,7 @@ const appearance = reactive<AppearanceState>({
   logoAlt: '',
   footerText: '',
   showFooterSocial: true,
+  footerMode: 'always',
   customHeadHtml: '',
   customBodyHtml: '',
   analyticsHeadHtml: '',
@@ -253,6 +255,7 @@ watch(data, (d) => {
   appearance.logoAlt = (s['appearance.logo_alt'] as string) ?? ''
   appearance.footerText = (s['appearance.footer_text'] as string) ?? ''
   appearance.showFooterSocial = (s['appearance.show_footer_social'] as boolean | undefined) !== false
+  appearance.footerMode = parseFooterMode(s[FOOTER_MODE_KEY])
   appearance.customHeadHtml = (s['appearance.custom_head_html'] as string) ?? ''
   appearance.customBodyHtml = (s['appearance.custom_body_html'] as string) ?? ''
   appearance.analyticsHeadHtml = (s['appearance.analytics_head_html'] as string) ?? ''
@@ -335,6 +338,7 @@ function buildSaveBody() {
     'appearance.logo_alt': appearance.logoAlt.trim() || null,
     'appearance.footer_text': appearance.footerText.trim() || null,
     'appearance.show_footer_social': appearance.showFooterSocial,
+    [FOOTER_MODE_KEY]: appearance.footerMode,
     'appearance.custom_head_html': appearance.customHeadHtml || null,
     'appearance.custom_body_html': appearance.customBodyHtml || null,
     'appearance.analytics_head_html': appearance.analyticsHeadHtml || null,

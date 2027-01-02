@@ -1,7 +1,8 @@
+import { FOOTER_MODES } from './footer-mode'
 import { SITE_FONTS, isHexColor } from './theme-customizer'
 
 // The admin AI helper ("Ask AI", AdminAssistantPanel). Import-free apart from the
-// customizer's font list, so the server (which checks every proposal) and the panel (which
+// customizer's font list and footer choices, so the server (which checks every proposal) and the panel (which
 // shows and applies them) read the same rules.
 //
 // The helper never changes anything itself. It answers, and it may *propose*: a setting
@@ -71,6 +72,7 @@ export const ASSISTANT_SETTINGS = {
   'frontend.show_search': { label: 'Show the search button', kind: 'boolean', describe: 'A search button in the header', screen: '/admin/settings?tab=Appearance' },
   'frontend.show_reading_time': { label: 'Show reading time on posts', kind: 'boolean', describe: '"5 min read" on posts', screen: '/admin/settings?tab=Appearance' },
   'frontend.show_toc': { label: 'Show a table of contents on posts', kind: 'boolean', describe: 'Contents list on long posts', screen: '/admin/settings?tab=Appearance' },
+  'frontend.footer_mode': { label: 'Show the site footer', kind: 'select', options: FOOTER_MODES, describe: 'Where the built-in footer shows on public pages', screen: '/admin/settings?tab=Appearance' },
   'seo.title': { label: 'Homepage search title', kind: 'text', max: 120, describe: 'The homepage title shown in search results', screen: '/admin/seo' },
   'seo.description': { label: 'Homepage search description', kind: 'text', max: 300, describe: 'The homepage description shown in search results', screen: '/admin/seo' },
   'site.name': { label: 'Site name', kind: 'text', max: 100, describe: 'The site\'s name, shown in the header, page titles and emails', screen: '/admin/settings?tab=General' },

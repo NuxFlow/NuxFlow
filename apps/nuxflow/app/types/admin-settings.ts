@@ -1,3 +1,5 @@
+import type { FooterMode } from '#shared/lib/footer-mode'
+
 // Shared reactive-state shapes for admin/settings/index.vue's tab components. Split out
 // so the parent page and each tab component agree on the same types without the parent
 // (a .vue page, not a module) needing to export them.
@@ -36,6 +38,7 @@ export interface AppearanceState {
   logoAlt: string
   footerText: string
   showFooterSocial: boolean
+  footerMode: FooterMode
   customHeadHtml: string
   customBodyHtml: string
   analyticsHeadHtml: string

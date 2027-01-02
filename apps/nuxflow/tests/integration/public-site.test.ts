@@ -34,6 +34,7 @@ interface SiteResponse {
   showColorToggle: boolean
   faviconUrl: string | null
   logoUrl: string | null
+  footerMode: string
   headerBlockId: string | null
   footerBlockId: string | null
 }
@@ -48,6 +49,17 @@ describe('GET /api/public/site', () => {
   it('returns showHeader: true by default (no setting)', async () => {
     const result = await (handler as HandlerFn)(mkEvent()) as SiteResponse
     expect(result.showHeader).toBe(true)
+  })
+
+  it('returns footerMode: always by default, and the saved choice', async () => {
+    expect((await (handler as HandlerFn)(mkEvent()) as SiteResponse).footerMode).toBe('always')
+
+    const db = getCurrentTestDb()
+    const footerSite = 'site-footer-mode'
+    await seedSite(db, { id: footerSite, domain: 'footer-mode.localhost' })
+    await seedSetting(db, footerSite, 'frontend.footer_mode', 'auto')
+    const result = await (handler as HandlerFn)(createMockEvent({ siteId: footerSite }) as unknown as H3Event) as SiteResponse
+    expect(result.footerMode).toBe('auto')
   })
 
   it('returns showColorToggle: true by default (no setting)', async () => {

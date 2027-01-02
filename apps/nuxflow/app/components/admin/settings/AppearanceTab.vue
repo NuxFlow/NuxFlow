@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { FOOTER_MODES } from '#shared/lib/footer-mode'
 import type { AppearanceState } from '~/types/admin-settings'
 
 const appearance = defineModel<AppearanceState>('appearance', { required: true })
@@ -290,6 +291,13 @@ async function removeFavicon() {
   <UCard>
     <template #header><p class="text-sm font-semibold text-gray-900 dark:text-white">Frontend footer</p></template>
     <div class="space-y-4">
+      <div class="flex items-start justify-between gap-4">
+        <div>
+          <p class="text-sm font-medium text-gray-900 dark:text-white">Show footer</p>
+          <p class="mt-0.5 text-xs text-gray-400">Building your own with the Footer block? Choose “Only on pages without a Footer block”, so blog posts and listings still have a footer. “Never” removes it everywhere; visitors then get a small Cookie settings button when they need one.</p>
+        </div>
+        <USelect v-model="appearance.footerMode" :items="FOOTER_MODES" aria-label="Show footer" data-testid="footer-mode" class="w-72 shrink-0 max-w-[50%]" />
+      </div>
       <UFormField label="Footer text / copyright line" hint="Leave blank for “© [Year] [Site name]”.">
         <UInput v-model="appearance.footerText" maxlength="300" placeholder="© 2026 My Site. All rights reserved." class="w-full" />
       </UFormField>

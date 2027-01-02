@@ -21,6 +21,7 @@ import { BUSINESS_SETTING_KEY, hasBusinessDetails } from '../../utils/business'
 import { PODCAST_SETTING_KEY } from '../../utils/podcast'
 import { parsePodcastSettings } from '../../../shared/lib/podcast'
 import type { PublicSite } from '../../../shared/lib/public-site-types'
+import { FOOTER_MODE_KEY, parseFooterMode } from '../../../shared/lib/footer-mode'
 import { parseColorMode } from '../../../shared/lib/theme-customizer'
 import { CHATBOT_SETTING_KEY, parseChatbotSettings, publicChatbotSettings } from '../../../shared/lib/chatbot'
 import { parseSiteTranslations, SITE_TRANSLATIONS_KEY } from '../../../shared/lib/site-translations'
@@ -33,7 +34,7 @@ const FRONTEND_KEYS = [
   'frontend.show_listen', 'frontend.show_share_buttons', 'frontend.logo_size',
   'auth.allow_public_registration', 'appearance.favicon_url', 'appearance.logo_url',
   'appearance.logo_dark_url', 'appearance.logo_alt', 'appearance.footer_text',
-  'appearance.show_footer_social', 'push.vapid_public_key',
+  'appearance.show_footer_social', FOOTER_MODE_KEY, 'push.vapid_public_key',
   'layout.header_block', 'layout.footer_block', 'media.enable_image_transformations',
   SIGNUP_SETTING_KEY, SHOP_ENABLED_KEY, SHOP_CONFIG_KEY, BUSINESS_SETTING_KEY,
   PODCAST_SETTING_KEY, CHATBOT_SETTING_KEY, COOKIE_BANNER_KEY, SITE_TRANSLATIONS_KEY,
@@ -121,6 +122,7 @@ async function buildPayload(event: H3Event, siteId: string): Promise<PublicSite>
     logoAlt: (typeof kvMap['appearance.logo_alt'] === 'string' && kvMap['appearance.logo_alt'].trim()) ? kvMap['appearance.logo_alt'].trim() : null,
     footerText: (typeof kvMap['appearance.footer_text'] === 'string' && kvMap['appearance.footer_text'].trim()) ? kvMap['appearance.footer_text'].trim() : null,
     showFooterSocial: (kvMap['appearance.show_footer_social'] as boolean | undefined) !== false,
+    footerMode: parseFooterMode(kvMap[FOOTER_MODE_KEY]),
     canonicalBase,
     // The site's own key, or the platform's for a customer site on the sites domain.
     turnstileSiteKey: (await getSiteTurnstile(event))?.siteKey ?? null,
